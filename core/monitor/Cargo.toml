@@ -1,0 +1,15 @@
+[package]
+name = "weseeyou"
+version = "0.0.0"
+edition = "2021"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "Observability library for Ordinary Framework."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = []
+
+[dependencies]

@@ -1,0 +1,15 @@
+[package]
+name = "poppop"
+version = "0.0.0"
+edition = "2021"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "Kernel of the 'Web Operating System' that is Ordinary Framework."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = []
+
+[dependencies]

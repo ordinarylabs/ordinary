@@ -1,0 +1,23 @@
+[package]
+name = "cbwaw"
+version = "0.1.1"
+edition = "2021"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "Auth library for Ordinary Framework."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = []
+
+[dependencies]
+argon2 = { workspace = true }
+blake2 = { workspace = true }
+bytes = { workspace = true }
+chacha20poly1305 = { workspace = true }
+opaque-ke = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
+uuid = { workspace = true }
