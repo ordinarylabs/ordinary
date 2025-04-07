@@ -1875,6 +1875,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ordinary"
+version = "0.0.0"
+
+[[package]]
 name = "overload"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1954,10 +1958,6 @@ dependencies = [
  "opaque-debug",
  "universal-hash",
 ]
-
-[[package]]
-name = "poppop"
-version = "0.0.0"
 
 [[package]]
 name = "postcard"

@@ -1,3 +1,1 @@
-# Kernel
-
-Glues everything together.
+# Ordinary

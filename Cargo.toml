@@ -1,12 +1,12 @@
 [workspace]
 members = [
-    "core/*"
+    "kernel/*"
 ]
 
 [workspace.dependencies]
-cbwaw = { path = "./core/auth", version = "0.1.1" }
-stewball = { path = "./core/storage", version = "0.1.0" }
-startmeup = { path = "./core/runtime", version = "0.0.0" }
+cbwaw = { path = "./kernel/auth", version = "0.1.1" }
+stewball = { path = "./kernel/storage", version = "0.1.0" }
+startmeup = { path = "./kernel/runtime", version = "0.0.0" }
 
 blake2 = "0.10.6"
 bytes = "1.7.2"
