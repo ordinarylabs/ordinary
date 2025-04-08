@@ -1,9 +1,7 @@
-use std::collections::BTreeMap;
 use std::error::Error;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use reqwest::Request;
 
 use wasi_common::{
     sync::{add_to_linker, WasiCtxBuilder},
@@ -14,7 +12,7 @@ use wasmtime::{
 };
 
 use saferlmdb::{
-    self as lmdb, put, Database, DatabaseOptions, EnvBuilder, Environment, ReadTransaction, Stat,
+    self as lmdb, put, Database, DatabaseOptions, EnvBuilder, Environment, ReadTransaction,
     WriteTransaction,
 };
 
@@ -77,29 +75,11 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 /// - kv_store_put
 /// - kv_store_get
 /// - kv_store_delete
-///
-/// todo:
-/// - request_execute
-/// - request_execute_with_args
 pub struct Plugin {
     module: Module,
     engine: Engine,
 
-    /// should be configured to pull from a
-    /// secrets manager, or injected by the host.
-    ///
-    /// secrets are external to the WASM modules'
-    /// memory, and not directly accessible by 3rd
-    /// party code/community plugins.
-    secrets: BTreeMap<&'static str, &'static [u8]>,
-
-    /// predefined in the Ordinary.toml
-    /// used to call out to external services
-    /// (i.e payment providers, external REST APIs).
-    ///
-    /// bodies and headers may be modifiable at call-time
-    /// if needed (TBD).
-    requests: BTreeMap<&'static str, Request>,
+    env: Arc<Environment>,
 
     /// dedicated KV store that is only accessible
     /// from this plugin, and is isolated from the primary
@@ -109,7 +89,6 @@ pub struct Plugin {
     /// as a caching mechanism for plugins that leverage
     /// external APIs.
     kv_store: Arc<Database<'static>>,
-    env: Arc<Environment>,
 }
 
 impl Plugin {
@@ -143,10 +122,6 @@ impl Plugin {
             engine,
 
             env,
-
-            secrets: BTreeMap::new(),
-            requests: BTreeMap::new(),
-
             kv_store,
         })
     }
