@@ -26,6 +26,15 @@ Auth is primarily token based, but uses an augmented password-authenticated key 
 
 Authorization is happens within the storage layer, and when generating access tokens for a given refresh token. A group permission model is used for access to records which share a relationship to a given user's group(s).
 
+#### Ops
+- `access_get` accepts a "refresh token" and returns an "access token"
+- `register` registers a new user and stores their password file (not their password or password hash)
+    - `registration_start` (first half of the `OPAQUE` registration process)
+    - `registration_finish` (second half of the `OPAQUE` registration process)
+- `login` logs in a registered user and returns their "refresh token"
+    - `login_start` (first half of the `OPAQUE` login process)
+    - `login_finish` (second half of the `OPAQUE` login process)
+
 ### Storage
 
 The storage engine is built on top of LMDB, and should be fairly fast. The core idea behind the storage engine is that a tree-like structure better supports the way in which data is accessed as a user traverses the web (whether that be the web of data within a single app, or across "The Web" as in the whole of the internet). 
@@ -36,9 +45,21 @@ With that in mind: organizing data by direction and dependency (a graph/tree) ma
 
 The tree structure also unlocks some interesting optimizations for efficient data distribution across nodes, prefetching, caching, etc.
 
+#### Ops
+- `group_create`
+- `group_assign`
+- `storage_put`
+- `storage_query`
+- `storage_delete`
+
 ### Templates
 
-...
+Templates are used to transform the data format produced by the storage engine, into a structured form that is consumable by another service or a web browser (mostly I'd expect HTML and JSON to be the primary "destination" formats for now, but could also see CSV being an interesting template target). The "take the graph-y binary format and turn it into something human readable" will be special-purpose compiled to WebAssembly for the set of templates you'd like your application to support (this includes custom templates), so that the compact graph-y binary format can be the only thing passed to the client in situations where bandwidth is a primary concern (maybe save on some folks $$ on data transfer costs), but can also be executed server-side for situations where it's more performant to do so, or at build time for the situations where caching of a static asset makes more sense.
+
+Basically, the WebAssembly compiled "purpose-built for your specific templates" allows for optimizations but doesn't mandate them; it'll all be configurable.
+
+#### Ops
+- `process`
 
 ### Plugins
 
@@ -48,6 +69,11 @@ Plugins can be written for the purpose of extending functionality provided by Or
 
 Plugins can output the template consumable format as a `Vec<u8>`, or anything else serialized to a `Vec<u8>`.
 
+#### Ops
+- `execute`
+
 ### Monitoring
 
-...
+It's hard to run an application without the capacity to observe what it does in production. Monitoring in the Observability Framework centers around the concept of events and will leverage [TrailDB](https://github.com/traildb/traildb) to compactly store events, and allow for the merging of events across nodes at visualization time.
+
+As one of the goals of the Ordinary Framework is to create a consistent core glue that stitches together template processing, plugin execution and storage, we should be able to deterministically derive useful insights from our events, about the narrowly defined set of functionalities that we make available, and unlock predictable suggestions for performance improvement.
