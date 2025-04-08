@@ -75,6 +75,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 /// - kv_store_put
 /// - kv_store_get
 /// - kv_store_delete
+#[derive(Clone)]
 pub struct Plugin {
     module: Module,
     engine: Engine,
@@ -126,7 +127,7 @@ impl Plugin {
         })
     }
 
-    pub fn invoke_module(&self, args: &Option<Vec<u8>>) -> Result<Vec<u8>, Box<dyn Error>> {
+    pub fn execute(&self, args: &Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
@@ -143,10 +144,9 @@ impl Plugin {
             "env",
             "host_get_input",
             move |mut caller: Caller<'_, WasiCtx>| -> i64 {
-                if let Some(args) = args.clone() {
-                    if let Some(res) = write_wasm_mem(&mut caller, &args) {
-                        return res;
-                    }
+                let args = args.clone();
+                if let Some(res) = write_wasm_mem(&mut caller, &args) {
+                    return res;
                 }
 
                 0

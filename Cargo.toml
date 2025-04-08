@@ -6,7 +6,8 @@ members = [
 [workspace.dependencies]
 cbwaw = { path = "./kernel/auth", version = "0.1.1" }
 stewball = { path = "./kernel/storage", version = "0.1.0" }
-startmeup = { path = "./kernel/runtime", version = "0.0.0" }
+startmeup = { path = "./kernel/plugin", version = "0.0.0" }
+stencilr = { path = "./kernel/template", version = "0.0.0" }
 
 blake2 = "0.10.6"
 bytes = "1.7.2"

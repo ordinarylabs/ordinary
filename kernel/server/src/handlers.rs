@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
@@ -117,4 +117,42 @@ pub async fn storage_delete(State(state): State<crate::State>, body: Bytes) -> i
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
+}
+
+#[axum::debug_handler]
+pub async fn execute(
+    State(state): State<crate::State>,
+    Path(plugin_name): Path<String>,
+    body: Bytes,
+) -> impl IntoResponse {
+    if let Some(plugin) = state.plugins.get(&plugin_name) {
+        match plugin.execute(&body.into()) {
+            Ok(v) => return (StatusCode::OK, Bytes::copy_from_slice(&v)),
+            Err(e) => {
+                log::error!("{e}");
+                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+            }
+        }
+    }
+
+    (StatusCode::NOT_FOUND, Bytes::new())
+}
+
+#[axum::debug_handler]
+pub async fn process(
+    State(state): State<crate::State>,
+    Path(template_name): Path<String>,
+    body: Bytes,
+) -> impl IntoResponse {
+    if let Some(template) = state.templates.get(&template_name) {
+        match template.process(body.into()) {
+            Ok(v) => return (StatusCode::OK, Bytes::copy_from_slice(&v)),
+            Err(e) => {
+                log::error!("{e}");
+                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+            }
+        }
+    }
+
+    (StatusCode::NOT_FOUND, Bytes::new())
 }

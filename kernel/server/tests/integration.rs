@@ -17,7 +17,9 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let core = stewball::Core::new(opaque)?;
 
     tokio::spawn(async move {
-        skyhook::start(listener, "./", core).await.unwrap();
+        skyhook::start(listener, "./", core, BTreeMap::new(), BTreeMap::new())
+            .await
+            .unwrap();
     });
 
     Ok(addr)

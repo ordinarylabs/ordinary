@@ -2472,6 +2472,8 @@ dependencies = [
  "rayon",
  "reqwest",
  "serde",
+ "startmeup",
+ "stencilr",
  "stewball",
  "tokio",
  "tower",
