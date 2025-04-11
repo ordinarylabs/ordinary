@@ -77,3 +77,9 @@ Plugins can output the template consumable format as a `Vec<u8>`, or anything el
 It's hard to run an application without the capacity to observe what it does in production. Monitoring in the Observability Framework centers around the concept of events and will leverage [TrailDB](https://github.com/traildb/traildb) to compactly store events, and allow for the merging of events across nodes at visualization time.
 
 As one of the goals of the Ordinary Framework is to create a consistent core glue that stitches together template processing, plugin execution and storage, we should be able to deterministically derive useful insights from our events, about the narrowly defined set of functionalities that we make available, and unlock predictable suggestions for performance improvement.
+
+## Kernel Development
+
+```sh
+cargo run -p ordinary start
+```

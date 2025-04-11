@@ -1982,6 +1982,7 @@ dependencies = [
 name = "ordinary"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "clap",
  "skyhook",
  "stewball",

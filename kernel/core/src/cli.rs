@@ -11,7 +11,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     Start,
-    Test { name: Option<String> },
+    Spawn { config: Option<String> },
 }
 
 #[tokio::main]
@@ -22,8 +22,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Start => {
             ordinary::start().await?;
         }
-        Commands::Test { name } => {
-            println!("test: {name:?}");
+        Commands::Spawn { config } => {
+            println!("test: {config:?}");
         }
     };
 
