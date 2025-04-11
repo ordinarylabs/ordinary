@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use axum::Router;
 use axum::routing::put;
-use startmeup::Plugin;
-use stencilr::Template;
+
 use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
 
+use startmeup::Plugin;
+use stencilr::Template;
 use stewball::{Storage, cbwaw::Auth};
 
 #[derive(Clone)]
