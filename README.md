@@ -34,6 +34,8 @@ Authorization is happens within the storage layer, and when generating access to
 - `login` logs in a registered user and returns their "refresh token"
     - `login_start` (first half of the `OPAQUE` login process)
     - `login_finish` (second half of the `OPAQUE` login process)
+- `group_create`
+- `group_assign`
 
 ### Storage
 
@@ -46,8 +48,6 @@ With that in mind: organizing data by direction and dependency (a graph/tree) ma
 The tree structure also unlocks some interesting optimizations for efficient data distribution across nodes, prefetching, caching, etc.
 
 #### Ops
-- `group_create`
-- `group_assign`
 - `storage_put`
 - `storage_query`
 - `storage_delete`

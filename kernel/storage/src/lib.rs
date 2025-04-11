@@ -116,7 +116,7 @@ impl Storage {
             group_rule[32] = 0;
 
             // check the parent group for read/write permission
-            access.get::<[u8; 33], [u8]>(&self.auth.group_db.clone(), &group_rule)?;
+            self.auth.group_check_w(&access, &group_rule)?;
 
             // define new read only rule for this object
             group_rule[0..16].copy_from_slice(&object_uuid[..]);
@@ -125,12 +125,7 @@ impl Storage {
             group_rule[32] = 1;
 
             // make available to read for anyone in this group
-            access.put::<[u8; 33], [u8]>(
-                &self.auth.group_db,
-                &group_rule,
-                &[],
-                put::Flags::empty(),
-            )?;
+            self.auth.group_put_rule(&mut access, &group_rule)?;
 
             // insert object
             access.put(&self.object_db, &key, &payload[90..], put::Flags::empty())?;
@@ -209,10 +204,7 @@ impl Storage {
                         group_rule[16..32].copy_from_slice(&group_uuid[..]);
                         group_rule[32] = 1;
 
-                        if access
-                            .get::<[u8; 33], [u8]>(&self.auth.group_db.clone(), &group_rule)
-                            .is_ok()
-                        {
+                        if self.auth.group_check_c(&access, &group_rule).is_ok() {
                             let object_map = query_result
                                 .objects
                                 .entry(parent_uuid.try_into().expect("failed to convert"))
@@ -284,7 +276,7 @@ impl Storage {
             group_rule[32] = 0;
 
             // check the parent group for read/write permission
-            access.get::<[u8; 33], [u8]>(&self.auth.group_db.clone(), &group_rule)?;
+            self.auth.group_check_w(&access, &group_rule)?;
 
             // set the base group rule for deletion
             group_rule[0..16].copy_from_slice(&object_uuid[..]);
@@ -293,12 +285,12 @@ impl Storage {
             // read
             group_rule[32] = 1;
             // delete read rule for object
-            access.del_key(&self.auth.group_db, &group_rule)?;
+            self.auth.group_del_rule(&mut access, &group_rule)?;
 
             // read/write
             group_rule[32] = 0;
             // delete read/write rule for object
-            match access.del_key(&self.auth.group_db, &group_rule) {
+            match self.auth.group_del_rule(&mut access, &group_rule) {
                 Ok(_) => (),
                 Err(_) => (),
             };

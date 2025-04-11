@@ -5,7 +5,8 @@ use bytes::{BufMut, Bytes, BytesMut};
 use parking_lot::Mutex;
 
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
+    WriteAccessor, WriteTransaction, put,
 };
 
 use argon2::Argon2;
@@ -39,11 +40,9 @@ pub struct Auth {
     /// username -> user_uuid.password_file
     user_db: Arc<Database<'static>>,
 
-    // TODO: make this private and prevent
-    // TODO: direct access in `skyhook`
     /// (object_uuid | user_uuid).group_id.action -> []
     /// is DUPSORT, and DUPFIXED
-    pub group_db: Arc<Database<'static>>,
+    group_db: Arc<Database<'static>>,
 
     /// user_uuid -> state
     auth_state: Arc<Mutex<BTreeMap<[u8; 16], Vec<u8>>>>,
@@ -303,6 +302,42 @@ impl Auth {
         txn.commit()?;
 
         Ok(Bytes::new())
+    }
+
+    pub fn group_check_w(
+        &self,
+        access: &WriteAccessor<'_>,
+        check: &[u8; 33],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        access.get::<[u8; 33], [u8]>(&self.group_db.clone(), check)?;
+        Ok(())
+    }
+
+    pub fn group_check_c(
+        &self,
+        access: &ConstAccessor<'_>,
+        check: &[u8; 33],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        access.get::<[u8; 33], [u8]>(&self.group_db.clone(), check)?;
+        Ok(())
+    }
+
+    pub fn group_put_rule(
+        &self,
+        access: &mut WriteAccessor<'_>,
+        rule: &[u8; 33],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        access.put::<[u8; 33], [u8]>(&self.group_db, rule, &[], put::Flags::empty())?;
+        Ok(())
+    }
+
+    pub fn group_del_rule(
+        &self,
+        access: &mut WriteAccessor<'_>,
+        rule: &[u8; 33],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        access.del_key(&self.group_db, rule)?;
+        Ok(())
     }
 
     pub fn gen_token_with_group(
