@@ -1,7 +1,7 @@
 [package]
 name = "ordinary"
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
 authors = ["sean watters <sean@ordinarylabs.io>"]
 
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -13,3 +13,16 @@ readme = "README.md"
 categories = []
 
 [dependencies]
+skyhook = { workspace = true }
+stewball = { workspace = true }
+
+clap = { version = "4.5.35", features = ["derive"] }
+tokio = { version = "1.40.0", features = ["full"] }
+
+[[bin]]
+name = "ordinary"
+path = "src/cli.rs"
+
+[lib]
+name = "ordinary"
+path = "src/lib.rs"

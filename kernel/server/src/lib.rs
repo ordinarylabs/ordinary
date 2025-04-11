@@ -2,18 +2,19 @@ mod handlers;
 
 use std::collections::BTreeMap;
 
-use axum::routing::put;
 use axum::Router;
+use axum::routing::put;
 use startmeup::Plugin;
 use stencilr::Template;
 use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
 
-use stewball::{self, Core};
+use stewball::{Storage, cbwaw::Auth};
 
 #[derive(Clone)]
 struct State {
-    core: stewball::Core,
+    auth: Auth,
+    storage: Storage,
     plugins: BTreeMap<String, Plugin>,
     templates: BTreeMap<String, Template>,
 }
@@ -21,12 +22,14 @@ struct State {
 pub async fn start(
     listener: TcpListener,
     assets_dir: &str,
-    core: Core,
+    auth: Auth,
+    storage: Storage,
     plugins: BTreeMap<String, Plugin>,
     templates: BTreeMap<String, Template>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let state = State {
-        core,
+        auth,
+        storage,
         plugins,
         templates,
     };

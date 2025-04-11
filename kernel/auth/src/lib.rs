@@ -1,8 +1,19 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bytes::{BufMut, Bytes, BytesMut};
+use parking_lot::Mutex;
+
+use saferlmdb::{
+    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+};
+
 use argon2::Argon2;
 use opaque_ke::ciphersuite::CipherSuite;
 
 pub use opaque_ke::ServerSetup;
 pub use rand::rngs::OsRng;
+use uuid::Uuid;
 
 pub mod login;
 pub mod registration;
@@ -16,4 +27,466 @@ impl CipherSuite for DefaultCipherSuite {
     type KeyExchange = opaque_ke::key_exchange::tripledh::TripleDh;
 
     type Ksf = Argon2<'static>;
+}
+
+pub const MAX_USERNAME_LEN: u8 = 255;
+
+#[derive(Clone)]
+pub struct Auth {
+    /// DB env
+    env: Arc<Environment>,
+
+    /// username -> user_uuid.password_file
+    user_db: Arc<Database<'static>>,
+
+    // TODO: make this private and prevent
+    // TODO: direct access in `skyhook`
+    /// (object_uuid | user_uuid).group_id.action -> []
+    /// is DUPSORT, and DUPFIXED
+    pub group_db: Arc<Database<'static>>,
+
+    /// user_uuid -> state
+    auth_state: Arc<Mutex<BTreeMap<[u8; 16], Vec<u8>>>>,
+
+    token_key: &'static [u8],
+    opaque: ServerSetup<DefaultCipherSuite>,
+}
+
+impl Auth {
+    pub fn new(
+        env: Arc<Environment>,
+        opaque: ServerSetup<DefaultCipherSuite>,
+        token_key: &'static [u8],
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let auth_state = Arc::new(Mutex::new(BTreeMap::new()));
+
+        let user_db = Arc::new(Database::open(
+            env.clone(),
+            Some("users"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
+        let group_db = Arc::new(Database::open(
+            env.clone(),
+            Some("group"),
+            &DatabaseOptions::new(
+                lmdb::db::Flags::DUPSORT | lmdb::db::Flags::DUPFIXED | lmdb::db::Flags::CREATE,
+            ),
+        )?);
+
+        Ok(Self {
+            env,
+            opaque,
+            token_key,
+            auth_state,
+            user_db,
+            group_db,
+        })
+    }
+
+    /// (username, client_start)
+    pub fn registration_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let username_len = payload[0];
+        if username_len > payload.len() as u8 - 2 {
+            return Err("invalid format".into());
+        }
+
+        let username = payload[1..(username_len as usize) + 1].to_vec();
+        let client_start = payload[username_len as usize + 1..].to_vec();
+
+        crate::registration::server_start(&self.opaque, &username, &client_start)
+    }
+
+    /// (username, client_finish)
+    pub fn registration_finish(&self, payload: Bytes) -> Result<(), Box<dyn std::error::Error>> {
+        let username_len = payload[0];
+        if username_len > payload.len() as u8 - 2 {
+            return Err("invalid format".into());
+        }
+
+        let username = payload[1..(username_len as usize) + 1].to_vec();
+        let client_finish = payload[username_len as usize + 1..].to_vec();
+
+        let mut password_file = crate::registration::server_finish(&client_finish)?;
+
+        let uuid = Uuid::new_v4();
+        let user_uuid = uuid.as_bytes();
+
+        password_file.splice(0..0, user_uuid.iter().cloned());
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+
+            access.put(
+                &self.user_db,
+                &username,
+                &password_file,
+                put::Flags::empty(),
+            )?;
+        }
+
+        txn.commit()?;
+
+        Ok(())
+    }
+
+    /// (username, client_start)
+    pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let username_len = payload[0];
+        if username_len > payload.len() as u8 - 2 {
+            return Err("invalid format".into());
+        }
+
+        let username = payload[1..(username_len as usize) + 1].to_vec();
+        let client_start = payload[username_len as usize + 1..].to_vec();
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        let user_uuid_password_file: &[u8] = access.get(&self.user_db.clone(), &username)?;
+
+        let (state, message) = crate::login::server_start(
+            &self.opaque,
+            &username,
+            &user_uuid_password_file[16..],
+            &client_start,
+        )?;
+
+        let user_uuid: [u8; 16] = user_uuid_password_file[0..16].try_into()?;
+        drop(access);
+
+        let mut auth_state = self.auth_state.lock();
+        auth_state.insert(user_uuid, state);
+        drop(auth_state);
+
+        Ok(message)
+    }
+
+    /// (username, client_finish)
+    pub fn login_finish(&self, bytes: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let username_len = bytes[0];
+        if username_len > bytes.len() as u8 - 2 {
+            return Err("invalid format".into());
+        }
+
+        let username = bytes[1..(username_len as usize) + 1].to_vec();
+        let client_finish = bytes[username_len as usize + 1..].to_vec();
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        let user_uuid_password_file: &[u8] = access.get(&self.user_db.clone(), &username)?;
+
+        let user_uuid: [u8; 16] = user_uuid_password_file[0..16].try_into()?;
+        drop(access);
+
+        let mut auth_state = self.auth_state.lock();
+
+        if let Some(server_start) = auth_state.get(&user_uuid) {
+            let refresh_token = crate::login::server_finish(
+                &user_uuid,
+                &client_finish,
+                &server_start,
+                self.token_key,
+            )?;
+            auth_state.remove(&user_uuid);
+            drop(auth_state);
+
+            return Ok(refresh_token);
+        }
+
+        Ok(Bytes::new())
+    }
+
+    pub fn access_get(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let with_group = match payload.len() {
+            74 => true,
+            58 => false,
+            _ => return Err("invalid access token".into()),
+        };
+
+        let user_uuid = self.verify_token_without_group(0, &payload[..57])?;
+        let action = payload[57];
+
+        // todo: convert this to all be fixed 33 byte array creation/assignment
+
+        if with_group {
+            let mut group_check = Vec::with_capacity(33);
+            group_check.extend_from_slice(&user_uuid[..]);
+
+            let group_uuid: [u8; 16] = payload[58..74].try_into()?;
+
+            group_check.extend_from_slice(&group_uuid[..]);
+            group_check.push(action);
+
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
+
+            access.get::<[u8], [u8]>(&self.group_db.clone(), &group_check)?;
+
+            self.gen_token_with_group(action, &user_uuid, &group_uuid)
+        } else {
+            self.gen_token_without_group(action, &user_uuid)
+        }
+    }
+
+    pub fn group_create(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let len = payload.len();
+
+        if len < 57 {
+            return Err("req does not include access token".into());
+        }
+
+        let user_uuid = self.verify_token_without_group(3, &payload[0..57])?;
+
+        let uuid = Uuid::new_v4();
+        let group_uuid = uuid.as_bytes();
+
+        let mut rule: [u8; 33] = [0u8; 33];
+
+        rule[0..16].copy_from_slice(&user_uuid[..]);
+        rule[16..32].copy_from_slice(&group_uuid[..]);
+        // read/write
+        rule[32] = 0;
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.put::<[u8; 33], [u8]>(&self.group_db, &rule, &[], put::Flags::empty())?;
+        }
+
+        txn.commit()?;
+
+        Ok(Bytes::copy_from_slice(group_uuid))
+    }
+
+    pub fn group_assign(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let len = payload.len();
+
+        if len < 73 {
+            return Err("req does not include access token".into());
+        }
+
+        let (user_uuid, group_uuid) = self.verify_token_with_group(0, &payload[0..73])?;
+
+        let mut check: [u8; 33] = [0u8; 33];
+
+        check[0..16].copy_from_slice(&user_uuid[..]);
+        check[16..32].copy_from_slice(&group_uuid[..]);
+        check[32] = 0;
+
+        let mut rule: [u8; 33] = [0u8; 33];
+
+        rule[0..16].copy_from_slice(&payload[73..89]);
+        rule[16..32].copy_from_slice(&group_uuid[..]);
+        rule[32] = payload[89];
+
+        let add_or_remove = payload[90];
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+
+            access.get::<[u8; 33], [u8]>(&self.group_db.clone(), &check)?;
+
+            if add_or_remove == 0 {
+                access.put::<[u8; 33], [u8]>(&self.group_db, &rule, &[], put::Flags::empty())?;
+            } else {
+                access.del_key(&self.group_db, &rule)?;
+            }
+        }
+
+        txn.commit()?;
+
+        Ok(Bytes::new())
+    }
+
+    pub fn gen_token_with_group(
+        &self,
+        action: u8,
+        user_uuid: &[u8; 16],
+        group_uuid: &[u8; 16],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        crate::token::gen_with_group(action, user_uuid, group_uuid, self.token_key)
+    }
+
+    pub fn verify_token_with_group(
+        &self,
+        action: u8,
+        token: &[u8],
+    ) -> Result<([u8; 16], [u8; 16]), Box<dyn std::error::Error>> {
+        crate::token::verify_with_group(action, token, self.token_key)
+    }
+
+    pub fn gen_token_without_group(
+        &self,
+        action: u8,
+        user_uuid: &[u8; 16],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        crate::token::gen_without_group(action, user_uuid, self.token_key)
+    }
+
+    pub fn verify_token_without_group(
+        &self,
+        action: u8,
+        token: &[u8],
+    ) -> Result<[u8; 16], Box<dyn std::error::Error>> {
+        crate::token::verify_without_group(action, token, self.token_key)
+    }
+}
+
+pub struct AuthClient {}
+
+impl AuthClient {
+    /// username_len.username.client_start
+    /// (client_state, payload)
+    pub fn registration_start_req(
+        username: &[u8],
+        password: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
+        let (client_state, client_start) = crate::registration::client_start(password)?;
+
+        let username_len = username.len();
+        if username_len > MAX_USERNAME_LEN as usize {
+            return Err("username is too long".into());
+        }
+
+        let mut buf = BytesMut::with_capacity(1 + username_len + client_start.len());
+
+        buf.put_u8(username_len as u8);
+        buf.put(&username[..]);
+        buf.put(&client_start[..]);
+
+        Ok((client_state, buf.into()))
+    }
+
+    /// username_len.username.client_finish
+    /// payload
+    pub fn registration_finish_req(
+        username: &[u8],
+        password: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let client_finish =
+            crate::registration::client_finish(password, client_state, server_message)?;
+
+        let username_len = username.len();
+        if username_len > MAX_USERNAME_LEN as usize {
+            return Err("username is too long".into());
+        }
+
+        let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
+
+        buf.put_u8(username_len as u8);
+        buf.put(&username[..]);
+        buf.put(&client_finish[..]);
+
+        Ok(buf.into())
+    }
+
+    /// username_len.username.client_start
+    /// (client_state, payload)
+    pub fn login_start_req(
+        username: &[u8],
+        password: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
+        let (client_state, client_start) = crate::login::client_start(password)?;
+
+        let username_len = username.len();
+        if username_len > MAX_USERNAME_LEN as usize {
+            return Err("username is too long".into());
+        }
+
+        let mut buf = BytesMut::with_capacity(1 + username_len + client_start.len());
+
+        buf.put_u8(username_len as u8);
+        buf.put(&username[..]);
+        buf.put(&client_start[..]);
+
+        Ok((client_state, buf.into()))
+    }
+
+    /// username_len.username.client_finish
+    /// payload
+    pub fn login_finish_req(
+        username: &[u8],
+        password: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+    ) -> Result<(Bytes, Vec<u8>), Box<dyn std::error::Error>> {
+        let (client_finish, session_key) =
+            crate::login::client_finish(password, client_state, server_message)?;
+
+        let username_len = username.len();
+        if username_len > MAX_USERNAME_LEN as usize {
+            return Err("username is too long".into());
+        }
+
+        let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
+
+        buf.put_u8(username_len as u8);
+        buf.put(username);
+        buf.put(&client_finish[..]);
+
+        Ok((buf.into(), session_key))
+    }
+
+    pub fn decrypt_token(
+        payload: Bytes,
+        session_key: &[u8],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        crate::login::decrypt_token(&payload, session_key)
+    }
+
+    /// refresh_token.action?group
+    pub fn access_get_req(
+        refresh_token: &[u8],
+        action: u8,
+        group_uuid: Option<&[u8; 16]>,
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let mut buf = BytesMut::with_capacity(if group_uuid.is_some() {
+            57 + 1 + 16
+        } else {
+            57 + 1
+        });
+
+        buf.put(refresh_token);
+        buf.put_u8(action);
+
+        if let Some(group_uuid) = group_uuid {
+            buf.put(&group_uuid[..]);
+        }
+
+        Ok(buf.into())
+    }
+
+    pub fn group_create_req(access_token: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
+        Ok(Bytes::copy_from_slice(access_token))
+    }
+
+    pub fn group_create_res(res: Bytes) -> Result<[u8; 16], Box<dyn std::error::Error>> {
+        let group_uuid: [u8; 16] = res[0..16].try_into()?;
+        Ok(group_uuid)
+    }
+
+    pub fn group_assign_req(
+        access_token: &[u8],
+        uuid: &[u8; 16],
+        permission: u8,
+        add_or_remove: u8,
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let mut buf = BytesMut::with_capacity(73 + 16 + 1 + 1);
+
+        buf.put(access_token);
+        buf.put(&uuid[..]);
+        buf.put_u8(permission);
+        buf.put_u8(add_or_remove);
+
+        Ok(buf.into())
+    }
 }

@@ -1,9 +1,13 @@
-use std::{collections::BTreeMap, net::SocketAddr};
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
 use tokio::net::TcpListener;
 
 use stewball::{
-    cbwaw::{DefaultCipherSuite, OsRng, ServerSetup},
-    ops,
+    StorageClient,
+    cbwaw::{Auth, AuthClient, DefaultCipherSuite, OsRng, ServerSetup},
+    saferlmdb::{self, EnvBuilder},
 };
 
 use skyhook;
@@ -14,12 +18,33 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
 
     let mut rng = OsRng;
     let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-    let core = stewball::Core::new(opaque)?;
+
+    std::fs::create_dir_all("./store")?;
+
+    let env = Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new().unwrap();
+        env_builder.set_maxreaders(126).unwrap();
+        env_builder.set_mapsize(10485760).unwrap();
+        env_builder.set_maxdbs(6).unwrap();
+        env_builder
+            .open("./store", saferlmdb::open::Flags::empty(), 0o600)
+            .unwrap()
+    });
+
+    let auth = Auth::new(env.clone(), opaque, b"TODO: replace")?;
+    let storage = stewball::Storage::new(env, auth.clone())?;
 
     tokio::spawn(async move {
-        skyhook::start(listener, "./", core, BTreeMap::new(), BTreeMap::new())
-            .await
-            .unwrap();
+        skyhook::start(
+            listener,
+            "./",
+            auth,
+            storage,
+            BTreeMap::new(),
+            BTreeMap::new(),
+        )
+        .await
+        .unwrap();
     });
 
     Ok(addr)
@@ -32,7 +57,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     // register
 
-    let (state, reg_start_req) = ops::registration_start::req(b"username", b"password")?;
+    let (state, reg_start_req) = AuthClient::registration_start_req(b"username", b"password")?;
 
     let reg_start_res = client
         .put(format!("http://{addr}/registration_start"))
@@ -43,7 +68,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let reg_finish_req =
-        ops::registration_finish::req(b"username", b"password", &state, &reg_start_res)?;
+        AuthClient::registration_finish_req(b"username", b"password", &state, &reg_start_res)?;
 
     client
         .put(format!("http://{addr}/registration_finish"))
@@ -55,7 +80,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     // login
 
-    let (state, login_start_req) = ops::login_start::req(b"username", b"password")?;
+    let (state, login_start_req) = AuthClient::login_start_req(b"username", b"password")?;
     let login_start_res = client
         .put(format!("http://{addr}/login_start"))
         .body(login_start_req)
@@ -65,7 +90,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let (login_finish_req, session_key) =
-        ops::login_finish::req(b"username", b"password", &state, &login_start_res)?;
+        AuthClient::login_finish_req(b"username", b"password", &state, &login_start_res)?;
     let login_finish_res = client
         .put(format!("http://{addr}/login_finish"))
         .body(login_finish_req)
@@ -74,11 +99,11 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .bytes()
         .await?;
 
-    let refresh_token = ops::login_finish::res(login_finish_res, &session_key)?;
+    let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
     let user_uuid: [u8; 16] = refresh_token[41..57].try_into()?;
 
     // get GROUP_CREATE access token
-    let access_get_req = ops::access_get::req(&refresh_token, 3, None)?;
+    let access_get_req = AuthClient::access_get_req(&refresh_token, 3, None)?;
     let access_token = client
         .put(format!("http://{addr}/access_get"))
         .body(access_get_req)
@@ -88,7 +113,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     // create a group
-    let group_create_req = ops::group_create::req(&access_token)?;
+    let group_create_req = AuthClient::group_create_req(&access_token)?;
     let group_create_res = client
         .put(format!("http://{addr}/group_create"))
         .body(group_create_req)
@@ -96,10 +121,10 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .bytes()
         .await?;
-    let group_uuid = ops::group_create::res(group_create_res)?;
+    let group_uuid = AuthClient::group_create_res(group_create_res)?;
 
     // get read/write access token
-    let rw_access_get_req = ops::access_get::req(&refresh_token, 0, Some(&group_uuid))?;
+    let rw_access_get_req = AuthClient::access_get_req(&refresh_token, 0, Some(&group_uuid))?;
     let rw_access_token = client
         .put(format!("http://{addr}/access_get"))
         .body(rw_access_get_req)
@@ -109,7 +134,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     // put an object that is a child of your user
-    let storage_put_req = ops::storage_put::req(
+    let storage_put_req = StorageClient::put_req(
         &rw_access_token,
         &user_uuid, // user uuid
         1,          // kind
@@ -128,7 +153,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .expect("failed to convert");
 
     // assign the user read access to the group
-    let group_assign_req = ops::group_assign::req(&rw_access_token, &user_uuid, 1, 0)?;
+    let group_assign_req = AuthClient::group_assign_req(&rw_access_token, &user_uuid, 1, 0)?;
     client
         .put(format!("http://{addr}/group_assign"))
         .body(group_assign_req)
@@ -138,7 +163,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     // get access token for querying
-    let read_access_req = ops::access_get::req(&refresh_token, 1, Some(&group_uuid))?;
+    let read_access_req = AuthClient::access_get_req(&refresh_token, 1, Some(&group_uuid))?;
 
     let read_access_token = client
         .put(format!("http://{addr}/access_get"))
@@ -149,7 +174,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     // query your user
-    let storage_query_req = ops::storage_query::req(
+    let storage_query_req = StorageClient::query_req(
         &read_access_token,
         vec![(&user_uuid, vec![(1, Some(&object_uuid))])],
     )?;
@@ -162,7 +187,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     // decode the query result
-    let decoded = ops::storage_query::decode(&query_result);
+    let decoded = StorageClient::decode_query(&query_result);
 
     // check
     let mut check_objects = BTreeMap::new();
@@ -176,13 +201,13 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     assert_eq!(
         decoded,
-        stewball::ops::storage_query::QueryResult {
+        stewball::QueryResult {
             objects: check_objects
         }
     );
 
     let storage_delete_req =
-        ops::storage_delete::req(&rw_access_token, &user_uuid, 1, &object_uuid)?;
+        StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &object_uuid)?;
     client
         .put(format!("http://{addr}/storage_delete"))
         .body(storage_delete_req)
