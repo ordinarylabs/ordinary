@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use parking_lot::RwLock;
+use parking_lot::Mutex;
 
 pub struct Kernel {
     config: KernelConfig,
@@ -24,7 +24,7 @@ pub struct Kernel {
 pub struct KernelConfig {}
 
 struct KernelState {
-    apps: Arc<RwLock<BTreeMap<String, (JoinHandle<()>, Arc<App>)>>>,
+    apps: Arc<Mutex<BTreeMap<String, (JoinHandle<()>, Arc<App>)>>>,
 }
 
 impl Kernel {
@@ -34,14 +34,19 @@ impl Kernel {
 
     pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let state = Arc::new(KernelState {
-            apps: Arc::new(RwLock::new(BTreeMap::new())),
+            apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
+        // ?? infrastructure changes all have to be run
+        // ?? through the kernel routes, and not the app
+        // ?? servers themselves.
         let service = Router::new()
             .route("/deploy", put(deploy))
+            .route("/bridge", put(bridge))
             .route("/kill", put(kill))
             .route("/install", put(install))
             .route("/upload", put(upload))
+            .route("/erase", put(erase))
             .with_state(state);
 
         let listener = TcpListener::bind("0.0.0.0:8080").await.unwrap();
@@ -53,12 +58,15 @@ impl Kernel {
 
 #[axum::debug_handler]
 async fn deploy(State(state): State<Arc<crate::KernelState>>, body: String) -> impl IntoResponse {
+    // !! config is used to define the shape/bounds of the application.
+    // !! the plugins, templates and connections have to be inserted/established
+    // !! using individual commands/requests.
     let config: AppConfig = toml::from_str(&body).unwrap();
     let name = config.name.clone();
 
     let app = Arc::new(App::new(config).expect("failed to create app"));
 
-    let mut apps = state.apps.write();
+    let mut apps = state.apps.lock();
 
     if apps.contains_key(&name) {
         return (StatusCode::CONFLICT, Bytes::new());
@@ -66,6 +74,7 @@ async fn deploy(State(state): State<Arc<crate::KernelState>>, body: String) -> i
 
     let app_clone = app.clone();
 
+    // start the app instance in a new task
     let handle = tokio::spawn(async move {
         let listener = TcpListener::bind(format!("0.0.0.0:0")).await.unwrap();
 
@@ -82,8 +91,14 @@ async fn deploy(State(state): State<Arc<crate::KernelState>>, body: String) -> i
     });
 
     apps.insert(name, (handle, app));
+    drop(apps);
 
     (StatusCode::OK, Bytes::new())
+}
+
+#[axum::debug_handler]
+async fn bridge(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> impl IntoResponse {
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
@@ -101,6 +116,11 @@ async fn upload(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> im
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
+#[axum::debug_handler]
+async fn erase(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> impl IntoResponse {
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}
+
 pub struct KernelClient {}
 
 impl KernelClient {
@@ -111,4 +131,6 @@ impl KernelClient {
     pub fn install_req() {}
 
     pub fn upload_req() {}
+
+    pub fn erase_req() {}
 }

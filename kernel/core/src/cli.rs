@@ -13,9 +13,11 @@ struct Cli {
 enum Commands {
     Start { config: Option<String> },
     Deploy { config: String },
+    Bridge { app: String, remote: String },
     Kill { app: String },
     Install { plugin: String, app: String },
     Upload { template: String, app: String },
+    Erase { app: String },
 }
 
 #[tokio::main]
@@ -40,6 +42,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Deploy { config } => {
             println!("deploy app with {config}");
         }
+        // multi-instance bridge/sync facilitation
+        Commands::Bridge { app, remote } => {
+            println!("bridge {app} to {remote}");
+        }
         Commands::Kill { app } => {
             println!("kill {app}");
         }
@@ -48,6 +54,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Upload { template, app } => {
             println!("upload {template} for {app}");
+        }
+        Commands::Erase { app } => {
+            println!("erase {app}");
         }
     };
 

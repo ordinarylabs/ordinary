@@ -36,6 +36,9 @@ struct AppState {
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
+    // ** plugins and templates probably need to be stored
+    // ** in something persistent so that they can quickly
+    // ** recover when rebooted.
     plugins: Arc<RwLock<BTreeMap<String, Plugin>>>,
     templates: Arc<RwLock<BTreeMap<String, Template>>>,
 }
