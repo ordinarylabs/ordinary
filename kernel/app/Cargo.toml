@@ -19,7 +19,6 @@ bytes = "1.7.2"
 futures = "0.3.31"
 hyper-util = { version = "0.1", features = ["client", "http1", "client-legacy"] }
 log = "0.4.22"
-mio = "1.0.2"
 oneshot = { version = "0.1.8", default-features = false, features = ["std"] }
 rayon = "1.10.0"
 reqwest = "0.12.9"
@@ -29,10 +28,12 @@ tracing-subscriber = "0.3.18"
 stewball = { workspace = true }
 startmeup = { workspace = true }
 stencilr = { workspace = true }
+insightful = { workspace = true }
 uuid = { version = "1.11.0", features = ["serde"] }
 serde = { version = "1.0.215", features = ["derive"] }
 rand = { workspace = true }
 hyper = { version = "1.5.1", features = ["client"] }
+toml = "0.8.20"
 
 [dev-dependencies]
 tower = { version = "0.5.1", features = ["util"] }

@@ -26,7 +26,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
-    let auth = Auth::new(env.clone(), opaque, b"TODO: replace")?;
+    let auth = Arc::new(Auth::new(env.clone(), opaque, b"TODO: replace")?);
 
     let storage = Storage::new(env, auth.clone())?;
 

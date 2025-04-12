@@ -43,7 +43,6 @@ use uuid::Uuid;
 /// queries return a max of 255 records for each kind, always ordered by
 /// the objects' uuid v7s. you can specify a cursor for each kind on a
 /// parent, so that you can query starting at item 255+.
-#[derive(Clone)]
 pub struct Storage {
     /// DB env
     env: Arc<Environment>,
@@ -56,11 +55,11 @@ pub struct Storage {
     ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
     object_db: Arc<Database<'static>>,
 
-    auth: Auth,
+    auth: Arc<Auth>,
 }
 
 impl Storage {
-    pub fn new(env: Arc<Environment>, auth: Auth) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(env: Arc<Environment>, auth: Arc<Auth>) -> Result<Self, Box<dyn std::error::Error>> {
         let object_db = Arc::new(Database::open(
             env.clone(),
             Some("object"),

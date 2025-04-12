@@ -32,7 +32,6 @@ impl CipherSuite for DefaultCipherSuite {
 
 pub const MAX_USERNAME_LEN: u8 = 255;
 
-#[derive(Clone)]
 pub struct Auth {
     /// DB env
     env: Arc<Environment>,

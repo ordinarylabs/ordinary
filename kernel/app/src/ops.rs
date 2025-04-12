@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -5,7 +7,7 @@ use axum::response::IntoResponse;
 
 #[axum::debug_handler]
 pub async fn registration_start(
-    State(state): State<crate::State>,
+    State(state): State<Arc<crate::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.registration_start(body) {
@@ -19,7 +21,7 @@ pub async fn registration_start(
 
 #[axum::debug_handler]
 pub async fn registration_finish(
-    State(state): State<crate::State>,
+    State(state): State<Arc<crate::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.registration_finish(body) {
@@ -32,7 +34,10 @@ pub async fn registration_finish(
 }
 
 #[axum::debug_handler]
-pub async fn login_start(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn login_start(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.auth.login_start(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -43,7 +48,10 @@ pub async fn login_start(State(state): State<crate::State>, body: Bytes) -> impl
 }
 
 #[axum::debug_handler]
-pub async fn login_finish(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn login_finish(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.auth.login_finish(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -54,7 +62,10 @@ pub async fn login_finish(State(state): State<crate::State>, body: Bytes) -> imp
 }
 
 #[axum::debug_handler]
-pub async fn access_get(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn access_get(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.auth.access_get(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -65,7 +76,10 @@ pub async fn access_get(State(state): State<crate::State>, body: Bytes) -> impl 
 }
 
 #[axum::debug_handler]
-pub async fn group_create(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn group_create(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.auth.group_create(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -76,7 +90,10 @@ pub async fn group_create(State(state): State<crate::State>, body: Bytes) -> imp
 }
 
 #[axum::debug_handler]
-pub async fn group_assign(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn group_assign(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.auth.group_assign(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -87,7 +104,10 @@ pub async fn group_assign(State(state): State<crate::State>, body: Bytes) -> imp
 }
 
 #[axum::debug_handler]
-pub async fn storage_put(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn storage_put(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.storage.put(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -98,7 +118,10 @@ pub async fn storage_put(State(state): State<crate::State>, body: Bytes) -> impl
 }
 
 #[axum::debug_handler]
-pub async fn storage_query(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn storage_query(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.storage.query(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -109,7 +132,10 @@ pub async fn storage_query(State(state): State<crate::State>, body: Bytes) -> im
 }
 
 #[axum::debug_handler]
-pub async fn storage_delete(State(state): State<crate::State>, body: Bytes) -> impl IntoResponse {
+pub async fn storage_delete(
+    State(state): State<Arc<crate::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.storage.storage_delete(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -121,7 +147,7 @@ pub async fn storage_delete(State(state): State<crate::State>, body: Bytes) -> i
 
 #[axum::debug_handler]
 pub async fn execute(
-    State(state): State<crate::State>,
+    State(state): State<Arc<crate::AppState>>,
     Path(plugin_name): Path<String>,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -140,7 +166,7 @@ pub async fn execute(
 
 #[axum::debug_handler]
 pub async fn process(
-    State(state): State<crate::State>,
+    State(state): State<Arc<crate::AppState>>,
     Path(template_name): Path<String>,
     body: Bytes,
 ) -> impl IntoResponse {

@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use ordinary::Kernel;
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -10,8 +11,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    Start,
-    Spawn { config: Option<String> },
+    Start { kernel_config: Option<String> },
+    Spawn { app_config: Option<String> },
 }
 
 #[tokio::main]
@@ -19,11 +20,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
-        Commands::Start => {
-            ordinary::start().await?;
+        Commands::Start { kernel_config } => {
+            let kernel = Kernel::new(kernel_config.clone())?;
+            kernel.start().await?;
         }
-        Commands::Spawn { config } => {
-            println!("test: {config:?}");
+        Commands::Spawn { app_config } => {
+            println!("test: sup");
         }
     };
 
