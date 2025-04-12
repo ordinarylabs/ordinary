@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use ordinary::Kernel;
+use ordinary::{Kernel, KernelConfig};
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -11,8 +11,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    Start { kernel_config: Option<String> },
-    Spawn { app_config: Option<String> },
+    Start { config: Option<String> },
+    Deploy { config: String },
+    Kill { app: String },
+    Install { plugin: String, app: String },
+    Upload { template: String, app: String },
 }
 
 #[tokio::main]
@@ -20,12 +23,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
-        Commands::Start { kernel_config } => {
-            let kernel = Kernel::new(kernel_config.clone())?;
+        Commands::Start { config } => {
+            let kernel = match config {
+                Some(config) => {
+                    let config = std::fs::read_to_string(config)?;
+                    let config: KernelConfig = toml::from_str(&config)?;
+
+                    Kernel::new(config)?
+                }
+                None => Kernel::new(KernelConfig {})?,
+            };
+
             kernel.start().await?;
         }
-        Commands::Spawn { app_config } => {
-            println!("test: sup");
+
+        Commands::Deploy { config } => {
+            println!("deploy app with {config}");
+        }
+        Commands::Kill { app } => {
+            println!("kill {app}");
+        }
+        Commands::Install { plugin, app } => {
+            println!("install {plugin} for {app}");
+        }
+        Commands::Upload { template, app } => {
+            println!("upload {template} for {app}");
         }
     };
 

@@ -26,7 +26,9 @@ pub struct App {
 }
 
 #[derive(Deserialize)]
-pub struct AppConfig {}
+pub struct AppConfig {
+    pub name: String,
+}
 
 struct AppState {
     auth: Arc<Auth>,
@@ -37,13 +39,7 @@ struct AppState {
 }
 
 impl App {
-    pub fn new(config: Option<String>) -> Result<App, Box<dyn std::error::Error>> {
-        let config: AppConfig = match config {
-            Some(c) => toml::from_str(&c)?,
-            // default
-            None => AppConfig {},
-        };
-
+    pub fn new(config: AppConfig) -> Result<App, Box<dyn std::error::Error>> {
         let mut rng = OsRng;
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
 
@@ -73,6 +69,10 @@ impl App {
             }),
         })
     }
+
+    pub fn insert_plugin(&self, plugin: Plugin) {}
+
+    pub fn insert_template(&self, template: Template) {}
 
     pub async fn start(
         &self,

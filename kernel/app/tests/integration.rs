@@ -5,13 +5,15 @@ use tokio::net::TcpListener;
 
 use stewball::{StorageClient, cbwaw::AuthClient};
 
-use skyhook::{self, App};
+use skyhook::{self, App, AppConfig};
 
 async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
-    let app = App::new(None)?;
+    let app = App::new(AppConfig {
+        name: "test".into(),
+    })?;
 
     tokio::spawn(async move {
         app.start("./", listener).await.unwrap();

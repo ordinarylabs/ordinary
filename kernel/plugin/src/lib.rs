@@ -4,16 +4,16 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Engine, Extern, Linker, Memory, MemoryType, Module, Store,
 };
 
 use saferlmdb::{
-    self as lmdb, put, Database, DatabaseOptions, EnvBuilder, Environment, ReadTransaction,
-    WriteTransaction,
+    self as lmdb, Database, DatabaseOptions, EnvBuilder, Environment, ReadTransaction,
+    WriteTransaction, put,
 };
 
 #[inline(always)]
@@ -77,11 +77,17 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 /// - kv_store_delete
 #[derive(Clone)]
 pub struct Plugin {
+    pub name: String,
+
     module: Module,
     engine: Engine,
 
     env: Arc<Environment>,
 
+    /// ?? unsure if this is necessary. probably better
+    /// ?? to only have to manage one `env` per app, and
+    /// ?? with only the one kind of storage structure
+    ///
     /// dedicated KV store that is only accessible
     /// from this plugin, and is isolated from the primary
     /// storage mechanism.
@@ -119,6 +125,8 @@ impl Plugin {
         )?);
 
         Ok(Self {
+            name: name.into(),
+
             module,
             engine,
 
