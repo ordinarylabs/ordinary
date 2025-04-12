@@ -20,6 +20,8 @@ use stewball::{
     saferlmdb::{self, EnvBuilder},
 };
 
+use parking_lot::RwLock;
+
 pub struct App {
     pub config: AppConfig,
     state: Arc<AppState>,
@@ -34,8 +36,20 @@ struct AppState {
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
-    plugins: BTreeMap<String, Plugin>,
-    templates: BTreeMap<String, Template>,
+    plugins: Arc<RwLock<BTreeMap<String, Plugin>>>,
+    templates: Arc<RwLock<BTreeMap<String, Template>>>,
+}
+
+impl AppState {
+    pub fn insert_plugin(&self, plugin: Plugin) {
+        let mut plugins = self.plugins.write();
+        plugins.insert(plugin.name.clone(), plugin);
+    }
+
+    pub fn insert_template(&self, template: Template) {
+        let mut templates = self.templates.write();
+        templates.insert(template.name.clone(), template);
+    }
 }
 
 impl App {
@@ -64,15 +78,19 @@ impl App {
                 auth,
                 monitor: Arc::new(Monitor {}),
                 storage,
-                plugins: BTreeMap::new(),
-                templates: BTreeMap::new(),
+                plugins: Arc::new(RwLock::new(BTreeMap::new())),
+                templates: Arc::new(RwLock::new(BTreeMap::new())),
             }),
         })
     }
 
-    pub fn insert_plugin(&self, plugin: Plugin) {}
+    pub fn insert_plugin(&self, plugin: Plugin) {
+        self.state.insert_plugin(plugin);
+    }
 
-    pub fn insert_template(&self, template: Template) {}
+    pub fn insert_template(&self, template: Template) {
+        self.state.insert_template(template);
+    }
 
     pub async fn start(
         &self,

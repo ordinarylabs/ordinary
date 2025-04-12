@@ -151,7 +151,9 @@ pub async fn execute(
     Path(plugin_name): Path<String>,
     body: Bytes,
 ) -> impl IntoResponse {
-    if let Some(plugin) = state.plugins.get(&plugin_name) {
+    let plugins = state.plugins.read();
+
+    if let Some(plugin) = plugins.get(&plugin_name) {
         match plugin.execute(&body.into()) {
             Ok(v) => return (StatusCode::OK, Bytes::copy_from_slice(&v)),
             Err(e) => {
@@ -170,7 +172,9 @@ pub async fn process(
     Path(template_name): Path<String>,
     body: Bytes,
 ) -> impl IntoResponse {
-    if let Some(template) = state.templates.get(&template_name) {
+    let templates = state.templates.read();
+
+    if let Some(template) = templates.get(&template_name) {
         match template.process(body.into()) {
             Ok(v) => return (StatusCode::OK, Bytes::copy_from_slice(&v)),
             Err(e) => {

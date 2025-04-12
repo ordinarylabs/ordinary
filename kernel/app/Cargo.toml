@@ -34,6 +34,7 @@ serde = { version = "1.0.215", features = ["derive"] }
 rand = { workspace = true }
 hyper = { version = "1.5.1", features = ["client"] }
 toml = "0.8.20"
+parking_lot.workspace = true
 
 [dev-dependencies]
 tower = { version = "0.5.1", features = ["util"] }
