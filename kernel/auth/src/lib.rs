@@ -20,6 +20,8 @@ pub mod login;
 pub mod registration;
 pub mod token;
 
+use totp_rs::{Algorithm, Secret, TOTP};
+
 pub struct DefaultCipherSuite;
 
 impl CipherSuite for DefaultCipherSuite {
@@ -32,7 +34,15 @@ impl CipherSuite for DefaultCipherSuite {
 
 pub const MAX_USERNAME_LEN: u8 = 255;
 
+pub struct AuthConfig {
+    // todo: make these private
+    pub name: String,
+    pub token_hmac_key: &'static [u8],
+}
+
 pub struct Auth {
+    config: AuthConfig,
+
     /// DB env
     env: Arc<Environment>,
 
@@ -46,7 +56,6 @@ pub struct Auth {
     /// user_uuid -> state
     auth_state: Arc<Mutex<BTreeMap<[u8; 16], Vec<u8>>>>,
 
-    token_key: &'static [u8],
     opaque: ServerSetup<DefaultCipherSuite>,
 }
 
@@ -54,7 +63,7 @@ impl Auth {
     pub fn new(
         env: Arc<Environment>,
         opaque: ServerSetup<DefaultCipherSuite>,
-        token_key: &'static [u8],
+        config: AuthConfig,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let auth_state = Arc::new(Mutex::new(BTreeMap::new()));
 
@@ -73,9 +82,10 @@ impl Auth {
         )?);
 
         Ok(Self {
+            config,
+
             env,
             opaque,
-            token_key,
             auth_state,
             user_db,
             group_db,
@@ -110,6 +120,12 @@ impl Auth {
         let uuid = Uuid::new_v4();
         let user_uuid = uuid.as_bytes();
 
+        let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
+
+        // todo: set up server-side encryption mechanism for securely storing
+        // todo: the `totp_mfa_secret`. will probably just use a "server_key"
+        // todo: on the `AuthConfig` or something
+
         password_file.splice(0..0, user_uuid.iter().cloned());
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -126,6 +142,9 @@ impl Auth {
         }
 
         txn.commit()?;
+
+        // todo: send back an encrypted TOTP secret (encrypted with ChaCha20Poly1305)
+        // todo: and the public key for the one-time generated X25519 keypair.
 
         Ok(())
     }
@@ -175,6 +194,9 @@ impl Auth {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
+        // todo: also generate_current the `totp_mfa_secret` and compare against the code
+        // todo: sent in the request
+
         let user_uuid_password_file: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
         let user_uuid: [u8; 16] = user_uuid_password_file[0..16].try_into()?;
@@ -187,7 +209,7 @@ impl Auth {
                 &user_uuid,
                 &client_finish,
                 &server_start,
-                self.token_key,
+                self.config.token_hmac_key,
             )?;
             auth_state.remove(&user_uuid);
             drop(auth_state);
@@ -345,7 +367,7 @@ impl Auth {
         user_uuid: &[u8; 16],
         group_uuid: &[u8; 16],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        crate::token::gen_with_group(action, user_uuid, group_uuid, self.token_key)
+        crate::token::gen_with_group(action, user_uuid, group_uuid, self.config.token_hmac_key)
     }
 
     pub fn verify_token_with_group(
@@ -353,7 +375,7 @@ impl Auth {
         action: u8,
         token: &[u8],
     ) -> Result<([u8; 16], [u8; 16]), Box<dyn std::error::Error>> {
-        crate::token::verify_with_group(action, token, self.token_key)
+        crate::token::verify_with_group(action, token, self.config.token_hmac_key)
     }
 
     pub fn gen_token_without_group(
@@ -361,7 +383,7 @@ impl Auth {
         action: u8,
         user_uuid: &[u8; 16],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        crate::token::gen_without_group(action, user_uuid, self.token_key)
+        crate::token::gen_without_group(action, user_uuid, self.config.token_hmac_key)
     }
 
     pub fn verify_token_without_group(
@@ -369,7 +391,7 @@ impl Auth {
         action: u8,
         token: &[u8],
     ) -> Result<[u8; 16], Box<dyn std::error::Error>> {
-        crate::token::verify_without_group(action, token, self.token_key)
+        crate::token::verify_without_group(action, token, self.config.token_hmac_key)
     }
 }
 
@@ -414,6 +436,10 @@ impl AuthClient {
             return Err("username is too long".into());
         }
 
+        // todo: request needs to include a generated public X25519 key
+        // todo: and this function needs to return in a tuple the private
+        // todo: key, to be consumed by `totp_as_qr` function
+
         let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
 
         buf.put_u8(username_len as u8);
@@ -421,6 +447,37 @@ impl AuthClient {
         buf.put(&client_finish[..]);
 
         Ok(buf.into())
+    }
+
+    // ?? use X25519 + ChaCha20Poly1305 to encrypt the secret
+    pub fn totp_as_qr(
+        response: Bytes,
+        private_key: &[u8; 16],
+        app_name: String,
+        username: String,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        // todo: decrypt the payload to produce the secret
+        // todo: payload includes the public key for the ephemeral
+        // todo: x25519 keypair generated on the server
+
+        let totp = TOTP::new(
+            // !! choosing to be fine with SHA1 for now
+            // !! because many of the major MFA authenticator
+            // !! apps support SHA256 or SHA512
+            Algorithm::SHA1,
+            6,
+            1,
+            30,
+            // TODO: replace with real secret
+            Secret::Encoded("KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ".to_string())
+                .to_bytes()
+                .unwrap(),
+            Some(app_name),
+            username,
+        )?;
+
+        let qr_code = totp.get_qr_base64()?;
+        Ok(qr_code)
     }
 
     /// username_len.username.client_start
@@ -461,6 +518,8 @@ impl AuthClient {
             return Err("username is too long".into());
         }
 
+        // todo: include the MFA code in the request payload
+
         let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
 
         buf.put_u8(username_len as u8);
@@ -471,10 +530,10 @@ impl AuthClient {
     }
 
     pub fn decrypt_token(
-        payload: Bytes,
+        response: Bytes,
         session_key: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        crate::login::decrypt_token(&payload, session_key)
+        crate::login::decrypt_token(&response, session_key)
     }
 
     /// refresh_token.action?group

@@ -1,10 +1,14 @@
 use std::time::{Duration, SystemTime};
 
 use blake2::digest::{
-    generic_array::{typenum, GenericArray},
     FixedOutput, Mac,
+    generic_array::{GenericArray, typenum},
 };
 use bytes::{BufMut, Bytes, BytesMut};
+
+// ?? if we're going to facilitate home server auth
+// ?? a.k.a SSO, then we're gonna need to add an "issuer"
+// ?? field as well. can be done later.
 
 /// 73 bytes
 ///
@@ -20,6 +24,7 @@ pub fn gen_with_group(
     group_uuid: &[u8; 16],
     key: &[u8],
 ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    // todo: token lifetime needs to be configurable
     match SystemTime::now().checked_add(Duration::from_secs(60 * 60 * 24)) {
         Some(tmrw) => {
             let exp_as_bytes = tmrw

@@ -22,4 +22,5 @@ parking_lot = { workspace = true }
 rand = { workspace = true }
 saferlmdb = { workspace = true }
 serde = { workspace = true }
+totp-rs = { version = "5.7.0", features = ["qr", "gen_secret"] }
 uuid = { workspace = true }

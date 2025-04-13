@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use saferlmdb::EnvBuilder;
 
-use cbwaw::{Auth, AuthClient};
+use cbwaw::{Auth, AuthClient, AuthConfig};
 use stewball::{
     QueryResult, Storage, StorageClient,
     cbwaw::{DefaultCipherSuite, OsRng, ServerSetup},
@@ -26,7 +26,14 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
-    let auth = Arc::new(Auth::new(env.clone(), opaque, b"TODO: replace")?);
+    let auth = Arc::new(Auth::new(
+        env.clone(),
+        opaque,
+        AuthConfig {
+            name: "test".into(),
+            token_hmac_key: b"test",
+        },
+    )?);
 
     let storage = Storage::new(env, auth.clone())?;
 
