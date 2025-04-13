@@ -39,7 +39,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .bytes()
         .await?;
 
-    let reg_finish_req =
+    let (private_key, reg_finish_req) =
         AuthClient::registration_finish_req(b"username", b"password", &state, &reg_start_res)?;
 
     client

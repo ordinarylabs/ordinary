@@ -24,3 +24,4 @@ saferlmdb = { workspace = true }
 serde = { workspace = true }
 totp-rs = { version = "5.7.0", features = ["qr", "gen_secret"] }
 uuid = { workspace = true }
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }

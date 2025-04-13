@@ -31,6 +31,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         opaque,
         AuthConfig {
             name: "test".into(),
+            storage_key: [0u8; 32],
             token_hmac_key: b"test",
         },
     )?);
@@ -42,7 +43,8 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let res = auth.registration_start(req)?;
 
     // registration finish
-    let req = AuthClient::registration_finish_req(b"username", b"password", &state, &res)?;
+    let (private_key, req) =
+        AuthClient::registration_finish_req(b"username", b"password", &state, &res)?;
     auth.registration_finish(req)?;
 
     // login start

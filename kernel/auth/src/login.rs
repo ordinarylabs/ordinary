@@ -1,11 +1,11 @@
 use blake2::{
-    digest::{Update, VariableOutput},
     Blake2bVar,
+    digest::{Update, VariableOutput},
 };
 use bytes::Bytes;
 use chacha20poly1305::{
-    aead::{Aead, AeadCore, KeyInit},
     XChaCha20Poly1305, XNonce,
+    aead::{Aead, AeadCore, KeyInit},
 };
 use opaque_ke::{
     ClientLogin, ClientLoginFinishParameters, CredentialFinalization, CredentialRequest,
@@ -13,7 +13,7 @@ use opaque_ke::{
 };
 use rand::rngs::OsRng;
 
-use crate::{token, DefaultCipherSuite};
+use crate::{DefaultCipherSuite, token};
 
 /// (state, message)
 pub fn server_start(
@@ -58,6 +58,7 @@ pub fn server_finish(
 
     let mut key = [0u8; 32];
 
+    // session key is hashed down to 32 bytes from 64 bytes
     let mut hasher = Blake2bVar::new(32).unwrap();
     hasher.update(&finish_result.session_key);
     hasher.finalize_variable(&mut key).unwrap();

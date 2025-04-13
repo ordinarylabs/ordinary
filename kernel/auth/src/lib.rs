@@ -2,7 +2,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bytes::{BufMut, Bytes, BytesMut};
+use chacha20poly1305::{
+    XChaCha20Poly1305, XNonce,
+    aead::{Aead, AeadCore, KeyInit},
+};
 use parking_lot::Mutex;
+use x25519_dalek::{EphemeralSecret, PublicKey, StaticSecret};
 
 use saferlmdb::{
     self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
@@ -37,6 +42,7 @@ pub const MAX_USERNAME_LEN: u8 = 255;
 pub struct AuthConfig {
     // todo: make these private
     pub name: String,
+    pub storage_key: [u8; 32],
     pub token_hmac_key: &'static [u8],
 }
 
@@ -46,7 +52,8 @@ pub struct Auth {
     /// DB env
     env: Arc<Environment>,
 
-    /// username -> user_uuid.password_file
+    /// username -> user_uuid.encrypted_mfa_secret.password_file
+    /// [u8..255] -> [u8; 16],[u8; 20][u8; 16][u8; 24],[u8; 192]
     user_db: Arc<Database<'static>>,
 
     /// (object_uuid | user_uuid).group_id.action -> []
@@ -105,15 +112,17 @@ impl Auth {
         crate::registration::server_start(&self.opaque, &username, &client_start)
     }
 
-    /// (username, client_finish)
-    pub fn registration_finish(&self, payload: Bytes) -> Result<(), Box<dyn std::error::Error>> {
+    /// (username, public_key, client_finish)
+    pub fn registration_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let username_len = payload[0];
         if username_len > payload.len() as u8 - 2 {
             return Err("invalid format".into());
         }
 
         let username = payload[1..(username_len as usize) + 1].to_vec();
-        let client_finish = payload[username_len as usize + 1..].to_vec();
+        let public_key: [u8; 32] =
+            payload[(username_len as usize) + 1..(username_len as usize) + 33].try_into()?;
+        let client_finish = payload[username_len as usize + 33..].to_vec();
 
         let mut password_file = crate::registration::server_finish(&client_finish)?;
 
@@ -122,10 +131,14 @@ impl Auth {
 
         let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
-        // todo: set up server-side encryption mechanism for securely storing
-        // todo: the `totp_mfa_secret`. will probably just use a "server_key"
-        // todo: on the `AuthConfig` or something
+        let cipher = XChaCha20Poly1305::new(&self.config.storage_key.into());
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
+        let mut encrypted_totp_mfa_secret =
+            cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
+        encrypted_totp_mfa_secret.extend_from_slice(&nonce);
+
+        password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
         password_file.splice(0..0, user_uuid.iter().cloned());
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -143,10 +156,19 @@ impl Auth {
 
         txn.commit()?;
 
-        // todo: send back an encrypted TOTP secret (encrypted with ChaCha20Poly1305)
-        // todo: and the public key for the one-time generated X25519 keypair.
+        let public_key = PublicKey::from(public_key);
+        let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
 
-        Ok(())
+        let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
+
+        let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
+        // ?? because shared secret is ephemeral, a null nonce might be worth considering
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+        let mut encrypted_secret = cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
+        encrypted_secret.extend_from_slice(&nonce);
+
+        Ok(Bytes::from(encrypted_secret))
     }
 
     /// (username, client_start)
@@ -162,16 +184,12 @@ impl Auth {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let user_uuid_password_file: &[u8] = access.get(&self.user_db.clone(), &username)?;
+        let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
-        let (state, message) = crate::login::server_start(
-            &self.opaque,
-            &username,
-            &user_uuid_password_file[16..],
-            &client_start,
-        )?;
+        let (state, message) =
+            crate::login::server_start(&self.opaque, &username, &user_record[76..], &client_start)?;
 
-        let user_uuid: [u8; 16] = user_uuid_password_file[0..16].try_into()?;
+        let user_uuid: [u8; 16] = user_record[0..16].try_into()?;
         drop(access);
 
         let mut auth_state = self.auth_state.lock();
@@ -194,12 +212,27 @@ impl Auth {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        // todo: also generate_current the `totp_mfa_secret` and compare against the code
-        // todo: sent in the request
+        let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
-        let user_uuid_password_file: &[u8] = access.get(&self.user_db.clone(), &username)?;
+        let mfa_code = TOTP::new(
+            // !! choosing to be fine with SHA1 for now
+            // !! because many of the major MFA authenticator
+            // !! apps support SHA256 or SHA512
+            Algorithm::SHA1,
+            6,
+            1,
+            30,
+            Secret::Raw(user_record[16..76].to_vec())
+                .to_bytes()
+                .unwrap(),
+            Some(self.config.name.clone()),
+            std::str::from_utf8(&username)?.to_string(),
+        )?
+        .generate_current()?;
 
-        let user_uuid: [u8; 16] = user_uuid_password_file[0..16].try_into()?;
+        println!("{mfa_code}");
+
+        let user_uuid: [u8; 16] = user_record[0..16].try_into()?;
         drop(access);
 
         let mut auth_state = self.auth_state.lock();
@@ -427,7 +460,7 @@ impl AuthClient {
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    ) -> Result<([u8; 32], Bytes), Box<dyn std::error::Error>> {
         let client_finish =
             crate::registration::client_finish(password, client_state, server_message)?;
 
@@ -436,17 +469,19 @@ impl AuthClient {
             return Err("username is too long".into());
         }
 
-        // todo: request needs to include a generated public X25519 key
-        // todo: and this function needs to return in a tuple the private
-        // todo: key, to be consumed by `totp_as_qr` function
+        let static_secret = StaticSecret::random_from_rng(OsRng);
+        let public_key = PublicKey::from(&static_secret);
+
+        let private_key = *static_secret.as_bytes();
 
         let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
 
         buf.put_u8(username_len as u8);
         buf.put(&username[..]);
+        buf.put(&public_key.as_bytes()[..]);
         buf.put(&client_finish[..]);
 
-        Ok(buf.into())
+        Ok((private_key, buf.into()))
     }
 
     // ?? use X25519 + ChaCha20Poly1305 to encrypt the secret

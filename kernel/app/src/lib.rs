@@ -78,6 +78,7 @@ impl App {
             opaque,
             AuthConfig {
                 name: config.name.clone(),
+                storage_key: [0u8; 32], // TODO: replace
                 token_hmac_key: b"TODO: replace",
             },
         )?);
