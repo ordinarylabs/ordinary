@@ -6,6 +6,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::routing::put;
 
+use stewball::StorageConfig;
 use stewball::cbwaw::AuthConfig;
 use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
@@ -82,7 +83,14 @@ impl App {
                 token_hmac_key: b"TODO: replace",
             },
         )?);
-        let storage = Arc::new(stewball::Storage::new(env, auth.clone())?);
+
+        let storage = Arc::new(stewball::Storage::new(
+            env,
+            auth.clone(),
+            StorageConfig {
+                name: config.name.clone(),
+            },
+        )?);
 
         Ok(App {
             config,

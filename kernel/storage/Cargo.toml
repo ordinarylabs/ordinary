@@ -20,4 +20,5 @@ cbwaw = { workspace = true }
 opaque-ke = { workspace = true }
 parking_lot = { workspace = true }
 saferlmdb = { workspace = true }
+serde.workspace = true
 uuid = { workspace = true }

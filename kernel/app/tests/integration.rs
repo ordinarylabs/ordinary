@@ -112,7 +112,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .bytes()
         .await?;
 
-    // put an object that is a child of your user
+    // put an item that is a child of your user
     let storage_put_req = StorageClient::put_req(
         &rw_access_token,
         &user_uuid, // user uuid
@@ -120,7 +120,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         &[1, 2, 3, 4, 5],
     )?;
 
-    let object_uuid: [u8; 16] = client
+    let item_uuid: [u8; 16] = client
         .put(format!("http://{addr}/storage_put"))
         .body(storage_put_req)
         .send()
@@ -155,7 +155,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
     // query your user
     let storage_query_req = StorageClient::query_req(
         &read_access_token,
-        vec![(&user_uuid, vec![(1, Some(&object_uuid))])],
+        vec![(&user_uuid, vec![(1, Some(&item_uuid))])],
     )?;
     let query_result = client
         .put(format!("http://{addr}/storage_query"))
@@ -169,24 +169,19 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let decoded = StorageClient::decode_query(&query_result);
 
     // check
-    let mut check_objects = BTreeMap::new();
-    let mut check_object_map = BTreeMap::new();
-    let mut check_nested_object_list = vec![];
+    let mut check_items = BTreeMap::new();
+    let mut check_item_map = BTreeMap::new();
+    let mut check_nested_item_list = vec![];
 
-    check_nested_object_list.push((object_uuid, vec![1, 2, 3, 4, 5]));
+    check_nested_item_list.push((item_uuid, vec![1, 2, 3, 4, 5]));
 
-    check_object_map.insert(1, check_nested_object_list);
-    check_objects.insert(user_uuid, check_object_map);
+    check_item_map.insert(1, check_nested_item_list);
+    check_items.insert(user_uuid, check_item_map);
 
-    assert_eq!(
-        decoded,
-        stewball::QueryResult {
-            objects: check_objects
-        }
-    );
+    assert_eq!(decoded, stewball::QueryResult { items: check_items });
 
     let storage_delete_req =
-        StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &object_uuid)?;
+        StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &item_uuid)?;
     client
         .put(format!("http://{addr}/storage_delete"))
         .body(storage_delete_req)

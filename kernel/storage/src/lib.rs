@@ -12,11 +12,11 @@ use bitcode::{Decode, Encode};
 // TODO: the structure is simple enough to not
 // TODO: need it.
 // ?? max response size for each kind is 255
-// !! [parent_uuid: 16][kind_count 1]([kind 1][object_count 1]([object_uuid 16][content len][content ..]))
+// !! [parent_uuid: 16][kind_count 1]([kind 1][item_count 1]([item_uuid 16][content len][content ..]))
 #[derive(Encode, Decode, PartialEq, Debug)]
 pub struct QueryResult {
-    /// parent_uuid -> kind -> (object_uuid, value)
-    pub objects: BTreeMap<[u8; 16], BTreeMap<u8, Vec<([u8; 16], Vec<u8>)>>>,
+    /// parent_uuid -> kind -> (item_uuid, value)
+    pub items: BTreeMap<[u8; 16], BTreeMap<u8, Vec<([u8; 16], Vec<u8>)>>>,
 }
 
 pub use bytes;
@@ -26,7 +26,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::Auth;
 
 pub use saferlmdb;
+use serde::Deserialize;
 use uuid::Uuid;
+
+#[derive(Deserialize)]
+pub struct StorageConfig {
+    pub name: String,
+}
 
 /// storage format:
 /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
@@ -34,14 +40,14 @@ use uuid::Uuid;
 ///    
 /// each record takes up at least 33 bytes in the storage DB
 /// and at least 33 bytes in the permissions DB (minimum of one
-/// permission group record for each object in the storage DB).
+/// permission group record for each item in the storage DB).
 ///
 /// max set of distinct "kinds" in an instance/app
 /// is 128 (LSB is used for optional cursor flag). a House or Car would
 /// be an example of a "kind."
 ///
 /// queries return a max of 255 records for each kind, always ordered by
-/// the objects' uuid v7s. you can specify a cursor for each kind on a
+/// the items' uuid v7s. you can specify a cursor for each kind on a
 /// parent, so that you can query starting at item 255+.
 pub struct Storage {
     /// DB env
@@ -53,23 +59,29 @@ pub struct Storage {
     /// parent relationship:
     /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
     ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
-    object_db: Arc<Database<'static>>,
-
+    item_db: Arc<Database<'static>>,
     auth: Arc<Auth>,
+
+    config: StorageConfig,
 }
 
 impl Storage {
-    pub fn new(env: Arc<Environment>, auth: Arc<Auth>) -> Result<Self, Box<dyn std::error::Error>> {
-        let object_db = Arc::new(Database::open(
+    pub fn new(
+        env: Arc<Environment>,
+        auth: Arc<Auth>,
+        config: StorageConfig,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let item_db = Arc::new(Database::open(
             env.clone(),
-            Some("object"),
+            Some("item"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
         Ok(Self {
             env: env.clone(),
-            object_db,
+            item_db,
             auth,
+            config,
         })
     }
 
@@ -93,13 +105,13 @@ impl Storage {
         let kind = payload[89];
 
         let uuid = Uuid::now_v7();
-        let object_uuid = *uuid.as_bytes();
+        let item_uuid = *uuid.as_bytes();
 
         let mut key = [0u8; 33];
 
         key[0..16].copy_from_slice(&parent_uuid[..]);
         key[16] = kind;
-        key[17..33].copy_from_slice(&object_uuid[..]);
+        key[17..33].copy_from_slice(&item_uuid[..]);
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -117,8 +129,8 @@ impl Storage {
             // check the parent group for read/write permission
             self.auth.group_check_w(&access, &group_rule)?;
 
-            // define new read only rule for this object
-            group_rule[0..16].copy_from_slice(&object_uuid[..]);
+            // define new read only rule for this item
+            group_rule[0..16].copy_from_slice(&item_uuid[..]);
             group_rule[16..32].copy_from_slice(&group_uuid[..]);
             // read
             group_rule[32] = 1;
@@ -126,13 +138,13 @@ impl Storage {
             // make available to read for anyone in this group
             self.auth.group_put_rule(&mut access, &group_rule)?;
 
-            // insert object
-            access.put(&self.object_db, &key, &payload[90..], put::Flags::empty())?;
+            // insert item
+            access.put(&self.item_db, &key, &payload[90..], put::Flags::empty())?;
         }
 
         txn.commit()?;
 
-        Ok(Bytes::copy_from_slice(&object_uuid[..]))
+        Ok(Bytes::copy_from_slice(&item_uuid[..]))
     }
 
     pub fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
@@ -148,15 +160,15 @@ impl Storage {
             .verify_token_with_group(1, &payload[0..query_cursor])?;
 
         let mut query_result = QueryResult {
-            objects: BTreeMap::new(),
+            items: BTreeMap::new(),
         };
 
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let mut object_cursor = txn
-            .cursor(self.object_db.clone())
-            .expect("failed to create object cursor");
+        let mut item_cursor = txn
+            .cursor(self.item_db.clone())
+            .expect("failed to create item cursor");
 
         loop {
             if len == query_cursor {
@@ -185,44 +197,43 @@ impl Storage {
 
                 // todo: check the LSB on kind
                 if true {
-                    let object_uuid = &payload[query_cursor..query_cursor + 16];
+                    let item_uuid = &payload[query_cursor..query_cursor + 16];
                     query_cursor += 16;
-                    seek_key[17..33].copy_from_slice(&object_uuid[..]);
+                    seek_key[17..33].copy_from_slice(&item_uuid[..]);
                 }
 
-                let (mut object_key, mut object_value) =
-                    object_cursor.seek_range_k::<[u8; 33], [u8]>(&access, &seek_key)?;
+                let (mut item_key, mut item_value) =
+                    item_cursor.seek_range_k::<[u8; 33], [u8]>(&access, &seek_key)?;
 
                 loop {
-                    if object_key[16] != seek_key[16] {
+                    if item_key[16] != seek_key[16] {
                         break;
                     } else {
                         let mut group_rule = [0u8; 33];
 
-                        group_rule[0..16].copy_from_slice(&object_key[17..33]);
+                        group_rule[0..16].copy_from_slice(&item_key[17..33]);
                         group_rule[16..32].copy_from_slice(&group_uuid[..]);
                         group_rule[32] = 1;
 
                         if self.auth.group_check_c(&access, &group_rule).is_ok() {
-                            let object_map = query_result
-                                .objects
+                            let item_map = query_result
+                                .items
                                 .entry(parent_uuid.try_into().expect("failed to convert"))
                                 .or_insert(BTreeMap::new());
 
-                            let nested_object_list =
-                                object_map.entry(object_key[16]).or_insert(vec![]);
+                            let nested_item_list = item_map.entry(item_key[16]).or_insert(vec![]);
 
-                            nested_object_list.push((
-                                object_key[17..33].try_into().expect("failed to convert"),
-                                object_value.to_vec(),
+                            nested_item_list.push((
+                                item_key[17..33].try_into().expect("failed to convert"),
+                                item_value.to_vec(),
                             ));
                         }
                     }
 
-                    match object_cursor.next::<[u8; 33], [u8]>(&access) {
+                    match item_cursor.next::<[u8; 33], [u8]>(&access) {
                         Ok((k, v)) => {
-                            object_key = k;
-                            object_value = v;
+                            item_key = k;
+                            item_value = v;
                         }
                         Err(_) => {
                             break;
@@ -253,13 +264,13 @@ impl Storage {
 
         let parent_uuid: [u8; 16] = payload[73..89].try_into()?;
         let kind = payload[89];
-        let object_uuid: [u8; 16] = payload[90..106].try_into()?;
+        let item_uuid: [u8; 16] = payload[90..106].try_into()?;
 
         let mut key = [0u8; 33];
 
         key[0..16].copy_from_slice(&parent_uuid[..]);
         key[16] = kind;
-        key[17..33].copy_from_slice(&object_uuid[..]);
+        key[17..33].copy_from_slice(&item_uuid[..]);
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -278,24 +289,24 @@ impl Storage {
             self.auth.group_check_w(&access, &group_rule)?;
 
             // set the base group rule for deletion
-            group_rule[0..16].copy_from_slice(&object_uuid[..]);
+            group_rule[0..16].copy_from_slice(&item_uuid[..]);
             group_rule[16..32].copy_from_slice(&group_uuid[..]);
 
             // read
             group_rule[32] = 1;
-            // delete read rule for object
+            // delete read rule for item
             self.auth.group_del_rule(&mut access, &group_rule)?;
 
             // read/write
             group_rule[32] = 0;
-            // delete read/write rule for object
+            // delete read/write rule for item
             match self.auth.group_del_rule(&mut access, &group_rule) {
                 Ok(_) => (),
                 Err(_) => (),
             };
 
-            // delete object
-            access.del_key(&self.object_db, &key)?;
+            // delete item
+            access.del_key(&self.item_db, &key)?;
         }
 
         txn.commit()?;
@@ -307,7 +318,7 @@ impl Storage {
 pub struct StorageClient {}
 
 impl StorageClient {
-    /// put[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.object]
+    /// put[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.item]
     /// - token
     ///     - action: 1 byte
     ///     - hmac: 32 bytes
@@ -317,15 +328,15 @@ impl StorageClient {
     /// - h
     ///     - parent: 16 bytes
     ///     - kind: 1 byte (max 128 entities)
-    /// - object:
-    ///     - object: ..
+    /// - item:
+    ///     - item: ..
     pub fn put_req(
         access_token: &[u8],
 
         parent_uuid: &[u8; 16],
         kind: u8,
 
-        object: &[u8],
+        item: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut buf = BytesMut::new();
 
@@ -334,12 +345,12 @@ impl StorageClient {
         buf.put(&parent_uuid[..]);
         buf.put_u8(kind);
 
-        buf.put(object);
+        buf.put(item);
 
         Ok(buf.into())
     }
 
-    /// [parent][kind count]([kind][opt object cursor])
+    /// [parent][kind count]([kind][opt item cursor])
     pub fn query_req(
         token: &[u8],
         query: Vec<(&[u8; 16], Vec<(u8, Option<&[u8; 16]>)>)>,
@@ -363,8 +374,8 @@ impl StorageClient {
 
             buf.put_u8(kinds.len() as u8);
 
-            for (kind, object_uuid) in kinds {
-                if let Some(obj_cursor) = object_uuid {
+            for (kind, item_uuid) in kinds {
+                if let Some(obj_cursor) = item_uuid {
                     // todo: flip LSB on kind
                     buf.put_u8(kind);
                     buf.put(&obj_cursor[..]);
@@ -381,7 +392,7 @@ impl StorageClient {
         bitcode::decode(bytes).unwrap()
     }
 
-    /// delete[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.object]
+    /// delete[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.item]
     /// - token
     ///     - action: 1 byte
     ///     - hmac: 32 bytes
@@ -391,13 +402,13 @@ impl StorageClient {
     /// - h
     ///     - parent: 16 bytes
     ///     - kind: 1 byte (max 128 entities)
-    /// - object:
-    ///     - object: ..
+    /// - item:
+    ///     - item: ..
     pub fn delete_req(
         access_token: &[u8],
         parent_uuid: &[u8; 16],
         kind: u8,
-        object_uuid: &[u8; 16],
+        item_uuid: &[u8; 16],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut buf = BytesMut::new();
 
@@ -405,7 +416,7 @@ impl StorageClient {
 
         buf.put(&parent_uuid[..]);
         buf.put_u8(kind);
-        buf.put(&object_uuid[..]);
+        buf.put(&item_uuid[..]);
 
         Ok(buf.into())
     }

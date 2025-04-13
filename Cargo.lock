@@ -2838,6 +2838,7 @@ dependencies = [
  "opaque-ke",
  "parking_lot",
  "saferlmdb",
+ "serde",
  "uuid",
 ]
 

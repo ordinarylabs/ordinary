@@ -5,7 +5,7 @@ use saferlmdb::EnvBuilder;
 
 use cbwaw::{Auth, AuthClient, AuthConfig};
 use stewball::{
-    QueryResult, Storage, StorageClient,
+    QueryResult, Storage, StorageClient, StorageConfig,
     cbwaw::{DefaultCipherSuite, OsRng, ServerSetup},
 };
 
@@ -36,7 +36,13 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?);
 
-    let storage = Storage::new(env, auth.clone())?;
+    let storage = Storage::new(
+        env,
+        auth.clone(),
+        StorageConfig {
+            name: "test".into(),
+        },
+    )?;
 
     // registration start
     let (state, req) = AuthClient::registration_start_req(b"username", b"password")?;
@@ -75,14 +81,14 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let req = AuthClient::access_get_req(&refresh_token, 0, Some(&group_uuid))?;
     let rw_access_token = auth.access_get(req)?;
 
-    // put an object that is a child of your user
+    // put an item that is a child of your user
     let req = StorageClient::put_req(
         &rw_access_token,
         &user_uuid, // user uuid
         1,          // kind
         &[1, 2, 3, 4, 5],
     )?;
-    let object_uuid: [u8; 16] = storage.put(req)?[..].try_into().expect("failed to convert");
+    let item_uuid: [u8; 16] = storage.put(req)?[..].try_into().expect("failed to convert");
 
     // assign the user read access to the group
     let req = AuthClient::group_assign_req(&rw_access_token, &user_uuid, 1, 0)?;
@@ -95,7 +101,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     // query your user
     let req = StorageClient::query_req(
         &read_access_token,
-        vec![(&user_uuid, vec![(1, Some(&object_uuid))])],
+        vec![(&user_uuid, vec![(1, Some(&item_uuid))])],
     )?;
     let query_result = storage.query(req)?;
 
@@ -103,23 +109,18 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let decoded = StorageClient::decode_query(&query_result);
 
     // check
-    let mut check_objects = BTreeMap::new();
-    let mut check_object_map = BTreeMap::new();
-    let mut check_nested_object_list = vec![];
+    let mut check_items = BTreeMap::new();
+    let mut check_item_map = BTreeMap::new();
+    let mut check_nested_item_list = vec![];
 
-    check_nested_object_list.push((object_uuid, vec![1, 2, 3, 4, 5]));
+    check_nested_item_list.push((item_uuid, vec![1, 2, 3, 4, 5]));
 
-    check_object_map.insert(1, check_nested_object_list);
-    check_objects.insert(user_uuid, check_object_map);
+    check_item_map.insert(1, check_nested_item_list);
+    check_items.insert(user_uuid, check_item_map);
 
-    assert_eq!(
-        decoded,
-        QueryResult {
-            objects: check_objects
-        }
-    );
+    assert_eq!(decoded, QueryResult { items: check_items });
 
-    let req = StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &object_uuid)?;
+    let req = StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &item_uuid)?;
     storage.storage_delete(req)?;
 
     Ok(())
