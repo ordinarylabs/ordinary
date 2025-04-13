@@ -210,7 +210,8 @@ impl Auth {
         }
 
         let username = bytes[1..(username_len as usize) + 1].to_vec();
-        let client_finish = bytes[username_len as usize + 1..].to_vec();
+        let mfa_code_bytes = &bytes[(username_len as usize) + 1..(username_len as usize) + 7];
+        let client_finish = bytes[username_len as usize + 7..].to_vec();
 
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
@@ -236,7 +237,9 @@ impl Auth {
         )?
         .generate_current()?;
 
-        println!("{mfa_code}");
+        if mfa_code.as_bytes() != mfa_code_bytes {
+            return Err("mfa codes do not match".into());
+        }
 
         let user_uuid: [u8; 16] = user_record[0..16].try_into()?;
         drop(access);
@@ -490,7 +493,6 @@ impl AuthClient {
         Ok((private_key, buf.into()))
     }
 
-    // ?? use X25519 + ChaCha20Poly1305 to encrypt the secret
     pub fn decrypt_totp_mfa(
         response: Bytes,
         private_key: [u8; 32],
@@ -563,12 +565,11 @@ impl AuthClient {
             return Err("username is too long".into());
         }
 
-        println!("{mfa_code}");
-
         let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
 
         buf.put_u8(username_len as u8);
         buf.put(username);
+        buf.put(mfa_code.as_bytes());
         buf.put(&client_finish[..]);
 
         Ok((buf.into(), session_key))
