@@ -1,10 +1,10 @@
-# Kernel
+# Ordinary
 
-The Kernel encapsulates all of the modular units necessary to run a collection of applications on a single node.
+The framework encapsulates all of the modular units necessary to run a collection of applications on a single node.
 
 ## CLI
 
-`/core` contains the CLI and core Kernel code. The Kernel runs as an HTTP server that can be used to "spawn" applications.
+`/core` contains the CLI and core framework code. The framework runs as an HTTP server that can be used to "spawn" applications.
 
 ### Development
 

@@ -9,7 +9,7 @@ Many apps on a single node; single app across many nodes.
 Distributable graph storage with a data structure purpose-built to feed templates and plugins.
 
 ```sh
-| node/kernel 💻
+| node 💻
     | apps 🕸️
         | auth 🔐
         | storage 💾
@@ -18,11 +18,11 @@ Distributable graph storage with a data structure purpose-built to feed template
         | monitor 📊
 ```
 
-### Kernel
+### Framework
 
-The kernel facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes.
+The framework facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes.
 
-The kernel is started on a host machine and then exposes interactions via an HTTP server.
+The framework is started on a host machine and then exposes interactions via an HTTP server.
 
 ### Apps
 
