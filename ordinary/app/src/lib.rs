@@ -123,6 +123,13 @@ impl App {
             .route("/registration_finish", put(ops::registration_finish))
             .route("/login_start", put(ops::login_start))
             .route("/login_finish", put(ops::login_finish))
+            // todo: should have a "/register_identity", "/get_identity_access"
+            // todo: for using 'home server' login and configuration.
+            // ?? 'home server' registration means that they can charge your
+            // ?? server instance instead of you needing to set up new payment
+            // ?? details and separate login on their server. it also means that
+            // ?? your sensitive authentication (password/mfa) is only ever negotiated
+            // ?? with a server you trust or control.
             .route("/access_get", put(ops::access_get))
             .route("/group_create", put(ops::group_create))
             .route("/group_assign", put(ops::group_assign))
