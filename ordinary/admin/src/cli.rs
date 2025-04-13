@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use ordinary::{Kernel, KernelConfig};
+use ordinary::{Admin, AdminConfig};
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -26,17 +26,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match &cli.command {
         Commands::Start { config } => {
-            let kernel = match config {
+            let admin = match config {
                 Some(config) => {
                     let config = std::fs::read_to_string(config)?;
-                    let config: KernelConfig = toml::from_str(&config)?;
+                    let config: AdminConfig = toml::from_str(&config)?;
 
-                    Kernel::new(config)?
+                    Admin::new(config)?
                 }
-                None => Kernel::new(KernelConfig {})?,
+                None => Admin::new(AdminConfig {})?,
             };
 
-            kernel.start().await?;
+            admin.start().await?;
         }
 
         Commands::Deploy { config } => {

@@ -16,29 +16,29 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-pub struct Kernel {
-    config: KernelConfig,
+pub struct Admin {
+    config: AdminConfig,
 }
 
 #[derive(Deserialize)]
-pub struct KernelConfig {}
+pub struct AdminConfig {}
 
-struct KernelState {
+struct AdminState {
     apps: Arc<Mutex<BTreeMap<String, (JoinHandle<()>, Arc<App>)>>>,
 }
 
-impl Kernel {
-    pub fn new(config: KernelConfig) -> Result<Kernel, Box<dyn std::error::Error>> {
-        Ok(Kernel { config })
+impl Admin {
+    pub fn new(config: AdminConfig) -> Result<Admin, Box<dyn std::error::Error>> {
+        Ok(Admin { config })
     }
 
     pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
-        let state = Arc::new(KernelState {
+        let state = Arc::new(AdminState {
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
         // ?? infrastructure changes all have to be run
-        // ?? through the kernel routes, and not the app
+        // ?? through the admin routes, and not the app
         // ?? servers themselves.
         let service = Router::new()
             .route("/deploy", put(deploy))
@@ -57,7 +57,7 @@ impl Kernel {
 }
 
 #[axum::debug_handler]
-async fn deploy(State(state): State<Arc<crate::KernelState>>, body: String) -> impl IntoResponse {
+async fn deploy(State(state): State<Arc<crate::AdminState>>, body: String) -> impl IntoResponse {
     // !! config is used to define the shape/bounds of the application.
     // !! the plugins, templates and connections have to be inserted/established
     // !! using individual commands/requests.
@@ -97,33 +97,33 @@ async fn deploy(State(state): State<Arc<crate::KernelState>>, body: String) -> i
 }
 
 #[axum::debug_handler]
-async fn bridge(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> impl IntoResponse {
+async fn bridge(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
-async fn kill(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> impl IntoResponse {
+async fn kill(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
-async fn install(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> impl IntoResponse {
+async fn install(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
-async fn upload(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> impl IntoResponse {
+async fn upload(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
-async fn erase(State(state): State<Arc<crate::KernelState>>, body: Bytes) -> impl IntoResponse {
+async fn erase(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
-pub struct KernelClient {}
+pub struct AdminClient {}
 
-impl KernelClient {
+impl AdminClient {
     pub fn deploy_req() {}
 
     pub fn kill_req() {}

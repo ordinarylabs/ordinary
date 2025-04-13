@@ -9,7 +9,7 @@ Many apps on a single node; single app across many nodes.
 Distributable graph storage with a data structure purpose-built to feed templates and plugins.
 
 ```sh
-| node 💻
+| node/admin 💻
     | apps 🕸️
         | auth 🔐
         | storage 💾

@@ -8,7 +8,7 @@ cbwaw = { path = "./ordinary/auth", version = "0.3.0" }
 stewball = { path = "./ordinary/storage", version = "0.1.0" }
 startmeup = { path = "./ordinary/plugin", version = "0.0.0" }
 stencilr = { path = "./ordinary/template", version = "0.0.0" }
-ordinary = { path = "./ordinary/core", version = "0.0.0" }
+ordinary = { path = "./ordinary/admin", version = "0.0.0" }
 insightful = { path = "./ordinary/monitor", version = "0.0.0" }
 
 blake2 = "0.10.6"
