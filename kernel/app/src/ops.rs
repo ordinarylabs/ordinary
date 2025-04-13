@@ -25,7 +25,7 @@ pub async fn registration_finish(
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.registration_finish(body) {
-        Ok(_) => (StatusCode::OK, Bytes::new()),
+        Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             log::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
