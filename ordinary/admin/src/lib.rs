@@ -1,9 +1,12 @@
 use serde::Deserialize;
 use skyhook::{App, AppConfig};
+use stewball::cbwaw::{Auth, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
+use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
 use axum::Router;
-use axum::routing::put;
+use axum::response::Html;
+use axum::routing::{get, put};
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -16,6 +19,11 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+mod ops;
+
+const INDEX_HTML: &'static str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/index.html"));
+
 pub struct Admin {
     config: AdminConfig,
 }
@@ -24,6 +32,7 @@ pub struct Admin {
 pub struct AdminConfig {}
 
 struct AdminState {
+    auth: Arc<Auth>,
     apps: Arc<Mutex<BTreeMap<String, (JoinHandle<()>, Arc<App>)>>>,
 }
 
@@ -33,7 +42,33 @@ impl Admin {
     }
 
     pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
+        let mut rng = OsRng;
+        let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
+
+        std::fs::create_dir_all("./admin")?;
+
+        let env = Arc::new(unsafe {
+            let mut env_builder = EnvBuilder::new().unwrap();
+            env_builder.set_maxreaders(126).unwrap();
+            env_builder.set_mapsize(10485760).unwrap();
+            env_builder.set_maxdbs(6).unwrap();
+            env_builder
+                .open("./admin", saferlmdb::open::Flags::empty(), 0o600)
+                .unwrap()
+        });
+
+        let auth = Arc::new(Auth::new(
+            env.clone(),
+            opaque,
+            AuthConfig {
+                name: "admin".into(),
+                storage_key: [0u8; 32], // TODO: replace
+                token_hmac_key: b"TODO: replace",
+            },
+        )?);
+
         let state = Arc::new(AdminState {
+            auth,
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
@@ -41,6 +76,19 @@ impl Admin {
         // ?? through the admin routes, and not the app
         // ?? servers themselves.
         let service = Router::new()
+            // web portal
+            // todo: figure out all the wasm bundling
+            // todo: for the AuthClient.
+            .route("/", get(|| async { Html(INDEX_HTML) }))
+            // auth
+            .route("/registration_start", put(ops::registration_start))
+            .route("/registration_finish", put(ops::registration_finish))
+            .route("/login_start", put(ops::login_start))
+            .route("/login_finish", put(ops::login_finish))
+            .route("/access_get", put(ops::access_get))
+            .route("/group_create", put(ops::group_create))
+            .route("/group_assign", put(ops::group_assign))
+            // admin operations
             .route("/deploy", put(deploy))
             .route("/bridge", put(bridge))
             .route("/kill", put(kill))
@@ -49,6 +97,7 @@ impl Admin {
             .route("/erase", put(erase))
             .with_state(state);
 
+        println!("listening on 0.0.0.0:8080");
         let listener = TcpListener::bind("0.0.0.0:8080").await.unwrap();
         axum::serve(listener, service).await?;
 

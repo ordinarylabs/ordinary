@@ -2078,6 +2078,7 @@ dependencies = [
  "axum",
  "clap",
  "flume",
+ "log",
  "parking_lot",
  "serde",
  "skyhook",

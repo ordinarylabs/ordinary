@@ -11,7 +11,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    Start { config: Option<String> },
+    Init { config: String },
+    Start { config: String },
     Deploy { config: String },
     Bridge { app: String, remote: String },
     Kill { app: String },
@@ -25,16 +26,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
+        // operations that are only run from command line
+        Commands::Init { config } => {
+            println!("init instance with {config}");
+        }
         Commands::Start { config } => {
-            let admin = match config {
-                Some(config) => {
-                    let config = std::fs::read_to_string(config)?;
-                    let config: AdminConfig = toml::from_str(&config)?;
+            let config = std::fs::read_to_string(config)?;
+            let config: AdminConfig = toml::from_str(&config)?;
 
-                    Admin::new(config)?
-                }
-                None => Admin::new(AdminConfig {})?,
-            };
+            let admin = Admin::new(config)?;
 
             admin.start().await?;
         }
