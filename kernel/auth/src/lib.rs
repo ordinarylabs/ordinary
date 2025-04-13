@@ -226,7 +226,7 @@ impl Auth {
         let mfa_code = TOTP::new(
             // !! choosing to be fine with SHA1 for now
             // !! because many of the major MFA authenticator
-            // !! apps support SHA256 or SHA512
+            // !! apps don't support SHA256 or SHA512
             Algorithm::SHA1,
             6,
             1,
