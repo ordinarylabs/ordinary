@@ -42,13 +42,20 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let (private_key, reg_finish_req) =
         AuthClient::registration_finish_req(b"username", b"password", &state, &reg_start_res)?;
 
-    client
+    let reg_finish_res = client
         .put(format!("http://{addr}/registration_finish"))
         .body(reg_finish_req)
         .send()
         .await?
         .bytes()
         .await?;
+
+    let (mfa_code, _) = AuthClient::decrypt_totp_mfa(
+        reg_finish_res,
+        private_key,
+        "test".into(),
+        "username".into(),
+    )?;
 
     // login
 
@@ -62,7 +69,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let (login_finish_req, session_key) =
-        AuthClient::login_finish_req(b"username", b"password", &state, &login_start_res)?;
+        AuthClient::login_finish_req(b"username", b"password", mfa_code, &state, &login_start_res)?;
     let login_finish_res = client
         .put(format!("http://{addr}/login_finish"))
         .body(login_finish_req)

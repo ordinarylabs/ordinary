@@ -122,6 +122,7 @@ impl Auth {
         let username = payload[1..(username_len as usize) + 1].to_vec();
         let public_key: [u8; 32] =
             payload[(username_len as usize) + 1..(username_len as usize) + 33].try_into()?;
+
         let client_finish = payload[username_len as usize + 33..].to_vec();
 
         let mut password_file = crate::registration::server_finish(&client_finish)?;
@@ -158,6 +159,7 @@ impl Auth {
 
         let public_key = PublicKey::from(public_key);
         let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
+        let ephemeral_public_key = PublicKey::from(&ephemeral_secret);
 
         let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
 
@@ -167,6 +169,7 @@ impl Auth {
 
         let mut encrypted_secret = cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
         encrypted_secret.extend_from_slice(&nonce);
+        encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
 
         Ok(Bytes::from(encrypted_secret))
     }
@@ -214,6 +217,11 @@ impl Auth {
 
         let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
+        let cipher = XChaCha20Poly1305::new(&self.config.storage_key.into());
+
+        let nonce = XNonce::from_slice(&user_record[52..76]);
+        let mfa_secret = cipher.decrypt(nonce, &user_record[16..52]).unwrap();
+
         let mfa_code = TOTP::new(
             // !! choosing to be fine with SHA1 for now
             // !! because many of the major MFA authenticator
@@ -222,9 +230,7 @@ impl Auth {
             6,
             1,
             30,
-            Secret::Raw(user_record[16..76].to_vec())
-                .to_bytes()
-                .unwrap(),
+            Secret::Raw(mfa_secret).to_bytes().unwrap(),
             Some(self.config.name.clone()),
             std::str::from_utf8(&username)?.to_string(),
         )?
@@ -485,34 +491,37 @@ impl AuthClient {
     }
 
     // ?? use X25519 + ChaCha20Poly1305 to encrypt the secret
-    pub fn totp_as_qr(
+    pub fn decrypt_totp_mfa(
         response: Bytes,
-        private_key: &[u8; 16],
+        private_key: [u8; 32],
         app_name: String,
         username: String,
-    ) -> Result<String, Box<dyn std::error::Error>> {
-        // todo: decrypt the payload to produce the secret
-        // todo: payload includes the public key for the ephemeral
-        // todo: x25519 keypair generated on the server
+    ) -> Result<(String, String), Box<dyn std::error::Error>> {
+        let static_secret = StaticSecret::from(private_key);
+        let public_key_bytes: [u8; 32] = response[60..92].try_into()?;
+        let public_key = PublicKey::from(public_key_bytes);
+
+        let shared_secret = static_secret.diffie_hellman(&public_key);
+
+        let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
+
+        let nonce = XNonce::from_slice(&response[36..60]);
+        let secret = cipher.decrypt(nonce, &response[0..36]).unwrap();
 
         let totp = TOTP::new(
-            // !! choosing to be fine with SHA1 for now
-            // !! because many of the major MFA authenticator
-            // !! apps support SHA256 or SHA512
             Algorithm::SHA1,
             6,
             1,
             30,
-            // TODO: replace with real secret
-            Secret::Encoded("KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ".to_string())
-                .to_bytes()
-                .unwrap(),
+            Secret::Raw(secret.clone()).to_bytes()?,
             Some(app_name),
             username,
         )?;
 
+        let mfa_code = totp.generate_current()?;
         let qr_code = totp.get_qr_base64()?;
-        Ok(qr_code)
+
+        Ok((mfa_code, qr_code))
     }
 
     /// username_len.username.client_start
@@ -542,6 +551,7 @@ impl AuthClient {
     pub fn login_finish_req(
         username: &[u8],
         password: &[u8],
+        mfa_code: String,
         client_state: &[u8],
         server_message: &[u8],
     ) -> Result<(Bytes, Vec<u8>), Box<dyn std::error::Error>> {
@@ -553,7 +563,7 @@ impl AuthClient {
             return Err("username is too long".into());
         }
 
-        // todo: include the MFA code in the request payload
+        println!("{mfa_code}");
 
         let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
 

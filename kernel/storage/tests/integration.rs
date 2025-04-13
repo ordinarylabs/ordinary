@@ -45,14 +45,18 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     // registration finish
     let (private_key, req) =
         AuthClient::registration_finish_req(b"username", b"password", &state, &res)?;
-    auth.registration_finish(req)?;
+    let res = auth.registration_finish(req)?;
+
+    let (mfa_code, _) =
+        AuthClient::decrypt_totp_mfa(res, private_key, "test".into(), "username".into())?;
 
     // login start
     let (state, req) = AuthClient::login_start_req(b"username", b"password")?;
     let res = auth.login_start(req)?;
 
     // login finish
-    let (req, session_key) = AuthClient::login_finish_req(b"username", b"password", &state, &res)?;
+    let (req, session_key) =
+        AuthClient::login_finish_req(b"username", b"password", mfa_code, &state, &res)?;
     let res = auth.login_finish(req)?;
 
     let refresh_token = AuthClient::decrypt_token(res, &session_key)?;
