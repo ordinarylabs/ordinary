@@ -12,16 +12,23 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
 
+[features]
+default = ["client", "core"]
+client = []
+core = ["dep:saferlmdb", "dep:uuid"]
+
 [dependencies]
-argon2 = { workspace = true }
-blake2 = { workspace = true }
-bytes = { workspace = true }
-chacha20poly1305 = { workspace = true }
-opaque-ke = { workspace = true }
-parking_lot = { workspace = true }
-rand = { workspace = true }
-saferlmdb = { workspace = true }
-serde = { workspace = true }
+saferlmdb = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+
+argon2.workspace = true
+blake2.workspace = true
+bytes.workspace = true
+chacha20poly1305.workspace = true
+opaque-ke.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+serde.workspace = true
+
 totp-rs = { version = "5.7.0", features = ["qr", "gen_secret"] }
-uuid = { workspace = true }
-x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
