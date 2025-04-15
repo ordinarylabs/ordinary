@@ -1,10 +1,16 @@
 # Ordinary
 
-Repository for the Ordinary Framework and related tooling.
+Ordinary is a web-application framework, designed for composability, facilitated with configuration.
 
-## Premise
+An application can be made up of many Plugins, Templates, and Proxies, all of which can be installed from community sources, or built custom for your own purposes.
 
-Many apps on a single node; single app across many nodes.
+Secure-by-default: authentication and authorization are built-in to the base unit of the framework architecture. 
+
+With storage considered a first-class component, all Templates and Plugins have access to an attached graph store, which means low latency, and that you don't have to set up and maintain a separate database server.
+
+Monitoring as a first-class citizen also enables you to leverage a suite of pre-made fully-customizable dashboards to track events as they propagate throughout the system.
+
+## Structure
 
 ```sh
 | admin 💻
@@ -34,46 +40,48 @@ Many apps on a single node; single app across many nodes.
     | corresponds to one: app 🕸️
 ```
 
-### Admin
+## Admin
+
+> Many apps on a single node; single app across many nodes.
 
 The admin process facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes. It is started on a host machine and then exposes commands via an HTTP server.
 
-### Apps
+## Apps
 
 The app module contains the mechanisms for auth, storage, template processing, request proxying and plugin execution.
 
 An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server. Apps can be configured to be run as an async task, on a separate thread, or in a separate process.
 
-### Auth
+## Auth
 
 Password based authentication is supported for users, and permissions/access-controls are group based.
 
-### Storage
+## Storage
 
-The storage engine is lightweight and designed for efficient querying/caching in the web application context. Row(item)-level permissions are supported, and managed via user/object group relationships. Compression, encryption and caching controls are configurable at the item and field levels.
+The storage engine is a lightweight graph store (built with LMDB) designed for efficient querying/caching in the web application context. Row(item)-level permissions are supported, and managed via user/object group relationships. Compression, encryption and caching controls are configurable at the item and field levels.
 
-### Templates
+## Templates
 
-Templates process the results of storage queries, plugins, proxies and are used to present a useful view to the user.
+Templates process the results of storage queries, plugin executions, and proxy responses to transform them such that they present a useful view to the consumer (HTML, CSS, JSON, etc.).
 
-Templates can be configured to be processed on the server or the client (static pages can also be configured to be pre-processed).
+Templates can be configured to be processed on the server or the client (static pages can also be configured to be pre-processed so they're only evaluated at build time).
 
-### Client
+## Plugins
 
-The clients for each application are served from the app server as a WebAssembly module. Inside the client module are all of the instructions for rendering your application-specific templates.
+At there core Plugins are custom WebAssembly modules that can be used to define new functionality and extend the underlying capabilities of the application. Plugins can be written in Rust, C++, C, Zig, Go, Kotlin, C# and any other language that can be compiled to WebAssembly.
 
-### Encryption
-
-Encryption is configurable at the entity/item level. Unencrypted, server-side encrypted and end-to-end encrypted are the top-level configuration options. If unencrypted, data is stored as-is, unmodified (this is useful for public/non-sensitive data). If server-side encrypted, the data is encrypted on the server, but the application owner and admin will have access to view the data, as they maintain the encryption key (server-side encryption can be configured to use AES256 or XChaCha8/12, but defaults to XChaCha20Poly1305). If E2EE is selected, data stored on the server is inaccessible to the application owner and admin, and can only be accessed by you or the person(s) you intend to share with (`libsignal` will be the default but `rgp` can be selected).
-
-### Plugins
-
-Plugins are functions compiled to WASM that have access to the host app's storage engine and can call out to 3rd party services.
-
-### Proxies
+## Proxies
 
 Proxies are designed to stand between a client, and web requests to 3rd party services. These proxies allow REST/gRPC/GraphQL requests to be defined as config, and parsed back into the compact template-consumable format.
 
-### Monitoring
+## Monitoring
 
 Application monitoring is event/behavior oriented, meaning that each time a user or application triggers a behavior that has been configured to be tracked, it is recorded as an event that can be observed by the application developer or admin.
+
+## Client
+
+The clients for each application are served from the app server as a WebAssembly module. Inside the client module are all of the instructions for rendering your application-specific templates.
+
+## Encryption
+
+Encryption is configurable at the entity/item level. Unencrypted, server-side encrypted and end-to-end encrypted are the top-level configuration options. If unencrypted, data is stored as-is, unmodified (this is useful for public/non-sensitive data). If server-side encrypted, the data is encrypted on the server, but the application owner and admin will have access to view the data, as they maintain the encryption key (server-side encryption can be configured to use AES256 or XChaCha8/12, but defaults to XChaCha20Poly1305). If E2EE is selected, data stored on the server is inaccessible to the application owner and admin, and can only be accessed by you or the person(s) you intend to share with (`libsignal` will be the default but `rgp` can be selected).
