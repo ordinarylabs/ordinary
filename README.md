@@ -42,7 +42,7 @@ The admin process facilitates the running of multiple apps on a single node, and
 
 ### Apps
 
-The app module contains the mechanisms for auth, storage, template processing and plugin execution.
+The app module contains the mechanisms for auth, storage, template processing, request proxying and plugin execution.
 
 An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server. Apps can be configured to be run as an async task, on a separate thread, or in a separate process.
 
