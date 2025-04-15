@@ -15,6 +15,7 @@ categories = []
 [dependencies]
 skyhook = { workspace = true }
 stewball = { workspace = true }
+insightful = { workspace = true }
 
 axum = { version = "0.7.7", features = ["macros", "ws"] }
 

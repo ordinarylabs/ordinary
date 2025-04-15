@@ -15,7 +15,12 @@
     </style>
 
     <script type="module" defer>
-        console.log("sup");
+        import init from "./pkg/client.js";
+
+        (async () => {
+            await init();
+            console.log("sup");
+        })();
     </script>
 
     <title>Ordinary Admin</title>

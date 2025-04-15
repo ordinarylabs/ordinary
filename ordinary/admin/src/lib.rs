@@ -1,3 +1,4 @@
+use insightful::Monitor;
 use serde::Deserialize;
 use skyhook::{App, AppConfig};
 use stewball::cbwaw::{Auth, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
@@ -23,6 +24,12 @@ mod ops;
 
 const INDEX_HTML: &'static str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/index.html"));
+const CLIENT_JS: &'static str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/pkg/client.js"));
+const CLIENT_BG_WASM: &'static [u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/public/pkg/client_bg.wasm"
+));
 
 pub struct Admin {
     config: AdminConfig,
@@ -33,6 +40,7 @@ pub struct AdminConfig {}
 
 struct AdminState {
     auth: Arc<Auth>,
+    monitor: Arc<Monitor>,
     apps: Arc<Mutex<BTreeMap<String, (JoinHandle<()>, Arc<App>)>>>,
 }
 
@@ -69,6 +77,7 @@ impl Admin {
 
         let state = Arc::new(AdminState {
             auth,
+            monitor: Arc::new(Monitor {}),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
@@ -77,9 +86,27 @@ impl Admin {
         // ?? servers themselves.
         let service = Router::new()
             // web portal
-            // todo: figure out all the wasm bundling
-            // todo: for the AuthClient.
             .route("/", get(|| async { Html(INDEX_HTML) }))
+            .route(
+                "/pkg/client.js",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        [("content-type", "text/javascript")],
+                        CLIENT_JS,
+                    )
+                }),
+            )
+            .route(
+                "/pkg/client_bg.wasm",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        [("content-type", "application/wasm")],
+                        CLIENT_BG_WASM,
+                    )
+                }),
+            )
             // auth
             .route("/registration_start", put(ops::registration_start))
             .route("/registration_finish", put(ops::registration_finish))

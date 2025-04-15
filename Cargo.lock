@@ -556,6 +556,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f46ad14479a25103f283c0f10005961cf086d8dc42205bb44c46ac563475dca6"
 
 [[package]]
+name = "client"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "cbwaw",
+ "getrandom 0.2.15",
+ "getrandom 0.3.2",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "cobs"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2080,6 +2091,7 @@ dependencies = [
  "axum",
  "clap",
  "flume",
+ "insightful",
  "log",
  "parking_lot",
  "serde",
@@ -2087,17 +2099,6 @@ dependencies = [
  "stewball",
  "tokio",
  "toml",
-]
-
-[[package]]
-name = "ordinary-web"
-version = "0.0.0"
-dependencies = [
- "bytes",
- "cbwaw",
- "getrandom 0.2.15",
- "getrandom 0.3.2",
- "wasm-bindgen",
 ]
 
 [[package]]

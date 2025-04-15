@@ -9,7 +9,9 @@ Many apps on a single node; single app across many nodes.
 Distributable graph storage with a data structure purpose-built to feed templates and plugins.
 
 ```sh
-| node/admin 💻
+| admin 💻
+    | auth 🔐
+    | monitor 📊
     | apps 🕸️
         | auth 🔐
         | storage 💾
@@ -18,11 +20,11 @@ Distributable graph storage with a data structure purpose-built to feed template
         | monitor 📊
 ```
 
-### Framework
+### Admin
 
-The framework facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes.
+The admin process facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes.
 
-The framework is started on a host machine and then exposes interactions via an HTTP server.
+The admin process is started on a host machine and then exposes interactions via an HTTP server.
 
 ### Apps
 

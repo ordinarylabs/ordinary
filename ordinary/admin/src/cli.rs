@@ -11,9 +11,23 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    // configs should probably just start naked and then
+    // exist for the project. there should only be one
+    // admin process per physical device, so it should
+    // probably just live in `~/.ordinary`
     Init { config: String },
     Start { config: String },
+
+    Login,
+
+    // create, delete, list
+    User,
+    // create, assign (user|app)
+    Group,
+
     Deploy { config: String },
+    // list all running apps
+    Ls,
     Bridge { app: String, remote: String },
     Kill { app: String },
     Install { plugin: String, app: String },
@@ -39,9 +53,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             admin.start().await?;
         }
 
+        Commands::Login => {}
+        Commands::User => {}
+        Commands::Group => {}
+
         Commands::Deploy { config } => {
             println!("deploy app with {config}");
         }
+        Commands::Ls => {}
         // multi-instance bridge/sync facilitation
         Commands::Bridge { app, remote } => {
             println!("bridge {app} to {remote}");
