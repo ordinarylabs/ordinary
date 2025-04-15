@@ -6,8 +6,6 @@ Repository for the Ordinary Framework and related tooling.
 
 Many apps on a single node; single app across many nodes.
 
-Distributable graph storage with a data structure purpose-built to feed templates and plugins.
-
 ```sh
 | admin 💻
     | auth 🔒
@@ -52,7 +50,7 @@ Password based authentication is supported for users, and permissions/access-con
 
 ### Storage
 
-The storage engine is lightweight and designed for efficient querying/caching in the web application context. Row(object)-level permissions are supported, and managed via user/object group relationships.
+The storage engine is lightweight and designed for efficient querying/caching in the web application context. Row(item)-level permissions are supported, and managed via user/object group relationships. Compression, encryption and caching controls are configurable at the item and field levels.
 
 ### Templates
 
