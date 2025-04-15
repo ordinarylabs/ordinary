@@ -58,15 +58,17 @@ The storage engine is lightweight and designed for efficient querying/caching in
 
 ### Templates
 
-Templates process the results of storage queries, plugins and are used to present a useful view to the user.
+Templates process the results of storage queries, plugins, proxies and are used to present a useful view to the user.
 
-### Clients
+Templates can be configured to be processed on the server or the client (static pages can also be configured to be pre-processed).
 
-...
+### Client
 
-### End-to-end Encryption
+The clients for each application are served from the app server as a WebAssembly module. Inside the client module are all of the instructions for rendering your application-specific templates.
 
-...
+### Encryption
+
+Encryption is configurable at the entity/item level. Unencrypted, server-side encrypted and end-to-end encrypted are the top-level configuration options. If unencrypted, data is stored as-is, unmodified (this is useful for public/non-sensitive data). If server-side encrypted, the data is encrypted on the server, but the application owner and admin will have access to view the data, as they maintain the encryption key (server-side encryption can be configured to use AES256 or XChaCha8/12, but defaults to XChaCha20Poly1305). If E2EE is selected, data stored on the server is inaccessible to the application owner and admin, and can only be accessed by you or the person(s) you intend to share with (`libsignal` will be the default but `rgp` can be selected).
 
 ### Plugins
 
@@ -74,7 +76,7 @@ Plugins are functions compiled to WASM that have access to the host app's storag
 
 ### Proxies
 
-...
+Proxies are designed to stand between a client, and web requests to 3rd party services. These proxies allow REST/gRPC/GraphQL requests to be defined as config, and parsed back into the compact template-consumable format.
 
 ### Monitoring
 
