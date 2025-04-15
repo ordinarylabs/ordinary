@@ -20,13 +20,6 @@ enum Commands {
     // ?? to register the root user. the root user
     // ?? then has access to assign other users to groups
     //
-    // !! group assignment needs to come with a permissions
-    // !! check. only those with write access to the group
-    // !! can add you to it. an object or an app should only
-    // !! be able to be added to a group if you already have
-    // !! permissions to read/write it.
-    //
-    // ** the "assign" operation needs the guardrails.
     // ** register needs to also check for if a user
     // ** already exists.
     //

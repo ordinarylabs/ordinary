@@ -87,6 +87,7 @@ impl App {
         let storage = Arc::new(stewball::Storage::new(
             env,
             auth.clone(),
+            [0u8; 32],
             StorageConfig {
                 name: config.name.clone(),
             },

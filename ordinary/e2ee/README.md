@@ -1,3 +1,7 @@
-# E2ee
+# E2EE
 
-E2ee mechanism engine for Ordinary Framework.
+E2EE mechanism engine for Ordinary Framework.
+
+## Configuration
+
+Can be configured to use `libsignal` or `rgp`.

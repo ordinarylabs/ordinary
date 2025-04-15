@@ -60,6 +60,10 @@ pub struct Storage {
     /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
     ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
     item_db: Arc<Database<'static>>,
+
+    /// used for encryption at rest/server-side encryption
+    encryption_key: [u8; 32],
+
     auth: Arc<Auth>,
 
     config: StorageConfig,
@@ -69,6 +73,7 @@ impl Storage {
     pub fn new(
         env: Arc<Environment>,
         auth: Arc<Auth>,
+        encryption_key: [u8; 32],
         config: StorageConfig,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let item_db = Arc::new(Database::open(
@@ -79,6 +84,7 @@ impl Storage {
 
         Ok(Self {
             env: env.clone(),
+            encryption_key,
             item_db,
             auth,
             config,
@@ -137,6 +143,11 @@ impl Storage {
 
             // make available to read for anyone in this group
             self.auth.group_put_rule(&mut access, &group_rule)?;
+
+            // TODO: implement configurable server-side encryption.
+            // TODO: should default to XChaCha20 on a per-record basis
+            // TODO: but be configurable to use AES256 or XChaCha with
+            // TODO: with fewer rounds.
 
             // insert item
             access.put(&self.item_db, &key, &payload[90..], put::Flags::empty())?;

@@ -88,6 +88,9 @@ impl Auth {
         }
 
         let username = payload[1..(username_len as usize) + 1].to_vec();
+
+        // TODO: check to see if username already exists
+
         let client_start = payload[username_len as usize + 1..].to_vec();
 
         crate::registration::server_start(&self.opaque, &username, &client_start)
@@ -127,6 +130,8 @@ impl Auth {
 
         {
             let mut access = txn.access();
+
+            // TODO: check to see if username already exists
 
             access.put(
                 &self.user_db,
@@ -334,6 +339,7 @@ impl Auth {
         {
             let mut access = txn.access();
 
+            // checks if you have write access for this group
             access.get::<[u8; 33], [u8]>(&self.group_db.clone(), &check)?;
 
             if add_or_remove == 0 {

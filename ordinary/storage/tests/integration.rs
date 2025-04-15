@@ -39,6 +39,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let storage = Storage::new(
         env,
         auth.clone(),
+        [0u8; 32],
         StorageConfig {
             name: "test".into(),
         },
