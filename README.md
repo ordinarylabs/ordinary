@@ -10,14 +10,30 @@ Distributable graph storage with a data structure purpose-built to feed template
 
 ```sh
 | admin 💻
-    | auth 🔐
+    | auth 🔒
     | monitor 📊
-    | apps 🕸️
-        | auth 🔐
-        | storage 💾
-        | plugins 🔌
-        | templates 📄
-        | monitor 📊
+    | hosts many: apps 🕸️
+    | serves one: admin client 💻
+
+| admin client 💻
+    | auth 🔒
+    | template 📄
+    | corresponds to one: admin 💻
+    
+| app 🕸️
+    | auth 🔒
+    | storage 💾
+    | plugins 🔌
+    | proxies 🌐
+    | templates 📄
+    | monitor 📊
+    | serves many: app clients 📱
+
+| app client 📱
+    | auth 🔒
+    | e2ee 🔐
+    | templates 📄
+    | corresponds to one: app 🕸️
 ```
 
 ### Admin
@@ -44,9 +60,21 @@ The storage engine is lightweight and designed for efficient querying/caching in
 
 Templates process the results of storage queries, plugins and are used to present a useful view to the user.
 
+### Clients
+
+...
+
+### End-to-end Encryption
+
+...
+
 ### Plugins
 
 Plugins are functions compiled to WASM that have access to the host app's storage engine and can call out to 3rd party services.
+
+### Proxies
+
+...
 
 ### Monitoring
 

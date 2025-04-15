@@ -1,6 +1,6 @@
-# Template
+# Client
 
-Template engine for Ordinary Framework.
+WebAssembly bindings for Ordinary Framework clients.
 
 ## Build
 

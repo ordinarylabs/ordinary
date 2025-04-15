@@ -27,6 +27,12 @@ enum Commands {
     // !! permissions to read/write it.
     //
     // ** the "assign" operation needs the guardrails.
+    // ** register needs to also check for if a user
+    // ** already exists.
+    //
+    // also need to set up password recovery options, and
+    // MFA recovery codes. you should also be able to change
+    // your password and your username.
     Init { config: String },
     Start { config: String },
 
