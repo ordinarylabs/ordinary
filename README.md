@@ -27,7 +27,7 @@ Distributable graph storage with a data structure purpose-built to feed template
     | proxies 🌐
     | templates 📄
     | monitor 📊
-    | serves many: app clients 📱
+    | serves one: app client 📱
 
 | app client 📱
     | auth 🔒
@@ -38,15 +38,13 @@ Distributable graph storage with a data structure purpose-built to feed template
 
 ### Admin
 
-The admin process facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes.
-
-The admin process is started on a host machine and then exposes interactions via an HTTP server.
+The admin process facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes. It is started on a host machine and then exposes commands via an HTTP server.
 
 ### Apps
 
 The app module contains the mechanisms for auth, storage, template processing and plugin execution.
 
-An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server.
+An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server. Apps can be configured to be run as an async task, on a separate thread, or in a separate process.
 
 ### Auth
 
