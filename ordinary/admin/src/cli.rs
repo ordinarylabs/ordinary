@@ -16,34 +16,71 @@ enum Commands {
     // admin process per physical device, so it should
     // probably just live in `~/.ordinary`
     //
-    // ?? `init` command needs to accept a password
-    // ?? to register the root user. the root user
-    // ?? then has access to assign other users to groups
-    //
-    // ** register needs to also check for if a user
-    // ** already exists.
-    //
     // also need to set up password recovery options, and
     // MFA recovery codes. you should also be able to change
     // your password and your username.
-    Init { config: String },
-    Start { config: String },
+    Init {
+        password: String,
+    },
+    Start,
 
-    Login,
+    Login {
+        username: String,
+        password: String,
+    },
 
     // create, delete, list
-    User,
+    User {
+        #[command(subcommand)]
+        command: UserSubcommands,
+    },
     // create, assign (user|app)
-    Group,
+    Group {
+        #[command(subcommand)]
+        command: GroupSubcommands,
+    },
 
-    Deploy { config: String },
+    Deploy {
+        config: String,
+    },
     // list all running apps
     Ls,
-    Bridge { app: String, remote: String },
-    Kill { app: String },
-    Install { plugin: String, app: String },
-    Upload { template: String, app: String },
-    Erase { app: String },
+    Bridge {
+        app: String,
+        remote: String,
+    },
+    Kill {
+        app: String,
+    },
+    Install {
+        plugin: String,
+        app: String,
+    },
+    Upload {
+        template: String,
+        app: String,
+    },
+    Erase {
+        app: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum UserSubcommands {
+    Ls,
+    Create { username: String, password: String },
+    Delete { username: String },
+}
+
+#[derive(Subcommand)]
+enum GroupSubcommands {
+    Ls,
+    Create,
+    Assign {
+        group_uuid: String,
+        /// entity_uuid is the app uuid or user uuid
+        entity_uuid: String,
+    },
 }
 
 #[tokio::main]
@@ -52,21 +89,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match &cli.command {
         // operations that are only run from command line
-        Commands::Init { config } => {
-            println!("init instance with {config}");
+        Commands::Init { password } => {
+            println!("init instance with {password}");
         }
-        Commands::Start { config } => {
-            let config = std::fs::read_to_string(config)?;
-            let config: AdminConfig = toml::from_str(&config)?;
+        Commands::Start => {
+            // todo: read from ~/.ordinary
+            // let config = std::fs::read_to_string(config)?;
+            // let config: AdminConfig = toml::from_str(&config)?;
 
-            let admin = Admin::new(config)?;
+            let admin = Admin::new(AdminConfig {})?;
 
             admin.start().await?;
         }
 
-        Commands::Login => {}
-        Commands::User => {}
-        Commands::Group => {}
+        Commands::Login { username, password } => {}
+        Commands::User { command } => match command {
+            UserSubcommands::Ls => {}
+            UserSubcommands::Create { username, password } => {}
+            UserSubcommands::Delete { username } => {}
+        },
+        Commands::Group { command } => match command {
+            GroupSubcommands::Ls => {}
+            GroupSubcommands::Create => {}
+            GroupSubcommands::Assign {
+                group_uuid,
+                entity_uuid,
+            } => {}
+        },
 
         Commands::Deploy { config } => {
             println!("deploy app with {config}");

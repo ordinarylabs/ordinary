@@ -1,1 +1,77 @@
-name = "ordinary"
+domain = "ordinary.so"
+
+[[models]]
+name = "User"
+serializer = "bitcode"
+encryption = { type = "server", sym = "AES-256-GCM" }
+compression = "zstd"
+properties = [
+    { name = "name", type = "String" },
+    { name = "age", type = "u8" }
+]
+links = [
+    { model = "Cat", type = "reference" },
+    { model = "Dog", type = "nested" }
+]
+
+[[models]]
+name = "Cat"
+serializer = "json"
+encryption = { type = "e2ee", sym = "ChaCha20Poly1305", ke = "X25519", ratchet = "BLAKE2" }
+compression = "none"
+properties = [
+    { name = "name", type = "String" },
+    { name = "age", type = "u8" }
+]
+links = [
+    { model = "User", type = "reference" }
+]
+
+[[models]]
+name = "Dog"
+serializer = "protobuf"
+encryption = "none"
+compression = "none"
+properties = [
+    { name = "name", type = "String" },
+    { name = "age", type = "u8" }
+]
+links = [
+    { model = "User", type = "reference" }
+]
+
+[[plugins]]
+type = "computed"
+package = "example"
+version = "0.0.0"
+accepts = [
+    { property = "a", type = "u8" },
+    { property = "b", type = "u8" }
+]
+returns = [
+    { property = "c", type = "u8" }
+]
+
+[[proxies]]
+type = "REST" 
+method = "GET"
+url = "https://jsonplaceholder.typicode.com/todos/1"
+headers = [
+    ["Authorization", "Bearer 1234"]
+]
+translation = [
+    { property = "userId", type = "u32" },
+    { property = "id", type = "u32" },
+    { property = "title", type = "String" },
+    { property = "completed", type = "bool" }    
+]
+
+[[templates]]
+type = "page"
+path = "index.html"
+cache = "static"
+
+[[templates]]
+type = "fragment"
+path = "header.html"
+cache = "none"
