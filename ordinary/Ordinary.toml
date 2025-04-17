@@ -59,7 +59,25 @@ url = "https://jsonplaceholder.typicode.com/todos/1"
 headers = [
     ["Authorization", "Bearer 1234"]
 ]
-translation = [
+send = []
+recv = [
+    { property = "userId", type = "u32" },
+    { property = "id", type = "u32" },
+    { property = "title", type = "String" },
+    { property = "completed", type = "bool" }    
+]
+
+[[proxies]]
+type = "gRPC" 
+method = "rpc"
+url = "https://somegrpc.com"
+headers = [
+    ["Authorization", "Bearer 1234"]
+]
+send = [
+    { property = "userId", type = "u32" },
+]
+recv = [
     { property = "userId", type = "u32" },
     { property = "id", type = "u32" },
     { property = "title", type = "String" },
@@ -67,11 +85,16 @@ translation = [
 ]
 
 [[templates]]
+type = "fragment"
+path = "header.html"
+cache = "none"
+
+[[templates]]
 type = "page"
 path = "index.html"
 cache = "static"
 
 [[templates]]
-type = "fragment"
-path = "header.html"
+type = "page"
+path = "account.html"
 cache = "none"
