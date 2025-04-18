@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Ordinary Example</title>
+
+    <script type="module" defer>
+        import init, { render_index_html } from "../pkg/example.js";
+
+        (async () => {
+            await init();
+
+            console.log(render_index_html());
+        })();
+    </script>
+</head>
+
+<body>
+    <header></header>
+    <main>
+        <button onclick="add({ a: 2, b: 3 })"></button>
+    </main>
+    <footer></footer>
+</body>

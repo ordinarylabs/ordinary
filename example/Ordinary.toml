@@ -1,0 +1,202 @@
+## the Ordinary.toml file is used as an "application definition language."
+## this file behaves effectively like a blueprint for the application to be run.
+## the application's configurable components are defined here, as well as the
+## data models and what fields/variables/actions are exposed to the templates
+## used to represent/present a useful view to an end-user.
+
+domain = "ordinary.so"
+
+## auth config
+[auth]
+password = { Pake = { protocol = "opaque" } } ## { Hash = { alg = "bcrypt", salt = 10 } }
+mfa = [
+    { Totp = { alg = "SHA1", recovery = "code" } },
+    ## could have email and SMS options later?
+]
+
+[auth.token] 
+access = { alg = "BLAKE2", exp = "1d" }
+refresh = { alg = "BLAKE2", exp = "7d" }
+
+## application variables
+[variables]
+## fixed and written in the config
+environment = [
+    { name = "EXAMPLE_ENV_VAR", value = "hello!" }
+]
+## fixed and only accessible on the server.
+## fed from admin to the task/thread/process on startup
+secrets = [
+    "EXAMPLE_APP_SECRET"
+]
+## settable by the client and server at runtime
+session = [
+    { name = "EXAMPLE_SESSION_VARIABLE_0", loc = "client", default = "hello!" },
+    { name = "EXAMPLE_SESSION_VARIABLE_1", loc = "server", default = "from the server!" },
+    { name = "EXAMPLE_SESSION_VARIABLE_2", loc = "both", default = "wherever!" }
+]
+
+## transport configuration
+[transport]
+tls = { Rustls = { crypto = "ring" } } ## or { OpenSSL = {} }
+encoding = "*"
+
+[transport.query]
+encoding = "zstd"
+
+[transport.html]
+encoding = "brotli"
+
+## data models for the application
+[[models]]
+name = "user"
+serializer = "bitcode"
+encryption = { Server = { alg = "AES-256-GCM" } }
+compression = "zstd"
+properties = [
+    { name = "name", type = "String" },
+    { name = "age", type = "u8" }
+]
+links = [
+    { model = "cat", type = "reference" },
+    { model = "dog", type = "nested" }
+]
+
+[[models]]
+name = "cat"
+serializer = "json"
+encryption = { E2EE = { sym = "ChaCha20Poly1305", ke = "X25519", ratchet = "BLAKE2" } }
+compression = "none"
+properties = [
+    { name = "name", type = "String" },
+    { name = "age", type = "u8" }
+]
+links = [
+    { model = "user", type = "reference" }
+]
+
+[[models]]
+name = "dog"
+serializer = "protobuf"
+encryption = "None"
+compression = "none"
+properties = [
+    { name = "name", type = "String" },
+    { name = "age", type = "u8" }
+]
+links = [
+    { model = "user", type = "reference" }
+]
+
+## application plugin definitions
+[[plugins]]
+name = "add"
+path = "./plugins/add"
+encoding = "json"
+compression = "auto"
+accepts = [
+    { property = "a", type = "u8" }, 
+    { property = "b", type = "u8" }
+]
+returns = [
+    { property = "c", type = "u16" }
+]
+
+[[plugins]]
+name = "subtract"
+path = "./plugins/subtract"
+encoding = "flatbuffer"
+compression = "auto"
+accepts = [
+    { property = "a", type = "u8" }, 
+    { property = "b", type = "u8" }
+]
+returns = [
+    { property = "c", type = "i16" }
+]
+
+## application proxies that can be called
+## at runtime, as actions, like RPCs, or as
+## a typical GET request so that their results
+## can be used as template variables.
+[[proxies]]
+name = "proxy1"
+type = "REST" 
+method = "GET"
+url = "https://jsonplaceholder.typicode.com/todos/1"
+headers = [
+    ["Authorization", "Bearer {{EXAMPLE_SESSION_VARIABLE_0}}"]
+]
+send = []
+recv = [
+    { property = "userId", type = "u32" },
+    { property = "id", type = "u32" },
+    { property = "title", type = "String" },
+    { property = "completed", type = "bool" }    
+]
+
+[[proxies]]
+name = "proxy2"
+type = "gRPC" 
+method = "rpc"
+url = "https://somegrpc.com"
+headers = [
+    ["Authorization", "Bearer {{EXAMPLE_APP_SECRET}}"]
+]
+send = [
+    { property = "userId", type = "u32" },
+]
+recv = [
+    { property = "userId", type = "u32" },
+    { property = "id", type = "u32" },
+    { property = "title", type = "String" },
+    { property = "completed", type = "bool" }    
+]
+
+## configuration for static asset files
+[assets]
+path = "./assets"
+
+## templates are where everything is stitched together into views
+## and formats useful to some consumer.
+[[templates]]
+type = "fragment"
+path = "header.html"
+cache = "inherit"
+## fields are queried directly from storage with no additional
+## computation or processing.
+fields = [
+    ## only exactly what will be used should be included in the 'properties'
+    { Model = { name = "user", properties = ["name"] } },
+]
+## computed properties are fetched from proxies or processed by
+## plugins. plugin processing can happen on either the client or
+## the server, depending on what resources the computation depends on,
+## proxy requests can also be issued on either the client or the server,
+## but must be executed on the server if they depend on server secrets.
+computed = [
+    { Proxy = { name = "proxy1", send = [], recv = ["userId", "title"] } },
+    { Plugin = { name = "add", accepts = [
+        { property = "a", value = 1 },
+        { property = "b", value = "proxy1.userId" }
+    ], returns = [{ property = "c", as = "id_plus_one" }] } }
+]
+## actions are either plugins or proxies that are triggered by a user
+## or an event on the client. where they are executed depends on what if
+## and server resources they depend on.
+actions = [
+    ## todo: figure out how to structure
+    { Plugin = {} },
+    { Proxy = {} }
+]
+
+[[templates]]
+type = "page"
+path = "index.html"
+cache = "static"
+encoding = "zstd"
+
+[[templates]]
+type = "page"
+path = "account.html"
+cache = "none"

@@ -1,0 +1,15 @@
+[package]
+name = "add"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde.workspace = true
+
+[[bin]]
+name = "add"
+path = "src/main.rs"
+
+[lib]
+name = "add"
+path = "src/lib.rs"

@@ -1,4 +1,10 @@
+use serde::Deserialize;
 use std::error::Error;
+
+#[derive(Deserialize)]
+pub struct TemplateConfig {
+    path: String,
+}
 
 #[derive(Clone)]
 pub struct Template {

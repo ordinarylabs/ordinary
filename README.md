@@ -1,12 +1,16 @@
 # Ordinary
 
-Ordinary is a web-application framework, designed for composability, facilitated with configuration.
+A server of web servers.
 
-An application can be made up of many Plugins, Templates, and Proxies, all of which can be installed from community sources, or built custom for your own purposes.
+Ordinary is a web-application framework, designed for composability though configuration.
+
+Build your applications by stitching together Plugins, Templates, and Proxies configurations provided by the community, or build them custom for your own purposes.
 
 Secure-by-default: authentication and authorization are built-in to the base unit of the framework architecture. 
 
-With storage considered a first-class component, all Templates and Plugins have access to an attached graph store, which means low latency, and that you don't have to set up and maintain a separate database server.
+With storage considered a first-class component, all Templates and Plugins have access to an integrated graph store which is embedded with your application; meaning low latency, and that you don't have to set up and maintain a separate database server.
+
+Multi-node setup is a core design consideration, so sharding, replication, and load balancing are all managed by the framework; simply spin up a new node and register it with the cluster.
 
 Monitoring as a first-class citizen also enables you to leverage a suite of pre-made fully-customizable dashboards to track events as they propagate throughout the system.
 

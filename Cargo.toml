@@ -1,5 +1,5 @@
 [workspace]
-members = ["ordinary/*"]
+members = ["ordinary/*", "example", "example/plugins/*"]
 resolver = "3"
 
 [workspace.dependencies]
@@ -23,6 +23,3 @@ rand = "0.8.5"
 uuid = { version = "1.10.0", features = ["v7", "v4"] }
 log = "0.4.22"
 env_logger = "0.11.5"
-
-getrandom = { version = "0.3.2", features = ["wasm_js"] }
-getrandom_0_2 = { package = "getrandom", version = "0.2.15", features = ["js"] }
