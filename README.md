@@ -1,7 +1,5 @@
 # Ordinary
 
-A server of web servers.
-
 Ordinary is a web-application framework, designed for composability though configuration.
 
 Build your applications by stitching together Plugins, Templates, and Proxies configurations provided by the community, or build them custom for your own purposes.
@@ -17,9 +15,11 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
 ## Structure
 
 ```sh
+## outline of concepts
+
 | admin 💻
     | auth 🔒
-    | monitor 📊
+    | monitors 📊
     | hosts many: apps 🕸️
     | serves one: admin client 💻
 
@@ -28,20 +28,58 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
     | template 📄
     | corresponds to one: admin 💻
     
-| app 🕸️
+| app 🌐
     | auth 🔒
     | storage 💾
-    | plugins 🔌
-    | proxies 🌐
+    | extensions 🕸️
+    | integrations 🔗
     | templates 📄
-    | monitor 📊
+    | monitors 📊
+    | imports many: plugins 🔌
     | serves one: app client 📱
+
+| plugin 🔌
+    | extensions 🕸️
+    | integrations 🔗
+    | templates 📄
+    | monitors 📊
+    | leverages storage 💾 from app 🌐
+    | inherits auth 🔒 from app 🌐
 
 | app client 📱
     | auth 🔒
     | e2ee 🔐
+    | flags 🚩
+    | themes 🎨
     | templates 📄
     | corresponds to one: app 🕸️
+```
+
+```sh
+## hierarchy of concepts
+
+admin 💻 > 
+    auth 🔒
+    monitor 📊
+    app 🌐 >
+        auth 🔒
+        storage 💾
+        extension 🕸️
+        integration 🔗
+        template 📄
+        monitor 📊
+        plugin 🔌 >
+            extension 🕸️
+            integration 🔗
+            template 📄
+            monitor 📊
+
+clients 📱/💻 >
+    auth 🔒
+    flag 🚩
+    theme 🎨
+    template 📄
+    e2ee 🔐
 ```
 
 ## Admin
@@ -55,6 +93,23 @@ The admin process facilitates the running of multiple apps on a single node, and
 The app module contains the mechanisms for auth, storage, template processing, request proxying and plugin execution.
 
 An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server. Apps can be configured to be run as an async task, on a separate thread, or in a separate process.
+
+## Plugins
+
+Plugins are collections of extensions, integrations, templates and monitors, which make up a full feature or set of functionalities. i.e an e-commerce plugin would enable a developer to set up a customizable storefront and shopping cart experience for their application.
+
+## Themes
+
+Themes are just plain ol' CSS files.
+
+
+## Clients
+
+The clients for each application are served from the app server as a WebAssembly module. Inside the client module are all of the instructions for rendering your application-specific templates.
+
+## Flags
+
+Feature flags are dictated by the server and set for clients so that a changes to the application can be tested in smaller batch sizes before being rolled out to all users. Flags can be correlated to monitors to provide better insights into the impact of your changes.
 
 ## Auth
 
@@ -70,21 +125,17 @@ Templates process the results of storage queries, plugin executions, and proxy r
 
 Templates can be configured to be processed on the server or the client (static pages can also be configured to be pre-processed so they're only evaluated at build time).
 
-## Plugins
+## Extensions
 
-At there core Plugins are custom WebAssembly modules that can be used to define new functionality and extend the underlying capabilities of the application. Plugins can be written in Rust, C++, C, Zig, Go, Kotlin, C# and any other language that can be compiled to WebAssembly.
+At there core Extensions are custom WebAssembly modules that can be used to define new functionality and extend the underlying capabilities of the application. Extensions can be written in Rust, C++, C, Zig, Go, Kotlin, C# and any other language that can be compiled to WebAssembly.
 
-## Proxies
+## Integrations
 
-Proxies are designed to stand between a client, and web requests to 3rd party services. These proxies allow REST/gRPC/GraphQL requests to be defined as config, and parsed back into the compact template-consumable format.
+Integrations are designed to stand between a client, and web requests to 3rd party services. These proxies allow REST/gRPC/GraphQL requests to be defined as config, and parsed back into the compact template-consumable format.
 
 ## Monitoring
 
 Application monitoring is event/behavior oriented, meaning that each time a user or application triggers a behavior that has been configured to be tracked, it is recorded as an event that can be observed by the application developer or admin.
-
-## Client
-
-The clients for each application are served from the app server as a WebAssembly module. Inside the client module are all of the instructions for rendering your application-specific templates.
 
 ## Encryption
 

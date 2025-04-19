@@ -7,7 +7,7 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 
-description = "Proxy mechanism for Ordinary Framework."
+description = "3rd party API integration mechanism for Ordinary Framework."
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
