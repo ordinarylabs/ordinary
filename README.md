@@ -83,7 +83,7 @@ clients 📱/💻 >
     flag 🚩
     theme 🎨
     template 📄
-    notifications 📢
+    notification 📢
 ```
 
 ## Admin

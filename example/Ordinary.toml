@@ -18,6 +18,10 @@ mfa = [
 access = { alg = "BLAKE2", exp = "1d" }
 refresh = { alg = "BLAKE2", exp = "7d" }
 
+[monitor]
+## enable/config OTel
+otlp = { endpoint = "" }
+
 ## application variables
 [variables]
 ## fixed and written in the config
@@ -89,9 +93,9 @@ links = [
 ]
 
 ## application plugin definitions
-[[plugins]]
+[[extensions]]
 name = "add"
-path = "./plugins/add"
+path = "./extensions/add"
 encoding = "json"
 compression = "auto"
 accepts = [
@@ -102,9 +106,9 @@ returns = [
     { property = "c", type = "u16" }
 ]
 
-[[plugins]]
+[[extensions]]
 name = "subtract"
-path = "./plugins/subtract"
+path = "./extensions/subtract"
 encoding = "flatbuffer"
 compression = "auto"
 accepts = [
@@ -119,8 +123,8 @@ returns = [
 ## at runtime, as actions, like RPCs, or as
 ## a typical GET request so that their results
 ## can be used as template variables.
-[[proxies]]
-name = "proxy1"
+[[integrations]]
+name = "integration1"
 type = "REST" 
 method = "GET"
 url = "https://jsonplaceholder.typicode.com/todos/1"
@@ -135,8 +139,8 @@ recv = [
     { property = "completed", type = "bool" }    
 ]
 
-[[proxies]]
-name = "proxy2"
+[[integrations]]
+name = "integration2"
 type = "gRPC" 
 method = "rpc"
 url = "https://somegrpc.com"
@@ -153,9 +157,15 @@ recv = [
     { property = "completed", type = "bool" }    
 ]
 
+[[plugins]]
+path = "./plugins/plugin1"
+
 ## configuration for static asset files
 [assets]
 path = "./assets"
+
+[theme]
+path = "./theme"
 
 ## templates are where everything is stitched together into views
 ## and formats useful to some consumer.
@@ -175,8 +185,8 @@ fields = [
 ## proxy requests can also be issued on either the client or the server,
 ## but must be executed on the server if they depend on server secrets.
 computed = [
-    { Proxy = { name = "proxy1", send = [], recv = ["userId", "title"] } },
-    { Plugin = { name = "add", accepts = [
+    { Integration = { name = "integration1", send = [], recv = ["userId", "title"] } },
+    { Extension = { name = "add", accepts = [
         { property = "a", value = 1 },
         { property = "b", value = "proxy1.userId" }
     ], returns = [{ property = "c", as = "id_plus_one" }] } }
@@ -186,8 +196,8 @@ computed = [
 ## and server resources they depend on.
 actions = [
     ## todo: figure out how to structure
-    { Plugin = {} },
-    { Proxy = {} }
+    { Extension = {} },
+    { Integration = {} }
 ]
 
 [[templates]]
