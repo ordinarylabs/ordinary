@@ -31,6 +31,7 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
 | app 🌐
     | auth 🔒
     | storage 💾
+    | notifications 📢
     | extensions 🕸️
     | integrations 🔗
     | templates 📄
@@ -52,6 +53,7 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
     | flags 🚩
     | themes 🎨
     | templates 📄
+    | notifications 📢
     | corresponds to one: app 🕸️
 ```
 
@@ -64,6 +66,7 @@ admin 💻 >
     app 🌐 >
         auth 🔒
         storage 💾
+        notification 📢
         extension 🕸️
         integration 🔗
         template 📄
@@ -76,10 +79,11 @@ admin 💻 >
 
 clients 📱/💻 >
     auth 🔒
+    e2ee 🔐
     flag 🚩
     theme 🎨
     template 📄
-    e2ee 🔐
+    notifications 📢
 ```
 
 ## Admin
@@ -118,6 +122,10 @@ Password based authentication is supported for users, and permissions/access-con
 ## Storage
 
 The storage engine is a lightweight graph store (built with LMDB) designed for efficient querying/caching in the web application context. Row(item)-level permissions are supported, and managed via user/object group relationships. Compression, encryption and caching controls are configurable at the item and field levels.
+
+## Notifications
+
+Exposes an API that allows for easy sending of push notifications to a user over a WebSocket connection.
 
 ## Templates
 
