@@ -31,7 +31,8 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
 | app 🌐
     | auth 🔒
     | storage 💾
-    | notifications 📢
+        | streams 🎥
+        | notifications 📢
     | extensions 🕸️
     | integrations 🔗
     | templates 📄
@@ -53,7 +54,6 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
     | flags 🚩
     | themes 🎨
     | templates 📄
-    | notifications 📢
     | corresponds to one: app 🕸️
 ```
 
@@ -65,8 +65,9 @@ admin 💻 >
     monitor 📊
     app 🌐 >
         auth 🔒
-        storage 💾
-        notification 📢
+        storage 💾 >
+            stream 🎥
+            notification 📢
         extension 🕸️
         integration 🔗
         template 📄
@@ -83,7 +84,6 @@ clients 📱/💻 >
     flag 🚩
     theme 🎨
     template 📄
-    notification 📢
 ```
 
 ## Admin

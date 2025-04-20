@@ -61,6 +61,8 @@ name = "user"
 serializer = "bitcode"
 encryption = { Server = { alg = "AES-256-GCM" } }
 compression = "zstd"
+notifiable = false
+subscribable = false
 redundancy = { Erasure = { splits = 10, min_nodes = 3, code = "reed-solomon" } }
 properties = [
     { name = "name", type = "String" },
@@ -74,9 +76,11 @@ links = [
 [[models]]
 name = "cat"
 serializer = "json"
-encryption = { E2EE = { sym = "ChaCha20Poly1305", ke = "X25519", ratchet = "BLAKE2" } }
+encryption = { E2EE = { sym = "ChaCha20Poly1305", ke = "X25519", ratchet = "BLAKE2", verifier = "Ed25519" } }
 compression = "none"
-redundancy = { MultiNode = { min_count = 3 } }
+notifiable = false
+subscribable = false
+redundancy = { Replica = { min_count = 3 } }
 properties = [
     { name = "name", type = "String" },
     { name = "age", type = "u8" }
@@ -90,13 +94,45 @@ name = "dog"
 serializer = "protobuf"
 encryption = "none"
 compression = "gzip"
-redundancy = { MultiNode = { min_count = 1 } }
+notifiable = false
+subscribable = false
+redundancy = { Replica = { min_count = 1 } }
 properties = [
     { name = "name", type = "String" },
     { name = "age", type = "u8" }
 ]
 links = [
     { model = "user", type = "reference" }
+]
+
+[[models]]
+name = "message"
+serializer = "messagepack"
+encryption = { E2EE = { sym = "AES-256-GCM", ke = "X25519", ratchet = "SHA256", verifier = "Ed25519" } }
+compression = "none"
+## notifiable will let your application know to "refetch" via
+## a typical HTTP request, if it is registered on a given group or item id.
+notifiable = true
+subscribable = false
+## ?? should maybe be able to set thresholds for "if certain size, switch to a more optimal format"
+redundancy = { Replica = { min_count = 1 } }
+properties = [
+    { name = "content", type = "String" },
+    { name = "images", type = "Vec<Vec<u8>>" }
+]
+
+[[models]]
+name = "video"
+encryption = { E2EE = { sym = "AES-256-GCM", ke = "X25519", ratchet = "SHA256", verifier = "Ed25519" } }
+compression = "none"
+notifiable = false
+## subscribable will tell the application to stream all updates in real time.
+subscribable = true
+redundancy = { Erasure = { splits = 5, min_nodes = 1, code = "raptor" } }
+## todo: some better formatting for raw bytes
+serializer = "none"
+properties = [
+    { name = "frame", type = "Vec<u8>" }
 ]
 
 ## application plugin definitions
