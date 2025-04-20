@@ -61,7 +61,7 @@ name = "user"
 serializer = "bitcode"
 encryption = { Server = { alg = "AES-256-GCM" } }
 compression = "zstd"
-redundancy = { Erasure = { splits = 10, min_nodes = 3 } }
+redundancy = { Erasure = { splits = 10, min_nodes = 3, code = "reed-solomon" } }
 properties = [
     { name = "name", type = "String" },
     { name = "age", type = "u8" }
