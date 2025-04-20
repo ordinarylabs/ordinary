@@ -51,12 +51,17 @@ encoding = "zstd"
 [transport.html]
 encoding = "brotli"
 
+## storage configuration
+[storage]
+backup = "wasabi"
+
 ## data models for the application
 [[models]]
 name = "user"
 serializer = "bitcode"
 encryption = { Server = { alg = "AES-256-GCM" } }
 compression = "zstd"
+redundancy = { Erasure = { splits = 10, min_nodes = 3 } }
 properties = [
     { name = "name", type = "String" },
     { name = "age", type = "u8" }
@@ -71,6 +76,7 @@ name = "cat"
 serializer = "json"
 encryption = { E2EE = { sym = "ChaCha20Poly1305", ke = "X25519", ratchet = "BLAKE2" } }
 compression = "none"
+redundancy = { MultiNode = { min_count = 3 } }
 properties = [
     { name = "name", type = "String" },
     { name = "age", type = "u8" }
@@ -82,8 +88,9 @@ links = [
 [[models]]
 name = "dog"
 serializer = "protobuf"
-encryption = "None"
-compression = "none"
+encryption = "none"
+compression = "gzip"
+redundancy = { MultiNode = { min_count = 1 } }
 properties = [
     { name = "name", type = "String" },
     { name = "age", type = "u8" }

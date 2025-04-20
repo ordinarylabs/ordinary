@@ -153,6 +153,8 @@ async fn deploy(State(state): State<Arc<crate::AdminState>>, body: String) -> im
     // todo: apps should be configured to run on as a separate async task,
     // todo: on a separate thread, or as a separate process
 
+    // ?? set up a storage sync socket, for connection to other nodes
+
     // start the app instance in a new task
     let handle = tokio::spawn(async move {
         let listener = TcpListener::bind(format!("0.0.0.0:0")).await.unwrap();
