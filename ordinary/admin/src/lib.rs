@@ -1,7 +1,7 @@
 use insightful::Monitor;
-use serde::Deserialize;
-use skyhook::{App, AppConfig};
-use stewball::cbwaw::{Auth, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
+use serde::{Deserialize, Serialize};
+use skyhook::App;
+use stewball::cbwaw::{Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
@@ -9,13 +9,11 @@ use axum::Router;
 use axum::response::Html;
 use axum::routing::{get, put};
 
-use axum::body::Bytes;
-use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use tokio::task::JoinHandle;
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -32,11 +30,14 @@ const CLIENT_BG_WASM: &'static [u8] = include_bytes!(concat!(
 ));
 
 pub struct Admin {
+    auth: Arc<Auth>,
     config: AdminConfig,
 }
 
-#[derive(Deserialize)]
-pub struct AdminConfig {}
+#[derive(Deserialize, Serialize)]
+pub struct AdminConfig {
+    name: String,
+}
 
 struct AdminState {
     auth: Arc<Auth>,
@@ -45,15 +46,44 @@ struct AdminState {
 }
 
 impl Admin {
-    pub fn new(config: AdminConfig) -> Result<Admin, Box<dyn std::error::Error>> {
-        Ok(Admin { config })
-    }
+    pub fn init(name: &String, password: &String) -> Result<String, Box<dyn std::error::Error>> {
+        let config = AdminConfig { name: name.clone() };
+        let config_file = toml::to_string(&config)?;
 
-    pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let mut rng = OsRng;
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
+        let serialized = opaque.serialize();
 
-        std::fs::create_dir_all("./admin")?;
+        fs::create_dir_all(format!("./{}/data", name))?;
+        fs::write(format!("./{}/admin.toml", name), config_file)?;
+        fs::write(format!("./{}/opaque", name), serialized)?;
+
+        let admin = Admin::new(config)?;
+
+        let (state, reg_start_req) =
+            AuthClient::registration_start_req(b"root", password.as_bytes())?;
+        let reg_start_res = admin.auth.registration_start(reg_start_req)?;
+
+        let (private_key, reg_finish_req) = AuthClient::registration_finish_req(
+            b"root",
+            password.as_bytes(),
+            &state,
+            &reg_start_res,
+        )?;
+        let reg_finish_res = admin.auth.registration_finish(reg_finish_req)?;
+
+        let (_, qr_code) =
+            AuthClient::decrypt_totp_mfa(reg_finish_res, private_key, name.clone(), "root".into())?;
+
+        Ok(qr_code)
+    }
+
+    pub fn new(config: AdminConfig) -> Result<Admin, Box<dyn std::error::Error>> {
+        let serialized = fs::read(format!("./{}/opaque", config.name))?;
+        let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized) {
+            Ok(o) => o,
+            Err(e) => return Err(e.to_string().into()),
+        };
 
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
@@ -61,7 +91,11 @@ impl Admin {
             env_builder.set_mapsize(10485760).unwrap();
             env_builder.set_maxdbs(6).unwrap();
             env_builder
-                .open("./admin", saferlmdb::open::Flags::empty(), 0o600)
+                .open(
+                    &format!("./{}/data", config.name),
+                    saferlmdb::open::Flags::empty(),
+                    0o600,
+                )
                 .unwrap()
         });
 
@@ -75,8 +109,12 @@ impl Admin {
             },
         )?);
 
+        Ok(Admin { config, auth })
+    }
+
+    pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let state = Arc::new(AdminState {
-            auth,
+            auth: self.auth.clone(),
             monitor: Arc::new(Monitor {}),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
@@ -108,20 +146,18 @@ impl Admin {
                 }),
             )
             // auth
-            .route("/registration_start", put(ops::registration_start))
-            .route("/registration_finish", put(ops::registration_finish))
             .route("/login_start", put(ops::login_start))
             .route("/login_finish", put(ops::login_finish))
             .route("/access_get", put(ops::access_get))
             .route("/group_create", put(ops::group_create))
             .route("/group_assign", put(ops::group_assign))
             // admin operations
-            .route("/deploy", put(deploy))
-            .route("/bridge", put(bridge))
-            .route("/kill", put(kill))
-            .route("/install", put(install))
-            .route("/upload", put(upload))
-            .route("/erase", put(erase))
+            .route("/deploy", put(ops::deploy))
+            .route("/bridge", put(ops::bridge))
+            .route("/kill", put(ops::kill))
+            .route("/install", put(ops::install))
+            .route("/upload", put(ops::upload))
+            .route("/erase", put(ops::erase))
             .with_state(state);
 
         println!("listening on 0.0.0.0:8080");
@@ -130,76 +166,6 @@ impl Admin {
 
         Ok(())
     }
-}
-
-#[axum::debug_handler]
-async fn deploy(State(state): State<Arc<crate::AdminState>>, body: String) -> impl IntoResponse {
-    // !! config is used to define the shape/bounds of the application.
-    // !! the plugins, templates and connections have to be inserted/established
-    // !! using individual commands/requests.
-    let config: AppConfig = toml::from_str(&body).unwrap();
-    let name = config.name.clone();
-
-    let app = Arc::new(App::new(config).expect("failed to create app"));
-
-    let mut apps = state.apps.lock();
-
-    if apps.contains_key(&name) {
-        return (StatusCode::CONFLICT, Bytes::new());
-    }
-
-    let app_clone = app.clone();
-
-    // todo: apps should be configured to run on as a separate async task,
-    // todo: on a separate thread, or as a separate process
-
-    // ?? set up a storage sync socket, for connection to other nodes
-
-    // start the app instance in a new task
-    let handle = tokio::spawn(async move {
-        let listener = TcpListener::bind(format!("0.0.0.0:0")).await.unwrap();
-
-        println!(
-            "{} running on port: {}",
-            app_clone.config.name,
-            listener.local_addr().unwrap()
-        );
-
-        app_clone
-            .start("./", listener)
-            .await
-            .expect("failed to start app")
-    });
-
-    apps.insert(name, (handle, app));
-    drop(apps);
-
-    (StatusCode::OK, Bytes::new())
-}
-
-#[axum::debug_handler]
-async fn bridge(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-
-#[axum::debug_handler]
-async fn kill(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-
-#[axum::debug_handler]
-async fn install(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-
-#[axum::debug_handler]
-async fn upload(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-
-#[axum::debug_handler]
-async fn erase(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 pub struct AdminClient {}

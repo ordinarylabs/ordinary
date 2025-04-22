@@ -8,27 +8,269 @@
 
     <style>
         html {
-            color: green;
+            color: white;
             background-color: black;
             font-family: monospace;
+        }
+        section, nav {
+            border: solid 1px white;
+            padding: 3em;
+        }
+        nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #login {
+            text-align: center;
+        }
+        .hidden {
+            display: none;
+        }
+        button {
+            background-color: white;
+            margin-right: 16px;
+        }
+        button:hover {
+            cursor: pointer;
+        }
+        button.selected {
+            background-color: black;
+            color: white;
         }
     </style>
 
     <script type="module" defer>
-        import init from "./pkg/client.js";
+        import init, { login_start_req, login_finish_req, decrypt_token } from "./pkg/client.js";
+
+        const loginSection = document.getElementById('login');
+        const loginForm = document.getElementById('login-form');
+
+        const nav = document.getElementById('nav');
+
+        const appsTab = document.getElementById('apps-tab');
+        const usersTab = document.getElementById('users-tab');
+        const groupsTab = document.getElementById('groups-tab');
+        const configTab = document.getElementById('config-tab');
+        const settingsTab = document.getElementById('settings-tab');
+
+        const logoutButton = document.getElementById('logout');
+        
+        const appsSection = document.getElementById('apps');
+        const usersSection = document.getElementById('users');
+        const groupsSection = document.getElementById('groups');
+        const configSection = document.getElementById('config');
+        const settingsSection = document.getElementById('settings');
+
+        let current_tab = localStorage.getItem('current_tab');
+
+        const validTabs = new Set(['apps', 'users', 'groups', 'config', 'settings']);
+
+        function setTab(tab) {
+            if (!validTabs.has(tab)) {
+                console.error('invalid tab: ', tab);
+                return;
+            }
+            
+            if (tab != current_tab) {
+                switch (current_tab) {
+                    case 'apps': {
+                        appsTab.classList.remove('selected');
+                        appsSection.classList.add('hidden');
+                        break;
+                    }
+                    case 'users': {
+                        usersTab.classList.remove('selected');
+                        usersSection.classList.add('hidden');
+                        break;
+                    }
+                    case 'groups': {
+                        groupsTab.classList.remove('selected');
+                        groupsSection.classList.add('hidden');
+                        break;
+                    }
+                    case 'config': {
+                        configTab.classList.remove('selected');
+                        configSection.classList.add('hidden');
+                        break;
+                    }
+                    case 'settings': {
+                        settingsTab.classList.remove('selected');
+                        settingsSection.classList.add('hidden');
+                        break;
+                    }
+                }
+            }
+
+            switch (tab) {
+                case 'apps': {
+                    appsTab.classList.add('selected');
+                    appsSection.classList.remove('hidden');
+                    break;
+                }
+                case 'users': {
+                    usersTab.classList.add('selected');
+                    usersSection.classList.remove('hidden');
+                    break;
+                }
+                case 'groups': {
+                    groupsTab.classList.add('selected');
+                    groupsSection.classList.remove('hidden');
+                    break;
+                }
+                case 'config': {
+                    configTab.classList.add('selected');
+                    configSection.classList.remove('hidden');
+                    break;
+                }
+                case 'settings': {
+                    settingsTab.classList.add('selected');
+                    settingsSection.classList.remove('hidden');
+                    break;
+                }
+            }
+
+            current_tab = tab;
+            localStorage.setItem('current_tab', current_tab);
+        }
+
+        appsTab.addEventListener('click', () => {
+            setTab('apps');
+        });
+        usersTab.addEventListener('click', () => {
+            setTab('users');
+        });
+        groupsTab.addEventListener('click', () => {
+            setTab('groups');
+        });
+        configTab.addEventListener('click', () => {
+            setTab('config');
+        });
+        settingsTab.addEventListener('click', () => {
+            setTab('settings');
+        });
+        
+        let refresh_token = localStorage.getItem('refresh_token');
+
+        if (refresh_token) {
+            // todo: add check for token expired
+
+            loginSection.classList.add('hidden');
+            nav.classList.remove('hidden');
+
+            setTab(current_tab ?? 'apps');
+        }
+
+        logoutButton.addEventListener('click', () => {
+            // todo: send message to server for logout
+
+            localStorage.removeItem('refresh_token');
+            localStorage.removeItem('current_tab');
+
+            window.location.reload();
+        });
 
         (async () => {
             await init();
-            console.log("sup");
+            
+            loginForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+
+                const username = loginForm.elements['username'].value;
+                const password = loginForm.elements['password'].value;
+                const mfa_code = loginForm.elements['mfa-code'].value;
+
+                const start_req = login_start_req(username, password);
+
+                const start_res = await fetch('/login_start', {
+                    method: 'PUT',
+                    body: start_req.request,
+                });
+                const server_message = await start_res.bytes();
+
+                const finish_req = login_finish_req(
+                    username, password, mfa_code, start_req.client_state, server_message
+                );
+
+                const finish_res = await fetch('/login_finish', {
+                    method: 'PUT',
+                    body: finish_req.request,
+                });
+                const encrypted_token = await finish_res.bytes();
+
+                refresh_token = decrypt_token(encrypted_token, finish_req.session_key);
+                localStorage.setItem('refresh_token', JSON.stringify(refresh_token));
+
+                nav.classList.remove('hidden');
+                loginSection.classList.add('hidden');
+                setTab('apps');
+            });
         })();
     </script>
 
-    <title>Ordinary Admin</title>
+    <title>ordinary admin</title>
 </head>
 
 <body>
-    <header>Ordinary Admin</header>
+    <header><h1>ordinary admin</h1></header>
     <main>
+        <section id="login">
+            <h2>login</h2>
+            <form id="login-form">
+                <label for="username">username:</label>
+                <input id="username" type="text">
+                <br>
+                <br>
+                <label for="password">password:</label>
+                <input id="password" type="password">
+                <br>
+                <br>
+                <label for="mfa-code">MFA code:</label>
+                <input id="mfa-code" type="text">
+                <br>
+                <br>
+                <button type="submit">submit</button>
+            </form>
+        </section>
+        <nav id="nav" class="hidden">
+            <div>
+                <button id="apps-tab">apps</button>
+                <button id="users-tab">users</button>
+                <button id="groups-tab">groups</button>
+                <button id="config-tab">config</button>
+            </div>
+            <div>
+                <button id="logout">logout</button>
+                <button id="settings-tab">settings</button>
+            </div>
+        </nav>
+        <section id="apps" class="hidden">
+            <h2>apps</h2>
+            <ul>
+                <li>something.com</li>
+                <li>else.com</li>
+                <li>helloworld.com</li>
+            </ul>
+        </section>
+        <section id="users" class="hidden">
+            <h2>users</h2>
+            <ul>
+                <li>root (you)</li>
+            </ul>
+        </section>
+        <section id="groups" class="hidden">
+            <h2>groups</h2>
+            <ul>
+                <li>ordinary</li>
+                <li>bizarre</li>
+            </ul>
+        </section>
+        <section id="config" class="hidden">
+            <h2>config</h2>
+        </section>
+        <section id="settings" class="hidden">
+            <h2>settings</h2>
+        </section>
     </main>
     <footer></footer>
 </body>

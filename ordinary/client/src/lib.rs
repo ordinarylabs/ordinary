@@ -3,13 +3,13 @@ use cbwaw::AuthClient;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub struct RegistrationStartResult {
+pub struct RegistrationStartReq {
     client_state: Vec<u8>,
     request: Vec<u8>,
 }
 
 #[wasm_bindgen]
-impl RegistrationStartResult {
+impl RegistrationStartReq {
     #[wasm_bindgen(getter)]
     pub fn client_state(&self) -> Vec<u8> {
         self.client_state.clone()
@@ -24,9 +24,9 @@ impl RegistrationStartResult {
 pub fn registration_start_req(
     username: String,
     password: String,
-) -> Result<RegistrationStartResult, String> {
+) -> Result<RegistrationStartReq, String> {
     match AuthClient::registration_start_req(username.as_bytes(), password.as_bytes()) {
-        Ok((client_state, request)) => Ok(RegistrationStartResult {
+        Ok((client_state, request)) => Ok(RegistrationStartReq {
             client_state,
             request: request.to_vec(),
         }),
@@ -35,13 +35,13 @@ pub fn registration_start_req(
 }
 
 #[wasm_bindgen]
-pub struct RegistrationFinishResult {
+pub struct RegistrationFinishReq {
     private_key: Vec<u8>,
     request: Vec<u8>,
 }
 
 #[wasm_bindgen]
-impl RegistrationFinishResult {
+impl RegistrationFinishReq {
     #[wasm_bindgen(getter)]
     pub fn private_key(&self) -> Vec<u8> {
         self.private_key.clone()
@@ -58,14 +58,14 @@ pub fn registration_finish_req(
     password: String,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
-) -> Result<RegistrationFinishResult, String> {
+) -> Result<RegistrationFinishReq, String> {
     match AuthClient::registration_finish_req(
         username.as_bytes(),
         password.as_bytes(),
         &client_state,
         &server_message,
     ) {
-        Ok((private_key, request)) => Ok(RegistrationFinishResult {
+        Ok((private_key, request)) => Ok(RegistrationFinishReq {
             private_key: private_key.to_vec(),
             request: request.to_vec(),
         }),
@@ -74,13 +74,13 @@ pub fn registration_finish_req(
 }
 
 #[wasm_bindgen]
-pub struct DecryptTotpMfaResult {
+pub struct MfaQrCode {
     mfa_code: String,
     qr_code: String,
 }
 
 #[wasm_bindgen]
-impl DecryptTotpMfaResult {
+impl MfaQrCode {
     #[wasm_bindgen(getter)]
     pub fn mfa_code(&self) -> String {
         self.mfa_code.clone()
@@ -97,26 +97,26 @@ pub fn decrypt_totp_mfa(
     private_key: Vec<u8>,
     app_name: String,
     username: String,
-) -> Result<DecryptTotpMfaResult, String> {
+) -> Result<MfaQrCode, String> {
     let private_key: [u8; 32] = match private_key.try_into() {
         Ok(key) => key,
         Err(_) => return Err("private key is not 32 bytes".into()),
     };
 
     match AuthClient::decrypt_totp_mfa(Bytes::from(response), private_key, app_name, username) {
-        Ok((mfa_code, qr_code)) => Ok(DecryptTotpMfaResult { mfa_code, qr_code }),
+        Ok((mfa_code, qr_code)) => Ok(MfaQrCode { mfa_code, qr_code }),
         Err(err) => Err(err.to_string()),
     }
 }
 
 #[wasm_bindgen]
-pub struct LoginStartResult {
+pub struct LoginStartReq {
     client_state: Vec<u8>,
     request: Vec<u8>,
 }
 
 #[wasm_bindgen]
-impl LoginStartResult {
+impl LoginStartReq {
     #[wasm_bindgen(getter)]
     pub fn client_state(&self) -> Vec<u8> {
         self.client_state.clone()
@@ -128,9 +128,9 @@ impl LoginStartResult {
 }
 
 #[wasm_bindgen]
-pub fn login_start_req(username: String, password: String) -> Result<LoginStartResult, String> {
+pub fn login_start_req(username: String, password: String) -> Result<LoginStartReq, String> {
     match AuthClient::login_start_req(username.as_bytes(), password.as_bytes()) {
-        Ok((client_state, request)) => Ok(LoginStartResult {
+        Ok((client_state, request)) => Ok(LoginStartReq {
             client_state,
             request: request.to_vec(),
         }),
@@ -139,13 +139,13 @@ pub fn login_start_req(username: String, password: String) -> Result<LoginStartR
 }
 
 #[wasm_bindgen]
-pub struct LoginFinishResult {
+pub struct LoginFinishReq {
     session_key: Vec<u8>,
     request: Vec<u8>,
 }
 
 #[wasm_bindgen]
-impl LoginFinishResult {
+impl LoginFinishReq {
     #[wasm_bindgen(getter)]
     pub fn session_key(&self) -> Vec<u8> {
         self.session_key.clone()
@@ -163,7 +163,7 @@ pub fn login_finish_req(
     mfa_code: String,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
-) -> Result<LoginFinishResult, String> {
+) -> Result<LoginFinishReq, String> {
     match AuthClient::login_finish_req(
         username.as_bytes(),
         password.as_bytes(),
@@ -171,7 +171,7 @@ pub fn login_finish_req(
         &client_state,
         &server_message,
     ) {
-        Ok((request, session_key)) => Ok(LoginFinishResult {
+        Ok((request, session_key)) => Ok(LoginFinishReq {
             session_key,
             request: request.to_vec(),
         }),

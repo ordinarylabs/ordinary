@@ -123,9 +123,13 @@ Password based authentication is supported for users, and permissions/access-con
 
 The storage engine is a lightweight graph store (built with LMDB) designed for efficient querying/caching in the web application context. Row(item)-level permissions are supported, and managed via user/object group relationships. Compression, encryption and caching controls are configurable at the item and field levels.
 
+## Streams
+
+...
+
 ## Notifications
 
-Exposes an API that allows for easy sending of push notifications to a user over a WebSocket connection.
+...
 
 ## Templates
 

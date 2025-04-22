@@ -20,9 +20,15 @@ enum Commands {
     // MFA recovery codes. you should also be able to change
     // your password and your username.
     Init {
+        /// path where the project should be created
+        project: String,
+        /// admin password
         password: String,
     },
-    Start,
+    Start {
+        /// project path
+        project: String,
+    },
 
     Login {
         username: String,
@@ -89,15 +95,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match &cli.command {
         // operations that are only run from command line
-        Commands::Init { password } => {
-            println!("init instance with {password}");
+        Commands::Init { project, password } => {
+            let qr_code = Admin::init(project, password)?;
+            println!("data:image/png;base64,{qr_code}")
         }
-        Commands::Start => {
-            // todo: read from ~/.ordinary
-            // let config = std::fs::read_to_string(config)?;
-            // let config: AdminConfig = toml::from_str(&config)?;
+        Commands::Start { project } => {
+            let config_file = std::fs::read_to_string(format!("./{}/admin.toml", project))?;
+            let config: AdminConfig = toml::from_str(&config_file)?;
 
-            let admin = Admin::new(AdminConfig {})?;
+            let admin = Admin::new(config)?;
 
             admin.start().await?;
         }
