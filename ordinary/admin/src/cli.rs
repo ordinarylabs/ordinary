@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use ordinary::{Admin, AdminConfig};
+use ordinary::{Admin, AdminClient, EnvConfig};
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -11,81 +11,124 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    // configs should probably just start naked and then
-    // exist for the project. there should only be one
-    // admin process per physical device, so it should
-    // probably just live in `~/.ordinary`
-    //
-    // also need to set up password recovery options, and
-    // MFA recovery codes. you should also be able to change
-    // your password and your username.
     Init {
-        /// path where the project should be created
-        project: String,
+        /// path where the environment should be created
+        environment: String,
+        port: String,
         /// admin password
         password: String,
     },
     Start {
-        /// project path
-        project: String,
+        /// environment path
+        environment: String,
     },
 
+    // auth ops
     Login {
+        domain: String,
+
         username: String,
         password: String,
+        mfa_code: String,
+    },
+    Logout {
+        domain: String,
     },
 
-    // create, delete, list
-    User {
-        #[command(subcommand)]
-        command: UserSubcommands,
-    },
+    // group ops
     // create, assign (user|app)
     Group {
+        domain: String,
+
         #[command(subcommand)]
         command: GroupSubcommands,
     },
 
-    Deploy {
-        config: String,
+    // user ops
+    // create, delete, list
+    User {
+        domain: String,
+
+        #[command(subcommand)]
+        command: UserSubcommands,
     },
-    // list all running apps
-    Ls,
+
+    // app ops
+    Deploy {
+        domain: String,
+
+        app: String,
+    },
+    List {
+        domain: String,
+    },
     Bridge {
+        domain: String,
+
         app: String,
         remote: String,
     },
     Kill {
-        app: String,
-    },
-    Install {
-        plugin: String,
-        app: String,
-    },
-    Upload {
-        template: String,
+        domain: String,
+
         app: String,
     },
     Erase {
+        domain: String,
+
         app: String,
+    },
+
+    Add {
+        domain: String,
+
+        app: String,
+        plugin: String,
+    },
+    Install {
+        domain: String,
+
+        app: String,
+        extension: String,
+    },
+    Upload {
+        domain: String,
+
+        app: String,
+        template: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum GroupSubcommands {
+    List,
+    Create {
+        name: String,
+    },
+    Assign {
+        /// app or user
+        entity: String,
+        group: String,
+    },
+    Remove {
+        /// app or user
+        entity: String,
+        group: String,
     },
 }
 
 #[derive(Subcommand)]
 enum UserSubcommands {
-    Ls,
-    Create { username: String, password: String },
-    Delete { username: String },
-}
-
-#[derive(Subcommand)]
-enum GroupSubcommands {
-    Ls,
-    Create,
-    Assign {
-        group_uuid: String,
-        /// entity_uuid is the app uuid or user uuid
-        entity_uuid: String,
+    List,
+    /// username can't collide with app names
+    Create {
+        username: String,
+        password: String,
+        /// has to start assigned to at least one group
+        group: String,
+    },
+    Delete {
+        username: String,
     },
 }
 
@@ -95,53 +138,92 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match &cli.command {
         // operations that are only run from command line
-        Commands::Init { project, password } => {
-            let qr_code = Admin::init(project, password)?;
+        Commands::Init {
+            environment,
+            port,
+            password,
+        } => {
+            let qr_code = Admin::init(environment, port, password)?;
             println!("data:image/png;base64,{qr_code}")
         }
-        Commands::Start { project } => {
-            let config_file = std::fs::read_to_string(format!("./{}/admin.toml", project))?;
-            let config: AdminConfig = toml::from_str(&config_file)?;
+        Commands::Start { environment } => {
+            let config_file = std::fs::read_to_string(format!(
+                "./.ordinary/environments/{}/Config.toml",
+                environment
+            ))?;
+            let config: EnvConfig = toml::from_str(&config_file)?;
 
             let admin = Admin::new(config)?;
 
             admin.start().await?;
         }
 
-        Commands::Login { username, password } => {}
-        Commands::User { command } => match command {
-            UserSubcommands::Ls => {}
-            UserSubcommands::Create { username, password } => {}
-            UserSubcommands::Delete { username } => {}
-        },
-        Commands::Group { command } => match command {
-            GroupSubcommands::Ls => {}
-            GroupSubcommands::Create => {}
-            GroupSubcommands::Assign {
-                group_uuid,
-                entity_uuid,
-            } => {}
+        // once admin server is running these hit it from the
+        // remote. you should only need to ssh into the server
+        // you want to run the server on, once. then everything
+        // can be done from the remote machine.
+        Commands::Login {
+            domain,
+            username,
+            password,
+            mfa_code,
+        } => {
+            AdminClient::login(domain, username, password, mfa_code).await?;
+        }
+        Commands::Logout { domain } => {}
+
+        Commands::Group { domain, command } => match command {
+            GroupSubcommands::List => {}
+            GroupSubcommands::Create { name } => {}
+            GroupSubcommands::Assign { group, entity } => {}
+            GroupSubcommands::Remove { group, entity } => {}
         },
 
-        Commands::Deploy { config } => {
-            println!("deploy app with {config}");
+        Commands::User { domain, command } => match command {
+            UserSubcommands::List => {}
+            UserSubcommands::Create {
+                username,
+                password,
+                group,
+            } => {}
+            UserSubcommands::Delete { username } => {}
+        },
+
+        Commands::Deploy { domain, app } => {
+            println!("deploy app");
         }
-        Commands::Ls => {}
-        // multi-instance bridge/sync facilitation
-        Commands::Bridge { app, remote } => {
+        Commands::List { domain } => {}
+        Commands::Bridge {
+            domain,
+            app,
+            remote,
+        } => {
             println!("bridge {app} to {remote}");
         }
-        Commands::Kill { app } => {
+        Commands::Kill { domain, app } => {
             println!("kill {app}");
         }
-        Commands::Install { plugin, app } => {
-            println!("install {plugin} for {app}");
-        }
-        Commands::Upload { template, app } => {
-            println!("upload {template} for {app}");
-        }
-        Commands::Erase { app } => {
+        Commands::Erase { domain, app } => {
             println!("erase {app}");
+        }
+        Commands::Add {
+            domain,
+            app,
+            plugin,
+        } => {}
+        Commands::Install {
+            domain,
+            app,
+            extension,
+        } => {
+            println!("install {extension} for {app}");
+        }
+        Commands::Upload {
+            domain,
+            app,
+            template,
+        } => {
+            println!("upload {template} for {app}");
         }
     };
 

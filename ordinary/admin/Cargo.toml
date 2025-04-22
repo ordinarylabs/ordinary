@@ -9,7 +9,7 @@ homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 
 description = "Core of the Ordinary Framework."
 license = "AGPL-3.0-only"
-readme = "README.md"
+readme = "../README.md"
 categories = []
 
 [dependencies]
@@ -27,6 +27,7 @@ serde.workspace = true
 parking_lot.workspace = true
 
 log = "0.4.22"
+reqwest = "0.12.15"
 
 [[bin]]
 name = "ordinary"

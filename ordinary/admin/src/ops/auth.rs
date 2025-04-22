@@ -1,0 +1,53 @@
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+
+use std::sync::Arc;
+
+#[axum::debug_handler]
+pub async fn login_start(
+    State(state): State<Arc<crate::AdminState>>,
+    body: Bytes,
+) -> impl IntoResponse {
+    match state.auth.login_start(body) {
+        Ok(v) => (StatusCode::OK, v),
+        Err(e) => {
+            log::error!("{e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        }
+    }
+}
+
+#[axum::debug_handler]
+pub async fn login_finish(
+    State(state): State<Arc<crate::AdminState>>,
+    body: Bytes,
+) -> impl IntoResponse {
+    match state.auth.login_finish(body) {
+        Ok(v) => (StatusCode::OK, v),
+        Err(e) => {
+            log::error!("{e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        }
+    }
+}
+
+#[axum::debug_handler]
+pub async fn access_get(
+    State(state): State<Arc<crate::AdminState>>,
+    body: Bytes,
+) -> impl IntoResponse {
+    match state.auth.access_get(body) {
+        Ok(v) => (StatusCode::OK, v),
+        Err(e) => {
+            log::error!("{e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        }
+    }
+}
+
+#[axum::debug_handler]
+pub async fn logout(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}

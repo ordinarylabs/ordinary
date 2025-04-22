@@ -31,12 +31,13 @@ const CLIENT_BG_WASM: &'static [u8] = include_bytes!(concat!(
 
 pub struct Admin {
     auth: Arc<Auth>,
-    config: AdminConfig,
+    config: EnvConfig,
 }
 
 #[derive(Deserialize, Serialize)]
-pub struct AdminConfig {
+pub struct EnvConfig {
     name: String,
+    port: String,
 }
 
 struct AdminState {
@@ -46,17 +47,30 @@ struct AdminState {
 }
 
 impl Admin {
-    pub fn init(name: &String, password: &String) -> Result<String, Box<dyn std::error::Error>> {
-        let config = AdminConfig { name: name.clone() };
+    pub fn init(
+        env_name: &String,
+        port: &String,
+        password: &String,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        let config = EnvConfig {
+            name: env_name.clone(),
+            port: port.clone(),
+        };
         let config_file = toml::to_string(&config)?;
 
         let mut rng = OsRng;
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
         let serialized = opaque.serialize();
 
-        fs::create_dir_all(format!("./{}/data", name))?;
-        fs::write(format!("./{}/admin.toml", name), config_file)?;
-        fs::write(format!("./{}/opaque", name), serialized)?;
+        fs::create_dir_all(format!("./.ordinary/environments/{}/data", env_name))?;
+        fs::write(
+            format!("./.ordinary/environments/{}/Config.toml", env_name),
+            config_file,
+        )?;
+        fs::write(
+            format!("./.ordinary/environments/{}/opaque", env_name),
+            serialized,
+        )?;
 
         let admin = Admin::new(config)?;
 
@@ -72,14 +86,18 @@ impl Admin {
         )?;
         let reg_finish_res = admin.auth.registration_finish(reg_finish_req)?;
 
-        let (_, qr_code) =
-            AuthClient::decrypt_totp_mfa(reg_finish_res, private_key, name.clone(), "root".into())?;
+        let (_, qr_code) = AuthClient::decrypt_totp_mfa(
+            reg_finish_res,
+            private_key,
+            env_name.clone(),
+            "root".into(),
+        )?;
 
         Ok(qr_code)
     }
 
-    pub fn new(config: AdminConfig) -> Result<Admin, Box<dyn std::error::Error>> {
-        let serialized = fs::read(format!("./{}/opaque", config.name))?;
+    pub fn new(config: EnvConfig) -> Result<Admin, Box<dyn std::error::Error>> {
+        let serialized = fs::read(format!("./.ordinary/environments/{}/opaque", config.name))?;
         let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized) {
             Ok(o) => o,
             Err(e) => return Err(e.to_string().into()),
@@ -92,7 +110,7 @@ impl Admin {
             env_builder.set_maxdbs(6).unwrap();
             env_builder
                 .open(
-                    &format!("./{}/data", config.name),
+                    &format!("./.ordinary/environments/{}/data", config.name),
                     saferlmdb::open::Flags::empty(),
                     0o600,
                 )
@@ -119,11 +137,8 @@ impl Admin {
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
-        // ?? infrastructure changes all have to be run
-        // ?? through the admin routes, and not the app
-        // ?? servers themselves.
         let service = Router::new()
-            // web portal
+            // console
             .route("/", get(|| async { Html(INDEX_HTML) }))
             .route(
                 "/pkg/client.js",
@@ -145,23 +160,40 @@ impl Admin {
                     )
                 }),
             )
-            // auth
-            .route("/login_start", put(ops::login_start))
-            .route("/login_finish", put(ops::login_finish))
-            .route("/access_get", put(ops::access_get))
-            .route("/group_create", put(ops::group_create))
-            .route("/group_assign", put(ops::group_assign))
-            // admin operations
-            .route("/deploy", put(ops::deploy))
-            .route("/bridge", put(ops::bridge))
-            .route("/kill", put(ops::kill))
-            .route("/install", put(ops::install))
-            .route("/upload", put(ops::upload))
-            .route("/erase", put(ops::erase))
+            // auth ops
+            .route("/login_start", put(ops::auth::login_start))
+            .route("/login_finish", put(ops::auth::login_finish))
+            .route("/access_get", put(ops::auth::access_get))
+            .route("/logout", put(ops::auth::logout))
+            // group ops
+            .route("/group_list", get(ops::group::list))
+            .route("/group_create", put(ops::group::create))
+            .route("/group_assign", put(ops::group::assign))
+            // user ops
+            .route("/user_list", get(ops::user::list))
+            .route("/user_create", put(ops::user::create))
+            .route("/user_delete", put(ops::user::delete))
+            .route("/user_settings", get(ops::user::get_settings))
+            .route("/user_settings", put(ops::user::put_settings))
+            // env config ops
+            .route("/env_config", put(ops::config::put))
+            .route("/env_config", get(ops::config::get))
+            // app ops
+            .route("/app_deploy", put(ops::app::deploy))
+            .route("/app_list", get(ops::app::list))
+            .route("/app_bridge", put(ops::app::bridge))
+            .route("/app_kill", put(ops::app::kill))
+            .route("/app_erase", put(ops::app::erase))
+            // extension ops
+            .route("/extension_install", put(ops::extension::install))
+            // template ops
+            .route("/template_upload", put(ops::template::upload))
             .with_state(state);
 
-        println!("listening on 0.0.0.0:8080");
-        let listener = TcpListener::bind("0.0.0.0:8080").await.unwrap();
+        let port = self.config.port.clone();
+
+        println!("listening on http://0.0.0.0:{port}");
+        let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
         axum::serve(listener, service).await?;
 
         Ok(())
@@ -171,6 +203,52 @@ impl Admin {
 pub struct AdminClient {}
 
 impl AdminClient {
+    pub async fn login(
+        domain: &String,
+        username: &String,
+        password: &String,
+        mfa_code: &String,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let client = reqwest::Client::new();
+
+        let (state, login_start_req) =
+            AuthClient::login_start_req(username.as_bytes(), password.as_bytes())?;
+        let login_start_res = client
+            // todo: determine how to manage HTTPS vs not.
+            // todo: can probably have a flag in the client/config.toml
+            .put(format!("http://{domain}/login_start"))
+            .body(login_start_req)
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        let (login_finish_req, session_key) = AuthClient::login_finish_req(
+            username.as_bytes(),
+            password.as_bytes(),
+            mfa_code.clone(),
+            &state,
+            &login_start_res,
+        )?;
+        let login_finish_res = client
+            .put(format!("http://{domain}/login_finish"))
+            .body(login_finish_req)
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
+
+        fs::create_dir_all(format!("./.ordinary/clients/{}", domain))?;
+        fs::write(
+            format!("./.ordinary/clients/{}/refresh_token", domain),
+            refresh_token,
+        )?;
+
+        Ok(())
+    }
+
     pub fn deploy_req() {}
 
     pub fn kill_req() {}

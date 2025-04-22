@@ -2166,6 +2166,7 @@ dependencies = [
  "insightful",
  "log",
  "parking_lot",
+ "reqwest",
  "serde",
  "skyhook",
  "stewball",

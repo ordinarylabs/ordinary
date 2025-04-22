@@ -49,16 +49,16 @@
         const nav = document.getElementById('nav');
 
         const appsTab = document.getElementById('apps-tab');
-        const usersTab = document.getElementById('users-tab');
         const groupsTab = document.getElementById('groups-tab');
+        const usersTab = document.getElementById('users-tab');
         const configTab = document.getElementById('config-tab');
         const settingsTab = document.getElementById('settings-tab');
 
         const logoutButton = document.getElementById('logout');
         
         const appsSection = document.getElementById('apps');
-        const usersSection = document.getElementById('users');
         const groupsSection = document.getElementById('groups');
+        const usersSection = document.getElementById('users');
         const configSection = document.getElementById('config');
         const settingsSection = document.getElementById('settings');
 
@@ -79,14 +79,14 @@
                         appsSection.classList.add('hidden');
                         break;
                     }
-                    case 'users': {
-                        usersTab.classList.remove('selected');
-                        usersSection.classList.add('hidden');
-                        break;
-                    }
                     case 'groups': {
                         groupsTab.classList.remove('selected');
                         groupsSection.classList.add('hidden');
+                        break;
+                    }
+                    case 'users': {
+                        usersTab.classList.remove('selected');
+                        usersSection.classList.add('hidden');
                         break;
                     }
                     case 'config': {
@@ -108,14 +108,14 @@
                     appsSection.classList.remove('hidden');
                     break;
                 }
-                case 'users': {
-                    usersTab.classList.add('selected');
-                    usersSection.classList.remove('hidden');
-                    break;
-                }
                 case 'groups': {
                     groupsTab.classList.add('selected');
                     groupsSection.classList.remove('hidden');
+                    break;
+                }
+                case 'users': {
+                    usersTab.classList.add('selected');
+                    usersSection.classList.remove('hidden');
                     break;
                 }
                 case 'config': {
@@ -137,11 +137,11 @@
         appsTab.addEventListener('click', () => {
             setTab('apps');
         });
-        usersTab.addEventListener('click', () => {
-            setTab('users');
-        });
         groupsTab.addEventListener('click', () => {
             setTab('groups');
+        });
+        usersTab.addEventListener('click', () => {
+            setTab('users');
         });
         configTab.addEventListener('click', () => {
             setTab('config');
@@ -208,11 +208,11 @@
         })();
     </script>
 
-    <title>ordinary admin</title>
+    <title>ordinary console</title>
 </head>
 
 <body>
-    <header><h1>ordinary admin</h1></header>
+    <header><h1>ordinary console</h1></header>
     <main>
         <section id="login">
             <h2>login</h2>
@@ -235,8 +235,8 @@
         <nav id="nav" class="hidden">
             <div>
                 <button id="apps-tab">apps</button>
-                <button id="users-tab">users</button>
                 <button id="groups-tab">groups</button>
+                <button id="users-tab">users</button>
                 <button id="config-tab">config</button>
             </div>
             <div>
@@ -247,22 +247,22 @@
         <section id="apps" class="hidden">
             <h2>apps</h2>
             <ul>
-                <li>something.com</li>
-                <li>else.com</li>
-                <li>helloworld.com</li>
+                <li>ordinary.so</li>
+                <li>bizarre.systems</li>
+                <li>ordinarylabs.io</li>
+            </ul>
+        </section>
+        <section id="groups" class="hidden">
+            <h2>groups</h2>
+            <ul>
+                <li>bizarre</li>
+                <li>ordinarylabs</li>
             </ul>
         </section>
         <section id="users" class="hidden">
             <h2>users</h2>
             <ul>
                 <li>root (you)</li>
-            </ul>
-        </section>
-        <section id="groups" class="hidden">
-            <h2>groups</h2>
-            <ul>
-                <li>ordinary</li>
-                <li>bizarre</li>
             </ul>
         </section>
         <section id="config" class="hidden">
