@@ -136,7 +136,7 @@ pub async fn storage_delete(
     State(state): State<Arc<crate::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    match state.storage.storage_delete(body) {
+    match state.storage.delete(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             log::error!("{e}");
@@ -148,13 +148,13 @@ pub async fn storage_delete(
 #[axum::debug_handler]
 pub async fn execute(
     State(state): State<Arc<crate::AppState>>,
-    Path(plugin_name): Path<String>,
+    Path(extension_name): Path<String>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let plugins = state.plugins.read();
+    let extensions = state.extensions.read();
 
-    if let Some(plugin) = plugins.get(&plugin_name) {
-        match plugin.execute(&body.into()) {
+    if let Some(extension) = extensions.get(&extension_name) {
+        match extension.execute(&body.into()) {
             Ok(v) => return (StatusCode::OK, Bytes::copy_from_slice(&v)),
             Err(e) => {
                 log::error!("{e}");

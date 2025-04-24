@@ -27,22 +27,20 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let auth = Arc::new(Auth::new(
+        "test".into(),
+        AuthConfig {},
+        b"test",
+        [0u8; 32],
         env.clone(),
         opaque,
-        AuthConfig {
-            name: "test".into(),
-            storage_key: [0u8; 32],
-            token_hmac_key: b"test",
-        },
     )?);
 
     let storage = Storage::new(
+        "example.com".into(),
+        StorageConfig { models: vec![] },
+        [0u8; 32],
         env,
         auth.clone(),
-        [0u8; 32],
-        StorageConfig {
-            name: "test".into(),
-        },
     )?;
 
     // registration start
@@ -122,7 +120,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(decoded, QueryResult { items: check_items });
 
     let req = StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &item_uuid)?;
-    storage.storage_delete(req)?;
+    storage.delete(req)?;
 
     Ok(())
 }

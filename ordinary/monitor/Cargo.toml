@@ -13,3 +13,4 @@ readme = "README.md"
 categories = []
 
 [dependencies]
+serde.workspace = true

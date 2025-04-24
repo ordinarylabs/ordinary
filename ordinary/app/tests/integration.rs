@@ -12,7 +12,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let addr = listener.local_addr()?;
 
     let app = App::new(AppConfig {
-        name: "test".into(),
+        domain: "test".into(),
     })?;
 
     tokio::spawn(async move {

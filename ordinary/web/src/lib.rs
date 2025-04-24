@@ -186,3 +186,23 @@ pub fn decrypt_token(response: Vec<u8>, session_key: Vec<u8>) -> Result<Vec<u8>,
         Err(err) => Err(err.to_string()),
     }
 }
+
+#[wasm_bindgen]
+pub fn access_get_req(
+    refresh_token: Vec<u8>,
+    action: u8,
+    group_uuid: Vec<u8>,
+) -> Result<Vec<u8>, String> {
+    let mut group = None;
+    let inner: [u8; 16];
+
+    if group_uuid.len() == 16 {
+        inner = group_uuid[0..16].try_into().unwrap();
+        group = Some(&inner);
+    }
+
+    match AuthClient::access_get_req(&refresh_token, action, group) {
+        Ok(req) => Ok(req.to_vec()),
+        Err(err) => Err(err.to_string()),
+    }
+}

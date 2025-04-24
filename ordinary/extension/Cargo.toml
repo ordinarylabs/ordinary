@@ -19,3 +19,6 @@ wasmtime = "27.0.0"
 saferlmdb = { workspace = true }
 parking_lot = { workspace = true }
 reqwest = "0.12.15"
+serde.workspace = true
+stewball.workspace = true
+bytes.workspace = true

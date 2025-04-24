@@ -3,17 +3,14 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+use serde::{Deserialize, Serialize};
+use stewball::Storage;
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Engine, Extern, Linker, Memory, MemoryType, Module, Store,
-};
-
-use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, EnvBuilder, Environment, ReadTransaction,
-    WriteTransaction, put,
 };
 
 #[inline(always)]
@@ -63,7 +60,12 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
     Some(ptr64 | len64)
 }
 
-/// Plugins are the "bread and butter" of reusability
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ExtensionConfig {
+    pub name: String,
+}
+
+/// Extensions are the "bread and butter" of reusability
 /// and code sharing in the context of the Ordinary Framework.
 ///
 /// Leveraging WASM and providing a limited set of "host functions"
@@ -76,62 +78,31 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 /// - kv_store_get
 /// - kv_store_delete
 #[derive(Clone)]
-pub struct Plugin {
-    pub name: String,
+pub struct Extension {
+    pub config: ExtensionConfig,
 
     module: Module,
     engine: Engine,
 
-    env: Arc<Environment>,
-
-    /// ?? unsure if this is necessary. probably better
-    /// ?? to only have to manage one `env` per app, and
-    /// ?? with only the one kind of storage structure
-    ///
-    /// dedicated KV store that is only accessible
-    /// from this plugin, and is isolated from the primary
-    /// storage mechanism.
-    ///
-    /// useful for building out a stateful plugin, or
-    /// as a caching mechanism for plugins that leverage
-    /// external APIs.
-    kv_store: Arc<Database<'static>>,
+    storage: Arc<Storage>,
 }
 
-impl Plugin {
-    pub fn new(name: &'static str, src: &[u8], engine: Engine) -> Result<Self, Box<dyn Error>> {
+impl Extension {
+    pub fn new(
+        src: &[u8],
+        engine: Engine,
+        config: ExtensionConfig,
+        storage: Arc<Storage>,
+    ) -> Result<Self, Box<dyn Error>> {
         let module = Module::new(&engine, src)?;
 
-        std::fs::create_dir_all(&format!("./{}", name))?;
-
-        let env = Arc::new(unsafe {
-            let mut env_builder = EnvBuilder::new().unwrap();
-            env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(10485760).unwrap();
-            env_builder.set_maxdbs(6).unwrap();
-            env_builder
-                .open(
-                    &format!("./{}", name),
-                    saferlmdb::open::Flags::empty(),
-                    0o600,
-                )
-                .unwrap()
-        });
-
-        let kv_store = Arc::new(Database::open(
-            env.clone(),
-            None,
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
-
         Ok(Self {
-            name: name.into(),
+            config,
 
             module,
             engine,
 
-            env,
-            kv_store,
+            storage,
         })
     }
 
@@ -179,62 +150,20 @@ impl Plugin {
             },
         )?;
 
-        let env = self.env.clone();
-        let kv_store = self.kv_store.clone();
+        let storage = self.storage.clone();
 
         linker.func_wrap(
             "env",
-            "kv_store_put",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                if let Some(key_val) = read_wasm_mem(&mut caller, ptr, len) {
-                    if let Ok(txn) = WriteTransaction::new(env.clone()) {
-                        {
-                            let mut access = txn.access();
-
-                            // keys can only be max of 255 bytes long
-                            let key_len = key_val[0] as usize;
-
-                            match access.put(
-                                &kv_store.clone(),
-                                &key_val[1..key_len],
-                                &key_val[key_len..],
-                                put::Flags::empty(),
-                            ) {
-                                Ok(_) => (),
-                                Err(_) => return 0,
-                            }
-                        }
-
-                        match txn.commit() {
-                            Ok(_) => return 1,
-                            Err(_) => return 0,
-                        }
-                    }
-                }
-
-                0
-            },
-        )?;
-
-        let env = self.env.clone();
-        let kv_store = self.kv_store.clone();
-
-        linker.func_wrap(
-            "env",
-            "kv_store_get",
+            "storage_put",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                if let Some(key) = read_wasm_mem(&mut caller, ptr, len) {
-                    if let Ok(txn) = ReadTransaction::new(env.clone()) {
-                        let access = txn.access();
-
-                        match access.get(&kv_store.clone(), &key) {
-                            Ok(val) => {
-                                if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                    return res;
-                                }
+                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    match storage.put(payload.into()) {
+                        Ok(val) => {
+                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                return res;
                             }
-                            Err(_) => return 0,
                         }
+                        Err(_) => return 0,
                     }
                 }
 
@@ -242,28 +171,37 @@ impl Plugin {
             },
         )?;
 
-        let env = self.env.clone();
-        let kv_store = self.kv_store.clone();
+        let storage = self.storage.clone();
 
         linker.func_wrap(
             "env",
-            "kv_store_delete",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                if let Some(key) = read_wasm_mem(&mut caller, ptr, len) {
-                    if let Ok(txn) = WriteTransaction::new(env.clone()) {
-                        {
-                            let mut access = txn.access();
-
-                            match access.del_key(&kv_store.clone(), &key) {
-                                Ok(_) => (),
-                                Err(_) => return 0,
+            "storage_query",
+            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    match storage.query(payload.into()) {
+                        Ok(val) => {
+                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                return res;
                             }
                         }
+                        Err(_) => return 0,
+                    }
+                }
 
-                        match txn.commit() {
-                            Ok(_) => return 1,
-                            Err(_) => return 0,
-                        }
+                0
+            },
+        )?;
+
+        let storage = self.storage.clone();
+
+        linker.func_wrap(
+            "env",
+            "storage_delete",
+            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
+                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    match storage.delete(payload.into()) {
+                        Ok(_) => return 1,
+                        Err(_) => return 0,
                     }
                 }
 

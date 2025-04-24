@@ -18,7 +18,16 @@ pub async fn create(State(state): State<Arc<crate::AdminState>>, body: Bytes) ->
 }
 
 #[axum::debug_handler]
-pub async fn delete(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+pub async fn add(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}
+
+#[axum::debug_handler]
+pub async fn assign(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}
+#[axum::debug_handler]
+pub async fn remove(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 

@@ -1,4 +1,11 @@
+use axum::Json;
+use gobetween::IntegrationConfig;
+use insightful::MonitorConfig;
+use serde::Serialize;
 use skyhook::{App, AppConfig};
+use startmeup::ExtensionConfig;
+use stencilr::TemplateConfig;
+use stewball::StorageConfig;
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -17,7 +24,7 @@ pub async fn deploy(
     // !! the plugins, templates and connections have to be inserted/established
     // !! using individual commands/requests.
     let config: AppConfig = toml::from_str(&body).unwrap();
-    let name = config.name.clone();
+    let name = config.domain.clone();
 
     let app = Arc::new(App::new(config).expect("failed to create app"));
 
@@ -40,7 +47,7 @@ pub async fn deploy(
 
         println!(
             "{} running on port: {}",
-            app_clone.config.name,
+            app_clone.config.domain,
             listener.local_addr().unwrap()
         );
 
@@ -56,9 +63,31 @@ pub async fn deploy(
     (StatusCode::OK, Bytes::new())
 }
 
+#[derive(Serialize)]
+pub struct JsonUser {
+    username: String,
+    permissions: Vec<u8>,
+}
+
+#[derive(Serialize)]
+pub struct JsonApp {
+    users: Vec<JsonUser>,
+    app_config: AppConfig,
+    monitor_config: MonitorConfig,
+    storage_config: StorageConfig,
+    // plugin_configs: Vec<>
+    extension_configs: Vec<ExtensionConfig>,
+    integration_configs: Vec<IntegrationConfig>,
+    template_configs: Vec<TemplateConfig>,
+}
+
 #[axum::debug_handler]
-pub async fn list(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+pub async fn list(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> Json<Vec<JsonApp>> {
+    // get the user
+    // get the relationship to all apps
+    // get all the users for all the apps
+
+    Json(vec![])
 }
 
 #[axum::debug_handler]

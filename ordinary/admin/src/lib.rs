@@ -1,4 +1,4 @@
-use insightful::Monitor;
+use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
 use skyhook::App;
 use stewball::cbwaw::{Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
@@ -27,6 +27,10 @@ const CLIENT_JS: &'static str =
 const CLIENT_BG_WASM: &'static [u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/public/pkg/client_bg.wasm"
+));
+const PUBLIC_ASSETS_LOGO_PNG: &'static [u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/public/assets/logo.png"
 ));
 
 pub struct Admin {
@@ -118,13 +122,12 @@ impl Admin {
         });
 
         let auth = Arc::new(Auth::new(
+            "admin".into(),
+            AuthConfig {},
+            b"TODO: replace",
+            [0u8; 32], // TODO: replace
             env.clone(),
             opaque,
-            AuthConfig {
-                name: "admin".into(),
-                storage_key: [0u8; 32], // TODO: replace
-                token_hmac_key: b"TODO: replace",
-            },
         )?);
 
         Ok(Admin { config, auth })
@@ -133,7 +136,7 @@ impl Admin {
     pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let state = Arc::new(AdminState {
             auth: self.auth.clone(),
-            monitor: Arc::new(Monitor {}),
+            monitor: Arc::new(Monitor::new(MonitorConfig {})?),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
@@ -160,27 +163,35 @@ impl Admin {
                     )
                 }),
             )
+            .route(
+                "/assets/logo.png",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        [("content-type", "image/png")],
+                        PUBLIC_ASSETS_LOGO_PNG,
+                    )
+                }),
+            )
             // auth ops
             .route("/login_start", put(ops::auth::login_start))
             .route("/login_finish", put(ops::auth::login_finish))
-            .route("/access_get", put(ops::auth::access_get))
             .route("/logout", put(ops::auth::logout))
-            // group ops
-            .route("/group_list", get(ops::group::list))
-            .route("/group_create", put(ops::group::create))
-            .route("/group_assign", put(ops::group::assign))
+            .route("/access_get", put(ops::auth::access_get))
             // user ops
-            .route("/user_list", get(ops::user::list))
+            .route("/user_list", put(ops::user::list))
             .route("/user_create", put(ops::user::create))
-            .route("/user_delete", put(ops::user::delete))
-            .route("/user_settings", get(ops::user::get_settings))
-            .route("/user_settings", put(ops::user::put_settings))
+            .route("/user_add", put(ops::user::add))
+            .route("/user_assign", put(ops::user::assign))
+            .route("/user_remove", put(ops::user::remove))
+            .route("/user_settings_get", put(ops::user::get_settings))
+            .route("/user_settings_put", put(ops::user::put_settings))
             // env config ops
-            .route("/env_config", put(ops::config::put))
-            .route("/env_config", get(ops::config::get))
+            .route("/config_get", put(ops::config::get))
+            .route("/config_put", put(ops::config::put))
             // app ops
             .route("/app_deploy", put(ops::app::deploy))
-            .route("/app_list", get(ops::app::list))
+            .route("/app_list", put(ops::app::list))
             .route("/app_bridge", put(ops::app::bridge))
             .route("/app_kill", put(ops::app::kill))
             .route("/app_erase", put(ops::app::erase))
@@ -188,6 +199,8 @@ impl Admin {
             .route("/extension_install", put(ops::extension::install))
             // template ops
             .route("/template_upload", put(ops::template::upload))
+            // assets ops
+            .route("/assets_write", put(ops::assets::write))
             .with_state(state);
 
         let port = self.config.port.clone();

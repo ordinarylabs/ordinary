@@ -40,39 +40,9 @@ cargo run -p ordinary login 0.0.0.0:8080 root mYpAsSWorD123! 000000
 cargo run -p ordinary logout 0.0.0.0:8080
 ```
 
-### Groups
-
-Groups allow you to control who has access to what.
-
-#### List
-
-Lists all groups your user has access to.
-
-```sh
-cargo run -p ordinary group 0.0.0.0:8080 list
-```
-
-#### Create
-
-```sh
-cargo run -p ordinary group 0.0.0.0:8080 create my-group
-```
-
-#### Assign
-
-Assigns app `ordinary.so` and user `watters` to `my-group`.
-
-```sh
-cargo run -p ordinary group 0.0.0.0:8080 assign ordinary.so my-group
-
-## and
-
-cargo run -p ordinary group 0.0.0.0:8080 assign watters my-group
-```
-
 ### Users
 
-Admin users created in order to deploy and manage applications.
+Console users are created in order to deploy and manage applications.
 
 #### List
 
@@ -99,3 +69,7 @@ cargo run -p ordinary user 0.0.0.0:8080 create swatters asdf1234 my-group
 ```sh
 cargo run -p ordinary user 0.0.0.0:8080 delete swatters
 ```
+
+#### Assign
+
+#### Remove

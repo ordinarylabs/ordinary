@@ -11,9 +11,9 @@ use stewball::cbwaw::AuthConfig;
 use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
 
-use insightful::Monitor;
-use serde::Deserialize;
-use startmeup::Plugin;
+use insightful::{Monitor, MonitorConfig};
+use serde::{Deserialize, Serialize};
+use startmeup::Extension;
 use stencilr::Template;
 use stewball::{Storage, cbwaw::Auth};
 
@@ -29,31 +29,31 @@ pub struct App {
     state: Arc<AppState>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct AppConfig {
-    pub name: String,
+    pub domain: String,
 }
 
 struct AppState {
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
-    // ** plugins and templates probably need to be stored
+    // ** extensions and templates probably need to be stored
     // ** in something persistent so that they can quickly
     // ** recover when rebooted.
-    plugins: Arc<RwLock<BTreeMap<String, Plugin>>>,
+    extensions: Arc<RwLock<BTreeMap<String, Extension>>>,
     templates: Arc<RwLock<BTreeMap<String, Template>>>,
 }
 
 impl AppState {
-    pub fn insert_plugin(&self, plugin: Plugin) {
-        let mut plugins = self.plugins.write();
-        plugins.insert(plugin.name.clone(), plugin);
+    pub fn insert_extension(&self, extension: Extension) {
+        let mut extensions = self.extensions.write();
+        extensions.insert(extension.config.name.clone(), extension);
     }
 
     pub fn insert_template(&self, template: Template) {
         let mut templates = self.templates.write();
-        templates.insert(template.name.clone(), template);
+        templates.insert(template.config.name.clone(), template);
     }
 }
 
@@ -75,38 +75,36 @@ impl App {
         });
 
         let auth = Arc::new(Auth::new(
+            config.domain.clone(),
+            AuthConfig {},
+            b"TODO: replace",
+            [0u8; 32], // TODO: replace
             env.clone(),
             opaque,
-            AuthConfig {
-                name: config.name.clone(),
-                storage_key: [0u8; 32], // TODO: replace
-                token_hmac_key: b"TODO: replace",
-            },
         )?);
 
         let storage = Arc::new(stewball::Storage::new(
+            config.domain.clone(),
+            StorageConfig { models: vec![] },
+            [0u8; 32], // todo: replace
             env,
             auth.clone(),
-            [0u8; 32],
-            StorageConfig {
-                name: config.name.clone(),
-            },
         )?);
 
         Ok(App {
             config,
             state: Arc::new(AppState {
                 auth,
-                monitor: Arc::new(Monitor {}),
+                monitor: Arc::new(Monitor::new(MonitorConfig {})?),
                 storage,
-                plugins: Arc::new(RwLock::new(BTreeMap::new())),
+                extensions: Arc::new(RwLock::new(BTreeMap::new())),
                 templates: Arc::new(RwLock::new(BTreeMap::new())),
             }),
         })
     }
 
-    pub fn insert_plugin(&self, plugin: Plugin) {
-        self.state.insert_plugin(plugin);
+    pub fn insert_extension(&self, extension: Extension) {
+        self.state.insert_extension(extension);
     }
 
     pub fn insert_template(&self, template: Template) {
@@ -137,7 +135,7 @@ impl App {
             .route("/storage_put", put(ops::storage_put))
             .route("/storage_query", put(ops::storage_query))
             .route("/storage_delete", put(ops::storage_delete))
-            .route("/execute/{plugin}", put(ops::execute))
+            .route("/execute/{extension}", put(ops::execute))
             .route("/process/{template}", put(ops::process))
             .with_state(self.state.clone());
 

@@ -26,12 +26,15 @@ use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::Auth;
 
 pub use saferlmdb;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
+pub struct Model {}
+
+#[derive(Deserialize, Serialize)]
 pub struct StorageConfig {
-    pub name: String,
+    pub models: Vec<Model>,
 }
 
 /// storage format:
@@ -71,10 +74,12 @@ pub struct Storage {
 
 impl Storage {
     pub fn new(
+        domain: String,
+        config: StorageConfig,
+        encryption_key: [u8; 32],
+
         env: Arc<Environment>,
         auth: Arc<Auth>,
-        encryption_key: [u8; 32],
-        config: StorageConfig,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let item_db = Arc::new(Database::open(
             env.clone(),
@@ -264,7 +269,7 @@ impl Storage {
 
         Ok(encoded.into())
     }
-    pub fn storage_delete(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn delete(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
 
         if len < 73 {

@@ -12,9 +12,16 @@
             background-color: black;
             font-family: monospace;
         }
+        header {
+            display: flex;
+            align-items: center;
+        }
+        header > img {
+            height: 55px;
+        }
         section, nav {
             border: solid 1px white;
-            padding: 3em;
+            padding: 2em;
         }
         nav {
             display: flex;
@@ -29,7 +36,6 @@
         }
         button {
             background-color: white;
-            margin-right: 16px;
         }
         button:hover {
             cursor: pointer;
@@ -38,33 +44,57 @@
             background-color: black;
             color: white;
         }
+        .tables {
+            display: flex;
+            align-items: start;
+        }
+        table {
+            margin: 16px 16px 0 0;
+        }
+        td, th {
+            padding: 4px;
+        }
+        table, td, tr {
+            border: solid 1px white;
+        }
+        ul {
+            list-style: none;
+            padding: 0px;
+        }
+        li {
+            margin-top: 16px;
+        }
+        summary {
+            font-weight: bold;
+        }
     </style>
+    <!-- future -->
+
+    <!-- ordinary console -->
+    <!-- ^app ^branch -->                                       <!-- logout settings -->
+    <!-- config, models, plugins, extensions, integrations, theme, templates, assets -->
+    <!-- content section -->
+    <!-- web-based terminal -->
 
     <script type="module" defer>
-        import init, { login_start_req, login_finish_req, decrypt_token } from "./pkg/client.js";
+        import init, { login_start_req, login_finish_req, decrypt_token, access_get_req } from "./pkg/client.js";
 
         const loginSection = document.getElementById('login');
         const loginForm = document.getElementById('login-form');
 
         const nav = document.getElementById('nav');
 
-        const appsTab = document.getElementById('apps-tab');
-        const groupsTab = document.getElementById('groups-tab');
-        const usersTab = document.getElementById('users-tab');
-        const configTab = document.getElementById('config-tab');
+        const editorTab = document.getElementById('editor-tab');
         const settingsTab = document.getElementById('settings-tab');
 
         const logoutButton = document.getElementById('logout');
         
-        const appsSection = document.getElementById('apps');
-        const groupsSection = document.getElementById('groups');
-        const usersSection = document.getElementById('users');
-        const configSection = document.getElementById('config');
+        const editorSection = document.getElementById('editor');
         const settingsSection = document.getElementById('settings');
 
         let current_tab = localStorage.getItem('current_tab');
 
-        const validTabs = new Set(['apps', 'users', 'groups', 'config', 'settings']);
+        const validTabs = new Set(['editor', 'settings']);
 
         function setTab(tab) {
             if (!validTabs.has(tab)) {
@@ -74,24 +104,9 @@
             
             if (tab != current_tab) {
                 switch (current_tab) {
-                    case 'apps': {
-                        appsTab.classList.remove('selected');
-                        appsSection.classList.add('hidden');
-                        break;
-                    }
-                    case 'groups': {
-                        groupsTab.classList.remove('selected');
-                        groupsSection.classList.add('hidden');
-                        break;
-                    }
-                    case 'users': {
-                        usersTab.classList.remove('selected');
-                        usersSection.classList.add('hidden');
-                        break;
-                    }
-                    case 'config': {
-                        configTab.classList.remove('selected');
-                        configSection.classList.add('hidden');
+                    case 'editor': {
+                        editorTab.classList.remove('selected');
+                        editorSection.classList.add('hidden');
                         break;
                     }
                     case 'settings': {
@@ -103,24 +118,9 @@
             }
 
             switch (tab) {
-                case 'apps': {
-                    appsTab.classList.add('selected');
-                    appsSection.classList.remove('hidden');
-                    break;
-                }
-                case 'groups': {
-                    groupsTab.classList.add('selected');
-                    groupsSection.classList.remove('hidden');
-                    break;
-                }
-                case 'users': {
-                    usersTab.classList.add('selected');
-                    usersSection.classList.remove('hidden');
-                    break;
-                }
-                case 'config': {
-                    configTab.classList.add('selected');
-                    configSection.classList.remove('hidden');
+                case 'editor': {
+                    editorTab.classList.add('selected');
+                    editorSection.classList.remove('hidden');
                     break;
                 }
                 case 'settings': {
@@ -133,36 +133,29 @@
             current_tab = tab;
             localStorage.setItem('current_tab', current_tab);
         }
-
-        appsTab.addEventListener('click', () => {
-            setTab('apps');
-        });
-        groupsTab.addEventListener('click', () => {
-            setTab('groups');
-        });
-        usersTab.addEventListener('click', () => {
-            setTab('users');
-        });
-        configTab.addEventListener('click', () => {
-            setTab('config');
-        });
-        settingsTab.addEventListener('click', () => {
-            setTab('settings');
-        });
         
         let refresh_token = localStorage.getItem('refresh_token');
 
         if (refresh_token) {
-            // todo: add check for token expired
+            refresh_token = new Uint8Array(JSON.parse(refresh_token));
 
             loginSection.classList.add('hidden');
             nav.classList.remove('hidden');
 
-            setTab(current_tab ?? 'apps');
+            setTab(current_tab ?? 'editor');
+        }
+
+        let read_access_token = localStorage.getItem('read_access_token');
+
+        if (read_access_token) {
+            read_access_token = new Uint8Array(JSON.parse(read_access_token));
         }
 
         logoutButton.addEventListener('click', () => {
-            // todo: send message to server for logout
+            fetch('/logout', {
+                method: 'PUT',
+                body: refresh_token,
+            });
 
             localStorage.removeItem('refresh_token');
             localStorage.removeItem('current_tab');
@@ -172,6 +165,21 @@
 
         (async () => {
             await init();
+
+            async function fetchReadAccess() {
+                // todo: check for expiration on current read_access_token
+
+                if (!read_access_token) {
+                    let access_get_req = access_get_req(refresh_token, 1, new Uint8Array());
+
+                    const access_get_res = await fetch('/access_get', {
+                        method: 'PUT',
+                        body: access_get_req,
+                    });
+
+                    read_access_token = await access_get_res.bytes();
+                }
+            }
             
             loginForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -203,7 +211,33 @@
 
                 nav.classList.remove('hidden');
                 loginSection.classList.add('hidden');
-                setTab('apps');
+                setTab('editor');
+            });
+
+            editorTab.addEventListener('click', async () => {
+                setTab('editor');
+
+                await fetchReadAccess();
+                
+                const app_list_res = await fetch('/app_list', {
+                    method: 'PUT',
+                    body: read_access_token,
+                });
+
+                console.log(app_list_res);
+            });
+
+            settingsTab.addEventListener('click', async () => {
+                setTab('settings');
+
+                await fetchReadAccess();
+
+                const user_settings_get_res = await fetch('/user_settings_get', {
+                    method: 'PUT',
+                    body: read_access_token,
+                });
+
+                console.log(user_settings_get_res);
             });
         })();
     </script>
@@ -212,7 +246,10 @@
 </head>
 
 <body>
-    <header><h1>ordinary console</h1></header>
+    <header>
+        <img src="/assets/logo.png" alt="Ordinary Hexagon Logo">
+        <h1>ordinary console</h1>
+    </header>
     <main>
         <section id="login">
             <h2>login</h2>
@@ -234,39 +271,169 @@
         </section>
         <nav id="nav" class="hidden">
             <div>
-                <button id="apps-tab">apps</button>
-                <button id="groups-tab">groups</button>
-                <button id="users-tab">users</button>
-                <button id="config-tab">config</button>
+                <button id="editor-tab">editor</button>
             </div>
             <div>
                 <button id="logout">logout</button>
                 <button id="settings-tab">settings</button>
             </div>
         </nav>
-        <section id="apps" class="hidden">
-            <h2>apps</h2>
+        <section id="editor" class="hidden">
             <ul>
-                <li>ordinary.so</li>
-                <li>bizarre.systems</li>
-                <li>ordinarylabs.io</li>
+                <li>
+                    <details>
+                        <summary>ordinary.so</summary>
+                        <h3>users</h3>
+                        <button>create</button>
+                        <button>add</button>
+                        <table>
+                            <tr>
+                                <th>username</th>
+                                <th>admin</th>
+                                <th>write</th>
+                                <th>upload</th>
+                                <th>install</th>
+                                <th>add</th>
+                                <th>deploy</th>
+                                <th>bridge</th>
+                                <th>kill</th>
+                                <th>erase</th>
+                                <th>actions</th>
+                            </tr>
+                            <tr>
+                                <td>swatters</td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><button>remove</button></td>
+                            </tr>
+                            <tr>
+                                <td>twatters</td>
+                                <td><input type="checkbox"></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox"></td>
+                                <td><input type="checkbox"></td>
+                                <td><input type="checkbox"></td>
+                                <td><input type="checkbox"></td>
+                                <td><input type="checkbox"></td>
+                                <td><input type="checkbox"></td>
+                                <td><button>remove</button></td>
+                            </tr>
+                            <tr>
+                                <td>cwatters</td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><input type="checkbox" checked></td>
+                                <td><button>remove</button></td>
+                            </tr>
+                        </table>
+                        <!-- <h3>monitor</h3> -->
+                        <!-- <h3>auth</h3> -->
+                        <!-- <h3>variables</h3> -->
+                        <!-- <h3>flags</h3> -->
+                        <!-- <h3>transport</h3> -->
+                        <!-- <h3>storage</h3> -->
+                        <h3>models</h3>
+                        <button>new</button>
+                        <table>
+                            <tr>
+                                <th>model</th>
+                                <th>actions</th>
+                            </tr>
+                            <tr>
+                                <td>wiki-document</td>
+                                <td><button>edit</button></td>
+                            </tr>
+                        </table>
+                        <h3>plugins</h3>
+                        <button>add</button>
+                        <table>
+                            <tr>
+                                <th>plugin</th>
+                                <th>actions</th>
+                            </tr>
+                            <tr>
+                                <td>wiki</td>
+                                <td><button>remove</button></td>
+                            </tr>
+                        </table>
+                        <h3>extensions</h3>
+                        <button>install</button>
+                        <table>
+                            <tr>
+                                <th>extension</th>
+                                <th>actions</th>
+                            </tr>
+                            <tr>
+                                <td>wiki-document-publish</td>
+                                <td>
+                                    <button>edit</button>
+                                    <button>remove</button>
+                                </td>
+                            </tr>
+                        </table>
+                        <h3>integrations</h3>
+                        <button>create</button>
+                        <table>
+                            <tr>
+                                <th>integration</th>
+                                <th>actions</th>
+                            </tr>
+                            <tr>
+                                <td>external-something-or-other</td>
+                                <td>
+                                    <button>edit</button>
+                                    <button>remove</button>
+                                </td>
+                            </tr>
+                        </table>
+                        <h3>assets</h3>
+                        <button>write</button>
+                        <table>
+                            <tr>
+                                <th>template</th>
+                                <th>actions</th>
+                            </tr>
+                            <tr>
+                                <td>wiki-document-viewer</td>
+                                <td>
+                                    <button>edit</button>
+                                    <button>remove</button>
+                                </td>
+                            </tr>
+                        </table>
+                        <h3>theme</h3>
+                        <h3>templates</h3>
+                        <button>upload</button>
+                        <table>
+                            <tr>
+                                <th>template</th>
+                                <th>actions</th>
+                            </tr>
+                            <tr>
+                                <td>wiki-document-viewer</td>
+                                <td>
+                                    <button>edit</button>
+                                    <button>remove</button>
+                                </td>
+                            </tr>
+                        </table>
+                    </details>
+                </li>
             </ul>
-        </section>
-        <section id="groups" class="hidden">
-            <h2>groups</h2>
-            <ul>
-                <li>bizarre</li>
-                <li>ordinarylabs</li>
-            </ul>
-        </section>
-        <section id="users" class="hidden">
-            <h2>users</h2>
-            <ul>
-                <li>root (you)</li>
-            </ul>
-        </section>
-        <section id="config" class="hidden">
-            <h2>config</h2>
         </section>
         <section id="settings" class="hidden">
             <h2>settings</h2>

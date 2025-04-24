@@ -4,4 +4,17 @@
 // ?? to read/write on the recorded event. we can worry
 // ?? about event storage optimization later.
 
-pub struct Monitor {}
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+pub struct MonitorConfig {}
+
+pub struct Monitor {
+    config: MonitorConfig,
+}
+
+impl Monitor {
+    pub fn new(config: MonitorConfig) -> Result<Monitor, Box<dyn std::error::Error>> {
+        Ok(Monitor { config })
+    }
+}

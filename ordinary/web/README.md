@@ -1,4 +1,4 @@
-# Client
+# Web Clients
 
 WebAssembly bindings for Ordinary Framework clients.
 

@@ -7,6 +7,7 @@ use chacha20poly1305::{
     aead::{Aead, AeadCore, KeyInit},
 };
 use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
@@ -20,15 +21,16 @@ use uuid::Uuid;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
-pub struct AuthConfig {
-    // todo: make these private
-    pub name: String,
-    pub storage_key: [u8; 32],
-    pub token_hmac_key: &'static [u8],
-}
+#[derive(Serialize, Deserialize)]
+pub struct AuthConfig {}
 
 pub struct Auth {
+    domain: String,
+
     config: AuthConfig,
+
+    token_hmac_key: &'static [u8],
+    storage_encryption_key: [u8; 32],
 
     /// DB env
     env: Arc<Environment>,
@@ -49,15 +51,20 @@ pub struct Auth {
 
 impl Auth {
     pub fn new(
+        domain: String,
+        config: AuthConfig,
+
+        token_hmac_key: &'static [u8],
+        storage_encryption_key: [u8; 32],
+
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
-        config: AuthConfig,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let auth_state = Arc::new(Mutex::new(BTreeMap::new()));
 
         let user_db = Arc::new(Database::open(
             env.clone(),
-            Some("users"),
+            Some("user"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
@@ -70,7 +77,11 @@ impl Auth {
         )?);
 
         Ok(Self {
+            domain,
             config,
+
+            token_hmac_key,
+            storage_encryption_key,
 
             env,
             opaque,
@@ -116,7 +127,7 @@ impl Auth {
 
         let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
-        let cipher = XChaCha20Poly1305::new(&self.config.storage_key.into());
+        let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
         let mut encrypted_totp_mfa_secret =
@@ -204,7 +215,7 @@ impl Auth {
 
         let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
-        let cipher = XChaCha20Poly1305::new(&self.config.storage_key.into());
+        let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
 
         let nonce = XNonce::from_slice(&user_record[52..76]);
         let mfa_secret = cipher.decrypt(nonce, &user_record[16..52]).unwrap();
@@ -218,7 +229,7 @@ impl Auth {
             1,
             30,
             Secret::Raw(mfa_secret).to_bytes().unwrap(),
-            Some(self.config.name.clone()),
+            Some(self.domain.clone()),
             std::str::from_utf8(&username)?.to_string(),
         )?
         .generate_current()?;
@@ -237,7 +248,7 @@ impl Auth {
                 &user_uuid,
                 &client_finish,
                 &server_start,
-                self.config.token_hmac_key,
+                self.token_hmac_key,
             )?;
             auth_state.remove(&user_uuid);
             drop(auth_state);
@@ -246,6 +257,14 @@ impl Auth {
         }
 
         Ok(Bytes::new())
+    }
+
+    pub fn reset_password_start() {
+        // todo
+    }
+
+    pub fn reset_password_finish() {
+        // todo
     }
 
     pub fn access_get(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
@@ -396,7 +415,7 @@ impl Auth {
         user_uuid: &[u8; 16],
         group_uuid: &[u8; 16],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        crate::token::gen_with_group(action, user_uuid, group_uuid, self.config.token_hmac_key)
+        crate::token::gen_with_group(action, user_uuid, group_uuid, self.token_hmac_key)
     }
 
     pub fn verify_token_with_group(
@@ -404,7 +423,7 @@ impl Auth {
         action: u8,
         token: &[u8],
     ) -> Result<([u8; 16], [u8; 16]), Box<dyn std::error::Error>> {
-        crate::token::verify_with_group(action, token, self.config.token_hmac_key)
+        crate::token::verify_with_group(action, token, self.token_hmac_key)
     }
 
     pub fn gen_token_without_group(
@@ -412,7 +431,7 @@ impl Auth {
         action: u8,
         user_uuid: &[u8; 16],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        crate::token::gen_without_group(action, user_uuid, self.config.token_hmac_key)
+        crate::token::gen_without_group(action, user_uuid, self.token_hmac_key)
     }
 
     pub fn verify_token_without_group(
@@ -420,6 +439,6 @@ impl Auth {
         action: u8,
         token: &[u8],
     ) -> Result<[u8; 16], Box<dyn std::error::Error>> {
-        crate::token::verify_without_group(action, token, self.config.token_hmac_key)
+        crate::token::verify_without_group(action, token, self.token_hmac_key)
     }
 }

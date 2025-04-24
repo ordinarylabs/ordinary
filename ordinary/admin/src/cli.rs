@@ -35,15 +35,6 @@ enum Commands {
         domain: String,
     },
 
-    // group ops
-    // create, assign (user|app)
-    Group {
-        domain: String,
-
-        #[command(subcommand)]
-        command: GroupSubcommands,
-    },
-
     // user ops
     // create, delete, list
     User {
@@ -97,24 +88,60 @@ enum Commands {
         app: String,
         template: String,
     },
+    Write {
+        domain: String,
+
+        app: String,
+        assets: String,
+    },
 }
 
-#[derive(Subcommand)]
-enum GroupSubcommands {
-    List,
-    Create {
-        name: String,
-    },
-    Assign {
-        /// app or user
-        entity: String,
-        group: String,
-    },
-    Remove {
-        /// app or user
-        entity: String,
-        group: String,
-    },
+// 1:1 relationship app -> group
+// users get permissions per app
+//
+// group_uuid[0]app_uuid
+// group_uuid[1-]user_uuid
+#[derive(Clone)]
+enum Permission {
+    Admin,
+    Write,
+    Upload,
+    Install,
+    Add,
+    Deploy,
+    Bridge,
+    Kill,
+    Erase,
+}
+
+impl clap::ValueEnum for Permission {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[
+            Self::Admin,
+            Self::Write,
+            Self::Upload,
+            Self::Install,
+            Self::Add,
+            Self::Deploy,
+            Self::Bridge,
+            Self::Kill,
+            Self::Erase,
+        ]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::Admin => Some(clap::builder::PossibleValue::new("admin")),
+            Self::Write => Some(clap::builder::PossibleValue::new("write")),
+            Self::Upload => Some(clap::builder::PossibleValue::new("upload")),
+            Self::Install => Some(clap::builder::PossibleValue::new("install")),
+            Self::Add => Some(clap::builder::PossibleValue::new("add")),
+            Self::Deploy => Some(clap::builder::PossibleValue::new("deploy")),
+            Self::Bridge => Some(clap::builder::PossibleValue::new("bridge")),
+            Self::Kill => Some(clap::builder::PossibleValue::new("kill")),
+            Self::Erase => Some(clap::builder::PossibleValue::new("erase")),
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -127,8 +154,19 @@ enum UserSubcommands {
         /// has to start assigned to at least one group
         group: String,
     },
-    Delete {
+    Add {
+        app: String,
         username: String,
+    },
+    Assign {
+        app: String,
+        username: String,
+        permission: Permission,
+    },
+    Remove {
+        app: String,
+        username: String,
+        permission: Permission,
     },
 }
 
@@ -172,13 +210,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Logout { domain } => {}
 
-        Commands::Group { domain, command } => match command {
-            GroupSubcommands::List => {}
-            GroupSubcommands::Create { name } => {}
-            GroupSubcommands::Assign { group, entity } => {}
-            GroupSubcommands::Remove { group, entity } => {}
-        },
-
         Commands::User { domain, command } => match command {
             UserSubcommands::List => {}
             UserSubcommands::Create {
@@ -186,7 +217,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 password,
                 group,
             } => {}
-            UserSubcommands::Delete { username } => {}
+            UserSubcommands::Add { username, app } => {}
+            UserSubcommands::Assign {
+                app,
+                username,
+                permission,
+            } => {}
+            UserSubcommands::Remove {
+                app,
+                username,
+                permission,
+            } => {}
         },
 
         Commands::Deploy { domain, app } => {
@@ -225,6 +266,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             println!("upload {template} for {app}");
         }
+        Commands::Write {
+            domain,
+            app,
+            assets,
+        } => {}
     };
 
     Ok(())

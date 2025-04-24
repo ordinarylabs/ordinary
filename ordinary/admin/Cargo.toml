@@ -13,9 +13,12 @@ readme = "../README.md"
 categories = []
 
 [dependencies]
-skyhook = { workspace = true }
-stewball = { workspace = true }
-insightful = { workspace = true }
+skyhook.workspace = true
+stewball.workspace = true
+insightful.workspace = true
+startmeup.workspace = true
+gobetween.workspace = true
+stencilr.workspace = true
 
 axum = { version = "0.7.7", features = ["macros", "ws"] }
 
