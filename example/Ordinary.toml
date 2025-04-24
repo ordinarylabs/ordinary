@@ -6,6 +6,10 @@
 
 domain = "ordinary.so"
 
+[monitor]
+## enable/config OTel
+otlp = { endpoint = "" }
+
 ## auth config
 [auth]
 password = { Pake = { protocol = "opaque" } } ## { Hash = { alg = "bcrypt", salt = 10 } }
@@ -18,9 +22,6 @@ mfa = [
 access = { alg = "BLAKE2", exp = "1d" }
 refresh = { alg = "BLAKE2", exp = "7d" }
 
-[monitor]
-## enable/config OTel
-otlp = { endpoint = "" }
 
 ## application variables
 [variables]
@@ -39,6 +40,9 @@ session = [
     { name = "EXAMPLE_SESSION_VARIABLE_1", loc = "server", default = "from the server!" },
     { name = "EXAMPLE_SESSION_VARIABLE_2", loc = "both", default = "wherever!" }
 ]
+
+[[flags]]
+## todo: implement flags
 
 ## transport configuration
 [transport]
@@ -135,10 +139,15 @@ properties = [
     { name = "frame", type = "Vec<u8>" }
 ]
 
+[[plugins]]
+path = "./plugins/plugin1"
+
 ## application plugin definitions
 [[extensions]]
 name = "add"
 path = "./extensions/add"
+memory = "some limit"
+duration = "some limit"
 encoding = "json"
 compression = "auto"
 accepts = [
@@ -200,12 +209,13 @@ recv = [
     { property = "completed", type = "bool" }    
 ]
 
-[[plugins]]
-path = "./plugins/plugin1"
-
 ## configuration for static asset files
-[assets]
-path = "./assets"
+[[assets]]
+dir = "./assets"
+
+[[assets]]
+path = "./assets/specific-file.png"
+cache = false
 
 [theme]
 path = "./theme"

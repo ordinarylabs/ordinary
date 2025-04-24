@@ -10,6 +10,7 @@ startmeup = { path = "./ordinary/extension", version = "0.0.0" }
 stencilr = { path = "./ordinary/template", version = "0.0.0" }
 ordinary = { path = "./ordinary/admin", version = "0.0.0" }
 insightful = { path = "./ordinary/monitor", version = "0.0.0" }
+gobetween = { path = "./ordinary/integration", version = "0.0.0" }
 
 blake2 = "0.10.6"
 bytes = "1.7.2"

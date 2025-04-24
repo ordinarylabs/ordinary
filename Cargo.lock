@@ -1330,6 +1330,9 @@ checksum = "bf3aa70d918d2b234126ff4f850f628f172542bf0603ded26b8ee36e5e22d5f9"
 [[package]]
 name = "gobetween"
 version = "0.0.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "group"
@@ -1758,6 +1761,9 @@ dependencies = [
 [[package]]
 name = "insightful"
 version = "0.0.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "io-extras"
@@ -2163,12 +2169,15 @@ dependencies = [
  "axum",
  "clap",
  "flume",
+ "gobetween",
  "insightful",
  "log",
  "parking_lot",
  "reqwest",
  "serde",
  "skyhook",
+ "startmeup",
+ "stencilr",
  "stewball",
  "tokio",
  "toml",
@@ -2909,9 +2918,12 @@ checksum = "a8f112729512f8e442d81f95a8a7ddf2b7c6b8a1a6f509a95864142b30cab2d3"
 name = "startmeup"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "parking_lot",
  "reqwest",
  "saferlmdb",
+ "serde",
+ "stewball",
  "wasi-common",
  "wasmtime",
 ]
