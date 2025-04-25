@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use saferlmdb::{
@@ -6,18 +5,19 @@ use saferlmdb::{
     put,
 };
 
-use bitcode::{Decode, Encode};
+// !! store everything as flexbuffer. translate to JSON
+// !! for readers in languages that don't have flexbuffer
+// !! support.
+use serde::{Deserialize, Serialize};
 
-// TODO: stop using bitcode at some point
+// TODO: stop using flexbuffer at some point
 // TODO: the structure is simple enough to not
 // TODO: need it.
 // ?? max response size for each kind is 255
 // !! [parent_uuid: 16][kind_count 1]([kind 1][item_count 1]([item_uuid 16][content len][content ..]))
-#[derive(Encode, Decode, PartialEq, Debug)]
-pub struct QueryResult {
-    /// parent_uuid -> kind -> (item_uuid, value)
-    pub items: BTreeMap<[u8; 16], BTreeMap<u8, Vec<([u8; 16], Vec<u8>)>>>,
-}
+/// parent_uuid -> kind -> (item_uuid, value)
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+pub struct QueryResult(pub Vec<([u8; 16], Vec<(u8, Vec<([u8; 16], Vec<u8>)>)>)>);
 
 pub use bytes;
 pub use cbwaw;
@@ -26,7 +26,6 @@ use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::Auth;
 
 pub use saferlmdb;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
@@ -175,9 +174,7 @@ impl Storage {
             .auth
             .verify_token_with_group(1, &payload[0..query_cursor])?;
 
-        let mut query_result = QueryResult {
-            items: BTreeMap::new(),
-        };
+        let mut parents = vec![];
 
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
@@ -202,24 +199,28 @@ impl Storage {
             let mut kind_count = payload[query_cursor] as usize;
             query_cursor += 1;
 
+            let mut kinds = vec![];
+
             loop {
                 let mut seek_key = [0u8; 33];
 
                 let kind = payload[query_cursor];
                 query_cursor += 1;
 
-                seek_key[0..16].copy_from_slice(&parent_uuid[..]);
+                seek_key[0..16].copy_from_slice(parent_uuid);
                 seek_key[16] = kind;
 
                 // todo: check the LSB on kind
                 if true {
                     let item_uuid = &payload[query_cursor..query_cursor + 16];
                     query_cursor += 16;
-                    seek_key[17..33].copy_from_slice(&item_uuid[..]);
+                    seek_key[17..33].copy_from_slice(item_uuid);
                 }
 
                 let (mut item_key, mut item_value) =
                     item_cursor.seek_range_k::<[u8; 33], [u8]>(&access, &seek_key)?;
+
+                let mut items = vec![];
 
                 loop {
                     if item_key[16] != seek_key[16] {
@@ -232,14 +233,7 @@ impl Storage {
                         group_rule[32] = 1;
 
                         if self.auth.group_check_c(&access, &group_rule).is_ok() {
-                            let item_map = query_result
-                                .items
-                                .entry(parent_uuid.try_into().expect("failed to convert"))
-                                .or_insert(BTreeMap::new());
-
-                            let nested_item_list = item_map.entry(item_key[16]).or_insert(vec![]);
-
-                            nested_item_list.push((
+                            items.push((
                                 item_key[17..33].try_into().expect("failed to convert"),
                                 item_value.to_vec(),
                             ));
@@ -257,17 +251,21 @@ impl Storage {
                     };
                 }
 
+                kinds.push((seek_key[16], items));
                 kind_count -= 1;
 
                 if kind_count <= 0 {
                     break;
                 }
             }
+            parents.push((parent_uuid.try_into().expect("failed to convert"), kinds));
         }
 
-        let encoded: Vec<u8> = bitcode::encode(&query_result);
+        let mut serializer = flexbuffers::FlexbufferSerializer::new();
+        QueryResult(parents).serialize(&mut serializer)?;
+        let res = serializer.view();
 
-        Ok(encoded.into())
+        Ok(Bytes::copy_from_slice(res))
     }
     pub fn delete(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
@@ -404,8 +402,11 @@ impl StorageClient {
         Ok(buf.into())
     }
 
-    pub fn decode_query(bytes: &Bytes) -> QueryResult {
-        bitcode::decode(bytes).unwrap()
+    pub fn decode_query(bytes: &Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
+        let r = flexbuffers::Reader::get_root(&bytes[..])?;
+        let res = QueryResult::deserialize(r)?;
+
+        Ok(res)
     }
 
     /// delete[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.item]

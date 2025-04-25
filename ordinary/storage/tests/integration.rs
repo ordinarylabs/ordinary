@@ -105,19 +105,19 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let query_result = storage.query(req)?;
 
     // decode the query result
-    let decoded = StorageClient::decode_query(&query_result);
+    let decoded = StorageClient::decode_query(&query_result)?;
 
     // check
-    let mut check_items = BTreeMap::new();
-    let mut check_item_map = BTreeMap::new();
+    let mut check_items = vec![];
+    let mut check_item_vec = vec![];
     let mut check_nested_item_list = vec![];
 
     check_nested_item_list.push((item_uuid, vec![1, 2, 3, 4, 5]));
 
-    check_item_map.insert(1, check_nested_item_list);
-    check_items.insert(user_uuid, check_item_map);
+    check_item_vec.push((1, check_nested_item_list));
+    check_items.push((user_uuid, check_item_vec));
 
-    assert_eq!(decoded, QueryResult { items: check_items });
+    assert_eq!(decoded, QueryResult(check_items));
 
     let req = StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &item_uuid)?;
     storage.delete(req)?;

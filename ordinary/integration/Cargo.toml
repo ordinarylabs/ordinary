@@ -13,7 +13,6 @@ readme = "README.md"
 categories = []
 
 [dependencies]
-bitcode = "0.6.6"
 bytes.workspace = true
 prost = "0.13.5"
 prost-types = "0.13.5"

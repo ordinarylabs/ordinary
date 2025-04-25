@@ -62,7 +62,6 @@ backup = "wasabi"
 ## data models for the application
 [[models]]
 name = "user"
-serializer = "bitcode"
 encryption = { Server = { alg = "AES-256-GCM" } }
 compression = "zstd"
 notifiable = false
@@ -79,7 +78,6 @@ links = [
 
 [[models]]
 name = "cat"
-serializer = "json"
 encryption = { E2EE = { sym = "ChaCha20Poly1305", ke = "X25519", ratchet = "BLAKE2", verifier = "Ed25519" } }
 compression = "none"
 notifiable = false
@@ -95,7 +93,6 @@ links = [
 
 [[models]]
 name = "dog"
-serializer = "protobuf"
 encryption = "none"
 compression = "gzip"
 notifiable = false
@@ -111,7 +108,6 @@ links = [
 
 [[models]]
 name = "message"
-serializer = "messagepack"
 encryption = { E2EE = { sym = "AES-256-GCM", ke = "X25519", ratchet = "SHA256", verifier = "Ed25519" } }
 compression = "none"
 ## notifiable will let your application know to "refetch" via
@@ -134,7 +130,6 @@ notifiable = false
 subscribable = true
 redundancy = { Erasure = { splits = 5, min_nodes = 1, code = "raptor" } }
 ## todo: some better formatting for raw bytes
-serializer = "none"
 properties = [
     { name = "frame", kind = "Vec<u8>" }
 ]
@@ -148,27 +143,25 @@ name = "add"
 path = "./extensions/add"
 memory = "some limit"
 duration = "some limit"
-encoding = "json"
 compression = "auto"
 accepts = [
-    { property = "a", kind = "u8" }, 
-    { property = "b", kind = "u8" }
+    { U8 = { name = "a" } }, 
+    { U8 = { name = "b" } },
 ]
 returns = [
-    { property = "c", kind = "u16" }
+    { U16 = { name = "c" } },
 ]
 
 [[extensions]]
 name = "subtract"
 path = "./extensions/subtract"
-encoding = "flatbuffer"
 compression = "auto"
 accepts = [
-    { property = "a", kind = "u8" }, 
-    { property = "b", kind = "u8" }
+    { U8 = { name = "a" } }, 
+    { U8 = { name = "b" } },
 ]
 returns = [
-    { property = "c", kind = "i16" }
+    { I16 = { name = "c" } },
 ]
 
 ## !! ideally integrations would pass through
@@ -222,8 +215,7 @@ recv = [
 [[integrations]]
 name = "query1"
 endpoint = "postgresql://ordinary_user:{{EXAMPLE_DATABASE_PWD}}@localhost/ordinary_database"
-## serializes to JSON and then passes through
-kind = { Postgres = { encoding = "json", statement = "SELECT * FROM ... (use send property)" } }
+kind = { Postgres = { statement = "SELECT * FROM ... (use send property)" } }
 send = [
     { U32 = { name = "userId" } },
 ]

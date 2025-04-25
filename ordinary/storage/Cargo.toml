@@ -13,10 +13,9 @@ readme = "README.md"
 categories = []
 
 [dependencies]
-bitcode = "0.6.3"
-
 bytes = { workspace = true }
 cbwaw = { workspace = true }
+flexbuffers = "25.2.10"
 opaque-ke = { workspace = true }
 parking_lot = { workspace = true }
 saferlmdb = { workspace = true }
