@@ -71,7 +71,7 @@ impl Integration {
     }
 
     /// returns as JSON string
-    pub async fn json(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub async fn json(&self, payload: &Bytes) -> Result<String, Box<dyn std::error::Error>> {
         match &self.config.kind {
             Kind::Rest { method, headers } => {
                 let res = self.rest(method, headers).await?;
@@ -86,10 +86,10 @@ impl Integration {
     }
 
     // returns as FlexBuffer bytes.
-    pub async fn flexbuffer(&self) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub async fn flexbuffer(&self, payload: &Bytes) -> Result<Bytes, String> {
         match &self.config.kind {
             Kind::Rest { method, headers } => {
-                let res = self.rest(method, headers).await?;
+                let res = self.rest(method, headers).await.unwrap();
 
                 // translate any mappings
 

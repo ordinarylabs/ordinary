@@ -1,3 +1,4 @@
+use bytes::Bytes;
 use gobetween::{Integration, IntegrationConfig, Kind};
 
 #[tokio::test]
@@ -13,7 +14,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         recv: vec![],
     })?;
 
-    let result = integration.json().await?;
+    let result = integration.json(&Bytes::new()).await?;
 
     Ok(())
 }

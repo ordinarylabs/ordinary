@@ -8,7 +8,27 @@
     <title>Ordinary Example</title>
 
     <script type="module" defer>
-        import init, { render_index_html } from "../assets/client/index.js";
+        import init, { render_index_html, extension_req, integration_req } from "../assets/client/index.js";
+
+        async function invoke_extension(name, obj) {
+            const stringified_args = JSON.stringify(obj);
+            const req = extension_req(name, stringified_args);
+
+            const extension_res = await fetch(`/invoke/${name}`, {
+                method: 'PUT',
+                body: req,
+            });
+        }
+
+        async function call_integration(name, obj) {
+            const stringified_args = JSON.stringify(obj);
+            const req = integration_req(name, stringified_args);
+
+            const integration_res = await fetch(`/call/${name}`, {
+                method: 'PUT',
+                body: req,
+            });
+        }
 
         (async () => {
             await init();

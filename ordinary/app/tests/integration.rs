@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 
 use tokio::net::TcpListener;
 
-use stewball::{StorageClient, cbwaw::AuthClient};
+use stewball::{QueryResult, StorageClient, cbwaw::AuthClient};
 
 use skyhook::{self, App, AppConfig};
 
@@ -166,7 +166,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     // decode the query result
-    let decoded = StorageClient::decode_query(&query_result)?;
+    let decoded = QueryResult::from_flexbuffer(&query_result)?;
 
     // check
     let mut check_items = vec![];

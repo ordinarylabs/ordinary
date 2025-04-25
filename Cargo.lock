@@ -2884,6 +2884,7 @@ dependencies = [
  "axum-extra",
  "bytes",
  "futures",
+ "gobetween",
  "hyper",
  "hyper-util",
  "insightful",
@@ -2992,6 +2993,7 @@ dependencies = [
  "parking_lot",
  "saferlmdb",
  "serde",
+ "serde_json",
  "uuid",
 ]
 

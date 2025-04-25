@@ -6,6 +6,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::routing::put;
 
+use gobetween::Integration;
 use stewball::StorageConfig;
 use stewball::cbwaw::AuthConfig;
 use tokio::net::TcpListener;
@@ -22,7 +23,7 @@ use stewball::{
     saferlmdb::{self, EnvBuilder},
 };
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 
 pub struct App {
     pub config: AppConfig,
@@ -42,6 +43,7 @@ struct AppState {
     // ** in something persistent so that they can quickly
     // ** recover when rebooted.
     extensions: Arc<RwLock<BTreeMap<String, Extension>>>,
+    integrations: Arc<Mutex<BTreeMap<String, Arc<Integration>>>>,
     templates: Arc<RwLock<BTreeMap<String, Template>>>,
 }
 
@@ -51,9 +53,23 @@ impl AppState {
         extensions.insert(extension.config.name.clone(), extension);
     }
 
+    pub fn insert_integration(&self, integration: Integration) {
+        let mut integrations = self.integrations.lock();
+        integrations.insert(integration.config.name.clone(), Arc::new(integration));
+    }
+
     pub fn insert_template(&self, template: Template) {
         let mut templates = self.templates.write();
         templates.insert(template.config.name.clone(), template);
+    }
+
+    pub fn access_integration(&self, integration: &String) -> Option<Arc<Integration>> {
+        let integrations = self.integrations.lock();
+        if let Some(integration) = integrations.get(integration) {
+            Some(integration.clone())
+        } else {
+            None
+        }
     }
 }
 
@@ -98,6 +114,7 @@ impl App {
                 monitor: Arc::new(Monitor::new(MonitorConfig {})?),
                 storage,
                 extensions: Arc::new(RwLock::new(BTreeMap::new())),
+                integrations: Arc::new(Mutex::new(BTreeMap::new())),
                 templates: Arc::new(RwLock::new(BTreeMap::new())),
             }),
         })
@@ -105,6 +122,10 @@ impl App {
 
     pub fn insert_extension(&self, extension: Extension) {
         self.state.insert_extension(extension);
+    }
+
+    pub fn insert_integration(&self, integration: Integration) {
+        self.state.insert_integration(integration);
     }
 
     pub fn insert_template(&self, template: Template) {
@@ -135,7 +156,8 @@ impl App {
             .route("/storage_put", put(ops::storage_put))
             .route("/storage_query", put(ops::storage_query))
             .route("/storage_delete", put(ops::storage_delete))
-            .route("/execute/{extension}", put(ops::execute))
+            .route("/invoke/{extension}", put(ops::invoke))
+            .route("/call/{integration}", put(ops::call))
             .route("/process/{template}", put(ops::process))
             .with_state(self.state.clone());
 

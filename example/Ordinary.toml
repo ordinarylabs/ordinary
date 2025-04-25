@@ -250,21 +250,14 @@ path = "header.html"
 cache = "inherit"
 ## fields are queried directly from storage with no additional
 ## computation or processing.
-fields = [
+variables = [
     ## only exactly what will be used should be included in the 'properties'
     { Model = { name = "user", properties = ["name"] } },
-]
-## computed properties are fetched from proxies or processed by
-## plugins. plugin processing can happen on either the client or
-## the server, depending on what resources the computation depends on,
-## proxy requests can also be issued on either the client or the server,
-## but must be executed on the server if they depend on server secrets.
-computed = [
     { Integration = { name = "integration1", send = [], recv = ["userId", "title"] } },
     { Extension = { name = "add", accepts = [
         { property = "a", value = 1 },
         { property = "b", value = "proxy1.userId" }
-    ], returns = [{ property = "c", as = "id_plus_one" }] } }
+    ], returns = ["c"] } }
 ]
 ## actions are either plugins or proxies that are triggered by a user
 ## or an event on the client. where they are executed depends on what if

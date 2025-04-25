@@ -19,6 +19,31 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct QueryResult(pub Vec<([u8; 16], Vec<(u8, Vec<([u8; 16], Vec<u8>)>)>)>);
 
+impl QueryResult {
+    // should be gated by a feature at some point
+    pub fn json(&self) -> Result<String, Box<dyn std::error::Error>> {
+        // todo: needs to be enhanced by the config information
+        // ?? uuids should be converted to string representations
+        let string = serde_json::to_string(self)?;
+        Ok(string)
+    }
+
+    pub fn flexbuffer(&self) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let mut serializer = flexbuffers::FlexbufferSerializer::new();
+        self.serialize(&mut serializer)?;
+        let res = serializer.view();
+
+        Ok(Bytes::copy_from_slice(res))
+    }
+
+    pub fn from_flexbuffer(bytes: &Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
+        let r = flexbuffers::Reader::get_root(&bytes[..])?;
+        let res = QueryResult::deserialize(r)?;
+
+        Ok(res)
+    }
+}
+
 pub use bytes;
 pub use cbwaw;
 
@@ -162,7 +187,7 @@ impl Storage {
         Ok(Bytes::copy_from_slice(&item_uuid[..]))
     }
 
-    pub fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn query(&self, payload: Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
         let len = payload.len();
         let mut query_cursor = 73;
 
@@ -179,9 +204,7 @@ impl Storage {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let mut item_cursor = txn
-            .cursor(self.item_db.clone())
-            .expect("failed to create item cursor");
+        let mut item_cursor = txn.cursor(self.item_db.clone())?;
 
         loop {
             if len == query_cursor {
@@ -233,10 +256,7 @@ impl Storage {
                         group_rule[32] = 1;
 
                         if self.auth.group_check_c(&access, &group_rule).is_ok() {
-                            items.push((
-                                item_key[17..33].try_into().expect("failed to convert"),
-                                item_value.to_vec(),
-                            ));
+                            items.push((item_key[17..33].try_into()?, item_value.to_vec()));
                         }
                     }
 
@@ -258,14 +278,10 @@ impl Storage {
                     break;
                 }
             }
-            parents.push((parent_uuid.try_into().expect("failed to convert"), kinds));
+            parents.push((parent_uuid.try_into()?, kinds));
         }
 
-        let mut serializer = flexbuffers::FlexbufferSerializer::new();
-        QueryResult(parents).serialize(&mut serializer)?;
-        let res = serializer.view();
-
-        Ok(Bytes::copy_from_slice(res))
+        Ok(QueryResult(parents))
     }
     pub fn delete(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
@@ -400,13 +416,6 @@ impl StorageClient {
         }
 
         Ok(buf.into())
-    }
-
-    pub fn decode_query(bytes: &Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
-        let r = flexbuffers::Reader::get_root(&bytes[..])?;
-        let res = QueryResult::deserialize(r)?;
-
-        Ok(res)
     }
 
     /// delete[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.item]

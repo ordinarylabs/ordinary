@@ -179,11 +179,17 @@ impl Extension {
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                     match storage.query(payload.into()) {
-                        Ok(val) => {
-                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                return res;
+                        // ?? this is the flexbuffer version
+                        // ?? the JSON style will need to be supported
+                        // ?? when languages other than Rust/C++ are used
+                        Ok(val) => match val.flexbuffer() {
+                            Ok(val) => {
+                                if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                    return res;
+                                }
                             }
-                        }
+                            Err(_) => return 0,
+                        },
                         Err(_) => return 0,
                     }
                 }

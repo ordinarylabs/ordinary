@@ -102,10 +102,10 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         &read_access_token,
         vec![(&user_uuid, vec![(1, Some(&item_uuid))])],
     )?;
-    let query_result = storage.query(req)?;
+    let query_result = storage.query(req)?.flexbuffer()?;
 
     // decode the query result
-    let decoded = StorageClient::decode_query(&query_result)?;
+    let decoded = QueryResult::from_flexbuffer(&query_result)?;
 
     // check
     let mut check_items = vec![];

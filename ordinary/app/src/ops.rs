@@ -108,6 +108,7 @@ pub async fn storage_put(
     State(state): State<Arc<crate::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
+    // will need to support JSON records
     match state.storage.put(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
@@ -123,7 +124,14 @@ pub async fn storage_query(
     body: Bytes,
 ) -> impl IntoResponse {
     match state.storage.query(body) {
-        Ok(v) => (StatusCode::OK, v),
+        // ?? will also need to support JSON
+        Ok(v) => match v.flexbuffer() {
+            Ok(v) => (StatusCode::OK, v),
+            Err(e) => {
+                log::error!("{e}");
+                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            }
+        },
         Err(e) => {
             log::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
@@ -146,7 +154,7 @@ pub async fn storage_delete(
 }
 
 #[axum::debug_handler]
-pub async fn execute(
+pub async fn invoke(
     State(state): State<Arc<crate::AppState>>,
     Path(extension_name): Path<String>,
     body: Bytes,
@@ -156,6 +164,25 @@ pub async fn execute(
     if let Some(extension) = extensions.get(&extension_name) {
         match extension.execute(&body.into()) {
             Ok(v) => return (StatusCode::OK, Bytes::copy_from_slice(&v)),
+            Err(e) => {
+                log::error!("{e}");
+                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+            }
+        }
+    }
+
+    (StatusCode::NOT_FOUND, Bytes::new())
+}
+
+#[axum::debug_handler]
+pub async fn call(
+    State(state): State<Arc<crate::AppState>>,
+    Path(integration_name): Path<String>,
+    body: Bytes,
+) -> impl IntoResponse {
+    if let Some(integration) = state.access_integration(&integration_name) {
+        match integration.flexbuffer(&body).await {
+            Ok(v) => return (StatusCode::OK, v),
             Err(e) => {
                 log::error!("{e}");
                 return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
