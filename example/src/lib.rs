@@ -36,11 +36,6 @@ enum TemplateVariable {
         name: String,
         properties: Vec<String>,
     },
-    Integration {
-        name: String,
-        send: Vec<String>,
-        recv: Vec<String>,
-    },
     Extension {
         name: String,
         accepts: Vec<ExtensionArg>,
@@ -49,11 +44,10 @@ enum TemplateVariable {
 }
 
 enum TemplateAction {
-    Integration {
-        name: String,
-        send: Vec<String>,
-        recv: Vec<String>,
-    },
+    // model
+    Put,
+    Delete,
+    // extension
     Extension {
         name: String,
         accepts: Vec<ExtensionArg>,

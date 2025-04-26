@@ -6,9 +6,10 @@ use std::sync::Arc;
 use axum::Router;
 use axum::routing::put;
 
-use gobetween::Integration;
-use stewball::StorageConfig;
+use bytes::Bytes;
+use gobetween::{Integration, IntegrationConfig};
 use stewball::cbwaw::AuthConfig;
+use stewball::{ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
 
@@ -23,27 +24,31 @@ use stewball::{
     saferlmdb::{self, EnvBuilder},
 };
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 
 pub struct App {
     pub config: AppConfig,
     state: Arc<AppState>,
+    integration_receiver: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 #[derive(Deserialize, Serialize)]
 pub struct AppConfig {
     pub domain: String,
+    pub models: Vec<ModelConfig>,
+    pub integrations: Vec<IntegrationConfig>,
 }
 
 struct AppState {
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
+    integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     // ** extensions and templates probably need to be stored
     // ** in something persistent so that they can quickly
     // ** recover when rebooted.
+    // todo: convert these to Vec and use their idx property
     extensions: Arc<RwLock<BTreeMap<String, Extension>>>,
-    integrations: Arc<Mutex<BTreeMap<String, Arc<Integration>>>>,
     templates: Arc<RwLock<BTreeMap<String, Template>>>,
 }
 
@@ -53,23 +58,9 @@ impl AppState {
         extensions.insert(extension.config.name.clone(), extension);
     }
 
-    pub fn insert_integration(&self, integration: Integration) {
-        let mut integrations = self.integrations.lock();
-        integrations.insert(integration.config.name.clone(), Arc::new(integration));
-    }
-
     pub fn insert_template(&self, template: Template) {
         let mut templates = self.templates.write();
         templates.insert(template.config.name.clone(), template);
-    }
-
-    pub fn access_integration(&self, integration: &String) -> Option<Arc<Integration>> {
-        let integrations = self.integrations.lock();
-        if let Some(integration) = integrations.get(integration) {
-            Some(integration.clone())
-        } else {
-            None
-        }
     }
 }
 
@@ -79,6 +70,8 @@ impl App {
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
 
         std::fs::create_dir_all("./store")?;
+
+        // todo: spin up an integrations pool
 
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
@@ -107,6 +100,8 @@ impl App {
             auth.clone(),
         )?);
 
+        let (tx, rx) = flume::unbounded();
+
         Ok(App {
             config,
             state: Arc::new(AppState {
@@ -114,9 +109,10 @@ impl App {
                 monitor: Arc::new(Monitor::new(MonitorConfig {})?),
                 storage,
                 extensions: Arc::new(RwLock::new(BTreeMap::new())),
-                integrations: Arc::new(Mutex::new(BTreeMap::new())),
                 templates: Arc::new(RwLock::new(BTreeMap::new())),
+                integrations_caller: tx,
             }),
+            integration_receiver: rx,
         })
     }
 
@@ -124,12 +120,30 @@ impl App {
         self.state.insert_extension(extension);
     }
 
-    pub fn insert_integration(&self, integration: Integration) {
-        self.state.insert_integration(integration);
-    }
-
     pub fn insert_template(&self, template: Template) {
         self.state.insert_template(template);
+    }
+
+    // index, payload
+    async fn integrations_task(
+        integrations: Vec<Integration>,
+        rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    ) {
+        let max_idx = integrations.len() as u8;
+
+        while let Ok((idx, payload, send_back)) = rx.recv_async().await {
+            if idx > max_idx {
+                println!("error");
+            } else {
+                let integration = &integrations[idx as usize];
+
+                if let Ok(result) = integration.flexbuffer(&payload).await {
+                    if let Err(err) = send_back.send(result) {
+                        println!("{err}");
+                    }
+                }
+            }
+        }
     }
 
     pub async fn start(
@@ -137,6 +151,23 @@ impl App {
         assets_dir: &str,
         listener: TcpListener,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut integrations = vec![];
+
+        let mut integration_configs = self.config.integrations.clone();
+
+        integration_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+        for config in integration_configs {
+            if let Ok(integration) = Integration::new(config) {
+                integrations.push(integration);
+            }
+        }
+
+        let rx = self.integration_receiver.clone();
+
+        let integration_task =
+            tokio::spawn(async move { Self::integrations_task(integrations, rx).await });
+
         let service = Router::new()
             .fallback_service(ServeDir::new(assets_dir).append_index_html_on_directories(true))
             .route("/registration_start", put(ops::registration_start))
@@ -157,11 +188,11 @@ impl App {
             .route("/storage_query", put(ops::storage_query))
             .route("/storage_delete", put(ops::storage_delete))
             .route("/invoke/{extension}", put(ops::invoke))
-            .route("/call/{integration}", put(ops::call))
             .route("/process/{template}", put(ops::process))
             .with_state(self.state.clone());
 
         axum::serve(listener, service).await?;
+        integration_task.await?;
 
         Ok(())
     }

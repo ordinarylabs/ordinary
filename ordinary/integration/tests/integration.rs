@@ -3,6 +3,7 @@ use gobetween::{Integration, IntegrationConfig, IntegrationKind, PropertyKind};
 #[tokio::test]
 async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let integration = Integration::new(IntegrationConfig {
+        idx: 0,
         name: "test".into(),
         kind: IntegrationKind::Rest {
             method: "GET".into(),
@@ -12,7 +13,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         send: PropertyKind::List {
             kind: Box::new(PropertyKind::String),
         },
-        recv: PropertyKind::Object { properties: vec![] },
+        recv: PropertyKind::Object { props: vec![] },
     })?;
 
     let result = integration.json(String::new()).await?;

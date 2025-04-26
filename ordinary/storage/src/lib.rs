@@ -54,11 +54,11 @@ pub use saferlmdb;
 use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
-pub struct Model {}
+pub struct ModelConfig {}
 
 #[derive(Deserialize, Serialize)]
 pub struct StorageConfig {
-    pub models: Vec<Model>,
+    pub models: Vec<ModelConfig>,
 }
 
 /// storage format:

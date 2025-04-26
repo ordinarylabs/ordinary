@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 use tokio::net::TcpListener;
@@ -11,8 +10,10 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
-    let app = App::new(AppConfig {
+    let mut app = App::new(AppConfig {
         domain: "test".into(),
+        models: vec![],
+        integrations: vec![],
     })?;
 
     tokio::spawn(async move {

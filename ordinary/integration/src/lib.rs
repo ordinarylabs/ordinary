@@ -3,7 +3,7 @@ use flexbuffers::{MapBuilder, VectorBuilder};
 use prost::Message;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub enum IntegrationKind {
     Rest {
         method: String,
@@ -17,7 +17,7 @@ pub enum IntegrationKind {
     },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Property {
     name: String,
     kind: PropertyKind,
@@ -25,18 +25,19 @@ pub struct Property {
     mapping: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub enum PropertyKind {
     Bool,
     String,
     I32,
     U32,
     List { kind: Box<PropertyKind> },
-    Object { properties: Vec<Property> },
+    Object { props: Vec<Property> },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct IntegrationConfig {
+    pub idx: u8,
     pub name: String,
     pub kind: IntegrationKind,
     pub endpoint: String,
@@ -104,10 +105,10 @@ fn json_to_flexbuffer_vec(
             }
         }
         serde_json::Value::Object(v) => {
-            if let PropertyKind::Object { properties } = &kind {
+            if let PropertyKind::Object { props } = &kind {
                 let mut map = vec.start_map();
 
-                for property in properties {
+                for property in props {
                     let name = match &property.mapping {
                         Some(mapping) => mapping,
                         None => &property.name,
@@ -181,10 +182,10 @@ fn json_to_flexbuffer_map(
             }
         }
         serde_json::Value::Object(v) => {
-            if let PropertyKind::Object { properties } = &property.kind {
+            if let PropertyKind::Object { props } = &property.kind {
                 let mut map = map.start_map(name);
 
-                for property in properties {
+                for property in props {
                     let name = match &property.mapping {
                         Some(mapping) => mapping,
                         None => &property.name,

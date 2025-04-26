@@ -159,30 +159,12 @@ pub async fn invoke(
     Path(extension_name): Path<String>,
     body: Bytes,
 ) -> impl IntoResponse {
+    // todo: move this to a sync accessor function and don't do it directly from the async function
     let extensions = state.extensions.read();
 
     if let Some(extension) = extensions.get(&extension_name) {
         match extension.execute(&body.into()) {
             Ok(v) => return (StatusCode::OK, Bytes::copy_from_slice(&v)),
-            Err(e) => {
-                log::error!("{e}");
-                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
-            }
-        }
-    }
-
-    (StatusCode::NOT_FOUND, Bytes::new())
-}
-
-#[axum::debug_handler]
-pub async fn call(
-    State(state): State<Arc<crate::AppState>>,
-    Path(integration_name): Path<String>,
-    body: Bytes,
-) -> impl IntoResponse {
-    if let Some(integration) = state.access_integration(&integration_name) {
-        match integration.flexbuffer(&body).await {
-            Ok(v) => return (StatusCode::OK, v),
             Err(e) => {
                 log::error!("{e}");
                 return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());

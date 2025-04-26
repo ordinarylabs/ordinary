@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::sync::Arc;
 
+use bytes::Bytes;
 use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ExtensionConfig {
+    pub idx: u8,
     pub name: String,
 }
 
@@ -85,6 +87,7 @@ pub struct Extension {
     engine: Engine,
 
     storage: Arc<Storage>,
+    integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 impl Extension {
@@ -93,8 +96,12 @@ impl Extension {
         engine: Engine,
         config: ExtensionConfig,
         storage: Arc<Storage>,
+        integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = Module::new(&engine, src)?;
+
+        // todo: go down the list of integrations in the config and filter out
+        // todo: any that aren't included.
 
         Ok(Self {
             config,
@@ -103,6 +110,7 @@ impl Extension {
             engine,
 
             storage,
+            integrations_caller,
         })
     }
 
@@ -163,7 +171,9 @@ impl Extension {
                                 return res;
                             }
                         }
-                        Err(_) => return 0,
+                        Err(err) => {
+                            return 0;
+                        }
                     }
                 }
 
@@ -188,9 +198,13 @@ impl Extension {
                                     return res;
                                 }
                             }
-                            Err(_) => return 0,
+                            Err(err) => {
+                                return 0;
+                            }
                         },
-                        Err(_) => return 0,
+                        Err(err) => {
+                            return 0;
+                        }
                     }
                 }
 
@@ -207,7 +221,41 @@ impl Extension {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                     match storage.delete(payload.into()) {
                         Ok(_) => return 1,
-                        Err(_) => return 0,
+                        Err(err) => {
+                            return 0;
+                        }
+                    }
+                }
+
+                0
+            },
+        )?;
+
+        let integration_caller = self.integrations_caller.clone();
+
+        linker.func_wrap(
+            "env",
+            "integration",
+            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let idx = payload[0];
+                    let payload = Bytes::copy_from_slice(&payload[1..]);
+
+                    let (tx, rx) = oneshot::channel();
+
+                    if let Err(err) = integration_caller.send((idx, payload, tx)) {
+                        return 0;
+                    }
+
+                    match rx.recv() {
+                        Ok(val) => {
+                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                return res;
+                            }
+                        }
+                        Err(err) => {
+                            return 0;
+                        }
                     }
                 }
 
