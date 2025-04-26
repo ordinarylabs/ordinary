@@ -133,6 +133,7 @@ impl Storage {
             return Err("req does not include access token".into());
         }
 
+        // todo: shift token validation out to the caller
         let (_, group_uuid) = self.auth.verify_token_with_group(0, &payload[0..73])?;
 
         let parent_uuid: [u8; 16] = payload[73..89].try_into()?;

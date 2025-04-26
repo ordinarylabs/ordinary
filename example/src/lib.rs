@@ -3,7 +3,9 @@ use wasm_bindgen::prelude::*;
 
 #[derive(Template)]
 #[template(path = "index.html")]
-struct IndexHtmlTemplate {}
+struct IndexHtmlTemplate {
+    // fields should all be generated
+}
 
 #[wasm_bindgen]
 pub fn render_index_html() -> String {

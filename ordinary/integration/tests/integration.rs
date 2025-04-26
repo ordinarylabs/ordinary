@@ -1,20 +1,21 @@
-use bytes::Bytes;
-use gobetween::{Integration, IntegrationConfig, Kind};
+use gobetween::{Integration, IntegrationConfig, IntegrationKind, PropertyKind};
 
 #[tokio::test]
 async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let integration = Integration::new(IntegrationConfig {
         name: "test".into(),
-        kind: Kind::Rest {
+        kind: IntegrationKind::Rest {
             method: "GET".into(),
             headers: vec![],
         },
         endpoint: "https://jsonplaceholder.typicode.com/todos/1".into(),
-        send: vec![],
-        recv: vec![],
+        send: PropertyKind::List {
+            kind: Box::new(PropertyKind::String),
+        },
+        recv: PropertyKind::Object { properties: vec![] },
     })?;
 
-    let result = integration.json(&Bytes::new()).await?;
+    let result = integration.json(String::new()).await?;
 
     Ok(())
 }

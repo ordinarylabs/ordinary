@@ -188,10 +188,10 @@ kind = { Rest = { method = "GET", headers = [
 ]} }
 send = []
 recv = [
-    { property = "userId", kind = "u32" },
-    { property = "id", kind = "u32" },
+    { property = "userId", kind = "U32" },
+    { property = "id", kind = "U32" },
     { property = "title", kind = "String" },
-    { property = "completed", kind = "bool" }    
+    { property = "completed", kind = "Bool" }    
 ]
 
 [[integrations]]
@@ -202,14 +202,18 @@ kind = { Grpc = { metadata = [
     { 0 = "Authorization", 1 = "Bearer {{EXAMPLE_SESSION_VARIABLE_0}}" }
 ]} } 
 send = [
-    { property = "userId", kind = "u32" },
+    { name = "userId", kind = "U32" },
 ]
-recv = [
-    { property = "userId", kind = "u32" },
-    { property = "id", kind = "u32" },
-    { property = "title", kind = "String" },
-    { property = "completed", kind = "bool" }    
-]
+recv = { Object = { properties = [
+    { name = "userId", kind = "U32" },
+    { name = "id", kind = "U32" },
+    { name = "title", kind = "String" },
+    { name = "completed", kind = "Bool" },
+    { name = "some_list", kind = { List = { kind = "String" } } },
+    { name = "some_nested", kind = { Object = { properties = [
+        { name = "test_prop", kind = "Bool" }
+    ] } } },
+] } }
 
 ## wip on property definitions
 [[integrations]]
@@ -217,7 +221,7 @@ name = "query1"
 endpoint = "postgresql://ordinary_user:{{EXAMPLE_DATABASE_PWD}}@localhost/ordinary_database"
 kind = { Postgres = { statement = "SELECT * FROM ... (use send property)" } }
 send = [
-    { U32 = { name = "userId" } },
+    { name = "userId", kind = "U32" },
 ]
 ## translates the return values from the SQL statement
 recv = [

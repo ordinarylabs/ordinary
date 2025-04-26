@@ -1,9 +1,10 @@
 use bytes::Bytes;
+use flexbuffers::{MapBuilder, VectorBuilder};
 use prost::Message;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
-pub enum Kind {
+pub enum IntegrationKind {
     Rest {
         method: String,
         headers: Vec<(String, String)>,
@@ -17,52 +18,183 @@ pub enum Kind {
 }
 
 #[derive(Serialize, Deserialize)]
-pub enum IO {
-    Bool {
-        number: Option<u32>,
-        name: Option<String>,
-        mapping: Option<String>,
-    },
-    String {
-        number: Option<u32>,
-        name: Option<String>,
-        mapping: Option<String>,
-    },
-    I32 {
-        number: Option<u32>,
-        name: Option<String>,
-        mapping: Option<String>,
-    },
-    U32 {
-        number: Option<u32>,
-        name: Option<String>,
-        mapping: Option<String>,
-    },
-    List {
-        number: Option<u32>,
-        name: Option<String>,
-        mapping: Option<String>,
-        kind: Box<IO>,
-    },
-    Map {
-        number: Option<u32>,
-        name: Option<String>,
-        mapping: Option<String>,
-        properties: Vec<IO>,
-    },
+pub struct Property {
+    name: String,
+    kind: PropertyKind,
+    number: Option<u32>,
+    mapping: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum PropertyKind {
+    Bool,
+    String,
+    I32,
+    U32,
+    List { kind: Box<PropertyKind> },
+    Object { properties: Vec<Property> },
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct IntegrationConfig {
     pub name: String,
-    pub kind: Kind,
+    pub kind: IntegrationKind,
     pub endpoint: String,
-    pub send: Vec<IO>,
-    pub recv: Vec<IO>,
+    pub send: PropertyKind,
+    pub recv: PropertyKind,
 }
 
 pub struct Integration {
     pub config: IntegrationConfig,
+}
+
+fn json_to_flexbuffer_vec(
+    kind: &PropertyKind,
+    value: &serde_json::Value,
+    vec: &mut VectorBuilder<'_>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match &value {
+        serde_json::Value::Null => {
+            // todo: handle
+        }
+        serde_json::Value::Bool(v) => {
+            if let PropertyKind::Bool = kind {
+                vec.push(*v);
+            } else {
+                return Err("got back invalid type for...".into());
+            }
+        }
+        serde_json::Value::Number(v) => match kind {
+            PropertyKind::I32 => {
+                if let Some(number) = v.as_i64() {
+                    if number <= i32::MAX.into() && number >= i32::MIN.into() {
+                        vec.push(number as i32);
+                    }
+                } else {
+                    return Err("not a i32".into());
+                }
+            }
+            PropertyKind::U32 => {
+                if let Some(number) = v.as_u64() {
+                    if number <= u32::MAX.into() {
+                        vec.push(number as u32);
+                    }
+                } else {
+                    return Err("not a u32".into());
+                }
+            }
+            _ => return Err("not a number".into()),
+        },
+        serde_json::Value::String(v) => {
+            if let PropertyKind::String = kind {
+                vec.push(v.as_str());
+            } else {
+                return Err("got back invalid type for...".into());
+            }
+        }
+        serde_json::Value::Array(v) => {
+            if let PropertyKind::List { kind } = &kind {
+                let mut vec = vec.start_vector();
+
+                for value in v {
+                    json_to_flexbuffer_vec(kind, value, &mut vec)?;
+                }
+            }
+        }
+        serde_json::Value::Object(v) => {
+            if let PropertyKind::Object { properties } = &kind {
+                let mut map = vec.start_map();
+
+                for property in properties {
+                    let name = match &property.mapping {
+                        Some(mapping) => mapping,
+                        None => &property.name,
+                    };
+
+                    json_to_flexbuffer_map(property, &v[&property.name], &mut map, name)?;
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn json_to_flexbuffer_map(
+    property: &Property,
+    value: &serde_json::Value,
+    map: &mut MapBuilder<'_>,
+    name: &String,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match &value {
+        serde_json::Value::Null => {
+            // todo: handle
+        }
+        serde_json::Value::Bool(v) => {
+            if let PropertyKind::Bool = property.kind {
+                map.push(name, *v);
+            } else {
+                return Err("got back invalid type for...".into());
+            }
+        }
+        serde_json::Value::Number(v) => match property.kind {
+            PropertyKind::I32 => {
+                if let Some(number) = v.as_i64() {
+                    if number <= i32::MAX.into() && number >= i32::MIN.into() {
+                        map.push(name, number as i32);
+                    }
+                } else {
+                    return Err("not a i32".into());
+                }
+            }
+            PropertyKind::U32 => {
+                if let Some(number) = v.as_u64() {
+                    if number <= u32::MAX.into() {
+                        map.push(name, number as u32);
+                    }
+                } else {
+                    return Err("not a u32".into());
+                }
+            }
+            _ => return Err("not a number".into()),
+        },
+        serde_json::Value::String(v) => {
+            if let PropertyKind::String = property.kind {
+                map.push(name, v.as_str());
+            } else {
+                return Err("got back invalid type for...".into());
+            }
+        }
+        serde_json::Value::Array(v) => {
+            if let PropertyKind::List { kind } = &property.kind {
+                let mut vec = map.start_vector(name);
+
+                for value in v {
+                    json_to_flexbuffer_vec(kind, value, &mut vec)?;
+                }
+            }
+        }
+        serde_json::Value::Object(v) => {
+            if let PropertyKind::Object { properties } = &property.kind {
+                let mut map = map.start_map(name);
+
+                for property in properties {
+                    let name = match &property.mapping {
+                        Some(mapping) => mapping,
+                        None => &property.name,
+                    };
+
+                    json_to_flexbuffer_map(property, &v[&property.name], &mut map, name)?;
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn flexbuffer_to_json() -> Result<(), Box<dyn std::error::Error>> {
+    Ok(())
 }
 
 impl Integration {
@@ -70,33 +202,41 @@ impl Integration {
         Ok(Integration { config })
     }
 
-    /// returns as JSON string
-    pub async fn json(&self, payload: &Bytes) -> Result<String, Box<dyn std::error::Error>> {
+    /// accepts and returns as JSON string
+    pub async fn json(&self, payload: String) -> Result<String, Box<dyn std::error::Error>> {
         match &self.config.kind {
-            Kind::Rest { method, headers } => {
-                let res = self.rest(method, headers).await?;
+            IntegrationKind::Rest { method, headers } => {
+                let res = self.rest(method, headers, payload).await?;
 
                 // translate any mappings
 
                 Ok(res.to_string())
             }
-            Kind::Grpc { metadata } => Ok("".into()),
-            Kind::Postgres { statement } => Ok("".into()),
+            IntegrationKind::Grpc { metadata } => Ok("".into()),
+            IntegrationKind::Postgres { statement } => Ok("".into()),
         }
     }
 
-    // returns as FlexBuffer bytes.
-    pub async fn flexbuffer(&self, payload: &Bytes) -> Result<Bytes, String> {
+    // accepts and returns as FlexBuffer bytes.
+    pub async fn flexbuffer(&self, payload: &Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         match &self.config.kind {
-            Kind::Rest { method, headers } => {
-                let res = self.rest(method, headers).await.unwrap();
+            IntegrationKind::Rest { method, headers } => {
+                // translate flexbuffer to json
 
-                // translate any mappings
+                let json = String::new();
+                let res = self.rest(method, headers, json).await.unwrap();
 
-                Ok(Bytes::new())
+                let mut builder = flexbuffers::Builder::default();
+
+                {
+                    let mut vec = builder.start_vector();
+                    json_to_flexbuffer_vec(&self.config.recv, &res, &mut vec)?;
+                }
+
+                Ok(Bytes::copy_from_slice(builder.view()))
             }
-            Kind::Grpc { metadata } => Ok(Bytes::new()),
-            Kind::Postgres { statement } => Ok(Bytes::new()),
+            IntegrationKind::Grpc { metadata } => Ok(Bytes::new()),
+            IntegrationKind::Postgres { statement } => Ok(Bytes::new()),
         }
     }
 
@@ -104,6 +244,7 @@ impl Integration {
         &self,
         method: &String,
         headers: &Vec<(String, String)>,
+        body: String,
     ) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
         let client = reqwest::Client::new();
 
@@ -119,7 +260,17 @@ impl Integration {
 
                 Ok(res)
             }
-            "PUT" => Ok("".into()),
+            "PUT" => {
+                let mut req = client.put(self.config.endpoint.clone()).body(body);
+
+                for (key, val) in headers {
+                    req = req.header(key, val);
+                }
+
+                let res: serde_json::Value = req.send().await?.json().await?;
+
+                Ok(res)
+            }
             _ => return Err("invalid method".into()),
         }
     }

@@ -1309,6 +1309,7 @@ name = "gobetween"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "flexbuffers",
  "prost",
  "prost-types",
  "reqwest",
