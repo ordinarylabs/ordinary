@@ -99,6 +99,8 @@ fn json_to_flexbuffer_vec(
                 for value in v {
                     json_to_flexbuffer_vec(kind, value, &mut vec)?;
                 }
+
+                vec.end_vector();
             }
         }
         serde_json::Value::Object(v) => {
@@ -113,6 +115,8 @@ fn json_to_flexbuffer_vec(
 
                     json_to_flexbuffer_map(property, &v[&property.name], &mut map, name)?;
                 }
+
+                map.end_map();
             }
         }
     }
@@ -172,6 +176,8 @@ fn json_to_flexbuffer_map(
                 for value in v {
                     json_to_flexbuffer_vec(kind, value, &mut vec)?;
                 }
+
+                vec.end_vector();
             }
         }
         serde_json::Value::Object(v) => {
@@ -186,6 +192,8 @@ fn json_to_flexbuffer_map(
 
                     json_to_flexbuffer_map(property, &v[&property.name], &mut map, name)?;
                 }
+
+                map.end_map();
             }
         }
     }
@@ -228,10 +236,9 @@ impl Integration {
 
                 let mut builder = flexbuffers::Builder::default();
 
-                {
-                    let mut vec = builder.start_vector();
-                    json_to_flexbuffer_vec(&self.config.recv, &res, &mut vec)?;
-                }
+                let mut vec = builder.start_vector();
+                json_to_flexbuffer_vec(&self.config.recv, &res, &mut vec)?;
+                vec.end_vector();
 
                 Ok(Bytes::copy_from_slice(builder.view()))
             }
