@@ -36,6 +36,7 @@ const PUBLIC_ASSETS_LOGO_PNG: &'static [u8] = include_bytes!(concat!(
 pub struct Admin {
     auth: Arc<Auth>,
     config: EnvConfig,
+    state: Arc<AdminState>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -130,16 +131,20 @@ impl Admin {
             opaque,
         )?);
 
-        Ok(Admin { config, auth })
-    }
-
-    pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let state = Arc::new(AdminState {
-            auth: self.auth.clone(),
-            monitor: Arc::new(Monitor::new(MonitorConfig {})?),
+            auth: auth.clone(),
+            monitor: Arc::new(Monitor::new(MonitorConfig {}, env)?),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
+        Ok(Admin {
+            config,
+            auth,
+            state,
+        })
+    }
+
+    pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let service = Router::new()
             // console
             .route("/", get(|| async { Html(INDEX_HTML) }))
@@ -201,7 +206,7 @@ impl Admin {
             .route("/template_upload", put(ops::template::upload))
             // assets ops
             .route("/assets_write", put(ops::assets::write))
-            .with_state(state);
+            .with_state(self.state.clone());
 
         let port = self.config.port.clone();
 

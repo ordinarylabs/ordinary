@@ -134,6 +134,12 @@ properties = [
     { name = "frame", kind = "Vec<u8>" }
 ]
 
+## !! 255 limit on every top-level property (models, templates, fragments, extensions, integrations)
+## !! plugins are namespaced and allow you to expand the surface area of your app in domain specific
+## !! ways. you can also run a separate app with a subdomain if you need it.
+
+## ?? plugins should get their own scopes
+## ?? and reset the counters
 [[plugins]]
 path = "./plugins/plugin1"
 
@@ -166,12 +172,8 @@ accepts = [
 returns = [
     { I16 = { name = "c" } },
 ]
-## only extensions can access integrations
-## max integrations per plugin is 255.
-## order matters.
-integrations = [
-    { link = "integration1", idx = 0 }
-]
+## list of integrations that this extension can access (by index)
+integrations = [0]
 
 ## !! ideally integrations would pass through
 ## !! a standardized serialization format, but

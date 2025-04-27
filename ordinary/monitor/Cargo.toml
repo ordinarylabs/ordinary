@@ -13,4 +13,8 @@ readme = "README.md"
 categories = []
 
 [dependencies]
+bytes.workspace = true
+flexbuffers = "25.2.10"
+saferlmdb.workspace = true
 serde.workspace = true
+uuid.workspace = true

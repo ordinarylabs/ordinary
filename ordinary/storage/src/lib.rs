@@ -200,6 +200,7 @@ impl Storage {
             .auth
             .verify_token_with_group(1, &payload[0..query_cursor])?;
 
+        // todo: switch to using flexbuffer builder
         let mut parents = vec![];
 
         let txn = ReadTransaction::new(self.env.clone())?;

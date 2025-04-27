@@ -60,6 +60,8 @@ impl Auth {
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        // todo: gonna need a clean up on this to protect
+        // todo: against syn flood mem leak
         let auth_state = Arc::new(Mutex::new(BTreeMap::new()));
 
         let user_db = Arc::new(Database::open(

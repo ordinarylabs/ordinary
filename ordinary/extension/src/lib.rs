@@ -65,6 +65,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 pub struct ExtensionConfig {
     pub idx: u8,
     pub name: String,
+    pub integrations: Vec<u8>,
 }
 
 /// Extensions are the "bread and butter" of reusability
@@ -239,6 +240,8 @@ impl Extension {
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                     let idx = payload[0];
+                    // todo: check that idx is included in list of valid integration calls
+
                     let payload = Bytes::copy_from_slice(&payload[1..]);
 
                     let (tx, rx) = oneshot::channel();

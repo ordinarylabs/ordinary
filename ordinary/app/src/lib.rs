@@ -96,9 +96,11 @@ impl App {
             config.domain.clone(),
             StorageConfig { models: vec![] },
             [0u8; 32], // todo: replace
-            env,
+            env.clone(),
             auth.clone(),
         )?);
+
+        let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);
 
         let (tx, rx) = flume::unbounded();
 
@@ -106,7 +108,7 @@ impl App {
             config,
             state: Arc::new(AppState {
                 auth,
-                monitor: Arc::new(Monitor::new(MonitorConfig {})?),
+                monitor,
                 storage,
                 extensions: Arc::new(RwLock::new(BTreeMap::new())),
                 templates: Arc::new(RwLock::new(BTreeMap::new())),
@@ -124,12 +126,17 @@ impl App {
         self.state.insert_template(template);
     }
 
+    // ?? might be good to run plugins and extensions on their own threads.
+    // ?? could make handling back pressure a little easier.
+
     // index, payload
     async fn integrations_task(
         integrations: Vec<Integration>,
         rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) {
         let max_idx = integrations.len() as u8;
+
+        // !! pool connections and initialize clients here
 
         while let Ok((idx, payload, send_back)) = rx.recv_async().await {
             if idx > max_idx {
