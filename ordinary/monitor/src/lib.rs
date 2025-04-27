@@ -55,12 +55,13 @@ impl Monitor {
         Ok([0u8; 16])
     }
 
-    // span uuid, template|extension|integration, idx, msg
+    // span uuid, template|extension|integration, idx, lvl, msg
     pub fn write_event(
         &self,
         uuid: &[u8; 16],
         loc: u8,
         idx: u8,
+        lvl: u8,
         msg: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut builder = flexbuffers::Builder::default();
@@ -71,9 +72,10 @@ impl Monitor {
         let start = SystemTime::now();
         let timestamp = start.duration_since(UNIX_EPOCH)?.as_millis();
 
-        // loc (1 byte), idx (1 byte), timestamp (8 bytes), msg (variable len)
+        // loc (1 byte), idx (1 byte), lvl (1 byte), timestamp (8 bytes), msg (variable len)
         event.put_u8(loc);
         event.put_u8(idx);
+        event.put_u8(lvl);
         event.put_u64(timestamp as u64);
         event.put(msg.as_bytes());
 
