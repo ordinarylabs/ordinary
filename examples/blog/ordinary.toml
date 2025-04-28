@@ -1,14 +1,20 @@
 domain = "blog.example.com"
 
+## !! define models for their read access pattern
+## ?? maybe bind to the auth user
 [[models]]
 idx = 0
 name = "User"
 fields = [
     { name = "display_name", kind = "String", idx = 0 },
     { name = "avatar", kind = "Image", idx = 1 },
+
+    { name = "can_post", kind = "Bool", idx = 2 },
+    { name = "can_comment", kind = "Bool", idx = 3 },
 ]
 links = [
-    { name = "Post", label = "title", idx = 0 }
+    { name = "Post", as = "posts", limit = 0, label = "title", can_put = "can_post", idx = 0 },
+    { name = "Comment", as = "comments", limit = 0, can_put = "can_comment", idx = 1 },
 ]
 
 [[models]]
@@ -36,5 +42,40 @@ fields = [
     ] } } }, idx = 4 },
 ]
 links = [
-    { name = "User", label = "display_name", idx = 0 }
+    { name = "User", as = "user", limit = 1, label = "display_name", idx = 0 },
+    { name = "Comment", as = "comments", limit = 0, idx = 1 }
+]
+
+[[models]]
+idx = 2
+name = "Comment"
+fields = [
+    { name = "content", kind = "String", idx = 0 },
+]
+links = [
+    { name = "User", as = "user", label = "display_name", limit = 1, idx = 0 },
+    { name = "Post", as = "post", limit = 1, idx = 1 },
+    { name = "Comment", as = "comments", limit = 0, idx = 2 },
+]
+
+[[templates]]
+idx = 0
+cache = "never"
+path = "public/users/[slug].html"
+query = [
+
+]
+actions = [
+    ## update (if your user)
+]
+
+[[templates]]
+idx = 1
+cache = "static"
+path = "public/users/posts/[slug].html"
+query = [
+
+]
+actions = [
+    ## comment
 ]
