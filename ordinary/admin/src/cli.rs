@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use clap::{Parser, Subcommand};
 use ordinary::{Admin, AdminClient, EnvConfig};
 
@@ -17,6 +19,9 @@ enum Commands {
         port: String,
         /// admin password
         password: String,
+    },
+    Build {
+        path: String,
     },
     Start {
         /// environment path
@@ -183,6 +188,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let qr_code = Admin::init(environment, port, password)?;
             println!("data:image/png;base64,{qr_code}")
+        }
+        Commands::Build { path } => {
+            // get list of extensions
+            // do the following for each extension
+
+            let path = Path::new(path);
+            std::env::set_current_dir(path)?;
+
+            for entry in std::fs::read_dir("./extensions")? {
+                let entry = entry?;
+                let path = entry.path();
+
+                std::env::set_current_dir(path)?;
+
+                std::process::Command::new("cargo")
+                    .args(["build", "--target", "wasm32-wasip1", "--release"])
+                    .output()?;
+
+                let extension_bytes = std::fs::read("target/wasm32-wasip1/release/extension.wasm")?;
+
+                std::env::set_current_dir("../..")?;
+            }
+
+            for entry in std::fs::read_dir("./public")? {
+                // do all the template generating
+            }
         }
         Commands::Start { environment } => {
             let config_file = std::fs::read_to_string(format!(

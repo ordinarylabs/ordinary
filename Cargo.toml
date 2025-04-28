@@ -1,5 +1,5 @@
 [workspace]
-members = ["ordinary/*", "example", "example/extensions/*"]
+members = ["ordinary/*"]
 resolver = "3"
 
 [workspace.dependencies]

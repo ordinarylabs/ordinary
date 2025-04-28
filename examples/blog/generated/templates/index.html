@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>bizarre systems</title>
+
+    <script type="module" defer>
+        import init, { render_index_html /* , extension_req */ } from "../assets/client/index.js";
+
+        // async function invoke_extension(name, obj) {
+        //     const stringified_args = JSON.stringify(obj);
+        //     const req = extension_req(name, stringified_args);
+
+        //     const extension_res = await fetch(`/invoke/${name}`, {
+        //         method: 'PUT',
+        //         body: req,
+        //     });
+        // }
+
+        // console.log({{ user.name }});
+
+        (async () => {
+            await init();
+
+            console.log(render_index_html("asdf"));
+        })();
+    </script>
+</head>
+
+<body>
+    <header>
+        <a href="/">bizarre systems</a>
+
+        <nav>
+            <a href="/blog.html">blog</a>
+        </nav>
+
+        <a href="/signup.html">signup</a>
+    </header>
+    <main>
+        <h1>bizarre systems</h1>
+
+        <p>hello world!</p>
+    </main>
+    <footer></footer>
+</body>

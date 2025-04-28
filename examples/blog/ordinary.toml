@@ -1,0 +1,40 @@
+domain = "blog.example.com"
+
+[[models]]
+idx = 0
+name = "User"
+fields = [
+    { name = "display_name", kind = "String", idx = 0 },
+    { name = "avatar", kind = "Image", idx = 1 },
+]
+links = [
+    { name = "Post", label = "title", idx = 0 }
+]
+
+[[models]]
+idx = 1
+name = "Post"
+fields = [
+    { name = "title", kind = "String", idx = 0 },
+    { name = "slug", kind = "String", idx = 1, indexed = true },
+    { name = "summary", kind = "String", idx = 2 },
+
+    { name = "images", kind = { List = { Object = [
+        { name = "raw", kind = "Image", idx = 0 },
+        { name = "alt", kind = "String", idx = 1 },
+    ] } }, idx = 3 },
+
+    { name = "elements", kind = { List = { kind = { Object = [
+        { name = "kind", kind = [
+            "subheader", 
+            "paragraph", 
+            "code",
+            "image", 
+            "description", 
+        ], idx = 0 },
+        { name = "content", kind = "String", idx = 1 }
+    ] } } }, idx = 4 },
+]
+links = [
+    { name = "User", label = "display_name", idx = 0 }
+]

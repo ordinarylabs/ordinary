@@ -135,7 +135,6 @@ impl Monitor {
     // historical data
     pub fn read_closed_spans() {}
 
-    // metrics for active clients
-    // and failed operations
+    // active and failed operations
     pub fn read_open_spans() {}
 }
