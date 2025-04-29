@@ -125,8 +125,7 @@ impl Storage {
         return Ok(stat);
     }
 
-    // storage
-    pub fn put(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn create(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
 
         if len < 73 {
@@ -187,6 +186,9 @@ impl Storage {
 
         Ok(Bytes::copy_from_slice(&item_uuid[..]))
     }
+
+    // update
+    // todo
 
     pub fn query(&self, payload: Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
         let len = payload.len();

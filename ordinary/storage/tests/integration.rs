@@ -87,7 +87,9 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         1,          // kind
         &[1, 2, 3, 4, 5],
     )?;
-    let item_uuid: [u8; 16] = storage.put(req)?[..].try_into().expect("failed to convert");
+    let item_uuid: [u8; 16] = storage.create(req)?[..]
+        .try_into()
+        .expect("failed to convert");
 
     // assign the user read access to the group
     let req = AuthClient::group_assign_req(&rw_access_token, &user_uuid, 1, 0)?;

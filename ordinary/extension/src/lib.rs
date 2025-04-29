@@ -161,12 +161,13 @@ impl Extension {
 
         let storage = self.storage.clone();
 
+        // if has write access {
         linker.func_wrap(
             "env",
-            "storage_put",
+            "storage_create",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    match storage.put(payload.into()) {
+                    match storage.create(payload.into()) {
                         Ok(val) => {
                             if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                 return res;

@@ -190,11 +190,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("data:image/png;base64,{qr_code}")
         }
         Commands::Build { path } => {
-            // get list of extensions
-            // do the following for each extension
-
             let path = Path::new(path);
             std::env::set_current_dir(path)?;
+
+            // todo: parse and use the ordinary.toml file
 
             for entry in std::fs::read_dir("./extensions")? {
                 let entry = entry?;

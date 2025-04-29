@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::routing::put;
+use axum::routing::{get, put};
 
 use bytes::Bytes;
 use gobetween::{Integration, IntegrationConfig};
@@ -177,6 +177,8 @@ impl App {
 
         let service = Router::new()
             .fallback_service(ServeDir::new(assets_dir).append_index_html_on_directories(true))
+            // to be used for cached and static assets
+            .route("/", get(ops::get))
             .route("/registration_start", put(ops::registration_start))
             .route("/registration_finish", put(ops::registration_finish))
             .route("/login_start", put(ops::login_start))
@@ -191,7 +193,8 @@ impl App {
             .route("/access_get", put(ops::access_get))
             .route("/group_create", put(ops::group_create))
             .route("/group_assign", put(ops::group_assign))
-            .route("/storage_put", put(ops::storage_put))
+            // !! mutable operations should be behind extensions
+            .route("/storage_create", put(ops::storage_create))
             .route("/storage_query", put(ops::storage_query))
             .route("/storage_delete", put(ops::storage_delete))
             .route("/invoke/{extension}", put(ops::invoke))

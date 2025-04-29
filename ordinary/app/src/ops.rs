@@ -1,9 +1,20 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+
+#[axum::debug_handler]
+pub async fn get(State(state): State<Arc<crate::AppState>>, req: Request) -> impl IntoResponse {
+    // check auth if the route needs it
+    let headers = req.headers();
+
+    // there will need to be a "static" or "cache" db or both
+    let path = req.uri().path();
+
+    // may also need to fire off to template processing
+}
 
 #[axum::debug_handler]
 pub async fn registration_start(
@@ -104,12 +115,12 @@ pub async fn group_assign(
 }
 
 #[axum::debug_handler]
-pub async fn storage_put(
+pub async fn storage_create(
     State(state): State<Arc<crate::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     // will need to support JSON records
-    match state.storage.put(body) {
+    match state.storage.create(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             log::error!("{e}");

@@ -1,81 +1,190 @@
-domain = "blog.example.com"
+domain = "blog.bizarre.systems"
+site_name = "Bizarre Blogger"
+description = "A place for your maximally unhinged takes."
+image_path = "assets/numbers.png"
+current_year = "2025"
 
-## !! define models for their read access pattern
-## ?? maybe bind to the auth user
 [[models]]
-idx = 0
-name = "User"
+name = "image"
 fields = [
-    { name = "display_name", kind = "String", idx = 0 },
-    { name = "avatar", kind = "Image", idx = 1 },
+    { name = "image", kind = "Bytes" },
+]
 
-    { name = "can_post", kind = "Bool", idx = 2 },
-    { name = "can_comment", kind = "Bool", idx = 3 },
+[[models]]
+name = "user"
+fields = [
+    { name = "username", kind = "String", indexed = true },
+    { name = "display_name", kind = "String" },
+    { name = "public_email", kind = "String" },
+    { name = "about", kind = "String" },
+    { name = "avatar_path", kind = "String" },
+    { name = "avatar_alt", kind = "String" },
+    { name = "last_published_date", kind = "U64" },
+    { name = "categories", kind = { List = { kind = "String" } } },
 ]
 links = [
-    { name = "Post", as = "posts", limit = 0, label = "title", can_put = "can_post", idx = 0 },
-    { name = "Comment", as = "comments", limit = 0, can_put = "can_comment", idx = 1 },
+    { model = "image", as = "avatar", rel = "Owns", limit = 1 },
+
+    { model = "post", as = "owned_posts", rel = "Owns", limit = 0 },
+    { model = "post", as = "saved_posts", rel = "Ref", limit = 0 },
+    { model = "comment", as = "comments", rel = "Owns", limit = 0 },
 ]
 
 [[models]]
-idx = 1
-name = "Post"
+name = "post"
 fields = [
-    { name = "title", kind = "String", idx = 0 },
-    { name = "slug", kind = "String", idx = 1, indexed = true },
-    { name = "summary", kind = "String", idx = 2 },
+    { name = "slug", kind = "String", indexed = true },
 
-    { name = "images", kind = { List = { Object = [
-        { name = "raw", kind = "Image", idx = 0 },
-        { name = "alt", kind = "String", idx = 1 },
-    ] } }, idx = 3 },
+    { name = "title", kind = "String" },
+    { name = "description", kind = "String" },
+    { name = "featured", kind = { Object = [
+        { name = "path", kind = "String" },
+        { name = "alt", kind = "String" },
+        { name = "ext", kind = "String" },
+        { name = "len", kind = "U16" }
+    ] } },
+
+    { name = "published_date", kind = "U64" },
+    { name = "categories", kind = { List = { kind = "String" } } },
+
 
     { name = "elements", kind = { List = { kind = { Object = [
-        { name = "kind", kind = [
-            "subheader", 
-            "paragraph", 
-            "code",
-            "image", 
-            "description", 
-        ], idx = 0 },
-        { name = "content", kind = "String", idx = 1 }
-    ] } } }, idx = 4 },
+        { name = "tag", kind = "String" },
+        { name = "attrs", kind = { List = { kind = { Object = [
+            { name = "name", kind = "String" },
+            { name = "value", kind = "String" },
+        ] } } } },
+        { name = "content", kind = "String" },
+    ] } } } },
 ]
 links = [
-    { name = "User", as = "user", limit = 1, label = "display_name", idx = 0 },
-    { name = "Comment", as = "comments", limit = 0, idx = 1 }
+    { model = "user", as = "author", rel = "OwnedBy", limit = 1 },
+    { model = "image", as = "images", rel = "Owns", limit = 0 },
+    { model = "comment", as = "comments", rel = "Ref", limit = 0 },
 ]
 
 [[models]]
-idx = 2
-name = "Comment"
+name = "comment"
 fields = [
-    { name = "content", kind = "String", idx = 0 },
+    { name = "content", kind = "String" },
 ]
 links = [
-    { name = "User", as = "user", label = "display_name", limit = 1, idx = 0 },
-    { name = "Post", as = "post", limit = 1, idx = 1 },
-    { name = "Comment", as = "comments", limit = 0, idx = 2 },
+    { model = "user", as = "author", rel = "OwnedBy", limit = 1 },
+    { model = "post", rel = "Ref", limit = 1 },
+    { model = "comment", as = "comments", rel = "Ref", limit = 0 },
+]
+
+[[extensions]]
+name = "new_post"
+lang = "rust"
+path = "./extensions/post/new"
+accepts = [
+    { name = "title", kind = "String" },
+]
+returns = [
+    { name = "post_id", kind = "Uuid" },
+]
+access = [
+    { Model = { name = "post", ops = ["Create"] } }
+]
+
+[[extensions]]
+name = "edit_post"
+lang = "rust"
+path = "./extensions/post/edit"
+accepts = [
+    { name = "post_id", kind = "Uuid" },
+    { name = "title", kind = "String" },
+]
+access = [
+    { Model = { name = "post", ops = ["Update"] } }
+]
+
+[[extensions]]
+name = "new_comment"
+lang = "rust"
+path = "./extensions/comment/new"
+accepts = [
+    { name = "post_id", kind = "Uuid" },
+    { name = "content", kind = "String" },
+]
+returns = [
+    { name = "comment_id", kind = "Uuid" },
+]
+access = [
+    { Model = { name = "post", ops = ["Create"] } }
+]
+
+[[extensions]]
+name = "edit_comment"
+lang = "rust"
+path = "./extensions/comment/edit"
+accepts = [
+    { name = "comment_id", kind = "Uuid" },
+    { name = "content", kind = "String" },
+]
+access = [
+    { Model = { name = "comment", ops = ["Update"] } },
 ]
 
 [[templates]]
-idx = 0
-cache = "never"
-path = "public/users/[slug].html"
+name = "user"
+cache = "computed"
+path = "/{{user.username}}/index.html"
 query = [
-
+    { Model = { name = "user", fields = [
+        "username",
+        
+        { name = "posts", fields = [] },
+        { name = "comments", fields = [] },
+    ] } }
 ]
 actions = [
-    ## update (if your user)
+    { Extension = { name = "new_post" } },
 ]
 
 [[templates]]
-idx = 1
-cache = "static"
-path = "public/users/posts/[slug].html"
+name = "rss"
+cache = "computed"
+path = "/{{user.username}}/rss.xml"
 query = [
-
+    { Model = { name = "user", fields = [
+        "username",
+        "display_name",
+        
+        { name = "posts", fields = [
+            "id",
+            "title",
+            "description",
+            "slug",
+            { name = "featured", fields = ["path", "alt", "ext", "len"] },
+        ] }
+    ] } }
 ]
 actions = [
-    ## comment
+    { Extension = { name = "new_post" } },
+]
+
+[[templates]]
+name = "post"
+cache = "computed"
+path = "/{{user.username}}/{{post.slug}}.html"
+query = [
+    { Model = { name = "post", fields = [
+        "slug",
+        "title",
+        "description",
+        { name = "featured", fields = ["path", "alt", "ext", "len"] },
+        { name = "elements", fields = ["kind", "content"] },
+        { name = "user", fields = ["display_name"] },
+        { name = "comments", fields = [
+            "author",
+            "content",
+        ] }
+    ] } },
+    { Model = { name = "user", fields = ["username"] } },
+]
+actions = [
+    { Extension = { name = "edit_post" } },
+    { Extension = { name = "new_comment" } }
 ]
