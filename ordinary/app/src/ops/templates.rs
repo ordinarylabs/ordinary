@@ -14,10 +14,10 @@ pub async fn render(
     req: Request,
 ) -> impl IntoResponse {
     let headers = req.headers();
-    // do stuff with headers?
+    // check auth header and then add it to payload
 
-    if let Some(query) = req.uri().query() {
-        // do stuff with query?
+    if let Some(params) = req.uri().query() {
+        // add param to flexbuffer payload to be sent to query
     }
 
     // check the matched_path to get template idx
@@ -26,6 +26,8 @@ pub async fn render(
 
     // pull the variables from the path based on matched path
     // and convert them to flexbuffer representation
+    // with the token jammed onto the request
+    // if there is an authorization header
 
     let (tx, rx) = oneshot::channel();
 
@@ -33,7 +35,6 @@ pub async fn render(
         TemplateOp::Render,
         // swap the next two params out for real junk
         0,
-        // this needs to be flexbuffer
         bytes::Bytes::new(),
         tx,
     )) {
@@ -42,6 +43,7 @@ pub async fn render(
     }
 
     match rx.await {
+        // add response headers for mime type
         Ok(v) => (StatusCode::OK, v),
         Err(err) => {
             log::error!("{err}");
@@ -52,7 +54,6 @@ pub async fn render(
 
 #[axum::debug_handler]
 pub async fn query(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
-    // check the template config and make extension/integration requests and storage queries based on that
     let idx = body[0];
 
     let (tx, rx) = oneshot::channel();
