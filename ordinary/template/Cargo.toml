@@ -13,4 +13,8 @@ readme = "README.md"
 categories = []
 
 [dependencies]
+bytes.workspace = true
+flume = "0.11.1"
+oneshot = "0.1.11"
 serde.workspace = true
+stewball.workspace = true

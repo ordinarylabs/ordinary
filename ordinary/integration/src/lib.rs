@@ -37,7 +37,6 @@ pub enum PropertyKind {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct IntegrationConfig {
-    pub idx: u8,
     pub name: String,
     pub kind: IntegrationKind,
     pub endpoint: String,

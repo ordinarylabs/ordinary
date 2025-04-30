@@ -52,7 +52,7 @@ pub async fn deploy(
         );
 
         app_clone
-            .start("./", listener)
+            .start(listener)
             .await
             .expect("failed to start app")
     });

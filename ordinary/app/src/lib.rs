@@ -1,6 +1,5 @@
 mod ops;
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
@@ -11,12 +10,11 @@ use gobetween::{Integration, IntegrationConfig};
 use stewball::cbwaw::AuthConfig;
 use stewball::{ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
-use tower_http::services::ServeDir;
 
 use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
-use startmeup::Extension;
-use stencilr::Template;
+use startmeup::{Engine, Extension, ExtensionConfig};
+use stencilr::{Template, TemplateConfig};
 use stewball::{Storage, cbwaw::Auth};
 
 use stewball::{
@@ -24,12 +22,17 @@ use stewball::{
     saferlmdb::{self, EnvBuilder},
 };
 
-use parking_lot::RwLock;
+pub(crate) enum TemplateOpt {
+    Data,
+    Render,
+}
 
 pub struct App {
     pub config: AppConfig,
     state: Arc<AppState>,
-    integration_receiver: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    extensions_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    templates_rx: flume::Receiver<(TemplateOpt, u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -37,31 +40,17 @@ pub struct AppConfig {
     pub domain: String,
     pub models: Vec<ModelConfig>,
     pub integrations: Vec<IntegrationConfig>,
+    pub extensions: Vec<ExtensionConfig>,
+    pub templates: Vec<TemplateConfig>,
 }
 
 struct AppState {
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
-    integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    // ** extensions and templates probably need to be stored
-    // ** in something persistent so that they can quickly
-    // ** recover when rebooted.
-    // todo: convert these to Vec and use their idx property
-    extensions: Arc<RwLock<BTreeMap<String, Extension>>>,
-    templates: Arc<RwLock<BTreeMap<String, Template>>>,
-}
-
-impl AppState {
-    pub fn insert_extension(&self, extension: Extension) {
-        let mut extensions = self.extensions.write();
-        extensions.insert(extension.config.name.clone(), extension);
-    }
-
-    pub fn insert_template(&self, template: Template) {
-        let mut templates = self.templates.write();
-        templates.insert(template.config.name.clone(), template);
-    }
+    integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    extensions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    templates_tx: flume::Sender<(TemplateOpt, u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 impl App {
@@ -102,7 +91,9 @@ impl App {
 
         let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);
 
-        let (tx, rx) = flume::unbounded();
+        let (integrations_tx, integrations_rx) = flume::unbounded();
+        let (extensions_tx, extensions_rx) = flume::unbounded();
+        let (templates_tx, templates_rx) = flume::unbounded();
 
         Ok(App {
             config,
@@ -110,37 +101,25 @@ impl App {
                 auth,
                 monitor,
                 storage,
-                extensions: Arc::new(RwLock::new(BTreeMap::new())),
-                templates: Arc::new(RwLock::new(BTreeMap::new())),
-                integrations_caller: tx,
+                integrations_tx,
+                extensions_tx,
+                templates_tx,
             }),
-            integration_receiver: rx,
+            integrations_rx,
+            extensions_rx,
+            templates_rx,
         })
     }
 
-    pub fn insert_extension(&self, extension: Extension) {
-        self.state.insert_extension(extension);
-    }
-
-    pub fn insert_template(&self, template: Template) {
-        self.state.insert_template(template);
-    }
-
-    // ?? might be good to run plugins and extensions on their own threads.
-    // ?? could make handling back pressure a little easier.
-
-    // index, payload
     async fn integrations_task(
         integrations: Vec<Integration>,
         rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) {
         let max_idx = integrations.len() as u8;
 
-        // !! pool connections and initialize clients here
-
         while let Ok((idx, payload, send_back)) = rx.recv_async().await {
             if idx > max_idx {
-                println!("error");
+                log::error!("out of range for integrations");
             } else {
                 let integration = &integrations[idx as usize];
 
@@ -153,57 +132,144 @@ impl App {
         }
     }
 
-    pub async fn start(
-        &self,
-        assets_dir: &str,
-        listener: TcpListener,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    async fn extensions_task(
+        extensions: Vec<Extension>,
+        rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    ) {
+        let max_idx = extensions.len() as u8;
+
+        while let Ok((idx, payload, send_back)) = rx.recv_async().await {
+            if idx > max_idx {
+                log::error!("out of range for extensions")
+            } else {
+                let extension = &extensions[idx as usize];
+
+                match extension.execute(&payload.into()) {
+                    Ok(result) => {
+                        if let Err(err) = send_back.send(result) {
+                            log::error!("{err}")
+                        }
+                    }
+                    Err(err) => log::error!("{err}"),
+                }
+            }
+        }
+    }
+
+    async fn templates_task(
+        templates: Vec<Template>,
+        rx: flume::Receiver<(TemplateOpt, u8, Bytes, oneshot::Sender<Bytes>)>,
+    ) {
+        let max_idx = templates.len() as u8;
+
+        while let Ok((opt, idx, payload, send_back)) = rx.recv_async().await {
+            if idx > max_idx {
+                log::error!("out of range for templates")
+            } else {
+                let template = &templates[idx as usize];
+
+                let res = match opt {
+                    TemplateOpt::Data => template.data(payload).await,
+                    TemplateOpt::Render => template.render(payload).await,
+                };
+
+                match res {
+                    Ok(res) => {
+                        if let Err(err) = send_back.send(res) {
+                            log::error!("{err}");
+                        }
+                    }
+                    Err(err) => log::error!("{err}"),
+                }
+            }
+        }
+    }
+
+    pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn std::error::Error>> {
         let mut integrations = vec![];
+        let mut extensions = vec![];
+        let mut templates = vec![];
 
-        let mut integration_configs = self.config.integrations.clone();
-
-        integration_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
-
-        for config in integration_configs {
+        for config in self.config.integrations.clone() {
             if let Ok(integration) = Integration::new(config) {
                 integrations.push(integration);
             }
         }
 
-        let rx = self.integration_receiver.clone();
+        let engine = Engine::default();
 
-        let integration_task =
-            tokio::spawn(async move { Self::integrations_task(integrations, rx).await });
+        for config in self.config.extensions.clone() {
+            let storage = self.state.storage.clone();
+
+            if let Ok(extension) = Extension::new(
+                &[],
+                engine.clone(),
+                config,
+                storage,
+                self.state.integrations_tx.clone(),
+            ) {
+                extensions.push(extension);
+            }
+        }
+
+        for config in self.config.templates.clone() {
+            let storage = self.state.storage.clone();
+
+            if let Ok(template) = Template::new(
+                config,
+                storage,
+                self.state.extensions_tx.clone(),
+                self.state.integrations_tx.clone(),
+            ) {
+                templates.push(template);
+            }
+        }
+
+        let integrations_rx = self.integrations_rx.clone();
+        let extensions_rx = self.extensions_rx.clone();
+        let templates_rx = self.templates_rx.clone();
+
+        let integrations_task =
+            tokio::spawn(
+                async move { Self::integrations_task(integrations, integrations_rx).await },
+            );
+        let extensions_task =
+            tokio::spawn(async move { Self::extensions_task(extensions, extensions_rx).await });
+        let templates_task =
+            tokio::spawn(async move { Self::templates_task(templates, templates_rx).await });
 
         let service = Router::new()
-            .fallback_service(ServeDir::new(assets_dir).append_index_html_on_directories(true))
-            // to be used for cached and static assets
+            // todo: add routes based on the template config paths and params
+            // --------
+            // templates and assets
             .route("/", get(ops::get))
-            .route("/registration_start", put(ops::registration_start))
-            .route("/registration_finish", put(ops::registration_finish))
-            .route("/login_start", put(ops::login_start))
-            .route("/login_finish", put(ops::login_finish))
-            // todo: should have a "/register_identity", "/get_identity_access"
-            // todo: for using 'home server' login and configuration.
-            // ?? 'home server' registration means that they can charge your
-            // ?? server instance instead of you needing to set up new payment
-            // ?? details and separate login on their server. it also means that
-            // ?? your sensitive authentication (password/mfa) is only ever negotiated
-            // ?? with a server you trust or control.
+            // auth
+            .route("/registration_start", put(ops::registration::start))
+            .route("/registration_finish", put(ops::registration::finish))
+            .route("/login_start", put(ops::login::start))
+            .route("/login_finish", put(ops::login::finish))
+            // token
             .route("/access_get", put(ops::access_get))
-            .route("/group_create", put(ops::group_create))
-            .route("/group_assign", put(ops::group_assign))
-            // !! mutable operations should be behind extensions
-            .route("/storage_create", put(ops::storage_create))
-            .route("/storage_query", put(ops::storage_query))
-            .route("/storage_delete", put(ops::storage_delete))
-            .route("/invoke/{extension}", put(ops::invoke))
-            .route("/process/{template}", put(ops::process))
+            // bare-bones template queries
+            .route("/query", put(ops::query))
+            // action extension calls
+            .route("/invoke", put(ops::invoke))
             .with_state(self.state.clone());
 
         axum::serve(listener, service).await?;
-        integration_task.await?;
+
+        integrations_task.await?;
+        extensions_task.await?;
+        templates_task.await?;
 
         Ok(())
     }
 }
+
+// todo: should have a "/register_identity", "/get_identity_access"
+// todo: for using 'home server' login and configuration.
+// ?? 'home server' registration means that they can charge your
+// ?? server instance instead of you needing to set up new payment
+// ?? details and separate login on their server. it also means that
+// ?? your sensitive authentication (password/mfa) is only ever negotiated
+// ?? with a server you trust or control.

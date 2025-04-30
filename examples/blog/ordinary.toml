@@ -1,6 +1,6 @@
 domain = "blog.bizarre.systems"
 site_name = "Bizarre Blogger"
-description = "A place for your maximally unhinged takes."
+description = "A place for your most unhinged takes."
 image_path = "assets/numbers.png"
 current_year = "2025"
 
@@ -21,6 +21,15 @@ fields = [
     { name = "avatar_alt", kind = "String" },
     { name = "last_published_date", kind = "U64" },
     { name = "categories", kind = { List = { kind = "String" } } },
+    { name = "social_links", kind = { List = { kind = { Object = [
+        { name = "platform", kind = "String" },
+        { name = "link", kind = "String" },
+        { name = "verified", kind = "Bool" },
+    ] } } } },
+    { name = "payment_links", kind = { List = { kind = { Object = [
+        { name = "platform", kind = "String" },
+        { name = "link", kind = "String" },
+    ] } } } },
 ]
 links = [
     { model = "image", as = "avatar", rel = "Owns", limit = 1 },
@@ -131,7 +140,7 @@ access = [
 name = "user"
 cache = "computed"
 path = "/{{user.username}}/index.html"
-query = [
+data = [
     { Model = { name = "user", fields = [
         "username",
         
@@ -147,7 +156,7 @@ actions = [
 name = "rss"
 cache = "computed"
 path = "/{{user.username}}/rss.xml"
-query = [
+data = [
     { Model = { name = "user", fields = [
         "username",
         "display_name",
@@ -168,8 +177,10 @@ actions = [
 [[templates]]
 name = "post"
 cache = "computed"
+protected = true
 path = "/{{user.username}}/{{post.slug}}.html"
-query = [
+params = ["referral"]
+data = [
     { Model = { name = "post", fields = [
         "slug",
         "title",

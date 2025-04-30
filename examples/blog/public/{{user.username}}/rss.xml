@@ -31,7 +31,7 @@
             <link>https://{{ domain }}/{{ user.username }}/{{ post.slug }}</link>
             <guid isPermaLink="false">{{ post.id }}</guid>
 
-            <!-- need a conversion function from u64 to Sun, 6 Sep 2009 16:20:00 +0000 -->
+            <!-- todo need a conversion function from u64 to Sun, 6 Sep 2009 16:20:00 +0000 -->
             <pubDate>{{ post.published_date }}</pubDate>
         </item>
     {% endfor %}

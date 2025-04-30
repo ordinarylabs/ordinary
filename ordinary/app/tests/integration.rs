@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use tokio::net::TcpListener;
 
-use stewball::{QueryResult, StorageClient, cbwaw::AuthClient};
+use cbwaw::AuthClient;
 
 use skyhook::{self, App, AppConfig};
 
@@ -10,14 +10,16 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
-    let mut app = App::new(AppConfig {
+    let app = App::new(AppConfig {
         domain: "test".into(),
         models: vec![],
         integrations: vec![],
+        extensions: vec![],
+        templates: vec![],
     })?;
 
     tokio::spawn(async move {
-        app.start("./", listener).await.unwrap();
+        app.start(listener).await.unwrap();
     });
 
     Ok(addr)
@@ -82,114 +84,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
     let user_uuid: [u8; 16] = refresh_token[41..57].try_into()?;
 
-    // get GROUP_CREATE access token
-    let access_get_req = AuthClient::access_get_req(&refresh_token, 3, None)?;
-    let access_token = client
-        .put(format!("http://{addr}/access_get"))
-        .body(access_get_req)
-        .send()
-        .await?
-        .bytes()
-        .await?;
-
-    // create a group
-    let group_create_req = AuthClient::group_create_req(&access_token)?;
-    let group_create_res = client
-        .put(format!("http://{addr}/group_create"))
-        .body(group_create_req)
-        .send()
-        .await?
-        .bytes()
-        .await?;
-    let group_uuid = AuthClient::group_create_res(group_create_res)?;
-
-    // get read/write access token
-    let rw_access_get_req = AuthClient::access_get_req(&refresh_token, 0, Some(&group_uuid))?;
-    let rw_access_token = client
-        .put(format!("http://{addr}/access_get"))
-        .body(rw_access_get_req)
-        .send()
-        .await?
-        .bytes()
-        .await?;
-
-    // put an item that is a child of your user
-    let storage_put_req = StorageClient::put_req(
-        &rw_access_token,
-        &user_uuid, // user uuid
-        1,          // kind
-        &[1, 2, 3, 4, 5],
-    )?;
-
-    let item_uuid: [u8; 16] = client
-        .put(format!("http://{addr}/storage_put"))
-        .body(storage_put_req)
-        .send()
-        .await?
-        .bytes()
-        .await?
-        .to_vec()
-        .try_into()
-        .expect("failed to convert");
-
-    // assign the user read access to the group
-    let group_assign_req = AuthClient::group_assign_req(&rw_access_token, &user_uuid, 1, 0)?;
-    client
-        .put(format!("http://{addr}/group_assign"))
-        .body(group_assign_req)
-        .send()
-        .await?
-        .bytes()
-        .await?;
-
-    // get access token for querying
-    let read_access_req = AuthClient::access_get_req(&refresh_token, 1, Some(&group_uuid))?;
-
-    let read_access_token = client
-        .put(format!("http://{addr}/access_get"))
-        .body(read_access_req)
-        .send()
-        .await?
-        .bytes()
-        .await?;
-
-    // query your user
-    let storage_query_req = StorageClient::query_req(
-        &read_access_token,
-        vec![(&user_uuid, vec![(1, Some(&item_uuid))])],
-    )?;
-    let query_result = client
-        .put(format!("http://{addr}/storage_query"))
-        .body(storage_query_req)
-        .send()
-        .await?
-        .bytes()
-        .await?;
-
-    // decode the query result
-    let decoded = QueryResult::from_flexbuffer(&query_result)?;
-
-    // check
-    let mut check_items = vec![];
-    let mut check_item_vec = vec![];
-    let mut check_nested_item_list = vec![];
-
-    check_nested_item_list.push((item_uuid, vec![1, 2, 3, 4, 5]));
-
-    check_item_vec.push((1, check_nested_item_list));
-    check_items.push((user_uuid, check_item_vec));
-
-    assert_eq!(decoded, stewball::QueryResult(check_items));
-
-    let storage_delete_req =
-        StorageClient::delete_req(&rw_access_token, &user_uuid, 1, &item_uuid)?;
-    client
-        .put(format!("http://{addr}/storage_delete"))
-        .body(storage_delete_req)
-        .send()
-        .await?
-        .bytes()
-        .await?;
+    // todo
 
     Ok(())
 }

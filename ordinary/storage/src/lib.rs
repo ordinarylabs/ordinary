@@ -88,6 +88,8 @@ pub struct Storage {
     ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
     item_db: Arc<Database<'static>>,
 
+    asset_db: Arc<Database<'static>>,
+
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
 
@@ -111,10 +113,17 @@ impl Storage {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        let asset_db = Arc::new(Database::open(
+            env.clone(),
+            Some("asset"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
         Ok(Self {
             env: env.clone(),
             encryption_key,
             item_db,
+            asset_db,
             auth,
             config,
         })
@@ -125,6 +134,46 @@ impl Storage {
         return Ok(stat);
     }
 
+    pub fn put_asset(&self, loc: &str, asset: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.put(
+                &self.asset_db,
+                loc.as_bytes(),
+                &asset[..],
+                put::Flags::empty(),
+            )?;
+        }
+
+        txn.commit()?;
+
+        Ok(Bytes::new())
+    }
+
+    pub fn get_asset(&self, loc: &str) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let txn = ReadTransaction::new(self.env.clone())?;
+
+        let access = txn.access();
+        let result = access.get(&self.asset_db, loc.as_bytes())?;
+
+        Ok(Bytes::copy_from_slice(result))
+    }
+
+    pub fn del_asset(&self, loc: &str) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.del_key(&self.asset_db, loc.as_bytes())?;
+        }
+
+        txn.commit()?;
+
+        Ok(Bytes::new())
+    }
+
     pub fn create(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
 
@@ -132,7 +181,7 @@ impl Storage {
             return Err("req does not include access token".into());
         }
 
-        // todo: shift token validation out to the caller
+        // todo: shift token validation out to the caller and pass in the group_uuid separately
         let (_, group_uuid) = self.auth.verify_token_with_group(0, &payload[0..73])?;
 
         let parent_uuid: [u8; 16] = payload[73..89].try_into()?;

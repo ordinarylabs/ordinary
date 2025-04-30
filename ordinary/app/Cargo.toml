@@ -38,6 +38,7 @@ parking_lot.workspace = true
 gobetween.workspace = true
 flume = "0.11.1"
 flexbuffers = "25.2.10"
+cbwaw.workspace = true
 
 [dev-dependencies]
 tower = { version = "0.5.1", features = ["util"] }

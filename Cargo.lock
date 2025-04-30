@@ -2832,6 +2832,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "bytes",
+ "cbwaw",
  "flexbuffers",
  "flume",
  "futures",
@@ -2927,7 +2928,11 @@ dependencies = [
 name = "stencilr"
 version = "0.0.0"
 dependencies = [
+ "bytes",
+ "flume",
+ "oneshot",
  "serde",
+ "stewball",
 ]
 
 [[package]]

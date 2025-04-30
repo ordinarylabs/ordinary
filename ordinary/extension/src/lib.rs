@@ -11,8 +11,10 @@ use wasi_common::{
     sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
-    AsContext, AsContextMut, Caller, Engine, Extern, Linker, Memory, MemoryType, Module, Store,
+    AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
 };
+
+pub use wasmtime::Engine;
 
 #[inline(always)]
 fn read_wasm_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, len: i32) -> Option<Vec<u8>> {
@@ -63,7 +65,6 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ExtensionConfig {
-    pub idx: u8,
     pub name: String,
     pub integrations: Vec<u8>,
 }
@@ -115,7 +116,7 @@ impl Extension {
         })
     }
 
-    pub fn execute(&self, args: &Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+    pub fn execute(&self, args: &Vec<u8>) -> Result<Bytes, Box<dyn Error>> {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
@@ -275,6 +276,6 @@ impl Extension {
             .call(&mut store, ())?;
 
         let out = out.lock();
-        Ok(out.clone())
+        Ok(Bytes::copy_from_slice(&out.clone()[..]))
     }
 }

@@ -3,7 +3,6 @@ use gobetween::{Integration, IntegrationConfig, IntegrationKind, PropertyKind};
 #[tokio::test]
 async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let integration = Integration::new(IntegrationConfig {
-        idx: 0,
         name: "test".into(),
         kind: IntegrationKind::Rest {
             method: "GET".into(),
