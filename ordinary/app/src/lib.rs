@@ -1,10 +1,12 @@
 mod ops;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::IntoResponse;
 use axum::routing::{get, put};
 
 use bytes::Bytes;
@@ -28,6 +30,9 @@ pub(crate) enum TemplateOp {
     Query,
     Render,
 }
+
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+struct Asset(String, Vec<u8>);
 
 pub struct App {
     pub config: AppConfig,
@@ -55,6 +60,27 @@ struct AppState {
     integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     extensions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     templates_tx: flume::Sender<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
+}
+
+impl AppState {
+    pub fn get_asset_as_response(
+        &self,
+        path: &str,
+    ) -> Result<impl IntoResponse, impl IntoResponse> {
+        if let Ok(asset) = self.storage.get_asset(path) {
+            if let Ok(reader) = flexbuffers::Reader::get_root(&asset[..]) {
+                if let Ok(Asset(mime, content)) = Asset::deserialize(reader) {
+                    if let Ok(mime) = HeaderValue::from_str(&mime) {
+                        return Ok((StatusCode::OK, [(header::CONTENT_TYPE, mime)], content));
+                    }
+                }
+            }
+
+            return Err((StatusCode::INTERNAL_SERVER_ERROR, vec![]));
+        } else {
+            return Err((StatusCode::NOT_FOUND, vec![]));
+        }
+    }
 }
 
 impl App {
@@ -113,6 +139,31 @@ impl App {
             extensions_rx,
             templates_rx,
         })
+    }
+
+    pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+        let asset = if let Some(ext) = Path::new(path).extension() {
+            let mime = match ext.to_str() {
+                Some("html") => mime::TEXT_HTML_UTF_8,
+                _ => return Err("unsupported file type".into()),
+            };
+
+            Asset(mime.as_ref().to_string(), content.into())
+        } else {
+            Asset(
+                mime::APPLICATION_OCTET_STREAM.as_ref().to_string(),
+                content.into(),
+            )
+        };
+
+        let mut serializer = flexbuffers::FlexbufferSerializer::new();
+        asset.serialize(&mut serializer)?;
+
+        self.state
+            .storage
+            .put_asset(path, Bytes::copy_from_slice(serializer.view()))?;
+
+        Ok(())
     }
 
     async fn integrations_task(

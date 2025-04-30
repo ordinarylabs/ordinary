@@ -9,24 +9,23 @@ use axum::response::IntoResponse;
 pub async fn get(
     State(state): State<Arc<crate::AppState>>,
     Path(path): Path<String>,
-    // req: Request,
+    req: Request,
 ) -> impl IntoResponse {
-    // let headers = req.headers();
-    // // do stuff with headers?
+    let headers = req.headers();
+    // do stuff with headers?
 
-    // if let Some(query) = req.uri().query() {
-    //     // do stuff with query?
-    // }
+    if let Some(query) = req.uri().query() {
+        // do stuff with query?
+    }
 
-    // match state.storage.get_asset(&path) {
-    //     Ok(v) => {
-    //         // plug in the headers for this file type
-    //         (StatusCode::OK, v)
-    //     }
-    //     Err(e) => {
-    //         log::error!("{e}");
-    //         (StatusCode::NOT_FOUND, Bytes::new())
-    //     }
-    // }
-    (StatusCode::OK, Bytes::new())
+    match state.storage.get_asset(&path) {
+        Ok(v) => {
+            // plug in the headers for this file type
+            (StatusCode::OK, v)
+        }
+        Err(e) => {
+            log::error!("{e}");
+            (StatusCode::NOT_FOUND, Bytes::new())
+        }
+    }
 }

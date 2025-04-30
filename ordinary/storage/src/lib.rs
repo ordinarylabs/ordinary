@@ -23,9 +23,8 @@ impl QueryResult {
     pub fn flexbuffer(&self) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut serializer = flexbuffers::FlexbufferSerializer::new();
         self.serialize(&mut serializer)?;
-        let res = serializer.view();
 
-        Ok(Bytes::copy_from_slice(res))
+        Ok(Bytes::copy_from_slice(serializer.view()))
     }
 
     pub fn from_flexbuffer(bytes: &Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
@@ -79,10 +78,13 @@ pub struct Storage {
     /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
     ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
     item_db: Arc<Database<'static>>,
-
-    asset_db: Arc<Database<'static>>,
-
+    /// for field indexes
     index_db: Arc<Database<'static>>,
+
+    /// stores static assets to be served by web server
+    asset_db: Arc<Database<'static>>,
+    /// stores artifacts to be executed by plugin and template tasks
+    artifact_db: Arc<Database<'static>>,
 
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
@@ -104,13 +106,6 @@ impl Storage {
             Some("item"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
-
-        let asset_db = Arc::new(Database::open(
-            env.clone(),
-            Some("asset"),
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
-
         // todo: implement field indexing
         let index_db = Arc::new(Database::open(
             env.clone(),
@@ -118,12 +113,27 @@ impl Storage {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        let asset_db = Arc::new(Database::open(
+            env.clone(),
+            Some("asset"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+        let artifact_db = Arc::new(Database::open(
+            env.clone(),
+            Some("artifact"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
         Ok(Self {
             env: env.clone(),
             encryption_key,
+
             item_db,
-            asset_db,
             index_db,
+
+            asset_db,
+            artifact_db,
+
             auth,
             config,
         })

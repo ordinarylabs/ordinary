@@ -6,6 +6,7 @@ use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
 use axum::Router;
+use axum::http::{HeaderValue, header};
 use axum::response::Html;
 use axum::routing::{get, put};
 
@@ -153,7 +154,10 @@ impl Admin {
                 get(|| async {
                     (
                         StatusCode::OK,
-                        [("content-type", "text/javascript")],
+                        [(
+                            header::CONTENT_TYPE,
+                            HeaderValue::from_static(mime::TEXT_JAVASCRIPT.as_ref()),
+                        )],
                         CLIENT_JS,
                     )
                 }),
@@ -163,7 +167,7 @@ impl Admin {
                 get(|| async {
                     (
                         StatusCode::OK,
-                        [("content-type", "application/wasm")],
+                        [(header::CONTENT_TYPE, "application/wasm")],
                         CLIENT_BG_WASM,
                     )
                 }),
@@ -173,7 +177,10 @@ impl Admin {
                 get(|| async {
                     (
                         StatusCode::OK,
-                        [("content-type", "image/png")],
+                        [(
+                            header::CONTENT_TYPE,
+                            HeaderValue::from_static(mime::IMAGE_PNG.as_ref()),
+                        )],
                         PUBLIC_ASSETS_LOGO_PNG,
                     )
                 }),
