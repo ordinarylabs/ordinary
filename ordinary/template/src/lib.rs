@@ -35,6 +35,7 @@ impl Template {
         })
     }
 
+    // accepts token + path + params and then uses config to go request all the stuff
     pub async fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         // get all the async services stuff
         // produces the data as flexbuffer
@@ -42,8 +43,9 @@ impl Template {
     }
 
     pub async fn render(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        // produces the data as text
         let result = self.query(payload).await?;
+
+        // cram the resulting flexbuffer into the renderer
 
         Ok(result)
     }
