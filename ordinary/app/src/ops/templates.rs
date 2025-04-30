@@ -14,28 +14,39 @@ pub async fn render(
     req: Request,
 ) -> impl IntoResponse {
     let headers = req.headers();
-    // check auth header and then add it to payload
 
-    if let Some(params) = req.uri().query() {
-        // add param to flexbuffer payload to be sent to query
-    }
+    let token = match headers.get("Authorization") {
+        Some(hv) => match hv.to_str() {
+            Ok(s) => {
+                if s.len() > 7 {
+                    Some(String::from(&s[7..]))
+                } else {
+                    log::error!("invalid authorization header");
+                    None
+                }
+            }
+            Err(err) => {
+                log::error!("{err}");
+                None
+            }
+        },
+        None => None,
+    };
 
-    // check the matched_path to get template idx
-
-    let path = req.uri().path();
-
-    // pull the variables from the path based on matched path
-    // and convert them to flexbuffer representation
-    // with the token jammed onto the request
-    // if there is an authorization header
+    let params = match req.uri().query() {
+        Some(p) => Some(p.to_string()),
+        None => None,
+    };
 
     let (tx, rx) = oneshot::channel();
 
     if let Err(err) = state.templates_tx.send((
-        TemplateOp::Render,
-        // swap the next two params out for real junk
-        0,
-        bytes::Bytes::new(),
+        TemplateOp::Render(
+            matched_path.as_str().to_string(),
+            req.uri().path().into(),
+            token,
+            params,
+        ),
         tx,
     )) {
         log::error!("{err}");
@@ -59,9 +70,7 @@ pub async fn query(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
     let (tx, rx) = oneshot::channel();
 
     if let Err(err) = state.templates_tx.send((
-        TemplateOp::Query,
-        idx,
-        bytes::Bytes::copy_from_slice(&body[..]),
+        TemplateOp::Query(idx, bytes::Bytes::copy_from_slice(&body[..])),
         tx,
     )) {
         log::error!("{err}");

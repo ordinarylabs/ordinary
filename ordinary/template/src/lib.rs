@@ -5,10 +5,18 @@ use std::sync::Arc;
 use stewball::Storage;
 
 #[derive(Deserialize, Serialize, Clone)]
+pub enum TemplateCache {
+    Never,
+    Static,
+    Computed,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
 pub struct TemplateConfig {
     pub name: String,
-
     pub path: String,
+    pub route: String,
+    pub cache: Option<TemplateCache>,
 }
 
 #[derive(Clone)]
@@ -42,8 +50,16 @@ impl Template {
         Ok(Bytes::new())
     }
 
-    pub async fn render(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        let result = self.query(payload).await?;
+    pub async fn render(
+        &self,
+        path: String,
+        token: Option<String>,
+        params: Option<String>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        println!("hiya {path}");
+        // translate into query payload
+
+        let result = self.query(Bytes::new()).await?;
 
         // cram the resulting flexbuffer into the renderer
 

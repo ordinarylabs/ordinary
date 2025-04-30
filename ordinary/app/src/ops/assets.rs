@@ -23,7 +23,6 @@ pub async fn get(
         if let Ok(reader) = flexbuffers::Reader::get_root(&asset[..]) {
             if let Ok(crate::Asset(mime, content)) = crate::Asset::deserialize(reader) {
                 if let Ok(mime) = HeaderValue::from_str(&mime) {
-                    println!("mime {:?}", mime);
                     return (
                         StatusCode::OK,
                         [(header::CONTENT_TYPE, mime)],

@@ -1,5 +1,6 @@
 mod ops;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -26,8 +27,10 @@ use stewball::{
 };
 
 pub(crate) enum TemplateOp {
-    Query,
-    Render,
+    Query(u8, Bytes),
+
+    /// matched_path, path, token, params
+    Render(String, String, Option<String>, Option<String>),
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -38,12 +41,12 @@ pub struct App {
     state: Arc<AppState>,
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     extensions_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    templates_rx: flume::Receiver<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
+    templates_rx: flume::Receiver<(TemplateOp, oneshot::Sender<Bytes>)>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AssetsConfig {
-    pub path: String,
+    pub dir_path: String,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -64,7 +67,7 @@ struct AppState {
     storage: Arc<Storage>,
     integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     extensions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    templates_tx: flume::Sender<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
+    templates_tx: flume::Sender<(TemplateOp, oneshot::Sender<Bytes>)>,
 }
 
 impl App {
@@ -128,8 +131,18 @@ impl App {
     pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
         let asset = if let Some(ext) = Path::new(path).extension() {
             let mime = match ext.to_str() {
+                Some("txt") => mime::TEXT_PLAIN_UTF_8,
+                Some("xml") => mime::TEXT_XML,
                 Some("html") => mime::TEXT_HTML_UTF_8,
+                Some("css") => mime::TEXT_CSS_UTF_8,
+                Some("csv") => mime::TEXT_CSV_UTF_8,
+                Some("js") => mime::TEXT_JAVASCRIPT,
                 Some("png") => mime::IMAGE_PNG,
+                Some("gif") => mime::IMAGE_GIF,
+                Some("svg") => mime::IMAGE_SVG,
+                Some("jpg") | Some("jpeg") => mime::IMAGE_JPEG,
+                Some("pdf") => mime::APPLICATION_PDF,
+                Some("json") => mime::APPLICATION_JSON,
                 _ => return Err("unsupported file type".into()),
             };
 
@@ -198,29 +211,42 @@ impl App {
 
     async fn templates_task(
         templates: Vec<Template>,
-        rx: flume::Receiver<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
+        rx: flume::Receiver<(TemplateOp, oneshot::Sender<Bytes>)>,
     ) {
+        let mut templates_by_route = BTreeMap::new();
+
+        for template in templates.clone() {
+            templates_by_route.insert(template.config.route.clone(), template.clone());
+        }
+
         let max_idx = templates.len() as u8;
 
-        while let Ok((opt, idx, payload, send_back)) = rx.recv_async().await {
-            if idx > max_idx {
-                log::error!("out of range for templates")
-            } else {
-                let template = &templates[idx as usize];
-
-                let res = match opt {
-                    TemplateOp::Query => template.query(payload).await,
-                    TemplateOp::Render => template.render(payload).await,
-                };
-
-                match res {
-                    Ok(res) => {
-                        if let Err(err) = send_back.send(res) {
-                            log::error!("{err}");
-                        }
+        while let Ok((opt, send_back)) = rx.recv_async().await {
+            let res = match opt {
+                TemplateOp::Render(matched_path, path, token, params) => {
+                    if let Some(template) = templates_by_route.get(&matched_path) {
+                        template.render(path, token, params).await
+                    } else {
+                        Err("template does not exist for route".into())
                     }
-                    Err(err) => log::error!("{err}"),
                 }
+                TemplateOp::Query(idx, payload) => {
+                    if idx > max_idx {
+                        Err("out of range for templates".into())
+                    } else {
+                        let template = &templates[idx as usize];
+                        template.query(payload).await
+                    }
+                }
+            };
+
+            match res {
+                Ok(res) => {
+                    if let Err(err) = send_back.send(res) {
+                        log::error!("{err}");
+                    }
+                }
+                Err(err) => log::error!("{err}"),
             }
         }
     }
@@ -312,11 +338,8 @@ impl App {
 
         if let Some(template_configs) = self.config.templates.clone() {
             for config in template_configs {
-                // todo: transform path to something matchable
-                // let path = config.path;
-
-                // // templates
-                // router = router.route(&path, get(ops::templates::render));
+                // templates
+                router = router.route(&config.route, get(ops::templates::render));
             }
         }
 

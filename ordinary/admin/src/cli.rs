@@ -237,7 +237,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app_clone = app.clone();
 
             if let Some(assets) = config.assets {
-                let parent_path = Path::new(&assets.path);
+                let parent_path = Path::new(&assets.dir_path);
 
                 traverse(&parent_path, &|entry| {
                     let path = entry.path();

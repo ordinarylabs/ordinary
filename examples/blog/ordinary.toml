@@ -140,26 +140,28 @@ access = [
 ]
 
 [assets]
-path = "./public/assets"
+dir_path = "./public/assets"
 
 [[templates]]
 name = "home"
-cache = "static"
+cache = "Static"
 path = "./public/index.html"
+route = "/"
 
 [[templates]]
-name = "home"
-cache = "static"
+name = "signup"
+cache = "Static"
 path = "./public/signup.html"
+route = "/signup"
 
 [[templates]]
 name = "user"
-cache = "computed"
-path = "./public/{{user.username}}/index.html"
-route = "/{user.username}"
+cache = "Computed"
+path = "./public/user.html"
+route = "/{username}"
 fields = [
     { Model = { name = "user", fields = [
-        "username",
+        { name = "username", bind = { Segment = { name = "username" } } },
         
         { name = "posts", fields = [] },
         { name = "comments", fields = [] },
@@ -171,12 +173,13 @@ actions = [
 
 [[templates]]
 name = "rss"
-cache = "computed"
-path = "./public/user/rss.xml"
-route = "/{user.username}/feed"
+cache = "Computed"
+path = "./public/rss.xml"
+route = "/{username}/feed"
 fields = [
     { Model = { name = "user", fields = [
-        "username",
+        { name = "username", bind = { Segment = { name = "username" } } },
+
         "display_name",
         
         { name = "posts", fields = [
@@ -194,13 +197,14 @@ actions = [
 
 [[templates]]
 name = "post"
-cache = "computed"
-path = "./public/user/post.html"
-route = "/{user.username}/{post.slug}"
+cache = "Computed"
+path = "./public/post.html"
+route = "/{username}/{slug}"
 params = ["referral"]
 fields = [
     { Model = { name = "post", fields = [
-        "slug",
+        { name = "slug", bind = { Segment = { name = "slug" } } },
+
         "title",
         "description",
         { name = "featured", fields = ["path", "alt", "ext", "len"] },
@@ -208,7 +212,12 @@ fields = [
         { name = "user", fields = ["display_name", "username"] },
         { name = "comments", fields = ["user", "content"] }
     ] } },
-    { Model = { name = "user", fields = ["username"] } },
+    { Model = { name = "user", fields = [
+        { name = "username", bind = { Segment = { name = "username" } } },
+    ] } },
+    { Model = { name = "user", fields = [
+        { name = "username", bind = { Param = { name = "referral" } } },
+    ] } },
 ]
 actions = [
     { Extension = { name = "edit_post" } },
