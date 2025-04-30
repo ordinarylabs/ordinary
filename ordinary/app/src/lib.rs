@@ -23,7 +23,7 @@ use stewball::{
 };
 
 pub(crate) enum TemplateOpt {
-    Data,
+    Query,
     Render,
 }
 
@@ -60,8 +60,6 @@ impl App {
 
         std::fs::create_dir_all("./store")?;
 
-        // todo: spin up an integrations pool
-
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
@@ -76,7 +74,7 @@ impl App {
             config.domain.clone(),
             AuthConfig {},
             b"TODO: replace",
-            [0u8; 32], // TODO: replace
+            [0u8; 32], // todo: replace
             env.clone(),
             opaque,
         )?);
@@ -168,7 +166,7 @@ impl App {
                 let template = &templates[idx as usize];
 
                 let res = match opt {
-                    TemplateOpt::Data => template.data(payload).await,
+                    TemplateOpt::Query => template.query(payload).await,
                     TemplateOpt::Render => template.render(payload).await,
                 };
 
@@ -244,23 +242,23 @@ impl App {
             let path = config.path;
 
             // templates
-            router = router.route(&path, get(ops::render))
+            router = router.route(&path, get(ops::templates::render))
         }
 
         let service = router
             // assets
-            .route("/assets/{*path}", get(ops::get))
+            .route("/assets/{*path}", get(ops::assets::get))
+            // bare-bones template data queries
+            .route("/query", put(ops::templates::query))
+            // action extension calls
+            .route("/invoke", put(ops::invoke))
+            // token
+            .route("/access_get", put(ops::access_get))
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))
             .route("/login_start", put(ops::login::start))
             .route("/login_finish", put(ops::login::finish))
-            // token
-            .route("/access_get", put(ops::access_get))
-            // bare-bones template queries
-            .route("/query", put(ops::query))
-            // action extension calls
-            .route("/invoke", put(ops::invoke))
             .with_state(self.state.clone());
 
         axum::serve(listener, service).await?;
@@ -272,11 +270,3 @@ impl App {
         Ok(())
     }
 }
-
-// todo: should have a "/register_identity", "/get_identity_access"
-// todo: for using 'home server' login and configuration.
-// ?? 'home server' registration means that they can charge your
-// ?? server instance instead of you needing to set up new payment
-// ?? details and separate login on their server. it also means that
-// ?? your sensitive authentication (password/mfa) is only ever negotiated
-// ?? with a server you trust or control.

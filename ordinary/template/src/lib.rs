@@ -35,7 +35,7 @@ impl Template {
         })
     }
 
-    pub async fn data(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub async fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         // get all the async services stuff
         // produces the data as flexbuffer
         Ok(Bytes::new())
@@ -43,7 +43,7 @@ impl Template {
 
     pub async fn render(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         // produces the data as text
-        let result = self.data(payload).await?;
+        let result = self.query(payload).await?;
 
         Ok(result)
     }
