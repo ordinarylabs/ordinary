@@ -13,8 +13,9 @@ fields = [
 [[models]]
 name = "user"
 fields = [
+    ## field must be indexed in order to be used in a template path
     { name = "username", kind = "String", indexed = true },
-    
+
     { name = "display_name", kind = "String" },
     { name = "public_email", kind = "String" },
     { name = "about", kind = "String" },
@@ -43,6 +44,7 @@ links = [
 [[models]]
 name = "post"
 fields = [
+    ## field must be indexed in order to be used in a template path
     { name = "slug", kind = "String", indexed = true },
 
     { name = "title", kind = "String" },
@@ -68,7 +70,7 @@ fields = [
     ] } } } },
 ]
 links = [
-    { model = "user", as = "author", rel = "OwnedBy", limit = 1 },
+    { model = "user", rel = "OwnedBy", limit = 1 },
     { model = "image", as = "images", rel = "Owns", limit = 0 },
     { model = "comment", as = "comments", rel = "Ref", limit = 0 },
 ]
@@ -79,7 +81,7 @@ fields = [
     { name = "content", kind = "String" },
 ]
 links = [
-    { model = "user", as = "author", rel = "OwnedBy", limit = 1 },
+    { model = "user", rel = "OwnedBy", limit = 1 },
     { model = "post", rel = "Ref", limit = 1 },
     { model = "comment", as = "comments", rel = "Ref", limit = 0 },
 ]
@@ -191,7 +193,6 @@ actions = [
 [[templates]]
 name = "post"
 cache = "computed"
-protected = true
 path = "/{{user.username}}/{{post.slug}}.html"
 params = ["referral"]
 fields = [
@@ -200,12 +201,9 @@ fields = [
         "title",
         "description",
         { name = "featured", fields = ["path", "alt", "ext", "len"] },
-        { name = "elements", fields = ["kind", "content"] },
-        { name = "user", fields = ["display_name"] },
-        { name = "comments", fields = [
-            "author",
-            "content",
-        ] }
+        { name = "elements", fields = ["tag", "attrs", "content"] },
+        { name = "user", fields = ["display_name", "username"] },
+        { name = "comments", fields = ["user", "content"] }
     ] } },
     { Model = { name = "user", fields = ["username"] } },
 ]

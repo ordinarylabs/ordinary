@@ -5,7 +5,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
-use crate::TemplateOpt;
+use crate::TemplateOp;
 
 #[axum::debug_handler]
 pub async fn render(
@@ -30,9 +30,10 @@ pub async fn render(
     let (tx, rx) = oneshot::channel();
 
     if let Err(err) = state.templates_tx.send((
-        TemplateOpt::Render,
+        TemplateOp::Render,
         // swap the next two params out for real junk
         0,
+        // this needs to be flexbuffer
         bytes::Bytes::new(),
         tx,
     )) {
@@ -57,7 +58,7 @@ pub async fn query(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
     let (tx, rx) = oneshot::channel();
 
     if let Err(err) = state.templates_tx.send((
-        TemplateOpt::Query,
+        TemplateOp::Query,
         idx,
         bytes::Bytes::copy_from_slice(&body[..]),
         tx,

@@ -22,7 +22,7 @@ use stewball::{
     saferlmdb::{self, EnvBuilder},
 };
 
-pub(crate) enum TemplateOpt {
+pub(crate) enum TemplateOp {
     Query,
     Render,
 }
@@ -32,7 +32,7 @@ pub struct App {
     state: Arc<AppState>,
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     extensions_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    templates_rx: flume::Receiver<(TemplateOpt, u8, Bytes, oneshot::Sender<Bytes>)>,
+    templates_rx: flume::Receiver<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -50,7 +50,7 @@ struct AppState {
     storage: Arc<Storage>,
     integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     extensions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    templates_tx: flume::Sender<(TemplateOpt, u8, Bytes, oneshot::Sender<Bytes>)>,
+    templates_tx: flume::Sender<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 impl App {
@@ -155,7 +155,7 @@ impl App {
 
     async fn templates_task(
         templates: Vec<Template>,
-        rx: flume::Receiver<(TemplateOpt, u8, Bytes, oneshot::Sender<Bytes>)>,
+        rx: flume::Receiver<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
     ) {
         let max_idx = templates.len() as u8;
 
@@ -166,8 +166,8 @@ impl App {
                 let template = &templates[idx as usize];
 
                 let res = match opt {
-                    TemplateOpt::Query => template.query(payload).await,
-                    TemplateOpt::Render => template.render(payload).await,
+                    TemplateOp::Query => template.query(payload).await,
+                    TemplateOp::Render => template.render(payload).await,
                 };
 
                 match res {
@@ -248,7 +248,7 @@ impl App {
         let service = router
             // assets
             .route("/assets/{*path}", get(ops::assets::get))
-            // bare-bones template data queries
+            // bare-bones template field queries
             .route("/query", put(ops::templates::query))
             // action extension calls
             .route("/invoke", put(ops::invoke))
