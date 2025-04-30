@@ -15,6 +15,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         models: None,
         integrations: None,
         extensions: None,
+        assets: None,
         templates: None,
     })?;
 

@@ -139,23 +139,24 @@ access = [
     { Model = { name = "comment", ops = ["Update"] } },
 ]
 
-[[assets]]
-path = "/assets"
+[assets]
+path = "./public/assets"
 
 [[templates]]
 name = "home"
 cache = "static"
-path = "/index.html"
+path = "./public/index.html"
 
 [[templates]]
 name = "home"
 cache = "static"
-path = "/signup.html"
+path = "./public/signup.html"
 
 [[templates]]
 name = "user"
 cache = "computed"
-path = "/{{user.username}}/index.html"
+path = "./public/{{user.username}}/index.html"
+route = "/{user.username}"
 fields = [
     { Model = { name = "user", fields = [
         "username",
@@ -171,7 +172,8 @@ actions = [
 [[templates]]
 name = "rss"
 cache = "computed"
-path = "/{{user.username}}/rss.xml"
+path = "./public/user/rss.xml"
+route = "/{user.username}/feed"
 fields = [
     { Model = { name = "user", fields = [
         "username",
@@ -193,7 +195,8 @@ actions = [
 [[templates]]
 name = "post"
 cache = "computed"
-path = "/{{user.username}}/{{post.slug}}.html"
+path = "./public/user/post.html"
+route = "/{user.username}/{post.slug}"
 params = ["referral"]
 fields = [
     { Model = { name = "post", fields = [

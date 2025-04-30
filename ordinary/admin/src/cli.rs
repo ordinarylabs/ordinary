@@ -1,4 +1,8 @@
-use std::path::Path;
+use std::{
+    fs::{self, DirEntry},
+    path::Path,
+    sync::Arc,
+};
 
 use clap::{Parser, Subcommand};
 use ordinary::{Admin, AdminClient, EnvConfig};
@@ -228,7 +232,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let config: AppConfig = toml::from_str(&config_str).unwrap();
             let name = config.domain.clone();
 
-            let app = App::new(config)?;
+            let app = Arc::new(App::new(config.clone())?);
+
+            let app_clone = app.clone();
+
+            if let Some(assets) = config.assets {
+                let parent_path = Path::new(&assets.path);
+
+                traverse(&parent_path, &|entry| {
+                    let path = entry.path();
+
+                    if let Ok(content) = std::fs::read(&path) {
+                        if let Ok(path) = path.strip_prefix(parent_path) {
+                            if let Some(path) = path.to_str() {
+                                if let Err(err) = app_clone.put_asset(path, &content) {
+                                    println!("{err}");
+                                }
+                            }
+                        }
+                    }
+                })?;
+            }
 
             let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();
 
@@ -329,5 +353,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {}
     };
 
+    Ok(())
+}
+
+fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_dir() {
+                traverse(&path, cb)?;
+            } else {
+                cb(&entry);
+            }
+        }
+    }
     Ok(())
 }

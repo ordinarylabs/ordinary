@@ -5,8 +5,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::IntoResponse;
+use axum::http::StatusCode;
 use axum::routing::{get, put};
 
 use bytes::Bytes;
@@ -42,12 +41,18 @@ pub struct App {
     templates_rx: flume::Receiver<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Clone)]
+pub struct AssetsConfig {
+    pub path: String,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
 pub struct AppConfig {
     pub domain: String,
     pub models: Option<Vec<ModelConfig>>,
     pub integrations: Option<Vec<IntegrationConfig>>,
     pub extensions: Option<Vec<ExtensionConfig>>,
+    pub assets: Option<AssetsConfig>,
     pub templates: Option<Vec<TemplateConfig>>,
 }
 
@@ -62,27 +67,6 @@ struct AppState {
     templates_tx: flume::Sender<(TemplateOp, u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
-impl AppState {
-    pub fn get_asset_as_response(
-        &self,
-        path: &str,
-    ) -> Result<impl IntoResponse, impl IntoResponse> {
-        if let Ok(asset) = self.storage.get_asset(path) {
-            if let Ok(reader) = flexbuffers::Reader::get_root(&asset[..]) {
-                if let Ok(Asset(mime, content)) = Asset::deserialize(reader) {
-                    if let Ok(mime) = HeaderValue::from_str(&mime) {
-                        return Ok((StatusCode::OK, [(header::CONTENT_TYPE, mime)], content));
-                    }
-                }
-            }
-
-            return Err((StatusCode::INTERNAL_SERVER_ERROR, vec![]));
-        } else {
-            return Err((StatusCode::NOT_FOUND, vec![]));
-        }
-    }
-}
-
 impl App {
     pub fn new(config: AppConfig) -> Result<App, Box<dyn std::error::Error>> {
         let mut rng = OsRng;
@@ -94,7 +78,7 @@ impl App {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(10485760).unwrap();
-            env_builder.set_maxdbs(6).unwrap();
+            env_builder.set_maxdbs(7).unwrap();
             env_builder
                 .open("./store", saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
@@ -145,6 +129,7 @@ impl App {
         let asset = if let Some(ext) = Path::new(path).extension() {
             let mime = match ext.to_str() {
                 Some("html") => mime::TEXT_HTML_UTF_8,
+                Some("png") => mime::IMAGE_PNG,
                 _ => return Err("unsupported file type".into()),
             };
 

@@ -44,7 +44,7 @@ use cbwaw::Auth;
 pub use saferlmdb;
 use uuid::Uuid;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Clone)]
 pub struct ModelConfig {}
 
 #[derive(Deserialize, Serialize)]
