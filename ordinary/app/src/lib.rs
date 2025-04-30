@@ -82,7 +82,6 @@ impl App {
         )?);
 
         let storage = Arc::new(stewball::Storage::new(
-            config.domain.clone(),
             StorageConfig { models: vec![] },
             [0u8; 32], // todo: replace
             env.clone(),
@@ -238,11 +237,19 @@ impl App {
         let templates_task =
             tokio::spawn(async move { Self::templates_task(templates, templates_rx).await });
 
-        let service = Router::new()
-            // todo: add routes based on the template config paths and params
-            // --------
-            // templates and assets
-            .route("/", get(ops::get))
+        let mut router = Router::new();
+
+        for config in self.config.templates.clone() {
+            // todo: transform path to something matchable
+            let path = config.path;
+
+            // templates
+            router = router.route(&path, get(ops::render))
+        }
+
+        let service = router
+            // assets
+            .route("/assets/{*path}", get(ops::get))
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))

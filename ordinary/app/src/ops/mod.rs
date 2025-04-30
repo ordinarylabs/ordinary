@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
@@ -11,7 +11,11 @@ pub mod login;
 pub mod registration;
 
 #[axum::debug_handler]
-pub async fn render(State(state): State<Arc<crate::AppState>>, req: Request) -> impl IntoResponse {
+pub async fn render(
+    State(state): State<Arc<crate::AppState>>,
+    matched_path: MatchedPath,
+    req: Request,
+) -> impl IntoResponse {
     let headers = req.headers();
     // do stuff with headers?
 
@@ -23,7 +27,11 @@ pub async fn render(State(state): State<Arc<crate::AppState>>, req: Request) -> 
 }
 
 #[axum::debug_handler]
-pub async fn get(State(state): State<Arc<crate::AppState>>, req: Request) -> impl IntoResponse {
+pub async fn get(
+    State(state): State<Arc<crate::AppState>>,
+    Path(path): Path<String>,
+    req: Request,
+) -> impl IntoResponse {
     let headers = req.headers();
     // do stuff with headers?
 
@@ -31,9 +39,7 @@ pub async fn get(State(state): State<Arc<crate::AppState>>, req: Request) -> imp
         // do stuff with query?
     }
 
-    let path = req.uri().path();
-
-    match state.storage.get_asset(path) {
+    match state.storage.get_asset(&path) {
         Ok(v) => {
             // plug in the headers for this file type
             (StatusCode::OK, v)

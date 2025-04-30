@@ -5,26 +5,18 @@ use saferlmdb::{
     put,
 };
 
-// !! store everything as flexbuffer. translate to JSON
-// !! for readers in languages that don't have flexbuffer
-// !! support.
 use serde::{Deserialize, Serialize};
 
-// TODO: stop using flexbuffer at some point
-// TODO: the structure is simple enough to not
-// TODO: need it.
-// ?? max response size for each kind is 255
-// !! [parent_uuid: 16][kind_count 1]([kind 1][item_count 1]([item_uuid 16][content len][content ..]))
 /// parent_uuid -> kind -> (item_uuid, value)
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct QueryResult(pub Vec<([u8; 16], Vec<(u8, Vec<([u8; 16], Vec<u8>)>)>)>);
 
 impl QueryResult {
-    // should be gated by a feature at some point
     pub fn json(&self) -> Result<String, Box<dyn std::error::Error>> {
         // todo: needs to be enhanced by the config information
-        // ?? uuids should be converted to string representations
+        // todo: and uuids should be converted to string representations
         let string = serde_json::to_string(self)?;
+
         Ok(string)
     }
 
@@ -90,6 +82,8 @@ pub struct Storage {
 
     asset_db: Arc<Database<'static>>,
 
+    index_db: Arc<Database<'static>>,
+
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
 
@@ -100,10 +94,8 @@ pub struct Storage {
 
 impl Storage {
     pub fn new(
-        domain: String,
         config: StorageConfig,
         encryption_key: [u8; 32],
-
         env: Arc<Environment>,
         auth: Arc<Auth>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
@@ -119,11 +111,19 @@ impl Storage {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        // todo: implement field indexing
+        let index_db = Arc::new(Database::open(
+            env.clone(),
+            Some("index"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
         Ok(Self {
             env: env.clone(),
             encryption_key,
             item_db,
             asset_db,
+            index_db,
             auth,
             config,
         })
@@ -236,8 +236,10 @@ impl Storage {
         Ok(Bytes::copy_from_slice(&item_uuid[..]))
     }
 
-    // update
     // todo
+    pub fn update(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        Ok(Bytes::new())
+    }
 
     pub fn query(&self, payload: Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
         let len = payload.len();

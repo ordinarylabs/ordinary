@@ -36,7 +36,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     )?);
 
     let storage = Storage::new(
-        "example.com".into(),
         StorageConfig { models: vec![] },
         [0u8; 32],
         env,

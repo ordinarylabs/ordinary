@@ -8,7 +8,7 @@ use stewball::Storage;
 pub struct TemplateConfig {
     pub name: String,
 
-    path: String,
+    pub path: String,
 }
 
 #[derive(Clone)]
