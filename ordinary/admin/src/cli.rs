@@ -2,6 +2,8 @@ use std::path::Path;
 
 use clap::{Parser, Subcommand};
 use ordinary::{Admin, AdminClient, EnvConfig};
+use skyhook::{App, AppConfig};
+use tokio::net::TcpListener;
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -21,6 +23,9 @@ enum Commands {
         password: String,
     },
     Build {
+        path: String,
+    },
+    Standalone {
         path: String,
     },
     Start {
@@ -213,6 +218,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             for entry in std::fs::read_dir("./public")? {
                 // do all the template generating
             }
+        }
+        Commands::Standalone { path } => {
+            let path = Path::new(path);
+            std::env::set_current_dir(path)?;
+
+            let config_str = std::fs::read_to_string("./ordinary.toml")?;
+
+            let config: AppConfig = toml::from_str(&config_str).unwrap();
+            let name = config.domain.clone();
+
+            let app = App::new(config)?;
+
+            let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();
+
+            println!(
+                "{} running on port: {}",
+                name,
+                listener.local_addr().unwrap()
+            );
+
+            app.start(listener).await?;
         }
         Commands::Start { environment } => {
             let config_file = std::fs::read_to_string(format!(

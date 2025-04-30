@@ -3,10 +3,12 @@ mod ops;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::State;
 use axum::routing::{get, put};
 
 use bytes::Bytes;
 use gobetween::{Integration, IntegrationConfig};
+use hyper::StatusCode;
 use stewball::cbwaw::AuthConfig;
 use stewball::{ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
@@ -38,13 +40,15 @@ pub struct App {
 #[derive(Deserialize, Serialize)]
 pub struct AppConfig {
     pub domain: String,
-    pub models: Vec<ModelConfig>,
-    pub integrations: Vec<IntegrationConfig>,
-    pub extensions: Vec<ExtensionConfig>,
-    pub templates: Vec<TemplateConfig>,
+    pub models: Option<Vec<ModelConfig>>,
+    pub integrations: Option<Vec<IntegrationConfig>>,
+    pub extensions: Option<Vec<ExtensionConfig>>,
+    pub templates: Option<Vec<TemplateConfig>>,
 }
 
 struct AppState {
+    reflection: String,
+
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
@@ -92,9 +96,12 @@ impl App {
         let (extensions_tx, extensions_rx) = flume::unbounded();
         let (templates_tx, templates_rx) = flume::unbounded();
 
+        let reflection = toml::to_string(&config)?;
+
         Ok(App {
             config,
             state: Arc::new(AppState {
+                reflection,
                 auth,
                 monitor,
                 storage,
@@ -187,38 +194,44 @@ impl App {
         let mut extensions = vec![];
         let mut templates = vec![];
 
-        for config in self.config.integrations.clone() {
-            if let Ok(integration) = Integration::new(config) {
-                integrations.push(integration);
+        if let Some(integration_configs) = self.config.integrations.clone() {
+            for config in integration_configs {
+                if let Ok(integration) = Integration::new(config) {
+                    integrations.push(integration);
+                }
             }
         }
 
         let engine = Engine::default();
 
-        for config in self.config.extensions.clone() {
-            let storage = self.state.storage.clone();
+        if let Some(extension_configs) = self.config.extensions.clone() {
+            for config in extension_configs {
+                let storage = self.state.storage.clone();
 
-            if let Ok(extension) = Extension::new(
-                &[],
-                engine.clone(),
-                config,
-                storage,
-                self.state.integrations_tx.clone(),
-            ) {
-                extensions.push(extension);
+                if let Ok(extension) = Extension::new(
+                    &[],
+                    engine.clone(),
+                    config,
+                    storage,
+                    self.state.integrations_tx.clone(),
+                ) {
+                    extensions.push(extension);
+                }
             }
         }
 
-        for config in self.config.templates.clone() {
-            let storage = self.state.storage.clone();
+        if let Some(template_configs) = self.config.templates.clone() {
+            for config in template_configs {
+                let storage = self.state.storage.clone();
 
-            if let Ok(template) = Template::new(
-                config,
-                storage,
-                self.state.extensions_tx.clone(),
-                self.state.integrations_tx.clone(),
-            ) {
-                templates.push(template);
+                if let Ok(template) = Template::new(
+                    config,
+                    storage,
+                    self.state.extensions_tx.clone(),
+                    self.state.integrations_tx.clone(),
+                ) {
+                    templates.push(template);
+                }
             }
         }
 
@@ -237,17 +250,7 @@ impl App {
 
         let mut router = Router::new();
 
-        for config in self.config.templates.clone() {
-            // todo: transform path to something matchable
-            let path = config.path;
-
-            // templates
-            router = router.route(&path, get(ops::templates::render))
-        }
-
-        let service = router
-            // assets
-            .route("/assets/{*path}", get(ops::assets::get))
+        router = router
             // bare-bones template field queries
             .route("/query", put(ops::templates::query))
             // action extension calls
@@ -259,7 +262,32 @@ impl App {
             .route("/registration_finish", put(ops::registration::finish))
             .route("/login_start", put(ops::login::start))
             .route("/login_finish", put(ops::login::finish))
-            .with_state(self.state.clone());
+            // display the config of the service
+            .route(
+                "/reflection",
+                get(|State(state): State<Arc<AppState>>| async move {
+                    (
+                        StatusCode::OK,
+                        [("content-type", "text/toml")],
+                        bytes::Bytes::copy_from_slice(state.reflection.as_bytes()),
+                    )
+                }),
+            );
+
+        if let Some(template_configs) = self.config.templates.clone() {
+            for config in template_configs {
+                // todo: transform path to something matchable
+                // let path = config.path;
+
+                // // templates
+                // router = router.route(&path, get(ops::templates::render));
+            }
+        }
+
+        // assets
+        // router = router.route("/assets/{*path}", get(ops::assets::get));
+
+        let service = router.with_state(self.state.clone());
 
         axum::serve(listener, service).await?;
 

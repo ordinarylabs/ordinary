@@ -12,10 +12,10 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
 
     let app = App::new(AppConfig {
         domain: "test".into(),
-        models: vec![],
-        integrations: vec![],
-        extensions: vec![],
-        templates: vec![],
+        models: None,
+        integrations: None,
+        extensions: None,
+        templates: None,
     })?;
 
     tokio::spawn(async move {

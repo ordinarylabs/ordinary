@@ -66,7 +66,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ExtensionConfig {
     pub name: String,
-    pub integrations: Vec<u8>,
+    pub integrations: Option<Vec<u8>>,
 }
 
 /// Extensions are the "bread and butter" of reusability
