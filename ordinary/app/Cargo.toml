@@ -13,33 +13,26 @@ readme = "README.md"
 categories = []
 
 [dependencies]
-axum = { version = "0.7.7", features = ["macros", "ws"] }
-axum-extra = { version = "0.9.6", features = ["typed-header"] }
+stewball.workspace = true
+startmeup.workspace = true
+stencilr.workspace = true
+insightful.workspace = true
+gobetween.workspace = true
+cbwaw.workspace = true
+
+rand.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+
+axum = { version = "0.8.4", features = ["macros", "ws"] }
 bytes = "1.7.2"
-futures = "0.3.31"
-hyper-util = { version = "0.1", features = ["client", "http1", "client-legacy"] }
 log = "0.4.22"
 oneshot = { version = "0.1.8", default-features = false, features = ["std"] }
 rayon = "1.10.0"
 reqwest = "0.12.9"
 tokio = { version = "1.40.0", features = ["full"] }
-tower-http = { version = "0.5.2", features = ["cors", "fs", "trace"] }
-tracing-subscriber = "0.3.18"
-stewball = { workspace = true }
-startmeup = { workspace = true }
-stencilr = { workspace = true }
-insightful = { workspace = true }
 uuid = { version = "1.11.0", features = ["serde"] }
-serde = { version = "1.0.215", features = ["derive"] }
-rand = { workspace = true }
-hyper = { version = "1.5.1", features = ["client"] }
 toml = "0.8.20"
-parking_lot.workspace = true
-gobetween.workspace = true
 flume = "0.11.1"
 flexbuffers = "25.2.10"
-cbwaw.workspace = true
-
-[dev-dependencies]
-tower = { version = "0.5.1", features = ["util"] }
 

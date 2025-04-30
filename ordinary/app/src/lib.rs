@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::routing::{get, put};
 
 use bytes::Bytes;
 use gobetween::{Integration, IntegrationConfig};
-use hyper::StatusCode;
 use stewball::cbwaw::AuthConfig;
 use stewball::{ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
@@ -285,7 +285,7 @@ impl App {
         }
 
         // assets
-        // router = router.route("/assets/{*path}", get(ops::assets::get));
+        router = router.route("/assets/{*path}", get(ops::assets::get));
 
         let service = router.with_state(self.state.clone());
 
