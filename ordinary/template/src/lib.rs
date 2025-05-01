@@ -2,9 +2,9 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::sync::Arc;
-use stewball::Storage;
+use stewball::{ArtifactKind, Storage};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
     WasiCtx,
@@ -78,10 +78,11 @@ pub struct TemplateConfig {
 
 #[derive(Clone)]
 pub struct Template {
+    pub idx: u8,
     pub config: TemplateConfig,
 
     engine: Engine,
-    module: Module,
+    module: Arc<RwLock<Module>>,
 
     storage: Arc<Storage>,
     extension_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
@@ -90,6 +91,7 @@ pub struct Template {
 
 impl Template {
     pub fn new(
+        idx: u8,
         src: &[u8],
         config: TemplateConfig,
         engine: Engine,
@@ -97,9 +99,10 @@ impl Template {
         extension_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
         integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Template, Box<dyn Error>> {
-        let module = Module::new(&engine, src)?;
+        let module = Arc::new(RwLock::new(Module::new(&engine, src)?));
 
         Ok(Template {
+            idx,
             config,
             engine,
             module,
@@ -129,6 +132,16 @@ impl Template {
         let rendered = self.wasm(&result.to_vec())?;
 
         Ok(rendered)
+    }
+
+    pub fn set_template(&mut self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+        self.storage
+            .put_artifact(self.idx, ArtifactKind::Template, src)?;
+
+        let mut module = self.module.write();
+        *module = Module::new(&self.engine, src)?;
+
+        Ok(())
     }
 
     fn wasm(&self, args: &Vec<u8>) -> Result<Bytes, Box<dyn std::error::Error>> {
@@ -175,7 +188,7 @@ impl Template {
             },
         )?;
 
-        linker.module(&mut store, "", &self.module)?;
+        linker.module(&mut store, "", &self.module.read())?;
 
         linker
             .get_default(&mut store, "")?

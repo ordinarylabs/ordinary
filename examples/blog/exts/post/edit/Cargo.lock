@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "subtract"
+name = "edit_post"
 version = "0.1.0"

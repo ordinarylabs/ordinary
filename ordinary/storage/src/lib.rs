@@ -7,6 +7,11 @@ use saferlmdb::{
 
 use serde::{Deserialize, Serialize};
 
+pub enum ArtifactKind {
+    Template,
+    Extension,
+}
+
 /// parent_uuid -> kind -> (item_uuid, value)
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct QueryResult(pub Vec<([u8; 16], Vec<(u8, Vec<([u8; 16], Vec<u8>)>)>)>);
@@ -142,6 +147,69 @@ impl Storage {
     pub fn stat(&self) -> Result<Stat, Box<dyn std::error::Error>> {
         let stat = self.env.stat()?;
         return Ok(stat);
+    }
+
+    pub fn put_artifact(
+        &self,
+        pos: u8,
+        kind: ArtifactKind,
+        content: &[u8],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        let key = match kind {
+            ArtifactKind::Extension => [0, pos],
+            ArtifactKind::Template => [1, pos],
+        };
+
+        {
+            let mut access = txn.access();
+            access.put(&self.artifact_db, &key, &content[..], put::Flags::empty())?;
+        }
+
+        txn.commit()?;
+
+        Ok(())
+    }
+
+    pub fn get_artifact(
+        &self,
+        pos: u8,
+        kind: ArtifactKind,
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let key = match kind {
+            ArtifactKind::Extension => [0, pos],
+            ArtifactKind::Template => [1, pos],
+        };
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+
+        let access = txn.access();
+        let result = access.get(&self.artifact_db, &key)?;
+
+        Ok(Bytes::copy_from_slice(result))
+    }
+
+    pub fn del_artifact(
+        &self,
+        pos: u8,
+        kind: ArtifactKind,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let key = match kind {
+            ArtifactKind::Extension => [0, pos],
+            ArtifactKind::Template => [1, pos],
+        };
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.del_key(&self.artifact_db, &key)?;
+        }
+
+        txn.commit()?;
+
+        Ok(())
     }
 
     pub fn put_asset(&self, loc: &str, asset: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {

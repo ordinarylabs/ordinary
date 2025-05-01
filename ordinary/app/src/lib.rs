@@ -12,7 +12,7 @@ use axum::routing::{get, put};
 use bytes::Bytes;
 use gobetween::{Integration, IntegrationConfig};
 use stewball::cbwaw::AuthConfig;
-use stewball::{ModelConfig, StorageConfig};
+use stewball::{ArtifactKind, ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
 
 use insightful::{Monitor, MonitorConfig};
@@ -164,6 +164,17 @@ impl App {
         Ok(())
     }
 
+    pub fn put_artifact(
+        &self,
+        pos: u8,
+        kind: ArtifactKind,
+        content: &[u8],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        self.state.storage.put_artifact(pos, kind, content)?;
+
+        Ok(())
+    }
+
     async fn integrations_task(
         integrations: Vec<Integration>,
         rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
@@ -268,11 +279,22 @@ impl App {
         let engine = Engine::default();
 
         if let Some(extension_configs) = self.config.extensions.clone() {
+            let mut idx = 0;
+
             for config in extension_configs {
                 let storage = self.state.storage.clone();
 
+                let src = match storage.get_artifact(idx, ArtifactKind::Extension) {
+                    Ok(val) => val,
+                    Err(err) => {
+                        log::error!("{err}");
+                        Bytes::new()
+                    }
+                };
+
                 if let Ok(extension) = Extension::new(
-                    &[],
+                    idx,
+                    &src[..],
                     engine.clone(),
                     config,
                     storage,
@@ -280,15 +302,28 @@ impl App {
                 ) {
                     extensions.push(extension);
                 }
+
+                idx += 1;
             }
         }
 
         if let Some(template_configs) = self.config.templates.clone() {
+            let mut idx = 0;
+
             for config in template_configs {
                 let storage = self.state.storage.clone();
 
+                let src = match storage.get_artifact(idx, ArtifactKind::Extension) {
+                    Ok(val) => val,
+                    Err(err) => {
+                        log::error!("{err}");
+                        Bytes::new()
+                    }
+                };
+
                 if let Ok(template) = Template::new(
-                    &[],
+                    idx,
+                    &src[..],
                     config,
                     engine.clone(),
                     storage,
@@ -297,6 +332,8 @@ impl App {
                 ) {
                     templates.push(template);
                 }
+
+                idx += 1
             }
         }
 

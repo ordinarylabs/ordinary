@@ -201,26 +201,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Build { path } => {
             let path = Path::new(path);
             std::env::set_current_dir(path)?;
+            let project_dir = std::env::current_dir()?;
 
-            // todo: parse and use the ordinary.toml file
+            let config_str = std::fs::read_to_string("./ordinary.toml")?;
+            let config: AppConfig = toml::from_str(&config_str).unwrap();
 
-            for entry in std::fs::read_dir("./extensions")? {
-                let entry = entry?;
-                let path = entry.path();
+            if let Some(extensions) = config.extensions {
+                for config in extensions {
+                    let path = project_dir.clone().join(config.dir_path);
+                    std::env::set_current_dir(path)?;
 
-                std::env::set_current_dir(path)?;
+                    std::process::Command::new("cargo")
+                        .args(["build", "--target", "wasm32-wasip1", "--release"])
+                        .output()?;
 
-                std::process::Command::new("cargo")
-                    .args(["build", "--target", "wasm32-wasip1", "--release"])
-                    .output()?;
+                    let extension_bytes =
+                        std::fs::read("target/wasm32-wasip1/release/extension.wasm")?;
 
-                let extension_bytes = std::fs::read("target/wasm32-wasip1/release/extension.wasm")?;
+                    println!(
+                        "extension '{}', lang: {:?}, size: {}",
+                        config.name,
+                        config.lang,
+                        extension_bytes.len()
+                    );
 
-                std::env::set_current_dir("../..")?;
+                    std::env::set_current_dir(project_dir.clone())?;
+                }
             }
 
-            for entry in std::fs::read_dir("./public")? {
-                // do all the template generating
+            if let Some(templates) = config.templates {
+                for config in templates {
+                    let path = project_dir.clone().join(config.path);
+                    let template_str = std::fs::read_to_string(path)?;
+
+                    println!("template '{}', str: {}", config.name, template_str);
+                }
             }
         }
         Commands::Standalone { path } => {
@@ -252,6 +267,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 })?;
+            }
+
+            if let Some(templates) = config.templates {
+                for config in templates {}
             }
 
             let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();

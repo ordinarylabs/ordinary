@@ -2,10 +2,10 @@ use std::error::Error;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
-use stewball::Storage;
+use stewball::{ArtifactKind, Storage};
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -63,10 +63,16 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
     Some(ptr64 | len64)
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ExtensionLang {
+    Rust,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ExtensionConfig {
     pub name: String,
-    pub integrations: Option<Vec<u8>>,
+    pub lang: ExtensionLang,
+    pub dir_path: String,
 }
 
 /// Extensions are the "bread and butter" of reusability
@@ -83,9 +89,10 @@ pub struct ExtensionConfig {
 /// - kv_store_delete
 #[derive(Clone)]
 pub struct Extension {
+    pub idx: u8,
     pub config: ExtensionConfig,
 
-    module: Module,
+    module: Arc<RwLock<Module>>,
     engine: Engine,
 
     storage: Arc<Storage>,
@@ -94,18 +101,17 @@ pub struct Extension {
 
 impl Extension {
     pub fn new(
+        idx: u8,
         src: &[u8],
         engine: Engine,
         config: ExtensionConfig,
         storage: Arc<Storage>,
         integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Self, Box<dyn Error>> {
-        let module = Module::new(&engine, src)?;
-
-        // todo: go down the list of integrations in the config and filter out
-        // todo: any that aren't included.
+        let module = Arc::new(RwLock::new(Module::new(&engine, src)?));
 
         Ok(Self {
+            idx,
             config,
 
             module,
@@ -114,6 +120,16 @@ impl Extension {
             storage,
             integrations_caller,
         })
+    }
+
+    pub fn set_extension(&mut self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+        self.storage
+            .put_artifact(self.idx, ArtifactKind::Extension, src)?;
+
+        let mut module = self.module.write();
+        *module = Module::new(&self.engine, src)?;
+
+        Ok(())
     }
 
     pub fn execute(&self, args: &Vec<u8>) -> Result<Bytes, Box<dyn Error>> {
@@ -268,7 +284,7 @@ impl Extension {
             },
         )?;
 
-        linker.module(&mut store, "", &self.module)?;
+        linker.module(&mut store, "", &self.module.read())?;
 
         linker
             .get_default(&mut store, "")?

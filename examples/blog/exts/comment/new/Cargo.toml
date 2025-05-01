@@ -1,7 +1,7 @@
 [workspace]
 
 [package]
-name = "add"
+name = "new_comment"
 version = "0.1.0"
 edition = "2024"
 
