@@ -2759,8 +2759,11 @@ dependencies = [
  "bytes",
  "flume",
  "oneshot",
+ "parking_lot",
  "serde",
  "stewball",
+ "wasi-common",
+ "wasmtime",
 ]
 
 [[package]]

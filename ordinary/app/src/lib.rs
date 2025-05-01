@@ -216,7 +216,8 @@ impl App {
         let mut templates_by_route = BTreeMap::new();
 
         for template in templates.clone() {
-            templates_by_route.insert(template.config.route.clone(), template.clone());
+            let template = Arc::new(template);
+            templates_by_route.insert(template.config.route.clone(), template);
         }
 
         let max_idx = templates.len() as u8;
@@ -287,7 +288,9 @@ impl App {
                 let storage = self.state.storage.clone();
 
                 if let Ok(template) = Template::new(
+                    &[],
                     config,
+                    engine.clone(),
                     storage,
                     self.state.extensions_tx.clone(),
                     self.state.integrations_tx.clone(),
