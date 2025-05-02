@@ -1,5 +1,6 @@
 use std::{
-    fs::{self, DirEntry},
+    fs::{self, DirEntry, File},
+    io::Write,
     path::Path,
     sync::Arc,
 };
@@ -208,7 +209,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             if let Some(extensions) = config.extensions {
                 for config in extensions {
-                    let path = project_dir.clone().join(config.dir_path);
+                    let path = project_dir.join(config.dir_path);
                     std::env::set_current_dir(path)?;
 
                     std::process::Command::new("cargo")
@@ -225,16 +226,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         extension_bytes.len()
                     );
 
-                    std::env::set_current_dir(project_dir.clone())?;
+                    std::env::set_current_dir(&project_dir)?;
                 }
             }
 
+            let gen_dir_path = project_dir.join("gen");
+
+            let client_dir_path = gen_dir_path.join("client");
+            let server_dir_path = gen_dir_path.join("server");
+            let templates_dir_path = gen_dir_path.join("templates");
+
+            std::fs::create_dir_all(&client_dir_path)?;
+            std::fs::create_dir_all(&server_dir_path)?;
+            std::fs::create_dir_all(&templates_dir_path)?;
+
             if let Some(templates) = config.templates {
                 for config in templates {
-                    let path = project_dir.clone().join(config.path);
-                    let template_str = std::fs::read_to_string(path)?;
+                    let path = project_dir.join(config.path);
+                    let template_str = std::fs::read_to_string(&path)?;
 
-                    println!("template '{}', str: {}", config.name, template_str);
+                    println!(
+                        "template '{}', mime: {}, size: {}",
+                        config.name,
+                        config.mime,
+                        template_str.len()
+                    );
+
+                    if let Some(fields) = config.fields {
+                        // handle fields
+                    }
+
+                    let file_name = match path.extension() {
+                        Some(ext) => match ext.to_str() {
+                            Some(ext) => format!("{}.{}", config.name, ext),
+                            None => config.name,
+                        },
+                        None => config.name,
+                    };
+
+                    let file_path = templates_dir_path.join(&file_name);
+                    let mut file = File::create(file_path)?;
+
+                    file.write_all(template_str.as_bytes())?;
                 }
             }
         }

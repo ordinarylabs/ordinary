@@ -23,22 +23,22 @@ fields = [
     { name = "avatar_alt", kind = "String" },
     { name = "last_published_date", kind = "U64" },
     { name = "categories", kind = { List = { kind = "String" } } },
-    { name = "social_links", kind = { List = { kind = { Object = [
+    { name = "social_links", kind = { List = { kind = { Object = { fields = [
         { name = "platform", kind = "String" },
         { name = "link", kind = "String" },
         { name = "verified", kind = "Bool" },
-    ] } } } },
-    { name = "payment_links", kind = { List = { kind = { Object = [
+    ] } } } } },
+    { name = "payment_links", kind = { List = { kind = { Object = { fields = [
         { name = "platform", kind = "String" },
         { name = "link", kind = "String" },
-    ] } } } },
+    ] } } } } },
 ]
 links = [
-    { model = "image", as = "avatar", rel = "Owns", limit = 1 },
+    { model = "image", name = "avatar", rel = "Owns", limit = 1 },
 
-    { model = "post", as = "owned_posts", rel = "Owns", limit = 0 },
-    { model = "post", as = "saved_posts", rel = "Ref", limit = 0 },
-    { model = "comment", as = "comments", rel = "Owns", limit = 0 },
+    { model = "post", name = "owned_posts", rel = "Owns", limit = 0 },
+    { model = "post", name = "saved_posts", rel = "Ref", limit = 0 },
+    { model = "comment", name = "comments", rel = "Owns", limit = 0 },
 ]
 
 [[models]]
@@ -49,30 +49,30 @@ fields = [
 
     { name = "title", kind = "String" },
     { name = "description", kind = "String" },
-    { name = "featured", kind = { Object = [
+    { name = "featured", kind = { Object = { fields = [
         { name = "path", kind = "String" },
         { name = "alt", kind = "String" },
         { name = "ext", kind = "String" },
         { name = "len", kind = "U16" }
-    ] } },
+    ] } } },
 
     { name = "published_date", kind = "U64" },
     { name = "categories", kind = { List = { kind = "String" } } },
 
 
-    { name = "elements", kind = { List = { kind = { Object = [
+    { name = "elements", kind = { List = { kind = { Object = { fields = [
         { name = "tag", kind = "String" },
-        { name = "attrs", kind = { List = { kind = { Object = [
+        { name = "attrs", kind = { List = { kind = { Object = { fields = [
             { name = "name", kind = "String" },
             { name = "value", kind = "String" },
-        ] } } } },
+        ] } } } } },
         { name = "content", kind = "String" },
-    ] } } } },
+    ] } } } } },
 ]
 links = [
-    { model = "user", rel = "OwnedBy", limit = 1 },
-    { model = "image", as = "images", rel = "Owns", limit = 0 },
-    { model = "comment", as = "comments", rel = "Ref", limit = 0 },
+    { model = "user", name = "user", rel = "OwnedBy", limit = 1 },
+    { model = "image", name = "images", rel = "Owns", limit = 0 },
+    { model = "comment", name = "comments", rel = "Ref", limit = 0 },
 ]
 
 [[models]]
@@ -81,9 +81,9 @@ fields = [
     { name = "content", kind = "String" },
 ]
 links = [
-    { model = "user", rel = "OwnedBy", limit = 1 },
-    { model = "post", rel = "Ref", limit = 1 },
-    { model = "comment", as = "comments", rel = "Ref", limit = 0 },
+    { model = "user", name = "user", rel = "OwnedBy", limit = 1 },
+    { model = "post", name = "post", rel = "Ref", limit = 1 },
+    { model = "comment", name = "comments", rel = "Ref", limit = 0 },
 ]
 
 [[extensions]]
@@ -146,18 +146,21 @@ dir_path = "./public/assets"
 name = "home"
 cache = "Static"
 path = "./public/index.html"
+mime = "text/html"
 route = "/"
 
 [[templates]]
 name = "signup"
 cache = "Static"
 path = "./public/signup.html"
+mime = "text/html"
 route = "/signup"
 
 [[templates]]
 name = "user"
 cache = "Computed"
 path = "./public/user.html"
+mime = "text/html"
 route = "/{username}"
 fields = [
     { Model = { name = "user", fields = [
@@ -175,19 +178,23 @@ actions = [
 name = "rss"
 cache = "Computed"
 path = "./public/rss.xml"
+mime = "text/xml"
 route = "/{username}/feed"
 fields = [
     { Model = { name = "user", fields = [
         { name = "username", bind = { Segment = { name = "username" } } },
-
-        "display_name",
-        
+        { name = "display_name" },
         { name = "posts", fields = [
-            "id",
-            "title",
-            "description",
-            "slug",
-            { name = "featured", fields = ["path", "alt", "ext", "len"] },
+            { name = "id" },
+            { name = "title" },
+            { name = "description" },
+            { name = "slug" },
+            { name = "featured", fields = [
+                { name = "path" },
+                { name = "alt" },
+                { name = "ext" },
+                { name = "len" },
+            ] },
         ] }
     ] } }
 ]
@@ -199,18 +206,34 @@ actions = [
 name = "post"
 cache = "Computed"
 path = "./public/post.html"
+mime = "text/html"
 route = "/{username}/{slug}"
 params = ["referral"]
 fields = [
     { Model = { name = "post", fields = [
         { name = "slug", bind = { Segment = { name = "slug" } } },
 
-        "title",
-        "description",
-        { name = "featured", fields = ["path", "alt", "ext", "len"] },
-        { name = "elements", fields = ["tag", "attrs", "content"] },
-        { name = "user", fields = ["display_name", "username"] },
-        { name = "comments", fields = ["user", "content"] }
+        { name = "title" },
+        { name = "description" },
+        { name = "featured", fields = [
+            { name = "path" },
+            { name = "alt" },
+            { name = "ext" },
+            { name = "len" },
+        ] },
+        { name = "elements", fields = [
+            { name = "tag" },
+            { name = "attrs" },
+            { name = "content" },
+        ] },
+        { name = "user", fields = [
+            { name = "display_name" },
+            { name = "username" },
+        ] },
+        { name = "comments", fields = [
+            { name = "user" },
+            { name = "content" },
+        ] }
     ] } },
     { Model = { name = "user", fields = [
         { name = "username", bind = { Segment = { name = "username" } } },

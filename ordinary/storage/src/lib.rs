@@ -50,7 +50,44 @@ pub use saferlmdb;
 use uuid::Uuid;
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct ModelConfig {}
+pub enum ModelFieldKind {
+    Bool,
+    U16,
+    U64,
+    Bytes,
+    String,
+    List { kind: Box<ModelFieldKind> },
+    Object { fields: Vec<ModelField> },
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub enum ModelRelationship {
+    Ref,
+    Owns,
+    OwnedBy,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ModelLink {
+    name: String,
+    model: String,
+    rel: ModelRelationship,
+    limit: usize,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ModelField {
+    pub name: String,
+    pub kind: ModelFieldKind,
+    pub indexed: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ModelConfig {
+    pub name: String,
+    pub fields: Vec<ModelField>,
+    pub links: Option<Vec<ModelLink>>,
+}
 
 #[derive(Deserialize, Serialize)]
 pub struct StorageConfig {
