@@ -7,6 +7,6 @@ use wasm_bindgen::prelude::*;
 struct HomeHtmlTemplate {}
 
 #[wasm_bindgen]
-pub fn render_index_html() -> String {
+pub fn render_home_html() -> String {
     HomeHtmlTemplate {}.render().unwrap()
 }

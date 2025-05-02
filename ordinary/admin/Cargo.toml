@@ -32,6 +32,7 @@ parking_lot.workspace = true
 log = "0.4.22"
 reqwest = "0.12.15"
 mime = "0.3.17"
+heck = "0.5.0"
 
 [[bin]]
 name = "ordinary"

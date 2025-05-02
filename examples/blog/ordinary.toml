@@ -23,12 +23,12 @@ fields = [
     { name = "avatar_alt", kind = "String" },
     { name = "last_published_date", kind = "U64" },
     { name = "categories", kind = { List = { kind = "String" } } },
-    { name = "social_links", kind = { List = { kind = { Object = { fields = [
+    { name = "social_links", kind = { List = { kind = { Object = { name = "social_link", fields = [
         { name = "platform", kind = "String" },
         { name = "link", kind = "String" },
         { name = "verified", kind = "Bool" },
     ] } } } } },
-    { name = "payment_links", kind = { List = { kind = { Object = { fields = [
+    { name = "payment_links", kind = { List = { kind = { Object = { name = "payment_link", fields = [
         { name = "platform", kind = "String" },
         { name = "link", kind = "String" },
     ] } } } } },
@@ -49,7 +49,7 @@ fields = [
 
     { name = "title", kind = "String" },
     { name = "description", kind = "String" },
-    { name = "featured", kind = { Object = { fields = [
+    { name = "featured", kind = { Object = { name = "featured", fields = [
         { name = "path", kind = "String" },
         { name = "alt", kind = "String" },
         { name = "ext", kind = "String" },
@@ -60,9 +60,9 @@ fields = [
     { name = "categories", kind = { List = { kind = "String" } } },
 
 
-    { name = "elements", kind = { List = { kind = { Object = { fields = [
+    { name = "elements", kind = { List = { kind = { Object = { name = "element", fields = [
         { name = "tag", kind = "String" },
-        { name = "attrs", kind = { List = { kind = { Object = { fields = [
+        { name = "attrs", kind = { List = { kind = { Object = { name = "attr", fields = [
             { name = "name", kind = "String" },
             { name = "value", kind = "String" },
         ] } } } } },

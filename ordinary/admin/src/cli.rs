@@ -6,8 +6,11 @@ use std::{
 };
 
 use clap::{Parser, Subcommand};
+use heck::ToPascalCase;
 use ordinary::{Admin, AdminClient, EnvConfig};
 use skyhook::{App, AppConfig};
+use stencilr::TemplateField;
+use stewball::ModelFieldKind;
 use tokio::net::TcpListener;
 
 #[derive(Parser)]
@@ -241,27 +244,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::fs::create_dir_all(&templates_dir_path)?;
 
             if let Some(templates) = config.templates {
-                for config in templates {
-                    let path = project_dir.join(config.path);
+                for template_config in templates {
+                    let path = project_dir.join(template_config.path);
                     let template_str = std::fs::read_to_string(&path)?;
 
                     println!(
                         "template '{}', mime: {}, size: {}",
-                        config.name,
-                        config.mime,
+                        template_config.name,
+                        template_config.mime,
                         template_str.len()
                     );
 
-                    if let Some(fields) = config.fields {
-                        // handle fields
+                    if let Some(fields) = template_config.fields {
+                        for field in fields {
+                            match field {
+                                TemplateField::Model { name, fields } => {
+                                    let mut str_struct = format!(
+                                        "struct {}Template{} {{",
+                                        template_config.name.to_pascal_case(),
+                                        name.to_pascal_case()
+                                    );
+
+                                    // todo: assemble the guts of the struct
+
+                                    str_struct = format!("{}\n}}", str_struct);
+
+                                    println!("{}", str_struct);
+                                }
+                            }
+                        }
                     }
 
                     let file_name = match path.extension() {
                         Some(ext) => match ext.to_str() {
-                            Some(ext) => format!("{}.{}", config.name, ext),
-                            None => config.name,
+                            Some(ext) => format!("{}.{}", template_config.name, ext),
+                            None => template_config.name,
                         },
-                        None => config.name,
+                        None => template_config.name,
                     };
 
                     let file_path = templates_dir_path.join(&file_name);

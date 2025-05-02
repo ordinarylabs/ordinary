@@ -56,8 +56,27 @@ pub enum ModelFieldKind {
     U64,
     Bytes,
     String,
-    List { kind: Box<ModelFieldKind> },
-    Object { fields: Vec<ModelField> },
+    List {
+        kind: Box<ModelFieldKind>,
+    },
+    Object {
+        name: String,
+        fields: Vec<ModelField>,
+    },
+}
+
+impl ModelFieldKind {
+    pub fn to_stringified_type(&self) -> String {
+        match self {
+            Self::Bool => "bool".to_string(),
+            Self::U16 => "u16".to_string(),
+            Self::U64 => "u64".to_string(),
+            Self::String => "String".to_string(),
+            Self::Bytes => "Vec<u8>".to_string(),
+            Self::List { kind } => format!("Vec<{}>", kind.to_stringified_type()),
+            Self::Object { name, fields } => "TODO".to_string(),
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize, Clone)]
