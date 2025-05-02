@@ -5,6 +5,7 @@ use saferlmdb::{
     put,
 };
 
+use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 
 pub enum ArtifactKind {
@@ -66,15 +67,21 @@ pub enum ModelFieldKind {
 }
 
 impl ModelFieldKind {
-    pub fn to_stringified_type(&self) -> String {
+    pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<ModelField>)>) {
         match self {
-            Self::Bool => "bool".to_string(),
-            Self::U16 => "u16".to_string(),
-            Self::U64 => "u64".to_string(),
-            Self::String => "String".to_string(),
-            Self::Bytes => "Vec<u8>".to_string(),
-            Self::List { kind } => format!("Vec<{}>", kind.to_stringified_type()),
-            Self::Object { name, fields } => "TODO".to_string(),
+            Self::Bool => ("bool".to_string(), None),
+            Self::U16 => ("u16".to_string(), None),
+            Self::U64 => ("u64".to_string(), None),
+            Self::String => ("String".to_string(), None),
+            Self::Bytes => ("Vec<u8>".to_string(), None),
+            Self::List { kind } => {
+                let (kind, fields) = kind.to_stringified_type(prefix);
+                (format!("Vec<{}>", kind), fields)
+            }
+            Self::Object { name, fields } => {
+                let struct_name = format!("{}{}", prefix, name.to_pascal_case());
+                (struct_name.clone(), Some((struct_name, fields.clone())))
+            }
         }
     }
 }

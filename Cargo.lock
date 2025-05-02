@@ -2775,6 +2775,7 @@ dependencies = [
  "bytes",
  "cbwaw",
  "flexbuffers",
+ "heck",
  "opaque-ke",
  "parking_lot",
  "saferlmdb",
