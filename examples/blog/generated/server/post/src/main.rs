@@ -55,13 +55,13 @@ pub fn send_out(output: Option<Vec<u8>>) -> Result<(), Box<dyn Error>> {
 use askama::Template;
 
 #[derive(Template)]
-#[template(path = "home.html")]
-struct HomeHtmlTemplate {}
+#[template(path = "post.html")]
+struct PostTemplate {}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Option<Vec<u8>> = recv_in()?;
 
-    let rendered = HomeHtmlTemplate {}.render()?;
+    let rendered = PostTemplate {}.render()?;
 
     send_out(Some(rendered.as_bytes().to_vec()))
 }

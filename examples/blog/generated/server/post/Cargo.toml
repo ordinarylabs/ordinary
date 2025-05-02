@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "home"
+edition = "2024"
+
+[dependencies]
+askama = "0.13.1"
+
+[profile.release]
+strip = true
+lto = true
+opt-level = 'z'
+codegen-units = 1
+
+[[bin]]
+path = "src/main.rs"
+name = "template"

@@ -1,12 +1,12 @@
 /// generated code
+use askama::Template;
 use wasm_bindgen::prelude::*;
 
-mod index_html;
+#[derive(Template)]
+#[template(path = "home.html")]
+struct HomeTemplate {}
 
 #[wasm_bindgen]
-pub fn action_req(name: String, json: String) -> Vec<u8> {
-    // deserialize JSON
-    // validate against config
-    // translate to flexbuffer
-    vec![]
+pub fn render_home() -> String {
+    HomeTemplate {}.render().unwrap()
 }

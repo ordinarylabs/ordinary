@@ -85,7 +85,7 @@ links = [
 [[extensions]]
 name = "new_post"
 lang = "Rust"
-dir_path = "./exts/post/new"
+dir_path = "./extensions/post/new"
 accepts = [
     { name = "title", kind = "String" },
 ]
@@ -99,7 +99,7 @@ access = [
 [[extensions]]
 name = "edit_post"
 lang = "Rust"
-dir_path = "./exts/post/edit"
+dir_path = "./extensions/post/edit"
 accepts = [
     { name = "post_id", kind = "Uuid" },
     { name = "title", kind = "String" },
@@ -111,7 +111,7 @@ access = [
 [[extensions]]
 name = "new_comment"
 lang = "Rust"
-dir_path = "./exts/comment/new"
+dir_path = "./extensions/comment/new"
 accepts = [
     { name = "post_id", kind = "Uuid" },
     { name = "content", kind = "String" },
@@ -126,7 +126,7 @@ access = [
 [[extensions]]
 name = "edit_comment"
 lang = "Rust"
-dir_path = "./exts/comment/edit"
+dir_path = "./extensions/comment/edit"
 accepts = [
     { name = "comment_id", kind = "Uuid" },
     { name = "content", kind = "String" },
@@ -166,6 +166,10 @@ path = "./public/user.html"
 mime = "text/html"
 route = "/{username}"
 fields = [
+    { Static = { fields = [
+        { name = "domain", value = "blog.bizarre.systems" },
+        { name = "site_name", value = "Bizarre Blogger" },
+    ] } },
     { Model = { name = "user", fields = [
         { name = "username", bind = { Segment = { name = "username" } } },
         

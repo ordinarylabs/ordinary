@@ -307,7 +307,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Ok(content) = std::fs::read(&path) {
                         if let Ok(path) = path.strip_prefix(parent_path) {
                             if let Some(path) = path.to_str() {
-                                println!("{path}");
                                 if let Err(err) = app_clone.put_asset(path, &content) {
                                     println!("{err}");
                                 }
@@ -323,9 +322,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             // app_clone.put_asset("wasm/client.js", &client_js)?;
             // app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
 
-            if let Some(templates) = config.templates {
-                for config in templates {}
+            if let Some(extensions) = config.extensions {
+                for (i, config) in extensions.iter().enumerate() {
+                    if i <= 255 {
+                        let path = Path::new(&config.dir_path)
+                            .join("target/wasm32-wasip1/release/extension.wasm");
+                        let extension_bytes = std::fs::read(path)?;
+
+                        app_clone.put_artifact(
+                            i as u8,
+                            stewball::ArtifactKind::Extension,
+                            &extension_bytes,
+                        )?;
+                    }
+                }
             }
+
+            // if let Some(templates) = config.templates {
+            //     for (i, config) in templates.iter().enumerate() {
+            //         if i <= 255 {
+            //             let path = Path::new(&format!("./generated/server/{}", &config.name))
+            //                 .join("target/wasm32-wasip1/release/template.wasm");
+            //             let extension_bytes = std::fs::read(path)?;
+
+            //             app_clone.put_artifact(
+            //                 i as u8,
+            //                 stewball::ArtifactKind::Template,
+            //                 &extension_bytes,
+            //             )?;
+            //         }
+            //     }
+            // }
 
             let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();
 
