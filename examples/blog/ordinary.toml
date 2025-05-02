@@ -9,7 +9,7 @@ fields = [
 [[models]]
 name = "user"
 fields = [
-    ## field must be indexed in order to be used in a template path
+    ## field must be indexed in order to be used in a template route
     { name = "username", kind = "String", indexed = true },
 
     { name = "display_name", kind = "String" },
@@ -40,7 +40,7 @@ links = [
 [[models]]
 name = "post"
 fields = [
-    ## field must be indexed in order to be used in a template path
+    ## field must be indexed in order to be used in a template route
     { name = "slug", kind = "String", indexed = true },
 
     { name = "title", kind = "String" },
@@ -136,12 +136,12 @@ access = [
 ]
 
 [assets]
-dir_path = "./public/assets"
+dir_path = "./assets"
 
 [[templates]]
 name = "home"
 cache = "Static"
-path = "./public/index.html"
+path = "./templates/index.html"
 mime = "text/html"
 route = "/"
 fields = [
@@ -155,14 +155,14 @@ fields = [
 [[templates]]
 name = "signup"
 cache = "Static"
-path = "./public/signup.html"
+path = "./templates/signup.html"
 mime = "text/html"
 route = "/signup"
 
 [[templates]]
 name = "user"
 cache = "Computed"
-path = "./public/user.html"
+path = "./templates/user.html"
 mime = "text/html"
 route = "/{username}"
 fields = [
@@ -192,7 +192,7 @@ actions = [
 [[templates]]
 name = "rss"
 cache = "Computed"
-path = "./public/rss.xml"
+path = "./templates/rss.xml"
 mime = "text/xml"
 route = "/{username}/feed"
 fields = [
@@ -225,7 +225,7 @@ actions = [
 [[templates]]
 name = "post"
 cache = "Computed"
-path = "./public/post.html"
+path = "./templates/post.html"
 mime = "text/html"
 route = "/{username}/{slug}"
 params = ["referral"]

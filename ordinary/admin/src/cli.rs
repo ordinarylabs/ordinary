@@ -233,7 +233,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            let gen_dir_path = project_dir.join("generated");
+            let gen_dir_path = project_dir.join(".ordinary/gen");
 
             let client_dir_path = gen_dir_path.join("client");
             let server_dir_path = gen_dir_path.join("server");
@@ -316,8 +316,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })?;
             }
 
-            // let client_js = std::fs::read("./generated/client/wasm/client.js")?;
-            // let client_wasm = std::fs::read("./generated/client/wasm/client_bg.wasm")?;
+            // let client_js = std::fs::read("./.ordinary/gen/client/wasm/client.js")?;
+            // let client_wasm = std::fs::read("./.ordinary/gen/client/wasm/client_bg.wasm")?;
 
             // app_clone.put_asset("wasm/client.js", &client_js)?;
             // app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
@@ -341,7 +341,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             // if let Some(templates) = config.templates {
             //     for (i, config) in templates.iter().enumerate() {
             //         if i <= 255 {
-            //             let path = Path::new(&format!("./generated/server/{}", &config.name))
+            //             let path = Path::new(&format!("./.ordinary/gen/server/{}", &config.name))
             //                 .join("target/wasm32-wasip1/release/template.wasm");
             //             let extension_bytes = std::fs::read(path)?;
 
