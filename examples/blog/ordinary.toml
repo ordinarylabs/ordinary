@@ -1,8 +1,4 @@
 domain = "blog.bizarre.systems"
-site_name = "Bizarre Blogger"
-description = "A place for your most unhinged takes."
-image_path = "assets/numbers.png"
-current_year = "2025"
 
 [[models]]
 name = "image"
@@ -36,7 +32,7 @@ fields = [
 links = [
     { model = "image", name = "avatar", rel = "Owns", limit = 1 },
 
-    { model = "post", name = "owned_posts", rel = "Owns", limit = 0 },
+    { model = "post", name = "posts", rel = "Owns", limit = 0 },
     { model = "post", name = "saved_posts", rel = "Ref", limit = 0 },
     { model = "comment", name = "comments", rel = "Owns", limit = 0 },
 ]
@@ -148,6 +144,13 @@ cache = "Static"
 path = "./public/index.html"
 mime = "text/html"
 route = "/"
+fields = [
+    { Static = { fields = [
+        { name = "site_name", value = "Bizarre Blogger" },
+        { name = "description", value = "A place for your most unhinged takes." },
+        { name = "image_path", value = "assets/numbers.png" },
+    ] } },
+]
 
 [[templates]]
 name = "signup"
@@ -166,8 +169,14 @@ fields = [
     { Model = { name = "user", fields = [
         { name = "username", bind = { Segment = { name = "username" } } },
         
-        { name = "owned_posts", fields = [
-            { name = "title" }
+        { name = "posts", fields = [
+            { name = "title" },
+            { name = "description" },
+            { name = "featured", fields = [
+                { name = "path" },
+                { name = "alt" },
+            ] },
+
         ] },
         { name = "comments", fields = [] },
     ] } }
@@ -183,10 +192,15 @@ path = "./public/rss.xml"
 mime = "text/xml"
 route = "/{username}/feed"
 fields = [
+    { Static = { fields = [
+        { name = "domain", value = "blog.bizarre.systems" },
+        { name = "site_name", value = "Bizarre Blogger" },
+        { name = "current_year", value = "2025" },
+    ] } },
     { Model = { name = "user", fields = [
         { name = "username", bind = { Segment = { name = "username" } } },
         { name = "display_name" },
-        { name = "owned_posts", fields = [
+        { name = "posts", fields = [
             { name = "id" },
             { name = "title" },
             { name = "description" },
@@ -212,6 +226,9 @@ mime = "text/html"
 route = "/{username}/{slug}"
 params = ["referral"]
 fields = [
+    { Static = { fields = [
+        { name = "site_name", value = "Bizarre Blogger" },
+    ] } },
     { Model = { name = "post", fields = [
         { name = "slug", bind = { Segment = { name = "slug" } } },
 

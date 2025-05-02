@@ -5,21 +5,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
-    <title>{{ site_name }} | {{ post.title }}</title>
+    <title>{{ static.site_name }} | {{ post.title }}</title>
     <meta name="description" content="{{ post.description }}">
     
     <meta property="og:title" content="{{ post.title }}" />
     <meta property="og:description" content="{{ post.description }}" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://{{ domain }}/{{ post.featured.path }}" />
-    <meta property="og:url" content="https://{{ domain }}/{{ post.user.username }}/{{ post.slug }}" />
-    <meta property="og:site_name" content="{{ site_name }}" />
+    <meta property="og:image" content="/{{ post.featured.path }}" />
+    <meta property="og:url" content="/{{ post.user.username }}/{{ post.slug }}" />
+    <meta property="og:site_name" content="{{ static.site_name }}" />
 </head>
 
 <body>
     <!-- todo: extract header into its own fragment? -->
     <header>
-        <a href="/">{{ site_name }}</a>
+        <a href="/">{{ static.site_name }}</a>
 
         <!-- todo: handle checking logged in state -->
         <a href="/signup.html">Sign up!</a>

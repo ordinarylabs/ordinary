@@ -82,10 +82,20 @@ pub struct TemplateModelField {
 }
 
 #[derive(Deserialize, Serialize, Clone)]
+pub struct TemplateStaticField {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
 pub enum TemplateField {
     Model {
         name: String,
         fields: Vec<TemplateModelField>,
+    },
+    Integration {},
+    Static {
+        fields: Vec<TemplateStaticField>,
     },
 }
 

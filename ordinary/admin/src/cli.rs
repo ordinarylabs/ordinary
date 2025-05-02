@@ -1,18 +1,17 @@
 use std::{
     collections::BTreeMap,
-    fs::{self, DirEntry, File},
+    fs::{DirEntry, File},
     io::Write,
     path::Path,
     sync::Arc,
 };
 
 use clap::{Parser, Subcommand};
-use heck::ToPascalCase;
 use ordinary::{Admin, AdminClient, EnvConfig};
 use skyhook::{App, AppConfig};
-use stencilr::TemplateField;
-use stewball::ModelFieldKind;
 use tokio::net::TcpListener;
+
+mod generate;
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -234,7 +233,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            let gen_dir_path = project_dir.join("gen");
+            let gen_dir_path = project_dir.join("generated");
 
             let client_dir_path = gen_dir_path.join("client");
             let server_dir_path = gen_dir_path.join("server");
@@ -254,154 +253,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             if let Some(templates) = config.templates {
                 for template_config in templates {
-                    let path = project_dir.join(template_config.path);
+                    let path = project_dir.join(&template_config.path);
                     let template_str = std::fs::read_to_string(&path)?;
 
                     println!(
                         "template '{}', mime: {}, size: {}",
-                        template_config.name,
-                        template_config.mime,
+                        &template_config.name,
+                        &template_config.mime,
                         template_str.len()
                     );
 
-                    if let Some(fields) = template_config.fields {
-                        for field in fields {
-                            match field {
-                                TemplateField::Model { name, fields } => {
-                                    let prefix = format!(
-                                        "{}Template{}",
-                                        template_config.name.to_pascal_case(),
-                                        name.to_pascal_case()
-                                    );
-
-                                    let mut sub_structs = vec![];
-
-                                    let mut str_struct = format!("struct {} {{", &prefix);
-
-                                    if let Some(model_config) = model_config_map.get(&name) {
-                                        let mut model_field_map = BTreeMap::new();
-                                        let mut model_link_map = BTreeMap::new();
-
-                                        for model_field in model_config.fields.clone() {
-                                            model_field_map.insert(
-                                                model_field.name.clone(),
-                                                model_field.clone(),
-                                            );
-                                        }
-
-                                        if let Some(links) = model_config.links.clone() {
-                                            for model_link in links.clone() {
-                                                model_link_map.insert(
-                                                    model_link.name.clone(),
-                                                    model_link.clone(),
-                                                );
-                                            }
-                                        }
-
-                                        for template_field in fields {
-                                            if let Some(model_field) =
-                                                model_field_map.get(&template_field.name)
-                                            {
-                                                let (kind, sub_struct) =
-                                                    model_field.kind.to_stringified_type(&prefix);
-
-                                                if let Some((name, fields)) = sub_struct {
-                                                    let mut sub_struct =
-                                                        format!("struct {} {{", name);
-
-                                                    // todo: add the guts and make this whole thing recursive
-
-                                                    sub_struct = format!("{}\n}}", sub_struct);
-                                                    sub_structs.push(sub_struct);
-                                                }
-
-                                                str_struct = format!(
-                                                    "{}\n  {}: {},",
-                                                    str_struct, template_field.name, kind
-                                                );
-                                            }
-
-                                            if let Some(model_link) =
-                                                model_link_map.get(&template_field.name)
-                                            {
-                                                if let Some(model_config) =
-                                                    model_config_map.get(&model_link.model)
-                                                {
-                                                    let prefix = format!(
-                                                        "{}{}",
-                                                        prefix,
-                                                        template_field.name.to_pascal_case()
-                                                    );
-
-                                                    str_struct = format!(
-                                                        "{}\n  {}: {},",
-                                                        str_struct, template_field.name, prefix,
-                                                    );
-
-                                                    for model_field in model_config.fields.clone() {
-                                                        model_field_map.insert(
-                                                            model_field.name.clone(),
-                                                            model_field.clone(),
-                                                        );
-                                                    }
-
-                                                    if let Some(template_fields) =
-                                                        template_field.fields.clone()
-                                                    {
-                                                        for template_field in template_fields {
-                                                            if let Some(model_field) =
-                                                                model_field_map
-                                                                    .get(&template_field.name)
-                                                            {
-                                                                let (kind, sub_struct) =
-                                                                    model_field
-                                                                        .kind
-                                                                        .to_stringified_type(
-                                                                            &prefix,
-                                                                        );
-
-                                                                if let Some((name, fields)) =
-                                                                    sub_struct
-                                                                {
-                                                                    let mut sub_struct = format!(
-                                                                        "struct {} {{",
-                                                                        name
-                                                                    );
-
-                                                                    // todo: add the guts and make this whole thing recursive
-
-                                                                    sub_struct = format!(
-                                                                        "{}\n}}",
-                                                                        sub_struct
-                                                                    );
-                                                                    sub_structs.push(sub_struct);
-                                                                }
-
-                                                                // str_struct = format!(
-                                                                //     "{}\n  {}: {},",
-                                                                //     str_struct,
-                                                                //     template_field.name,
-                                                                //     kind
-                                                                // );
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    str_struct = format!("{}\n}}", str_struct);
-
-                                    for sub_struct in sub_structs {
-                                        str_struct = format!("{}\n\n{}", str_struct, sub_struct);
-                                    }
-
-                                    println!("{}", str_struct);
-                                }
-                            }
-                        }
-                    }
+                    let (structs, render_fn) = generate::template::generate_template_renderers(
+                        template_config.clone(),
+                        &model_config_map,
+                    );
 
                     let file_name = match path.extension() {
                         Some(ext) => match ext.to_str() {
@@ -417,6 +282,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     file.write_all(template_str.as_bytes())?;
                 }
             }
+
+            // RUSTFLAGS='--cfg getrandom_backend="wasm_js"' wasm-pack build --target web --release --out-dir ./wasm --out-name client
         }
         Commands::Standalone { path } => {
             let path = Path::new(path);
@@ -440,6 +307,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Ok(content) = std::fs::read(&path) {
                         if let Ok(path) = path.strip_prefix(parent_path) {
                             if let Some(path) = path.to_str() {
+                                println!("{path}");
                                 if let Err(err) = app_clone.put_asset(path, &content) {
                                     println!("{err}");
                                 }
@@ -448,6 +316,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 })?;
             }
+
+            // let client_js = std::fs::read("./generated/client/wasm/client.js")?;
+            // let client_wasm = std::fs::read("./generated/client/wasm/client_bg.wasm")?;
+
+            // app_clone.put_asset("wasm/client.js", &client_js)?;
+            // app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
 
             if let Some(templates) = config.templates {
                 for config in templates {}

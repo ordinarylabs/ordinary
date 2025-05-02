@@ -5,15 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ site_name } | {{ user.display_name }} </title>
-    <meta name="description" content="{{ description }}">
+    <title>{{ static.site_name } | {{ user.display_name }}</title>
+    <meta name="description" content="{{ user.about }}">
 
-    <meta property="og:title" content="{{ site_name }}" />
-    <meta property="og:description" content="{{ description }}" />
+    <meta property="og:title" content="{{ static.site_name } | {{ user.display_name }}" />
+    <meta property="og:description" content="{{ user.about }}" />
     <meta property="og:type" content="profile" />
-    <meta property="og:image" content="https://{{ domain }}/{{ user.avatar }}" />
-    <meta property="og:url" content="https://{{ domain }}/{{ user.username }}" />
-    <meta property="og:site_name" content="{{ site_name }}" />
+    <meta property="og:image" content="/{{ user.avatar_path }}" />
+    <meta property="og:url" content="/{{ user.username }}" />
+    <meta property="og:site_name" content="{{ static.site_name }}" />
 </head>
 
 <body>
@@ -23,9 +23,15 @@
         <a href="/signup.html">Sign up!</a>
     </header>
     <main>
-        <h1>bizarre systems</h1>
+        <h1>{{ user.display_name }}</h1>
 
-        <p>hello world!</p>
+        <h2>Posts</h2>
+
+        {% for post in user.posts %}
+            <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}">
+            <h3>{{ post.title }}</h3>
+            <p>{{ post.description }}</p>
+        {% endfor %}
     </main>
     <footer></footer>
 </body>

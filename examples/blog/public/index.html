@@ -5,20 +5,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ site_name }}</title>
-    <meta name="description" content="{{ description }}">
+    <title>{{ static.site_name }}</title>
+    <meta name="description" content="{{ static.description }}">
     
-    <meta property="og:title" content="{{ site_name }}" />
-    <meta property="og:description" content="{{ description }}" />
+    <meta property="og:title" content="{{ static.site_name }}" />
+    <meta property="og:description" content="{{ static.description }}" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://{{ domain }}/{{ image_path }}" />
-    <meta property="og:url" content="https://{{ domain }}" />
-    <meta property="og:site_name" content="{{ site_name }}" />
+    <meta property="og:image" content="/{{ image_path }}" />
+    <meta property="og:url" content="/" />
+    <meta property="og:site_name" content="{{ static.site_name }}" />
 </head>
 
 <body>
     <header>
-        <a href="/">{{ site_name }}</a>
+        <a href="/">{{ static.site_name }}</a>
     
         <a href="/signup.html">Sign up!</a>
     </header>
@@ -27,7 +27,7 @@
 
         <h1>The cynical blogging platform that you didn't ask for</h1>
 
-        <p>{{ description }}</p>
+        <p>{{ static.description }}</p>
 
         <h2>Unapologetic reach</h2>
         <p>
