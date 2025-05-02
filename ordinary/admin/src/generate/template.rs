@@ -4,10 +4,68 @@ use heck::ToPascalCase;
 use stencilr::{TemplateConfig, TemplateField};
 use stewball::ModelConfig;
 
+const BASE_SERVER: &'static str = r#"
+/// generated
+use std::error::Error;
+use askama::Template;
+
+unsafe extern "C" {
+    fn host_get_input() -> i64;
+    fn host_set_output(ptr: i32, len: i32) -> i32;
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
+    let mut buf: Vec<u8> = Vec::with_capacity(len);
+
+    let ptr = buf.as_mut_ptr();
+    std::mem::forget(buf);
+
+    ptr
+}
+
+pub fn recv_in() -> Result<Option<Vec<u8>>, Box<dyn Error>> {
+    let input = unsafe { host_get_input() };
+
+    if input == 0 {
+        return Ok(None);
+    }
+
+    let input_ptr = (input >> 32) as i32;
+    let input_len = input as i32;
+
+    let input = unsafe {
+        Vec::from_raw_parts(input_ptr as *mut u8, input_len as usize, input_len as usize)
+    };
+
+    Ok(Some(input))
+}
+
+pub fn send_out(output: Option<Vec<u8>>) -> Result<(), Box<dyn Error>> {
+    let res = match output {
+        Some(mut output) => {
+            let output_len = output.len();
+            let output_ptr = output.as_mut_ptr();
+
+            std::mem::forget(output);
+            unsafe { host_set_output(output_ptr as i32, output_len as i32) }
+        }
+        None => unsafe { host_set_output(1, 0) },
+    };
+
+    if res == 1 {
+        Ok(())
+    } else {
+        Err("failed to write to output".into())
+    }
+}
+"#;
+
 pub fn generate_template_renderers(
+    file_name: &String,
     template_config: TemplateConfig,
     model_config_map: &BTreeMap<String, ModelConfig>,
-) -> (Vec<String>, String) {
+) -> (String, String) {
     let mut structs = vec![];
 
     if let Some(fields) = template_config.fields {
@@ -96,13 +154,6 @@ pub fn generate_template_renderers(
                                                     sub_struct = format!("{}\n}}", sub_struct);
                                                     sub_structs.push(sub_struct);
                                                 }
-
-                                                // str_struct = format!(
-                                                //     "{}\n  {}: {},",
-                                                //     str_struct,
-                                                //     template_field.name,
-                                                //     kind
-                                                // );
                                             }
                                         }
                                     }
@@ -117,7 +168,7 @@ pub fn generate_template_renderers(
                         str_struct = format!("{}\n\n{}", str_struct, sub_struct);
                     }
 
-                    println!("{}", str_struct);
+                    structs.push(str_struct);
                 }
                 TemplateField::Integration {} => {}
                 TemplateField::Static { fields } => {
@@ -132,12 +183,56 @@ pub fn generate_template_renderers(
 
                     str_struct = format!("{}\n}}", str_struct);
 
-                    println!("static\n{}", str_struct);
+                    structs.push(str_struct);
                 }
             }
         }
     }
 
-    // setup structs, and render function
-    (structs, String::new())
+    let server = format!(
+        r#"{}
+
+#[derive(Template)]
+#[template(path = "{}")]
+struct {}Template {{
+
+}}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {{
+    let args: Option<Vec<u8>> = recv_in()?;
+
+    let rendered = {}Template {{
+    
+    }}.render()?;
+
+    send_out(Some(rendered.as_bytes().to_vec()))
+}}
+"#,
+        BASE_SERVER,
+        file_name,
+        &template_config.name.to_pascal_case(),
+        &template_config.name.to_pascal_case()
+    );
+
+    let client = format!(
+        r#"#[derive(Template)]
+#[template(path = "{}")]
+struct {}Template {{
+
+}}
+
+#[wasm_bindgen]
+pub fn render_{}() -> String {{
+    {}Template {{
+    
+    }}.render().unwrap()
+}}
+"#,
+        file_name,
+        &template_config.name.to_pascal_case(),
+        &template_config.name,
+        &template_config.name.to_pascal_case()
+    );
+
+    (server, client)
 }
