@@ -166,7 +166,9 @@ fields = [
     { Model = { name = "user", fields = [
         { name = "username", bind = { Segment = { name = "username" } } },
         
-        { name = "posts", fields = [] },
+        { name = "owned_posts", fields = [
+            { name = "title" }
+        ] },
         { name = "comments", fields = [] },
     ] } }
 ]
@@ -184,7 +186,7 @@ fields = [
     { Model = { name = "user", fields = [
         { name = "username", bind = { Segment = { name = "username" } } },
         { name = "display_name" },
-        { name = "posts", fields = [
+        { name = "owned_posts", fields = [
             { name = "id" },
             { name = "title" },
             { name = "description" },
@@ -228,7 +230,7 @@ fields = [
         ] },
         { name = "user", fields = [
             { name = "display_name" },
-            { name = "username" },
+            { name = "username", bind = { Segment = { name = "username" } } },
         ] },
         { name = "comments", fields = [
             { name = "user" },
@@ -236,9 +238,7 @@ fields = [
         ] }
     ] } },
     { Model = { name = "user", fields = [
-        { name = "username", bind = { Segment = { name = "username" } } },
-    ] } },
-    { Model = { name = "user", fields = [
+        { name = "display_name" },
         { name = "username", bind = { Param = { name = "referral" } } },
     ] } },
 ]

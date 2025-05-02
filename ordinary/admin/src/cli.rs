@@ -280,12 +280,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                                     if let Some(model_config) = model_config_map.get(&name) {
                                         let mut model_field_map = BTreeMap::new();
+                                        let mut model_link_map = BTreeMap::new();
 
                                         for model_field in model_config.fields.clone() {
                                             model_field_map.insert(
                                                 model_field.name.clone(),
                                                 model_field.clone(),
                                             );
+                                        }
+
+                                        if let Some(links) = model_config.links.clone() {
+                                            for model_link in links.clone() {
+                                                model_link_map.insert(
+                                                    model_link.name.clone(),
+                                                    model_link.clone(),
+                                                );
+                                            }
                                         }
 
                                         for template_field in fields {
@@ -309,6 +319,74 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     "{}\n  {}: {},",
                                                     str_struct, template_field.name, kind
                                                 );
+                                            }
+
+                                            if let Some(model_link) =
+                                                model_link_map.get(&template_field.name)
+                                            {
+                                                if let Some(model_config) =
+                                                    model_config_map.get(&model_link.model)
+                                                {
+                                                    let prefix = format!(
+                                                        "{}{}",
+                                                        prefix,
+                                                        template_field.name.to_pascal_case()
+                                                    );
+
+                                                    str_struct = format!(
+                                                        "{}\n  {}: {},",
+                                                        str_struct, template_field.name, prefix,
+                                                    );
+
+                                                    for model_field in model_config.fields.clone() {
+                                                        model_field_map.insert(
+                                                            model_field.name.clone(),
+                                                            model_field.clone(),
+                                                        );
+                                                    }
+
+                                                    if let Some(template_fields) =
+                                                        template_field.fields.clone()
+                                                    {
+                                                        for template_field in template_fields {
+                                                            if let Some(model_field) =
+                                                                model_field_map
+                                                                    .get(&template_field.name)
+                                                            {
+                                                                let (kind, sub_struct) =
+                                                                    model_field
+                                                                        .kind
+                                                                        .to_stringified_type(
+                                                                            &prefix,
+                                                                        );
+
+                                                                if let Some((name, fields)) =
+                                                                    sub_struct
+                                                                {
+                                                                    let mut sub_struct = format!(
+                                                                        "struct {} {{",
+                                                                        name
+                                                                    );
+
+                                                                    // todo: add the guts and make this whole thing recursive
+
+                                                                    sub_struct = format!(
+                                                                        "{}\n}}",
+                                                                        sub_struct
+                                                                    );
+                                                                    sub_structs.push(sub_struct);
+                                                                }
+
+                                                                // str_struct = format!(
+                                                                //     "{}\n  {}: {},",
+                                                                //     str_struct,
+                                                                //     template_field.name,
+                                                                //     kind
+                                                                // );
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }

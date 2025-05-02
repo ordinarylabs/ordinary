@@ -95,10 +95,10 @@ pub enum ModelRelationship {
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ModelLink {
-    name: String,
-    model: String,
-    rel: ModelRelationship,
-    limit: usize,
+    pub name: String,
+    pub model: String,
+    pub rel: ModelRelationship,
+    pub limit: usize,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
