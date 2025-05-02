@@ -85,7 +85,7 @@ links = [
 [[extensions]]
 name = "new_post"
 lang = "Rust"
-dir_path = "./extensions/post/new"
+dir_path = "./extensions/new_post"
 accepts = [
     { name = "title", kind = "String" },
 ]
@@ -99,7 +99,7 @@ access = [
 [[extensions]]
 name = "edit_post"
 lang = "Rust"
-dir_path = "./extensions/post/edit"
+dir_path = "./extensions/edit_post"
 accepts = [
     { name = "post_id", kind = "Uuid" },
     { name = "title", kind = "String" },
@@ -111,7 +111,7 @@ access = [
 [[extensions]]
 name = "new_comment"
 lang = "Rust"
-dir_path = "./extensions/comment/new"
+dir_path = "./extensions/new_comment"
 accepts = [
     { name = "post_id", kind = "Uuid" },
     { name = "content", kind = "String" },
@@ -126,7 +126,7 @@ access = [
 [[extensions]]
 name = "edit_comment"
 lang = "Rust"
-dir_path = "./extensions/comment/edit"
+dir_path = "./extensions/edit_comment"
 accepts = [
     { name = "comment_id", kind = "Uuid" },
     { name = "content", kind = "String" },
