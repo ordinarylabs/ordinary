@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 #[axum::debug_handler]
 pub async fn login_start(
-    State(state): State<Arc<crate::AdminState>>,
+    State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.login_start(body) {
@@ -21,7 +21,7 @@ pub async fn login_start(
 
 #[axum::debug_handler]
 pub async fn login_finish(
-    State(state): State<Arc<crate::AdminState>>,
+    State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.login_finish(body) {
@@ -35,7 +35,7 @@ pub async fn login_finish(
 
 #[axum::debug_handler]
 pub async fn access_get(
-    State(state): State<Arc<crate::AdminState>>,
+    State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.access_get(body) {
@@ -48,6 +48,9 @@ pub async fn access_get(
 }
 
 #[axum::debug_handler]
-pub async fn logout(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+pub async fn logout(
+    State(state): State<Arc<super::super::ServerState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }

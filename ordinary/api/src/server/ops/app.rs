@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 #[axum::debug_handler]
 pub async fn deploy(
-    State(state): State<Arc<crate::AdminState>>,
+    State(state): State<Arc<crate::server::ServerState>>,
     body: String,
 ) -> impl IntoResponse {
     // !! config is used to define the shape/bounds of the application.
@@ -82,7 +82,10 @@ pub struct JsonApp {
 }
 
 #[axum::debug_handler]
-pub async fn list(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> Json<Vec<JsonApp>> {
+pub async fn list(
+    State(state): State<Arc<crate::server::ServerState>>,
+    body: Bytes,
+) -> Json<Vec<JsonApp>> {
     // get the user
     // get the relationship to all apps
     // get all the users for all the apps
@@ -91,16 +94,25 @@ pub async fn list(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> J
 }
 
 #[axum::debug_handler]
-pub async fn bridge(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+pub async fn bridge(
+    State(state): State<Arc<crate::server::ServerState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
-pub async fn kill(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+pub async fn kill(
+    State(state): State<Arc<crate::server::ServerState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
-pub async fn erase(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+pub async fn erase(
+    State(state): State<Arc<crate::server::ServerState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }

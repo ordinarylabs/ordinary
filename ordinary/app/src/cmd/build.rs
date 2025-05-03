@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fs::File, io::Write, path::Path};
 
-use skyhook::AppConfig;
+use crate::AppConfig;
 
 pub fn build(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);

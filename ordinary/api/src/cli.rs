@@ -2,8 +2,6 @@ use clap::{Parser, Subcommand};
 use ordinary::{Admin, AdminClient};
 
 mod cmd;
-mod generate;
-mod utils;
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -192,8 +190,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
-        Commands::Build { project } => cmd::build(project)?,
-        Commands::Run { project } => cmd::run(project).await?,
+        Commands::Build { project } => skyhook::cmd::build(project)?,
+        Commands::Run { project } => skyhook::cmd::run(project).await?,
 
         // operations that are only run from command line
         Commands::Init {

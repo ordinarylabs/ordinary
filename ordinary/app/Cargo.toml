@@ -38,3 +38,13 @@ flexbuffers = "25.2.10"
 mime = "0.3.17"
 serde_json = "1.0.140"
 
+clap = { version = "4.5.35", features = ["derive"] }
+heck = "0.5.0"
+
+[[bin]]
+name = "skyhook"
+path = "src/cli.rs"
+
+[lib]
+name = "skyhook"
+path = "src/lib.rs"

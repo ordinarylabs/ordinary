@@ -6,6 +6,6 @@ use axum::response::IntoResponse;
 use std::sync::Arc;
 
 #[axum::debug_handler]
-pub async fn upload(State(state): State<Arc<crate::AdminState>>, body: Bytes) -> impl IntoResponse {
+pub async fn upload(State(state): State<Arc<crate::server::ServerState>>, body: Bytes) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
