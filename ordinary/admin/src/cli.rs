@@ -1,9 +1,5 @@
-use std::{fs::DirEntry, path::Path, sync::Arc};
-
 use clap::{Parser, Subcommand};
-use ordinary::{Admin, AdminClient, EnvConfig};
-use skyhook::{App, AppConfig};
-use tokio::net::TcpListener;
+use ordinary::{Admin, AdminClient};
 
 mod cmd;
 mod generate;
@@ -19,6 +15,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// build a project
+    Build {
+        /// project path
+        project: String,
+    },
+    /// run a standalone app
+    Run {
+        /// project path
+        project: String,
+    },
+
+    /// initialize a deployment environment
     Init {
         /// path where the environment should be created
         environment: String,
@@ -26,20 +34,13 @@ enum Commands {
         /// admin password
         password: String,
     },
-    Build {
-        path: String,
-    },
-    /// run a standalone app
-    Run {
-        path: String,
-    },
-    /// start a fully fledged environment
+    /// start a fully fledged deployment environment
     Start {
         /// environment path
         environment: String,
     },
 
-    // auth ops
+    /// log in as a user in the deployment environment
     Login {
         domain: String,
 
@@ -191,6 +192,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
+        Commands::Build { project } => cmd::build(project)?,
+        Commands::Run { project } => cmd::run(project).await?,
+
         // operations that are only run from command line
         Commands::Init {
             environment,
@@ -200,19 +204,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let qr_code = Admin::init(environment, port, password)?;
             println!("data:image/png;base64,{qr_code}")
         }
-        Commands::Build { path } => cmd::build(path)?,
-        Commands::Run { path } => cmd::run(path).await?,
-        Commands::Start { environment } => {
-            let config_file = std::fs::read_to_string(format!(
-                "./.ordinary/environments/{}/Config.toml",
-                environment
-            ))?;
-            let config: EnvConfig = toml::from_str(&config_file)?;
-
-            let admin = Admin::new(config)?;
-
-            admin.start().await?;
-        }
+        Commands::Start { environment } => cmd::start(environment).await?,
 
         // once admin server is running these hit it from the
         // remote. you should only need to ssh into the server

@@ -5,20 +5,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ static.site_name }}</title>
-    <meta name="description" content="{{ static.description }}">
+    <title>{{ fixed.site_name }}</title>
+    <meta name="description" content="{{ fixed.description }}">
     
-    <meta property="og:title" content="{{ static.site_name }}" />
-    <meta property="og:description" content="{{ static.description }}" />
+    <meta property="og:title" content="{{ fixed.site_name }}" />
+    <meta property="og:description" content="{{ fixed.description }}" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/{{ image_path }}" />
+    <meta property="og:image" content="/{{ fixed.image_path }}" />
     <meta property="og:url" content="/" />
-    <meta property="og:site_name" content="{{ static.site_name }}" />
+    <meta property="og:site_name" content="{{ fixed.site_name }}" />
 </head>
 
 <body>
     <header>
-        <a href="/">{{ static.site_name }}</a>
+        <a href="/">{{ fixed.site_name }}</a>
     
         <a href="/signup.html">Sign up!</a>
     </header>
@@ -27,7 +27,7 @@
 
         <h1>The cynical blogging platform that you didn't ask for</h1>
 
-        <p>{{ static.description }}</p>
+        <p>{{ fixed.description }}</p>
 
         <h2>Unapologetic reach</h2>
         <p>
@@ -86,7 +86,7 @@
         <h2>No-trust verification</h2>
         <p>
             The easiest way to start an exclusive club is to start a regular ol' club 
-            and not forget to exclude people. At <a href="/">{{ site_name }}</a> we are
+            and not forget to exclude people. At <a href="/">{{ fixed.site_name }}</a> we are
             seeking to maximize inclusiveness.
         </p>
         <p>

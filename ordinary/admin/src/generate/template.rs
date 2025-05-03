@@ -67,6 +67,8 @@ pub fn generate_template_renderers(
     model_config_map: &BTreeMap<String, ModelConfig>,
 ) -> (String, String) {
     let mut structs = vec![];
+    let mut top_level_fields = vec![];
+    let mut filled_structs = vec![];
 
     if let Some(fields) = template_config.fields {
         for field in fields {
@@ -78,7 +80,7 @@ pub fn generate_template_renderers(
                         name.to_pascal_case()
                     );
 
-                    let mut sub_structs = vec![];
+                    top_level_fields.push((name.clone(), prefix.clone()));
 
                     let mut str_struct = format!("struct {} {{", &prefix);
 
@@ -107,7 +109,7 @@ pub fn generate_template_renderers(
                                     // todo: add the guts and make this whole thing recursive
 
                                     sub_struct = format!("{}\n}}", sub_struct);
-                                    sub_structs.push(sub_struct);
+                                    structs.push(sub_struct);
                                 }
 
                                 str_struct =
@@ -117,20 +119,22 @@ pub fn generate_template_renderers(
                             if let Some(model_link) = model_link_map.get(&template_field.name) {
                                 if let Some(model_config) = model_config_map.get(&model_link.model)
                                 {
-                                    let prefix =
+                                    let struct_name =
                                         format!("{}{}", prefix, model_config.name.to_pascal_case());
 
                                     if model_link.limit == 1 {
                                         str_struct = format!(
                                             "{}\n  {}: {},",
-                                            str_struct, template_field.name, prefix,
+                                            str_struct, template_field.name, struct_name,
                                         );
                                     } else {
                                         str_struct = format!(
                                             "{}\n  {}: Vec<{}>,",
-                                            str_struct, template_field.name, prefix,
+                                            str_struct, template_field.name, struct_name,
                                         );
                                     }
+
+                                    let mut sub_struct = format!("struct {} {{", struct_name);
 
                                     for model_field in model_config.fields.clone() {
                                         model_field_map
@@ -142,21 +146,30 @@ pub fn generate_template_renderers(
                                             if let Some(model_field) =
                                                 model_field_map.get(&template_field.name)
                                             {
-                                                let (kind, sub_struct) =
+                                                let (kind, nested_struct) =
                                                     model_field.kind.to_stringified_type(&prefix);
 
-                                                if let Some((name, fields)) = sub_struct {
-                                                    let mut sub_struct =
+                                                sub_struct = format!(
+                                                    "{}\n  {}: {},",
+                                                    sub_struct, template_field.name, kind
+                                                );
+
+                                                if let Some((name, fields)) = nested_struct {
+                                                    let mut nested_struct =
                                                         format!("struct {} {{", name);
 
                                                     // todo: add the guts and make this whole thing recursive
 
-                                                    sub_struct = format!("{}\n}}", sub_struct);
-                                                    sub_structs.push(sub_struct);
+                                                    nested_struct =
+                                                        format!("{}\n}}", nested_struct);
+                                                    structs.push(nested_struct);
                                                 }
                                             }
                                         }
                                     }
+
+                                    sub_struct = format!("{}\n}}", sub_struct);
+                                    structs.push(sub_struct);
                                 }
                             }
                         }
@@ -164,74 +177,108 @@ pub fn generate_template_renderers(
 
                     str_struct = format!("{}\n}}", str_struct);
 
-                    for sub_struct in sub_structs {
-                        str_struct = format!("{}\n\n{}", str_struct, sub_struct);
-                    }
-
                     structs.push(str_struct);
                 }
                 TemplateField::Integration {} => {}
-                TemplateField::Static { fields } => {
-                    let prefix =
-                        format!("{}TemplateStatic", template_config.name.to_pascal_case(),);
+                TemplateField::Fixed { fields } => {
+                    let prefix = format!("{}TemplateFixed", template_config.name.to_pascal_case());
 
-                    let mut str_struct = format!("struct {} {{", &prefix);
+                    top_level_fields.push(("fixed".to_string(), prefix.clone()));
+
+                    let mut str_struct_def = format!("struct {} {{", &prefix);
+                    let mut str_struct_fill = format!("let fixed = {} {{", &prefix);
 
                     for field in fields {
-                        str_struct = format!("{}\n   {}: String,", str_struct, field.name);
+                        str_struct_def = format!("{}\n   {}: String,", str_struct_def, field.name);
+                        str_struct_fill = format!(
+                            "{}\n      {}: \"{}\".to_string(),",
+                            str_struct_fill, field.name, field.value
+                        );
                     }
 
-                    str_struct = format!("{}\n}}", str_struct);
+                    str_struct_def = format!("{}\n}}", str_struct_def);
+                    str_struct_fill = format!("{}\n    }};", str_struct_fill);
 
-                    structs.push(str_struct);
+                    structs.push(str_struct_def);
+                    filled_structs.push(str_struct_fill);
                 }
             }
         }
     }
 
+    let mut str_structs = String::new();
+    let mut str_filled_structs = String::new();
+
+    for str_struct in structs {
+        str_structs = format!("{}{}\n", str_structs, str_struct);
+    }
+
+    for str_filled_struct in filled_structs {
+        str_filled_structs = format!("  {}{}\n", str_filled_structs, str_filled_struct);
+    }
+
+    let mut top_level_interior = "\n".to_string();
+    let mut guts = String::new();
+
+    for (field_name, struct_name) in top_level_fields {
+        top_level_interior = format!("{}  {}: {},\n", top_level_interior, field_name, struct_name);
+        guts = format!("{}        {},\n", guts, field_name);
+    }
+
     let server = format!(
         r#"{}
+{}
 
 #[derive(Template)]
 #[template(path = "{}")]
-struct {}Template {{
-
-}}
+struct {}Template {{{}}}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {{
     let args: Option<Vec<u8>> = recv_in()?;
 
+    {}
+
     let rendered = {}Template {{
-    
+{}
     }}.render()?;
 
     send_out(Some(rendered.as_bytes().to_vec()))
 }}
 "#,
         BASE_SERVER,
+        str_structs,
         file_name,
         &template_config.name.to_pascal_case(),
-        &template_config.name.to_pascal_case()
+        &top_level_interior,
+        &str_filled_structs,
+        &template_config.name.to_pascal_case(),
+        &guts,
     );
 
     let client = format!(
-        r#"#[derive(Template)]
-#[template(path = "{}")]
-struct {}Template {{
+        r#"{}
 
-}}
+#[derive(Template)]
+#[template(path = "{}")]
+struct {}Template {{{}}}
 
 #[wasm_bindgen]
-pub fn render_{}() -> String {{
+pub fn render_{}(args: Option<Vec<u8>>) -> String {{
+    {}
+
     {}Template {{
-    
+{}
     }}.render().unwrap()
 }}
 "#,
+        str_structs,
         file_name,
         &template_config.name.to_pascal_case(),
+        &top_level_interior,
         &template_config.name,
-        &template_config.name.to_pascal_case()
+        &str_filled_structs,
+        &template_config.name.to_pascal_case(),
+        &guts,
     );
 
     (server, client)

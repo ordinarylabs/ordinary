@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
-    <title>{{ static.site_name }} | {{ post.title }}</title>
+    <title>{{ fixed.site_name }} | {{ post.title }}</title>
     <meta name="description" content="{{ post.description }}">
     
     <meta property="og:title" content="{{ post.title }}" />
@@ -13,13 +13,13 @@
     <meta property="og:type" content="article" />
     <meta property="og:image" content="/{{ post.featured.path }}" />
     <meta property="og:url" content="/{{ post.user.username }}/{{ post.slug }}" />
-    <meta property="og:site_name" content="{{ static.site_name }}" />
+    <meta property="og:site_name" content="{{ fixed.site_name }}" />
 </head>
 
 <body>
     <!-- todo: extract header into its own fragment? -->
     <header>
-        <a href="/">{{ static.site_name }}</a>
+        <a href="/">{{ fixed.site_name }}</a>
 
         <!-- todo: handle checking logged in state -->
         <a href="/signup.html">Sign up!</a>

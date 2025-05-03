@@ -87,7 +87,7 @@ use wasm_bindgen::prelude::*;
                 &model_config_map,
             );
 
-            client_file = format!("{}\n\n{}", client_file, client);
+            client_file = format!("{}\n{}", client_file, client);
 
             // server
             std::fs::create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
@@ -141,6 +141,23 @@ dirs = ["../../templates"]
 "#
                 .as_bytes(),
             )?;
+
+            let path = server_dir_path.join(&template_config.name);
+            std::env::set_current_dir(path)?;
+
+            std::process::Command::new("cargo")
+                .args(["build", "--target", "wasm32-wasip1", "--release"])
+                .output()?;
+
+            let template_bytes = std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
+
+            println!(
+                "server template bin '{}', size: {}",
+                template_config.name,
+                template_bytes.len()
+            );
+
+            std::env::set_current_dir(&project_dir)?;
         }
     }
 
@@ -193,6 +210,24 @@ dirs = ["../templates"]
         .as_bytes(),
     )?;
 
-    // RUSTFLAGS='--cfg getrandom_backend="wasm_js"' wasm-pack build --target web --release --out-dir ./wasm --out-name client
+    std::env::set_current_dir(&"./.ordinary/gen/client")?;
+
+    // todo: print failed builds
+    std::process::Command::new("wasm-pack")
+        .args([
+            "build",
+            "--target",
+            "web",
+            "--release",
+            "--out-dir",
+            "./wasm",
+            "--out-name",
+            "client",
+        ])
+        .env("RUSTFLAGS", r#"--cfg getrandom_backend="wasm_js""#)
+        .output()?;
+
+    std::env::set_current_dir(&project_dir)?;
+
     Ok(())
 }

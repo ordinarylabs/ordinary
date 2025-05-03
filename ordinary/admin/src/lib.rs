@@ -36,12 +36,12 @@ const PUBLIC_ASSETS_LOGO_PNG: &'static [u8] = include_bytes!(concat!(
 
 pub struct Admin {
     auth: Arc<Auth>,
-    config: EnvConfig,
+    config: DeploymentEnvConfig,
     state: Arc<AdminState>,
 }
 
 #[derive(Deserialize, Serialize)]
-pub struct EnvConfig {
+pub struct DeploymentEnvConfig {
     name: String,
     port: String,
 }
@@ -58,7 +58,7 @@ impl Admin {
         port: &String,
         password: &String,
     ) -> Result<String, Box<dyn std::error::Error>> {
-        let config = EnvConfig {
+        let config = DeploymentEnvConfig {
             name: env_name.clone(),
             port: port.clone(),
         };
@@ -102,7 +102,7 @@ impl Admin {
         Ok(qr_code)
     }
 
-    pub fn new(config: EnvConfig) -> Result<Admin, Box<dyn std::error::Error>> {
+    pub fn new(config: DeploymentEnvConfig) -> Result<Admin, Box<dyn std::error::Error>> {
         let serialized = fs::read(format!("./.ordinary/environments/{}/opaque", config.name))?;
         let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized) {
             Ok(o) => o,

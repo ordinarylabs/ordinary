@@ -145,125 +145,125 @@ path = "./templates/index.html"
 mime = "text/html"
 route = "/"
 fields = [
-    { Static = { fields = [
+    { Fixed = { fields = [
         { name = "site_name", value = "Bizarre Blogger" },
         { name = "description", value = "A place for your most unhinged takes." },
         { name = "image_path", value = "assets/numbers.png" },
     ] } },
 ]
 
-[[templates]]
-name = "signup"
-cache = "Static"
-path = "./templates/signup.html"
-mime = "text/html"
-route = "/signup"
+# [[templates]]
+# name = "signup"
+# cache = "Static"
+# path = "./templates/signup.html"
+# mime = "text/html"
+# route = "/signup"
 
-[[templates]]
-name = "user"
-cache = "Computed"
-path = "./templates/user.html"
-mime = "text/html"
-route = "/{username}"
-fields = [
-    { Static = { fields = [
-        { name = "domain", value = "blog.bizarre.systems" },
-        { name = "site_name", value = "Bizarre Blogger" },
-    ] } },
-    { Model = { name = "user", fields = [
-        { name = "username", bind = { Segment = { name = "username" } } },
+# [[templates]]
+# name = "user"
+# cache = "Computed"
+# path = "./templates/user.html"
+# mime = "text/html"
+# route = "/{username}"
+# fields = [
+#     { Fixed = { fields = [
+#         { name = "domain", value = "blog.bizarre.systems" },
+#         { name = "site_name", value = "Bizarre Blogger" },
+#     ] } },
+#     { Model = { name = "user", fields = [
+#         { name = "username", bind = { Segment = { name = "username" } } },
         
-        { name = "posts", fields = [
-            { name = "title" },
-            { name = "description" },
-            { name = "featured", fields = [
-                { name = "path" },
-                { name = "alt" },
-            ] },
+#         { name = "posts", fields = [
+#             { name = "title" },
+#             { name = "description" },
+#             { name = "featured", fields = [
+#                 { name = "path" },
+#                 { name = "alt" },
+#             ] },
 
-        ] },
-        { name = "comments", fields = [] },
-    ] } }
-]
-actions = [
-    { Extension = { name = "new_post" } },
-]
+#         ] },
+#         { name = "comments", fields = [] },
+#     ] } }
+# ]
+# actions = [
+#     { Extension = { name = "new_post" } },
+# ]
 
-[[templates]]
-name = "rss"
-cache = "Computed"
-path = "./templates/rss.xml"
-mime = "text/xml"
-route = "/{username}/feed"
-fields = [
-    { Static = { fields = [
-        { name = "domain", value = "blog.bizarre.systems" },
-        { name = "site_name", value = "Bizarre Blogger" },
-        { name = "current_year", value = "2025" },
-    ] } },
-    { Model = { name = "user", fields = [
-        { name = "username", bind = { Segment = { name = "username" } } },
-        { name = "display_name" },
-        { name = "posts", fields = [
-            { name = "id" },
-            { name = "title" },
-            { name = "description" },
-            { name = "slug" },
-            { name = "featured", fields = [
-                { name = "path" },
-                { name = "alt" },
-                { name = "ext" },
-                { name = "len" },
-            ] },
-        ] }
-    ] } }
-]
-actions = [
-    { Extension = { name = "new_post" } },
-]
+# [[templates]]
+# name = "rss"
+# cache = "Computed"
+# path = "./templates/rss.xml"
+# mime = "text/xml"
+# route = "/{username}/feed"
+# fields = [
+#     { Fixed = { fields = [
+#         { name = "domain", value = "blog.bizarre.systems" },
+#         { name = "site_name", value = "Bizarre Blogger" },
+#         { name = "current_year", value = "2025" },
+#     ] } },
+#     { Model = { name = "user", fields = [
+#         { name = "username", bind = { Segment = { name = "username" } } },
+#         { name = "display_name" },
+#         { name = "posts", fields = [
+#             { name = "id" },
+#             { name = "title" },
+#             { name = "description" },
+#             { name = "slug" },
+#             { name = "featured", fields = [
+#                 { name = "path" },
+#                 { name = "alt" },
+#                 { name = "ext" },
+#                 { name = "len" },
+#             ] },
+#         ] }
+#     ] } }
+# ]
+# actions = [
+#     { Extension = { name = "new_post" } },
+# ]
 
-[[templates]]
-name = "post"
-cache = "Computed"
-path = "./templates/post.html"
-mime = "text/html"
-route = "/{username}/{slug}"
-params = ["referral"]
-fields = [
-    { Static = { fields = [
-        { name = "site_name", value = "Bizarre Blogger" },
-    ] } },
-    { Model = { name = "post", fields = [
-        { name = "slug", bind = { Segment = { name = "slug" } } },
+# [[templates]]
+# name = "post"
+# cache = "Computed"
+# path = "./templates/post.html"
+# mime = "text/html"
+# route = "/{username}/{slug}"
+# params = ["referral"]
+# fields = [
+#     { Fixed = { fields = [
+#         { name = "site_name", value = "Bizarre Blogger" },
+#     ] } },
+#     { Model = { name = "post", fields = [
+#         { name = "slug", bind = { Segment = { name = "slug" } } },
 
-        { name = "title" },
-        { name = "description" },
-        { name = "featured", fields = [
-            { name = "path" },
-            { name = "alt" },
-            { name = "ext" },
-            { name = "len" },
-        ] },
-        { name = "elements", fields = [
-            { name = "tag" },
-            { name = "attrs" },
-            { name = "content" },
-        ] },
-        { name = "user", fields = [
-            { name = "display_name" },
-            { name = "username", bind = { Segment = { name = "username" } } },
-        ] },
-        { name = "comments", fields = [
-            { name = "user" },
-            { name = "content" },
-        ] }
-    ] } },
-    { Model = { name = "user", fields = [
-        { name = "display_name" },
-        { name = "username", bind = { Param = { name = "referral" } } },
-    ] } },
-]
-actions = [
-    { Extension = { name = "edit_post" } },
-    { Extension = { name = "new_comment" } }
-]
+#         { name = "title" },
+#         { name = "description" },
+#         { name = "featured", fields = [
+#             { name = "path" },
+#             { name = "alt" },
+#             { name = "ext" },
+#             { name = "len" },
+#         ] },
+#         { name = "elements", fields = [
+#             { name = "tag" },
+#             { name = "attrs" },
+#             { name = "content" },
+#         ] },
+#         { name = "user", fields = [
+#             { name = "display_name" },
+#             { name = "username", bind = { Segment = { name = "username" } } },
+#         ] },
+#         { name = "comments", fields = [
+#             { name = "user" },
+#             { name = "content" },
+#         ] }
+#     ] } },
+#     { Model = { name = "user", fields = [
+#         { name = "display_name" },
+#         { name = "username", bind = { Param = { name = "referral" } } },
+#     ] } },
+# ]
+# actions = [
+#     { Extension = { name = "edit_post" } },
+#     { Extension = { name = "new_comment" } }
+# ]
