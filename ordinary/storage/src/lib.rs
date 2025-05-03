@@ -42,10 +42,7 @@ impl QueryResult {
 }
 
 pub use bytes;
-pub use cbwaw;
-
 use bytes::{BufMut, Bytes, BytesMut};
-use cbwaw::Auth;
 
 pub use saferlmdb;
 use uuid::Uuid;
@@ -157,8 +154,6 @@ pub struct Storage {
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
 
-    auth: Arc<Auth>,
-
     config: StorageConfig,
 }
 
@@ -167,7 +162,6 @@ impl Storage {
         config: StorageConfig,
         encryption_key: [u8; 32],
         env: Arc<Environment>,
-        auth: Arc<Auth>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let item_db = Arc::new(Database::open(
             env.clone(),
@@ -178,6 +172,7 @@ impl Storage {
         let index_db = Arc::new(Database::open(
             env.clone(),
             Some("index"),
+            // maybe: lmdb::db::Flags::DUPSORT | lmdb::db::Flags::DUPFIXED | lmdb::db::Flags::CREATE,
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
@@ -202,7 +197,6 @@ impl Storage {
             asset_db,
             artifact_db,
 
-            auth,
             config,
         })
     }
@@ -315,19 +309,16 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    pub fn create(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn insert(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
 
-        if len < 73 {
-            return Err("req does not include access token".into());
+        if len < 17 {
+            return Err("does not include parent and kind".into());
         }
 
-        // todo: shift token validation out to the caller and pass in the group_uuid separately
-        let (_, group_uuid) = self.auth.verify_token_with_group(0, &payload[0..73])?;
+        let parent_uuid: [u8; 16] = payload[0..16].try_into()?;
 
-        let parent_uuid: [u8; 16] = payload[73..89].try_into()?;
-
-        let kind = payload[89];
+        let kind = payload[16];
 
         let uuid = Uuid::now_v7();
         let item_uuid = *uuid.as_bytes();
@@ -342,34 +333,7 @@ impl Storage {
 
         {
             let mut access = txn.access();
-
-            let mut group_rule: [u8; 33] = [0u8; 33];
-
-            // setting values for access check
-            group_rule[0..16].copy_from_slice(&parent_uuid[..]);
-            group_rule[16..32].copy_from_slice(&group_uuid[..]);
-            // read/write
-            group_rule[32] = 0;
-
-            // check the parent group for read/write permission
-            self.auth.group_check_w(&access, &group_rule)?;
-
-            // define new read only rule for this item
-            group_rule[0..16].copy_from_slice(&item_uuid[..]);
-            group_rule[16..32].copy_from_slice(&group_uuid[..]);
-            // read
-            group_rule[32] = 1;
-
-            // make available to read for anyone in this group
-            self.auth.group_put_rule(&mut access, &group_rule)?;
-
-            // TODO: implement configurable server-side encryption.
-            // TODO: should default to XChaCha20 on a per-record basis
-            // TODO: but be configurable to use AES256 or XChaCha with
-            // TODO: with fewer rounds.
-
-            // insert item
-            access.put(&self.item_db, &key, &payload[90..], put::Flags::empty())?;
+            access.put(&self.item_db, &key, &payload[17..], put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -377,22 +341,30 @@ impl Storage {
         Ok(Bytes::copy_from_slice(&item_uuid[..]))
     }
 
-    // todo
     pub fn update(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let len = payload.len();
+
+        if len < 33 {
+            return Err("does not include parent, kind and item".into());
+        }
+
+        let key: [u8; 33] = payload[0..33].try_into()?;
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.put(&self.item_db, &key, &payload[34..], put::Flags::empty())?;
+        }
+
+        txn.commit()?;
+
         Ok(Bytes::new())
     }
 
     pub fn query(&self, payload: Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
         let len = payload.len();
-        let mut query_cursor = 73;
-
-        if len < query_cursor {
-            return Err("does not include token".into());
-        }
-
-        let (_, group_uuid) = self
-            .auth
-            .verify_token_with_group(1, &payload[0..query_cursor])?;
+        let mut query_cursor = 0;
 
         // todo: switch to using flexbuffer builder
         let mut parents = vec![];
@@ -445,15 +417,7 @@ impl Storage {
                     if item_key[16] != seek_key[16] {
                         break;
                     } else {
-                        let mut group_rule = [0u8; 33];
-
-                        group_rule[0..16].copy_from_slice(&item_key[17..33]);
-                        group_rule[16..32].copy_from_slice(&group_uuid[..]);
-                        group_rule[32] = 1;
-
-                        if self.auth.group_check_c(&access, &group_rule).is_ok() {
-                            items.push((item_key[17..33].try_into()?, item_value.to_vec()));
-                        }
+                        items.push((item_key[17..33].try_into()?, item_value.to_vec()));
                     }
 
                     match item_cursor.next::<[u8; 33], [u8]>(&access) {
@@ -482,56 +446,16 @@ impl Storage {
     pub fn delete(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
 
-        if len < 73 {
-            return Err("req does not include access token".into());
+        if len < 33 {
+            return Err("does not include parent, kind and item".into());
         }
 
-        let (_, group_uuid) = self.auth.verify_token_with_group(0, &payload[0..73])?;
-
-        let parent_uuid: [u8; 16] = payload[73..89].try_into()?;
-        let kind = payload[89];
-        let item_uuid: [u8; 16] = payload[90..106].try_into()?;
-
-        let mut key = [0u8; 33];
-
-        key[0..16].copy_from_slice(&parent_uuid[..]);
-        key[16] = kind;
-        key[17..33].copy_from_slice(&item_uuid[..]);
+        let key: [u8; 33] = payload[0..33].try_into()?;
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
-
-            let mut group_rule: [u8; 33] = [0u8; 33];
-
-            // setting values for access check
-            group_rule[0..16].copy_from_slice(&parent_uuid[..]);
-            group_rule[16..32].copy_from_slice(&group_uuid[..]);
-            // read/write
-            group_rule[32] = 0;
-
-            // check the parent group for read/write permission
-            self.auth.group_check_w(&access, &group_rule)?;
-
-            // set the base group rule for deletion
-            group_rule[0..16].copy_from_slice(&item_uuid[..]);
-            group_rule[16..32].copy_from_slice(&group_uuid[..]);
-
-            // read
-            group_rule[32] = 1;
-            // delete read rule for item
-            self.auth.group_del_rule(&mut access, &group_rule)?;
-
-            // read/write
-            group_rule[32] = 0;
-            // delete read/write rule for item
-            match self.auth.group_del_rule(&mut access, &group_rule) {
-                Ok(_) => (),
-                Err(_) => (),
-            };
-
-            // delete item
             access.del_key(&self.item_db, &key)?;
         }
 
@@ -544,29 +468,12 @@ impl Storage {
 pub struct StorageClient {}
 
 impl StorageClient {
-    /// put[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.item]
-    /// - token
-    ///     - action: 1 byte
-    ///     - hmac: 32 bytes
-    ///     - exp: 8 bytes
-    ///     - user_uuid: 16 bytes
-    ///     - group_uuid: 16 bytes
-    /// - h
-    ///     - parent: 16 bytes
-    ///     - kind: 1 byte (max 128 entities)
-    /// - item:
-    ///     - item: ..
-    pub fn put_req(
-        access_token: &[u8],
-
+    pub fn insert_req(
         parent_uuid: &[u8; 16],
         kind: u8,
-
         item: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut buf = BytesMut::new();
-
-        buf.put(&access_token[..]);
 
         buf.put(&parent_uuid[..]);
         buf.put_u8(kind);
@@ -576,9 +483,24 @@ impl StorageClient {
         Ok(buf.into())
     }
 
-    /// [parent][kind count]([kind][opt item cursor])
+    pub fn update_req(
+        parent_uuid: &[u8; 16],
+        kind: u8,
+        item_uuid: &[u8; 16],
+        item: &[u8],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let mut buf = BytesMut::new();
+
+        buf.put(&parent_uuid[..]);
+        buf.put_u8(kind);
+        buf.put(&item_uuid[..]);
+
+        buf.put(item);
+
+        Ok(buf.into())
+    }
+
     pub fn query_req(
-        token: &[u8],
         query: Vec<(&[u8; 16], Vec<(u8, Option<&[u8; 16]>)>)>,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         if query.len() > 255 {
@@ -586,8 +508,6 @@ impl StorageClient {
         }
 
         let mut buf = BytesMut::new();
-
-        buf.put(&token[..]);
 
         for (parent_uuid, kinds) in query {
             buf.put(&parent_uuid[..]);
@@ -614,27 +534,12 @@ impl StorageClient {
         Ok(buf.into())
     }
 
-    /// delete[token[action.hmac.exp.user_uuid.group_uuid]parent.kind.item]
-    /// - token
-    ///     - action: 1 byte
-    ///     - hmac: 32 bytes
-    ///     - exp: 8 bytes
-    ///     - user_uuid: 16 bytes
-    ///     - group_uuid: 16 bytes
-    /// - h
-    ///     - parent: 16 bytes
-    ///     - kind: 1 byte (max 128 entities)
-    /// - item:
-    ///     - item: ..
     pub fn delete_req(
-        access_token: &[u8],
         parent_uuid: &[u8; 16],
         kind: u8,
         item_uuid: &[u8; 16],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut buf = BytesMut::new();
-
-        buf.put(&access_token[..]);
 
         buf.put(&parent_uuid[..]);
         buf.put_u8(kind);

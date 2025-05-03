@@ -1,6 +1,6 @@
+use cbwaw::{Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
 use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
-use stewball::cbwaw::{Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 
 use std::collections::BTreeMap;

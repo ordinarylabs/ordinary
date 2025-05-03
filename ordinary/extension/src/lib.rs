@@ -184,7 +184,7 @@ impl Extension {
             "storage_create",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    match storage.create(payload.into()) {
+                    match storage.insert(payload.into()) {
                         Ok(val) => {
                             if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                 return res;

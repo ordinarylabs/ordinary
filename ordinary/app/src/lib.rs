@@ -14,8 +14,9 @@ use axum::http::StatusCode;
 use axum::routing::{get, put};
 
 use bytes::Bytes;
+use cbwaw::{Auth, AuthConfig};
+use cbwaw::{DefaultCipherSuite, OsRng, ServerSetup};
 use gobetween::{Integration, IntegrationConfig};
-use stewball::cbwaw::AuthConfig;
 use stewball::{ArtifactKind, ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
 
@@ -23,12 +24,9 @@ use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
 use startmeup::{Engine, Extension, ExtensionConfig};
 use stencilr::{Template, TemplateConfig};
-use stewball::{Storage, cbwaw::Auth};
+use stewball::Storage;
 
-use stewball::{
-    cbwaw::{DefaultCipherSuite, OsRng, ServerSetup},
-    saferlmdb::{self, EnvBuilder},
-};
+use stewball::saferlmdb::{self, EnvBuilder};
 
 pub(crate) enum TemplateOp {
     Query(u8, Bytes),
@@ -111,7 +109,6 @@ impl App {
             StorageConfig { models: vec![] },
             [0u8; 32], // todo: replace
             env.clone(),
-            auth.clone(),
         )?);
 
         let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);

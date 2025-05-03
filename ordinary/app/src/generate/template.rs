@@ -189,9 +189,10 @@ pub fn generate_template_renderers(
                     let mut str_struct_fill = format!("let fixed = {} {{", &prefix);
 
                     for field in fields {
-                        str_struct_def = format!("{}\n   {}: String,", str_struct_def, field.name);
+                        str_struct_def =
+                            format!("{}\n   {}: &'static str,", str_struct_def, field.name);
                         str_struct_fill = format!(
-                            "{}\n      {}: \"{}\".to_string(),",
+                            "{}\n      {}: \"{}\",",
                             str_struct_fill, field.name, field.value
                         );
                     }

@@ -1973,6 +1973,7 @@ name = "ordinary"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "cbwaw",
  "clap",
  "flume",
  "gobetween",
