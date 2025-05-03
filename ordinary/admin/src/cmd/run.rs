@@ -34,11 +34,11 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         })?;
     }
 
-    // let client_js = std::fs::read("./.ordinary/gen/client/wasm/client.js")?;
-    // let client_wasm = std::fs::read("./.ordinary/gen/client/wasm/client_bg.wasm")?;
+    let client_js = std::fs::read("./.ordinary/gen/client/wasm/client.js")?;
+    let client_wasm = std::fs::read("./.ordinary/gen/client/wasm/client_bg.wasm")?;
 
-    // app_clone.put_asset("wasm/client.js", &client_js)?;
-    // app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
+    app_clone.put_asset("wasm/client.js", &client_js)?;
+    app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
 
     if let Some(extensions) = config.extensions {
         for (i, config) in extensions.iter().enumerate() {
@@ -56,21 +56,21 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // if let Some(templates) = config.templates {
-    //     for (i, config) in templates.iter().enumerate() {
-    //         if i <= 255 {
-    //             let path = Path::new(&format!("./.ordinary/gen/server/{}", &config.name))
-    //                 .join("target/wasm32-wasip1/release/template.wasm");
-    //             let extension_bytes = std::fs::read(path)?;
+    if let Some(templates) = config.templates {
+        for (i, config) in templates.iter().enumerate() {
+            if i <= 255 {
+                let path = Path::new(&format!("./.ordinary/gen/server/{}", &config.name))
+                    .join("target/wasm32-wasip1/release/template.wasm");
+                let extension_bytes = std::fs::read(path)?;
 
-    //             app_clone.put_artifact(
-    //                 i as u8,
-    //                 stewball::ArtifactKind::Template,
-    //                 &extension_bytes,
-    //             )?;
-    //         }
-    //     }
-    // }
+                app_clone.put_artifact(
+                    i as u8,
+                    stewball::ArtifactKind::Template,
+                    &extension_bytes,
+                )?;
+            }
+        }
+    }
 
     let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();
 

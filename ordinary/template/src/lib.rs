@@ -157,14 +157,13 @@ impl Template {
         path: String,
         token: Option<String>,
         params: Option<String>,
-    ) -> Result<Bytes, Box<dyn Error>> {
-        println!("hiya {path}");
+    ) -> Result<(String, Bytes), Box<dyn Error>> {
         // translate into query payload
         let result = self.query(Bytes::new()).await?;
 
         let rendered = self.wasm(&result.to_vec())?;
 
-        Ok(rendered)
+        Ok((self.config.mime.clone(), rendered))
     }
 
     pub fn set_template(&mut self, src: &[u8]) -> Result<(), Box<dyn Error>> {
@@ -182,7 +181,6 @@ impl Template {
         add_to_linker(&mut linker, |s| s)?;
 
         let wasi = WasiCtxBuilder::new().inherit_stdio().build();
-
         let mut store = Store::new(&self.engine, wasi);
 
         let memory_ty = MemoryType::new(1, None);

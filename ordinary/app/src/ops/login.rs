@@ -10,7 +10,7 @@ pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
     match state.auth.login_start(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
-            log::error!("{e}");
+            println!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
@@ -21,7 +21,7 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
     match state.auth.login_finish(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
-            log::error!("{e}");
+            println!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }

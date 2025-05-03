@@ -18,7 +18,7 @@ pub async fn access_get(
     match state.auth.access_get(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
-            log::error!("{e}");
+            println!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
@@ -34,14 +34,14 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
         .extensions_tx
         .send((idx, bytes::Bytes::copy_from_slice(&body[1..]), tx))
     {
-        log::error!("{err}");
+        println!("{err}");
         return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
     }
 
     match rx.await {
         Ok(v) => (StatusCode::OK, v),
         Err(err) => {
-            log::error!("{err}");
+            println!("{err}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }

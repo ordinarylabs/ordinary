@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::IntoResponse;
+use reqwest::header::CONTENT_TYPE;
 
-use crate::TemplateOp;
+use crate::{TemplateOp, TemplateRes};
 
 #[axum::debug_handler]
 pub async fn render(
@@ -21,12 +22,12 @@ pub async fn render(
                 if s.len() > 7 {
                     Some(String::from(&s[7..]))
                 } else {
-                    log::error!("invalid authorization header");
+                    println!("invalid authorization header");
                     None
                 }
             }
             Err(err) => {
-                log::error!("{err}");
+                println!("{err}");
                 None
             }
         },
@@ -49,16 +50,44 @@ pub async fn render(
         ),
         tx,
     )) {
-        log::error!("{err}");
-        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+        println!("{err}");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            [(
+                CONTENT_TYPE,
+                HeaderValue::from_static(mime::APPLICATION_OCTET_STREAM.as_ref()),
+            )],
+            Bytes::new(),
+        );
     }
 
     match rx.await {
-        // add response headers for mime type
-        Ok(v) => (StatusCode::OK, v),
+        Ok(res) => {
+            if let TemplateRes::Render(mime, payload) = res {
+                if let Ok(mime) = HeaderValue::from_str(&mime) {
+                    return (StatusCode::OK, [(CONTENT_TYPE, mime)], payload);
+                }
+            }
+
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [(
+                    CONTENT_TYPE,
+                    HeaderValue::from_static(mime::APPLICATION_OCTET_STREAM.as_ref()),
+                )],
+                Bytes::new(),
+            );
+        }
         Err(err) => {
-            log::error!("{err}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            println!("{err}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [(
+                    CONTENT_TYPE,
+                    HeaderValue::from_static(mime::APPLICATION_OCTET_STREAM.as_ref()),
+                )],
+                Bytes::new(),
+            )
         }
     }
 }
@@ -73,14 +102,20 @@ pub async fn query(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
         TemplateOp::Query(idx, bytes::Bytes::copy_from_slice(&body[..])),
         tx,
     )) {
-        log::error!("{err}");
+        println!("{err}");
         return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
     }
 
     match rx.await {
-        Ok(v) => (StatusCode::OK, v),
+        Ok(res) => {
+            if let TemplateRes::Query(payload) = res {
+                (StatusCode::OK, payload)
+            } else {
+                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            }
+        }
         Err(err) => {
-            log::error!("{err}");
+            println!("{err}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }

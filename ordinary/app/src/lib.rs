@@ -2,6 +2,7 @@ mod ops;
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::Router;
@@ -33,6 +34,13 @@ pub(crate) enum TemplateOp {
     Render(String, String, Option<String>, Option<String>),
 }
 
+pub(crate) enum TemplateRes {
+    Query(Bytes),
+
+    /// matched_path, path, token, params
+    Render(String, Bytes),
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
 
@@ -41,7 +49,7 @@ pub struct App {
     state: Arc<AppState>,
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     extensions_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    templates_rx: flume::Receiver<(TemplateOp, oneshot::Sender<Bytes>)>,
+    templates_rx: flume::Receiver<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -67,7 +75,7 @@ struct AppState {
     storage: Arc<Storage>,
     integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     extensions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    templates_tx: flume::Sender<(TemplateOp, oneshot::Sender<Bytes>)>,
+    templates_tx: flume::Sender<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
 impl App {
@@ -143,6 +151,7 @@ impl App {
                 Some("jpg") | Some("jpeg") => mime::IMAGE_JPEG,
                 Some("pdf") => mime::APPLICATION_PDF,
                 Some("json") => mime::APPLICATION_JSON,
+                Some("wasm") => mime::Mime::from_str("application/wasm")?,
                 _ => return Err("unsupported file type".into()),
             };
 
@@ -183,7 +192,7 @@ impl App {
 
         while let Ok((idx, payload, send_back)) = rx.recv_async().await {
             if idx > max_idx {
-                log::error!("out of range for integrations");
+                println!("out of range for integrations");
             } else {
                 let integration = &integrations[idx as usize];
 
@@ -204,17 +213,17 @@ impl App {
 
         while let Ok((idx, payload, send_back)) = rx.recv_async().await {
             if idx > max_idx {
-                log::error!("out of range for extensions")
+                println!("out of range for extensions")
             } else {
                 let extension = &extensions[idx as usize];
 
                 match extension.execute(&payload.into()) {
                     Ok(result) => {
                         if let Err(err) = send_back.send(result) {
-                            log::error!("{err}")
+                            println!("{err}")
                         }
                     }
-                    Err(err) => log::error!("{err}"),
+                    Err(err) => println!("{err}"),
                 }
             }
         }
@@ -222,7 +231,7 @@ impl App {
 
     async fn templates_task(
         templates: Vec<Template>,
-        rx: flume::Receiver<(TemplateOp, oneshot::Sender<Bytes>)>,
+        rx: flume::Receiver<(TemplateOp, oneshot::Sender<TemplateRes>)>,
     ) {
         let mut templates_by_route = BTreeMap::new();
 
@@ -237,7 +246,10 @@ impl App {
             let res = match opt {
                 TemplateOp::Render(matched_path, path, token, params) => {
                     if let Some(template) = templates_by_route.get(&matched_path) {
-                        template.render(path, token, params).await
+                        match template.render(path, token, params).await {
+                            Ok((mime, res)) => Ok(TemplateRes::Render(mime, res)),
+                            Err(err) => Err(err),
+                        }
                     } else {
                         Err("template does not exist for route".into())
                     }
@@ -247,7 +259,11 @@ impl App {
                         Err("out of range for templates".into())
                     } else {
                         let template = &templates[idx as usize];
-                        template.query(payload).await
+
+                        match template.query(payload).await {
+                            Ok(res) => Ok(TemplateRes::Query(res)),
+                            Err(err) => Err(err),
+                        }
                     }
                 }
             };
@@ -255,10 +271,10 @@ impl App {
             match res {
                 Ok(res) => {
                     if let Err(err) = send_back.send(res) {
-                        log::error!("{err}");
+                        println!("{err}");
                     }
                 }
-                Err(err) => log::error!("{err}"),
+                Err(err) => println!("{err}"),
             }
         }
     }
@@ -287,7 +303,7 @@ impl App {
                 let src = match storage.get_artifact(idx, ArtifactKind::Extension) {
                     Ok(val) => val,
                     Err(err) => {
-                        log::error!("{err}");
+                        println!("{err}");
                         Bytes::new()
                     }
                 };
@@ -313,10 +329,10 @@ impl App {
             for config in template_configs {
                 let storage = self.state.storage.clone();
 
-                let src = match storage.get_artifact(idx, ArtifactKind::Extension) {
+                let src = match storage.get_artifact(idx, ArtifactKind::Template) {
                     Ok(val) => val,
                     Err(err) => {
-                        log::error!("{err}");
+                        println!("{err}");
                         Bytes::new()
                     }
                 };
