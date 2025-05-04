@@ -61,6 +61,7 @@ pub struct AssetsConfig {
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AppConfig {
     pub domain: String,
+    pub auth: AuthConfig,
     pub models: Option<Vec<ModelConfig>>,
     pub integrations: Option<Vec<IntegrationConfig>>,
     pub extensions: Option<Vec<ExtensionConfig>>,
@@ -98,10 +99,7 @@ impl App {
 
         let auth = Arc::new(Auth::new(
             config.domain.clone(),
-            AuthConfig {
-                access_token_lifetime: 60 * 60 * 24,
-                refresh_token_lifetime: 60 * 60 * 24,
-            },
+            config.auth.clone(),
             b"TODO: replace",
             [0u8; 32], // todo: replace
             env.clone(),

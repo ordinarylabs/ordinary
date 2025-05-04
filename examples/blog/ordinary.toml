@@ -1,5 +1,14 @@
 domain = "blog.bizarre.systems"
 
+[auth]
+access_token_lifetime = 86400
+refresh_token_lifetime = 86400
+
+[auth.token]
+fields = [
+    { name = "user_uuid", kind = "Uuid" }
+]
+
 [[models]]
 name = "image"
 fields = [
@@ -10,7 +19,7 @@ fields = [
 name = "user"
 fields = [
     ## field must be indexed in order to be used in a template route
-    { name = "username", kind = "String", indexed = true },
+    { name = "username", kind = "String", indexed = true, unique = { for = "self" } },
 
     { name = "display_name", kind = "String" },
     { name = "public_email", kind = "String" },
@@ -41,7 +50,7 @@ links = [
 name = "post"
 fields = [
     ## field must be indexed in order to be used in a template route
-    { name = "slug", kind = "String", indexed = true },
+    { name = "slug", kind = "String", indexed = true, unique = { for = "owner" } },
 
     { name = "title", kind = "String" },
     { name = "description", kind = "String" },
@@ -146,18 +155,31 @@ mime = "text/html"
 route = "/"
 fields = [
     { Fixed = { fields = [
-        { name = "site_name", value = "Bizarre Blogger" },
+        { name = "site_name", value = "Bizarre Blog" },
         { name = "description", value = "A place for your most unhinged takes." },
         { name = "image_path", value = "assets/numbers.png" },
     ] } },
 ]
 
-# [[templates]]
-# name = "signup"
-# cache = "Static"
-# path = "./templates/signup.html"
-# mime = "text/html"
-# route = "/signup"
+[[templates]]
+name = "signup"
+cache = "Static"
+path = "./templates/signup.html"
+mime = "text/html"
+route = "/signup"
+fields = [
+    { Fixed = { fields = [
+        { name = "site_name", value = "Bizarre Blog" },
+        { name = "description", value = "A place for your most unhinged takes." },
+        { name = "image_path", value = "assets/numbers.png" },
+    ] } },
+]
+actions = [
+    ## callable as a javascript function
+    { Login = { kind = "Function" } },
+    ## a form component that can be placed on the page
+    { Register = { kind = "Form" } },
+]
 
 # [[templates]]
 # name = "user"
@@ -168,7 +190,7 @@ fields = [
 # fields = [
 #     { Fixed = { fields = [
 #         { name = "domain", value = "blog.bizarre.systems" },
-#         { name = "site_name", value = "Bizarre Blogger" },
+#         { name = "site_name", value = "Bizarre Blog" },
 #     ] } },
 #     { Model = { name = "user", fields = [
 #         { name = "username", bind = { Segment = { name = "username" } } },
@@ -198,7 +220,7 @@ fields = [
 # fields = [
 #     { Fixed = { fields = [
 #         { name = "domain", value = "blog.bizarre.systems" },
-#         { name = "site_name", value = "Bizarre Blogger" },
+#         { name = "site_name", value = "Bizarre Blog" },
 #         { name = "current_year", value = "2025" },
 #     ] } },
 #     { Model = { name = "user", fields = [
@@ -231,7 +253,7 @@ fields = [
 # params = ["referral"]
 # fields = [
 #     { Fixed = { fields = [
-#         { name = "site_name", value = "Bizarre Blogger" },
+#         { name = "site_name", value = "Bizarre Blog" },
 #     ] } },
 #     { Model = { name = "post", fields = [
 #         { name = "slug", bind = { Segment = { name = "slug" } } },

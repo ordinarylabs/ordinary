@@ -17,7 +17,7 @@ pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct AuthConfig {
     pub access_token_lifetime: u64,
     pub refresh_token_lifetime: u64,
@@ -257,7 +257,7 @@ impl Auth {
         // todo
     }
 
-    pub fn set_user_claims(&self, username: &[u8], claims: &[u8]) {
+    pub fn set_token_fields(&self, username: &[u8], fields: &[u8]) {
         // todo
     }
 
