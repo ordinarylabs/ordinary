@@ -98,7 +98,10 @@ impl App {
 
         let auth = Arc::new(Auth::new(
             config.domain.clone(),
-            AuthConfig {},
+            AuthConfig {
+                access_token_lifetime: 60 * 60 * 24,
+                refresh_token_lifetime: 60 * 60 * 24,
+            },
             b"TODO: replace",
             [0u8; 32], // todo: replace
             env.clone(),

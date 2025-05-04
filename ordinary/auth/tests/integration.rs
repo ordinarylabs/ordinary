@@ -1,35 +1,10 @@
 use std::sync::Arc;
 
-use cbwaw::{
-    Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup, login, registration,
-};
+use cbwaw::{Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
 use saferlmdb::EnvBuilder;
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
-    let mut rng = OsRng;
-    let setup = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-
-    // registration
-    let (state, message) = registration::client_start(b"asdf1234").unwrap();
-    let message = registration::server_start(&setup, b"sean", &message).unwrap();
-    let message = registration::client_finish(b"asdf1234", &state, &message).unwrap();
-    let password_file = registration::server_finish(&message).unwrap();
-
-    // login
-    let (client_state, message) = login::client_start(b"asdf1234").unwrap();
-    let (server_state, message) =
-        login::server_start(&setup, b"sean", &password_file, &message).unwrap();
-    let (message, session_key) =
-        login::client_finish(b"asdf1234", &client_state, &message).unwrap();
-    let encrypted_token =
-        login::server_finish(&[0u8; 16], &message, &server_state, b"test key").unwrap();
-
-    let token = login::decrypt_token(&encrypted_token, &session_key).unwrap();
-    assert_eq!(token.len(), 57);
-
-    // full
-
     let mut rng = OsRng;
     let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
 
@@ -47,7 +22,10 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     let auth = Arc::new(Auth::new(
         "test.example.com".into(),
-        AuthConfig {},
+        AuthConfig {
+            access_token_lifetime: 60 * 60 * 24,
+            refresh_token_lifetime: 60 * 60 * 24,
+        },
         b"test key",
         [0u8; 32],
         env.clone(),
@@ -76,9 +54,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let res = auth.login_finish(req)?;
 
     let refresh_token = AuthClient::decrypt_token(res, &session_key)?;
-    let _user_uuid: [u8; 16] = refresh_token[41..57].try_into()?;
 
-    assert_eq!(refresh_token.len(), 57);
+    assert_eq!(refresh_token.len(), 48);
 
     Ok(())
 }

@@ -154,50 +154,8 @@ impl AuthClient {
         crate::login::decrypt_token(&response, session_key)
     }
 
-    /// refresh_token.action?group
-    pub fn access_get_req(
-        refresh_token: &[u8],
-        action: u8,
-        group_uuid: Option<&[u8; 16]>,
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let mut buf = BytesMut::with_capacity(if group_uuid.is_some() {
-            57 + 1 + 16
-        } else {
-            57 + 1
-        });
-
-        buf.put(refresh_token);
-        buf.put_u8(action);
-
-        if let Some(group_uuid) = group_uuid {
-            buf.put(&group_uuid[..]);
-        }
-
-        Ok(buf.into())
-    }
-
-    pub fn group_create_req(access_token: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
-        Ok(Bytes::copy_from_slice(access_token))
-    }
-
-    pub fn group_create_res(res: Bytes) -> Result<[u8; 16], Box<dyn std::error::Error>> {
-        let group_uuid: [u8; 16] = res[0..16].try_into()?;
-        Ok(group_uuid)
-    }
-
-    pub fn group_assign_req(
-        access_token: &[u8],
-        uuid: &[u8; 16],
-        permission: u8,
-        add_or_remove: u8,
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let mut buf = BytesMut::with_capacity(73 + 16 + 1 + 1);
-
-        buf.put(access_token);
-        buf.put(&uuid[..]);
-        buf.put_u8(permission);
-        buf.put_u8(add_or_remove);
-
-        Ok(buf.into())
+    /// refresh_token
+    pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
+        Bytes::copy_from_slice(refresh_token)
     }
 }

@@ -121,9 +121,7 @@ pub struct StorageConfig {
 /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
 ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
 ///    
-/// each record takes up at least 33 bytes in the storage DB
-/// and at least 33 bytes in the permissions DB (minimum of one
-/// permission group record for each item in the storage DB).
+/// each record takes up at least 33 bytes for the key in the storage DB
 ///
 /// max set of distinct "kinds" in an instance/app
 /// is 128 (LSB is used for optional cursor flag). a House or Car would

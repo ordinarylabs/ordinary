@@ -111,11 +111,6 @@ enum Commands {
     },
 }
 
-// 1:1 relationship app -> group
-// users get permissions per app
-//
-// group_uuid[0]app_uuid
-// group_uuid[1-]user_uuid
 #[derive(Clone)]
 enum Permission {
     Admin,
@@ -166,8 +161,6 @@ enum UserSubcommands {
     Create {
         username: String,
         password: String,
-        /// has to start assigned to at least one group
-        group: String,
     },
     Add {
         app: String,
@@ -220,11 +213,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         Commands::User { domain, command } => match command {
             UserSubcommands::List => {}
-            UserSubcommands::Create {
-                username,
-                password,
-                group,
-            } => {}
+            UserSubcommands::Create { username, password } => {}
             UserSubcommands::Add { username, app } => {}
             UserSubcommands::Assign {
                 app,

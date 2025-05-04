@@ -96,7 +96,10 @@ impl Admin {
 
         let auth = Arc::new(Auth::new(
             "admin".into(),
-            AuthConfig {},
+            AuthConfig {
+                access_token_lifetime: 60 * 60 * 24,
+                refresh_token_lifetime: 60 * 60 * 24,
+            },
             b"TODO: replace",
             [0u8; 32], // TODO: replace
             env.clone(),

@@ -83,7 +83,8 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
-    let user_uuid: [u8; 16] = refresh_token[41..57].try_into()?;
+
+    assert_eq!(refresh_token.len(), 48);
 
     // todo
 

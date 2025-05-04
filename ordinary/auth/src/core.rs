@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -6,23 +5,23 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, KeyInit},
 };
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
-    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
-    WriteAccessor, WriteTransaction, put,
+    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
 
 pub use opaque_ke::ServerSetup;
 pub use rand::rngs::OsRng;
-use uuid::Uuid;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[derive(Serialize, Deserialize)]
-pub struct AuthConfig {}
+pub struct AuthConfig {
+    pub access_token_lifetime: u64,
+    pub refresh_token_lifetime: u64,
+}
 
 pub struct Auth {
     domain: String,
@@ -35,16 +34,13 @@ pub struct Auth {
     /// DB env
     env: Arc<Environment>,
 
-    /// username -> user_uuid.encrypted_mfa_secret.password_file
-    /// [u8..255] -> [u8; 16],[u8; 20][u8; 16][u8; 24],[u8; 192]
+    /// username -> encrypted_mfa_secret.password_file.claims
+    /// [u8..255] -> [u8; 20][u8; 16][u8; 24],[u8; 192],[u8; ..]
+    /// 252..
     user_db: Arc<Database<'static>>,
 
-    /// (object_uuid | user_uuid).group_id.action -> []
-    /// is DUPSORT, and DUPFIXED
-    group_db: Arc<Database<'static>>,
-
-    /// user_uuid -> state
-    auth_state: Arc<Mutex<BTreeMap<[u8; 16], Vec<u8>>>>,
+    /// username -> state
+    auth_db: Arc<Database<'static>>,
 
     opaque: ServerSetup<crate::DefaultCipherSuite>,
 }
@@ -60,22 +56,16 @@ impl Auth {
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        // todo: gonna need a clean up on this to protect
-        // todo: against syn flood mem leak
-        let auth_state = Arc::new(Mutex::new(BTreeMap::new()));
-
         let user_db = Arc::new(Database::open(
             env.clone(),
             Some("user"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        let group_db = Arc::new(Database::open(
+        let auth_db = Arc::new(Database::open(
             env.clone(),
-            Some("group"),
-            &DatabaseOptions::new(
-                lmdb::db::Flags::DUPSORT | lmdb::db::Flags::DUPFIXED | lmdb::db::Flags::CREATE,
-            ),
+            Some("auth"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
         Ok(Self {
@@ -87,9 +77,8 @@ impl Auth {
 
             env,
             opaque,
-            auth_state,
+            auth_db,
             user_db,
-            group_db,
         })
     }
 
@@ -124,9 +113,6 @@ impl Auth {
 
         let mut password_file = crate::registration::server_finish(&client_finish)?;
 
-        let uuid = Uuid::new_v4();
-        let user_uuid = uuid.as_bytes();
-
         let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
         let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
@@ -137,7 +123,6 @@ impl Auth {
         encrypted_totp_mfa_secret.extend_from_slice(&nonce);
 
         password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
-        password_file.splice(0..0, user_uuid.iter().cloned());
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -183,20 +168,26 @@ impl Auth {
         let username = payload[1..(username_len as usize) + 1].to_vec();
         let client_start = payload[username_len as usize + 1..].to_vec();
 
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
+        let txn = WriteTransaction::new(self.env.clone())?;
 
-        let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
+        let message = {
+            let mut access = txn.access();
 
-        let (state, message) =
-            crate::login::server_start(&self.opaque, &username, &user_record[76..], &client_start)?;
+            let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
-        let user_uuid: [u8; 16] = user_record[0..16].try_into()?;
-        drop(access);
+            let (state, message) = crate::login::server_start(
+                &self.opaque,
+                &username,
+                &user_record[60..],
+                &client_start,
+            )?;
 
-        let mut auth_state = self.auth_state.lock();
-        auth_state.insert(user_uuid, state);
-        drop(auth_state);
+            access.put(&self.auth_db, &username, &state[..], put::Flags::empty())?;
+
+            message
+        };
+
+        txn.commit()?;
 
         Ok(message)
     }
@@ -212,53 +203,50 @@ impl Auth {
         let mfa_code_bytes = &bytes[(username_len as usize) + 1..(username_len as usize) + 7];
         let client_finish = bytes[username_len as usize + 7..].to_vec();
 
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
+        let txn = WriteTransaction::new(self.env.clone())?;
 
-        let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
+        let refresh_token = {
+            let mut access = txn.access();
 
-        let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+            let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
-        let nonce = XNonce::from_slice(&user_record[52..76]);
-        let mfa_secret = cipher.decrypt(nonce, &user_record[16..52]).unwrap();
+            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
 
-        let mfa_code = TOTP::new(
-            // !! choosing to be fine with SHA1 for now
-            // !! because many of the major MFA authenticator
-            // !! apps don't support SHA256 or SHA512
-            Algorithm::SHA1,
-            6,
-            1,
-            30,
-            Secret::Raw(mfa_secret).to_bytes().unwrap(),
-            Some(self.domain.clone()),
-            std::str::from_utf8(&username)?.to_string(),
-        )?
-        .generate_current()?;
+            let nonce = XNonce::from_slice(&user_record[36..60]);
+            let mfa_secret = cipher.decrypt(nonce, &user_record[0..36]).unwrap();
 
-        if mfa_code.as_bytes() != mfa_code_bytes {
-            return Err("mfa codes do not match".into());
-        }
+            let mfa_code = TOTP::new(
+                // !! choosing to be fine with SHA1 for now
+                // !! because many of the major MFA authenticator
+                // !! apps don't support SHA256 or SHA512
+                Algorithm::SHA1,
+                6,
+                1,
+                30,
+                Secret::Raw(mfa_secret).to_bytes().unwrap(),
+                Some(self.domain.clone()),
+                std::str::from_utf8(&username)?.to_string(),
+            )?
+            .generate_current()?;
 
-        let user_uuid: [u8; 16] = user_record[0..16].try_into()?;
-        drop(access);
+            if mfa_code.as_bytes() != mfa_code_bytes {
+                return Err("mfa codes do not match".into());
+            }
 
-        let mut auth_state = self.auth_state.lock();
+            let server_start: &[u8] = access.get(&self.auth_db.clone(), &username)?;
 
-        if let Some(server_start) = auth_state.get(&user_uuid) {
-            let refresh_token = crate::login::server_finish(
-                &user_uuid,
-                &client_finish,
-                &server_start,
-                self.token_hmac_key,
-            )?;
-            auth_state.remove(&user_uuid);
-            drop(auth_state);
+            let refresh_token = self.generate_refresh_token(&username)?;
 
-            return Ok(refresh_token);
-        }
+            let encrypted_refresh_token =
+                crate::login::server_finish(&refresh_token[..], &client_finish, &server_start)?;
 
-        Ok(Bytes::new())
+            access.del_key(&self.auth_db, &username)?;
+
+            encrypted_refresh_token
+        };
+
+        txn.commit()?;
+        return Ok(refresh_token);
     }
 
     pub fn reset_password_start() {
@@ -269,178 +257,52 @@ impl Auth {
         // todo
     }
 
-    pub fn access_get(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let with_group = match payload.len() {
-            74 => true,
-            58 => false,
-            _ => return Err("invalid access token".into()),
-        };
-
-        let user_uuid = self.verify_token_without_group(0, &payload[..57])?;
-        let action = payload[57];
-
-        // todo: convert this to all be fixed 33 byte array creation/assignment
-
-        if with_group {
-            let mut group_check = Vec::with_capacity(33);
-            group_check.extend_from_slice(&user_uuid[..]);
-
-            let group_uuid: [u8; 16] = payload[58..74].try_into()?;
-
-            group_check.extend_from_slice(&group_uuid[..]);
-            group_check.push(action);
-
-            let txn = ReadTransaction::new(self.env.clone())?;
-            let access = txn.access();
-
-            access.get::<[u8], [u8]>(&self.group_db.clone(), &group_check)?;
-
-            self.gen_token_with_group(action, &user_uuid, &group_uuid)
-        } else {
-            self.gen_token_without_group(action, &user_uuid)
-        }
+    pub fn set_user_claims(&self, username: &[u8], claims: &[u8]) {
+        // todo
     }
 
-    pub fn group_create(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let len = payload.len();
+    pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let username = self.verify_refresh_token(&refresh_token[..])?;
 
-        if len < 57 {
-            return Err("req does not include access token".into());
-        }
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
 
-        let user_uuid = self.verify_token_without_group(3, &payload[0..57])?;
+        let user_record: &[u8] = access.get(&self.user_db.clone(), &username[..])?;
 
-        let uuid = Uuid::new_v4();
-        let group_uuid = uuid.as_bytes();
-
-        let mut rule: [u8; 33] = [0u8; 33];
-
-        rule[0..16].copy_from_slice(&user_uuid[..]);
-        rule[16..32].copy_from_slice(&group_uuid[..]);
-        // read/write
-        rule[32] = 0;
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-            access.put::<[u8; 33], [u8]>(&self.group_db, &rule, &[], put::Flags::empty())?;
-        }
-
-        txn.commit()?;
-
-        Ok(Bytes::copy_from_slice(group_uuid))
+        self.generate_access_token(&user_record[252..])
     }
 
-    pub fn group_assign(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let len = payload.len();
-
-        if len < 73 {
-            return Err("req does not include access token".into());
-        }
-
-        let (user_uuid, group_uuid) = self.verify_token_with_group(0, &payload[0..73])?;
-
-        let mut check: [u8; 33] = [0u8; 33];
-
-        check[0..16].copy_from_slice(&user_uuid[..]);
-        check[16..32].copy_from_slice(&group_uuid[..]);
-        check[32] = 0;
-
-        let mut rule: [u8; 33] = [0u8; 33];
-
-        rule[0..16].copy_from_slice(&payload[73..89]);
-        rule[16..32].copy_from_slice(&group_uuid[..]);
-        rule[32] = payload[89];
-
-        let add_or_remove = payload[90];
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-
-            // checks if you have write access for this group
-            access.get::<[u8; 33], [u8]>(&self.group_db.clone(), &check)?;
-
-            if add_or_remove == 0 {
-                access.put::<[u8; 33], [u8]>(&self.group_db, &rule, &[], put::Flags::empty())?;
-            } else {
-                access.del_key(&self.group_db, &rule)?;
-            }
-        }
-
-        txn.commit()?;
-
-        Ok(Bytes::new())
+    fn generate_access_token(&self, payload: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
+        crate::token::generate(
+            payload,
+            self.config.access_token_lifetime,
+            self.token_hmac_key,
+        )
     }
 
-    pub fn group_check_w(
+    /// returns payload as bytes
+    pub fn verify_access_token<'a>(
         &self,
-        access: &WriteAccessor<'_>,
-        check: &[u8; 33],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        access.get::<[u8; 33], [u8]>(&self.group_db.clone(), check)?;
-        Ok(())
+        token: &'a [u8],
+    ) -> Result<&'a [u8], Box<dyn std::error::Error>> {
+        let payload: &'a [u8] = crate::token::verify(token, self.token_hmac_key)?;
+        Ok(payload)
     }
 
-    pub fn group_check_c(
-        &self,
-        access: &ConstAccessor<'_>,
-        check: &[u8; 33],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        access.get::<[u8; 33], [u8]>(&self.group_db.clone(), check)?;
-        Ok(())
+    fn generate_refresh_token(&self, username: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
+        crate::token::generate(
+            username,
+            self.config.refresh_token_lifetime,
+            self.token_hmac_key,
+        )
     }
 
-    pub fn group_put_rule(
+    /// returns username as bytes
+    pub fn verify_refresh_token<'a>(
         &self,
-        access: &mut WriteAccessor<'_>,
-        rule: &[u8; 33],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        access.put::<[u8; 33], [u8]>(&self.group_db, rule, &[], put::Flags::empty())?;
-        Ok(())
-    }
-
-    pub fn group_del_rule(
-        &self,
-        access: &mut WriteAccessor<'_>,
-        rule: &[u8; 33],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        access.del_key(&self.group_db, rule)?;
-        Ok(())
-    }
-
-    pub fn gen_token_with_group(
-        &self,
-        action: u8,
-        user_uuid: &[u8; 16],
-        group_uuid: &[u8; 16],
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        crate::token::gen_with_group(action, user_uuid, group_uuid, self.token_hmac_key)
-    }
-
-    pub fn verify_token_with_group(
-        &self,
-        action: u8,
-        token: &[u8],
-    ) -> Result<([u8; 16], [u8; 16]), Box<dyn std::error::Error>> {
-        crate::token::verify_with_group(action, token, self.token_hmac_key)
-    }
-
-    pub fn gen_token_without_group(
-        &self,
-        action: u8,
-        user_uuid: &[u8; 16],
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        crate::token::gen_without_group(action, user_uuid, self.token_hmac_key)
-    }
-
-    pub fn verify_token_without_group(
-        &self,
-        action: u8,
-        token: &[u8],
-    ) -> Result<[u8; 16], Box<dyn std::error::Error>> {
-        crate::token::verify_without_group(action, token, self.token_hmac_key)
+        token: &'a [u8],
+    ) -> Result<&'a [u8], Box<dyn std::error::Error>> {
+        let username: &'a [u8] = crate::token::verify(token, self.token_hmac_key)?;
+        Ok(username)
     }
 }

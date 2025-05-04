@@ -13,7 +13,7 @@ use opaque_ke::{
 };
 use rand::rngs::OsRng;
 
-use crate::{DefaultCipherSuite, token};
+use crate::DefaultCipherSuite;
 
 /// (state, message)
 pub fn server_start(
@@ -43,18 +43,15 @@ pub fn server_start(
 
 /// encrypted token
 pub fn server_finish(
-    user_id: &[u8; 16],
+    token: &[u8],
     client_finish: &[u8],
     server_start: &[u8],
-    key: &[u8],
 ) -> Result<Bytes, Box<dyn std::error::Error>> {
     let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start).unwrap();
 
     let finish_result = start_state
         .finish(CredentialFinalization::deserialize(client_finish).unwrap())
         .unwrap();
-
-    let token = token::gen_without_group(0, user_id, key).unwrap();
 
     let mut key = [0u8; 32];
 
