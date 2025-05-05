@@ -74,37 +74,19 @@ pub fn registration_finish_req(
 }
 
 #[wasm_bindgen]
-pub struct MfaQrCode {
-    mfa_code: String,
-    qr_code: String,
-}
-
-#[wasm_bindgen]
-impl MfaQrCode {
-    #[wasm_bindgen(getter)]
-    pub fn mfa_code(&self) -> String {
-        self.mfa_code.clone()
-    }
-    #[wasm_bindgen(getter)]
-    pub fn qr_code(&self) -> String {
-        self.qr_code.clone()
-    }
-}
-
-#[wasm_bindgen]
 pub fn decrypt_totp_mfa(
     response: Vec<u8>,
     private_key: Vec<u8>,
     app_name: String,
     username: String,
-) -> Result<MfaQrCode, String> {
+) -> Result<String, String> {
     let private_key: [u8; 32] = match private_key.try_into() {
         Ok(key) => key,
         Err(_) => return Err("private key is not 32 bytes".into()),
     };
 
-    match AuthClient::decrypt_totp_mfa(Bytes::from(response), private_key, app_name, username) {
-        Ok((mfa_code, qr_code)) => Ok(MfaQrCode { mfa_code, qr_code }),
+    match AuthClient::decrypt_totp_mfa_qr(Bytes::from(response), private_key, app_name, username) {
+        Ok(qr_code) => Ok(qr_code),
         Err(err) => Err(err.to_string()),
     }
 }

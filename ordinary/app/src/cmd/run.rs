@@ -1,6 +1,6 @@
 use std::{path::Path, sync::Arc};
 
-use crate::{App, AppConfig};
+use crate::{App, AppConfig, utils::traverse};
 use tokio::net::TcpListener;
 
 pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {

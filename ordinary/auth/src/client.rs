@@ -65,12 +65,12 @@ impl AuthClient {
         Ok((private_key, buf.into()))
     }
 
-    pub fn decrypt_totp_mfa(
+    fn decrypt_totp_mfa(
         response: Bytes,
         private_key: [u8; 32],
         app_name: String,
         username: String,
-    ) -> Result<(String, String), Box<dyn std::error::Error>> {
+    ) -> Result<TOTP, Box<dyn std::error::Error>> {
         let static_secret = StaticSecret::from(private_key);
         let public_key_bytes: [u8; 32] = response[60..92].try_into()?;
         let public_key = PublicKey::from(public_key_bytes);
@@ -80,7 +80,10 @@ impl AuthClient {
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
 
         let nonce = XNonce::from_slice(&response[36..60]);
-        let secret = cipher.decrypt(nonce, &response[0..36]).unwrap();
+        let secret = match cipher.decrypt(nonce, &response[0..36]) {
+            Ok(secret) => secret,
+            Err(err) => return Err(err.to_string().into()),
+        };
 
         let totp = TOTP::new(
             Algorithm::SHA1,
@@ -92,10 +95,29 @@ impl AuthClient {
             username,
         )?;
 
-        let mfa_code = totp.generate_current()?;
-        let qr_code = totp.get_qr_base64()?;
+        Ok(totp)
+    }
 
-        Ok((mfa_code, qr_code))
+    pub fn decrypt_totp_mfa_code(
+        response: Bytes,
+        private_key: [u8; 32],
+        app_name: String,
+        username: String,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, username)?;
+        let code = totp.generate_current()?;
+        Ok(code)
+    }
+
+    pub fn decrypt_totp_mfa_qr(
+        response: Bytes,
+        private_key: [u8; 32],
+        app_name: String,
+        username: String,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, username)?;
+        let code = totp.get_qr_base64()?;
+        Ok(code)
     }
 
     /// username_len.username.client_start

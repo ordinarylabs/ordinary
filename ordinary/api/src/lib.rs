@@ -63,7 +63,7 @@ impl Admin {
         )?;
         let reg_finish_res = admin.auth.registration_finish(reg_finish_req)?;
 
-        let (_, qr_code) = AuthClient::decrypt_totp_mfa(
+        let qr_code = AuthClient::decrypt_totp_mfa_qr(
             reg_finish_res,
             private_key,
             env_name.clone(),

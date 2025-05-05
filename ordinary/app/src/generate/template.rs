@@ -192,7 +192,7 @@ pub fn generate_template_renderers(
                         str_struct_def =
                             format!("{}\n   {}: &'static str,", str_struct_def, field.name);
                         str_struct_fill = format!(
-                            "{}\n      {}: \"{}\",",
+                            "{}\n      {}: r#\"{}\"#,",
                             str_struct_fill, field.name, field.value
                         );
                     }

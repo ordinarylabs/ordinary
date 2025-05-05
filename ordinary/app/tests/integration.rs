@@ -58,7 +58,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .bytes()
         .await?;
 
-    let (mfa_code, _) = AuthClient::decrypt_totp_mfa(
+    let mfa_code = AuthClient::decrypt_totp_mfa_code(
         reg_finish_res,
         private_key,
         "test".into(),

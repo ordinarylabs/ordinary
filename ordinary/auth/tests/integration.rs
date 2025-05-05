@@ -41,8 +41,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         AuthClient::registration_finish_req(b"username", b"password", &state, &res)?;
     let res = auth.registration_finish(req)?;
 
-    let (mfa_code, _) =
-        AuthClient::decrypt_totp_mfa(res, private_key, "test".into(), "username".into())?;
+    let mfa_code =
+        AuthClient::decrypt_totp_mfa_code(res, private_key, "test".into(), "username".into())?;
 
     // login start
     let (state, req) = AuthClient::login_start_req(b"username", b"password")?;

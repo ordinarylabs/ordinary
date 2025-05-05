@@ -1,6 +1,9 @@
 use std::{collections::BTreeMap, fs::File, io::Write, path::Path};
 
-use crate::AppConfig;
+use crate::{AppConfig, generate::extension::generate_extension_callers};
+
+const BASE_CLIENT: &'static str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/client.rs"));
 
 pub fn build(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
@@ -10,7 +13,7 @@ pub fn build(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let config_str = std::fs::read_to_string("./ordinary.toml")?;
     let config: AppConfig = toml::from_str(&config_str).unwrap();
 
-    if let Some(extensions) = config.extensions {
+    if let Some(extensions) = config.extensions.clone() {
         for config in extensions {
             let path = project_dir.join(config.dir_path);
             std::env::set_current_dir(path)?;
@@ -50,11 +53,13 @@ pub fn build(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let mut client_file = r#"/// generated
+    let mut client_file = format!(
+        r#"/// generated
 use askama::Template;
-use wasm_bindgen::prelude::*;
-"#
-    .to_string();
+{}
+"#,
+        BASE_CLIENT
+    );
 
     if let Some(templates) = config.templates {
         for template_config in templates {
@@ -182,6 +187,8 @@ edition = "2024"
 [dependencies]
 wasm-bindgen = "0.2.100"
 askama = "0.13.1"
+cbwaw = {{ version = "0.3.3", default-features = false, features = ["client"] }}
+bytes = "1.7.2"
 
 [dependencies.getrandom02] 
 package = "getrandom"
@@ -228,6 +235,19 @@ dirs = ["../templates"]
         .output()?;
 
     std::env::set_current_dir(&project_dir)?;
+
+    let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
+
+    let append_js = if let Some(extensions) = config.extensions {
+        generate_extension_callers(extensions.clone())
+    } else {
+        generate_extension_callers(vec![])
+    };
+
+    let final_js = format!("{}\n{}", client_js, append_js);
+
+    let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
+    client_js_file.write_all(final_js.as_bytes())?;
 
     Ok(())
 }
