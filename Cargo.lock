@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "cbwaw"
-version = "0.3.0"
+version = "0.3.3"
 dependencies = [
  "argon2",
  "blake2",
@@ -4145,6 +4145,10 @@ dependencies = [
  "thiserror 1.0.69",
  "wast 35.0.2",
 ]
+
+[[package]]
+name = "workit"
+version = "0.0.0"
 
 [[package]]
 name = "write16"

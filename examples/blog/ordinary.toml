@@ -118,6 +118,18 @@ access = [
 ]
 
 [[extensions]]
+name = "save_post"
+lang = "Rust"
+dir_path = "./extensions/save_post"
+accepts = [
+    { name = "post_id", kind = "Uuid" },
+]
+returns = []
+access = [
+    { Model = { name = "user", ops = ["AddLink"] } }
+]
+
+[[extensions]]
 name = "new_comment"
 lang = "Rust"
 dir_path = "./extensions/new_comment"
@@ -174,12 +186,6 @@ fields = [
         { name = "image_path", value = "assets/numbers.png" },
     ] } },
 ]
-actions = [
-    ## callable as a javascript function
-    { Login = { kind = "Function" } },
-    ## a form component that can be placed on the page
-    { Register = { kind = "Form" } },
-]
 
 # [[templates]]
 # name = "user"
@@ -206,9 +212,6 @@ actions = [
 #         ] },
 #         { name = "comments", fields = [] },
 #     ] } }
-# ]
-# actions = [
-#     { Extension = { name = "new_post" } },
 # ]
 
 # [[templates]]
@@ -240,9 +243,6 @@ actions = [
 #         ] }
 #     ] } }
 # ]
-# actions = [
-#     { Extension = { name = "new_post" } },
-# ]
 
 # [[templates]]
 # name = "post"
@@ -256,6 +256,8 @@ actions = [
 #         { name = "site_name", value = "Bizarre Blog" },
 #     ] } },
 #     { Model = { name = "post", fields = [
+#         ## every model has an id even if not defined explicitly
+#         { name = "id", as_arg = "post_id" },
 #         { name = "slug", bind = { Segment = { name = "slug" } } },
 
 #         { name = "title" },
@@ -284,8 +286,4 @@ actions = [
 #         { name = "display_name" },
 #         { name = "username", bind = { Param = { name = "referral" } } },
 #     ] } },
-# ]
-# actions = [
-#     { Extension = { name = "edit_post" } },
-#     { Extension = { name = "new_comment" } }
 # ]

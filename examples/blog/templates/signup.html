@@ -15,55 +15,37 @@
     <meta property="og:url" content="/signup" />
     <meta property="og:site_name" content="{{ fixed.site_name }}" />
 
-    <!-- 
-    all of this should eventually be extracted out into a web component
-    that can just be included on the page as the <registration></registration> 
-    or <login></login> components.
-
-    this is just iterative progress toward a more consumable surface area.
-    -->
-
     <script type="module" defer>
-        import init, { 
-            register_start_req, 
-            register_finish_req, 
-            login_start_req, 
-            login_finish_req 
-        } from "/assets/wasm/client.js";
+        import init, * as client from '/assets/wasm/client.js';
 
-        const registrationForm = document.getElementById("register");
-        const mfaConfirmForm = document.getElementById("mfa-confirm");
-        const loginForm = document.getElementById("login");
-
-        const switchToSignIn = document.getElementById("switch-to-sign-in");
-        const switchToRegistration = document.getElementById("switch-to-registration");
-
-        switchToSignIn.addEventListener('click', () => {
-
-        });
-
-        switchToRegistration.addEventListener('click', () => {
-
-        });
+        const registerForm = document.getElementById('register-form');
+        const mfaConfirm = document.getElementById('mfa-confirm');
 
         (async () => {
             await init();
-
-            registrationForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-
-            });
-
-            mfaConfirmForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-
-            });
-
-            loginForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-
+            
+            client.setupLoginForm();
+            client.setupRegisterForm('{{ fixed.site_name }}', () => {
+                registerForm.classList.add('hidden');
+                mfaConfirm.classList.remove('hidden');
             });
         })();
+        
+        const signInSection = document.getElementById('signin');
+        const registrationSection = document.getElementById('registration');
+
+        const switchToSignIn = document.getElementById('switch-to-sign-in');
+        const switchToRegistration = document.getElementById('switch-to-registration');
+
+        switchToSignIn.addEventListener('click', () => {
+            signInSection.classList.remove('hidden');
+            registrationSection.classList.add('hidden');
+        });
+        
+        switchToRegistration.addEventListener('click', () => {            
+            signInSection.classList.add('hidden');
+            registrationSection.classList.remove('hidden');
+        });
     </script>
 
     <style>
@@ -78,49 +60,45 @@
         <a href="/">{{ fixed.site_name }}</a>
     </header>
     <main>
-        <form id="register">
-            <label for="username">username:</label>
-            <input id="username" type="text">
-            <br>
-            <br>
-            <label for="password">password:</label>
-            <input id="password" type="password">
-            <br>
-            <br>
-            <button type="submit">submit</button>
-        </form>
+        <section id="registration">
+            <form id="register-form">
+                <label for="register-username">username:</label>
+                <input id="register-username" type="text">
+                <label for="register-password">password:</label>
+                <input id="register-password" type="password">
+                <button type="submit">submit</button>
+            </form>
+            
+            <div id="mfa-confirm" class="hidden">
+                <img id="register-qr-code" alt="mfa-qr-code" />
+                
+                <form id="register-mfa-confirm-form">
+                    <label for="register-mfa-code">MFA code:</label>
+                    <input id="register-mfa-code" type="text">
+                    <button type="submit">submit</button>
+                </form>
+            </div>
 
-        <form id="mfa-confirm" class="hidden">
-            <label for="mfa-code">MFA code:</label>
-            <input id="mfa-code" type="text">
-            <br>
-            <br>
-            <button type="submit">submit</button>
-        </form>
+            <div id="have-an-account">
+                already have an account? <button id="switch-to-sign-in">sign in, instead!</button>
+            </div>
+        </section>
 
-        <div id="have-an-account">
-            already have an account? <button id="switch-to-sign-in">sign in, instead!</button>
-        </div>
-
-        <form id="login" class="hidden">
-            <label for="username">username:</label>
-            <input id="username" type="text">
-            <br>
-            <br>
-            <label for="password">password:</label>
-            <input id="password" type="password">
-            <br>
-            <br>
-            <label for="mfa-code">MFA code:</label>
-            <input id="mfa-code" type="text">
-            <br>
-            <br>
-            <button type="submit">submit</button>
-        </form>
-
-        <div id="no-account" class="hidden">
-            don't have an account? <button id="switch-to-registration">make one, instead!</button>
-        </div>
+        <section id="signin" class="hidden">
+            <form id="login-form">
+                <label for="login-username">username:</label>
+                <input id="login-username" type="text">
+                <label for="login-password">password:</label>
+                <input id="login-password" type="password">
+                <label for="login-mfa-code">MFA code:</label>
+                <input id="login-mfa-code" type="text">
+                <button type="submit">submit</button>
+            </form>
+    
+            <div id="no-account">
+                don't have an account? <button id="switch-to-registration">make one, instead!</button>
+            </div>
+        </section>
     </main>
     <footer></footer>
 </body>
