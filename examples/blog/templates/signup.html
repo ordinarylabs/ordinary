@@ -16,7 +16,7 @@
     <meta property="og:site_name" content="{{ fixed.site_name }}" />
 
     <script type="module" defer>
-        import init, * as client from '/assets/wasm/client.js';
+        import init, { setupLoginForm, setupRegisterForm } from '/assets/wasm/client.js';
 
         const registerForm = document.getElementById('register-form');
         const mfaConfirm = document.getElementById('mfa-confirm');
@@ -24,8 +24,8 @@
         (async () => {
             await init();
             
-            client.setupLoginForm();
-            client.setupRegisterForm(
+            setupLoginForm(() => location.replace('/'));
+            setupRegisterForm(
                 '{{ fixed.site_name }}', 
                 () => {
                     registerForm.classList.add('hidden');
