@@ -28,7 +28,7 @@ export async function login(
 }
 
 /// todo list the elements that need to be on the page
-export function setupLoginForm() {
+export function setupLoginForm(onLoginComplete) {
     const loginForm = document.getElementById('login-form');
 
     loginForm.addEventListener('submit', async (e) => {
@@ -40,6 +40,7 @@ export function setupLoginForm() {
 
         try {
             await login(username, password, mfa_code);
+            onLoginComplete();
         } catch (err) {
             console.error(err);
         }
