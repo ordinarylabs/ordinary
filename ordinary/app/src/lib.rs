@@ -85,7 +85,9 @@ impl App {
         let mut rng = OsRng;
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
 
-        std::fs::create_dir_all("./.ordinary/store")?;
+        let store_path = format!("./.ordinary/{}", config.domain);
+
+        std::fs::create_dir_all(&store_path)?;
 
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
@@ -93,7 +95,7 @@ impl App {
             env_builder.set_mapsize(10485760).unwrap();
             env_builder.set_maxdbs(7).unwrap();
             env_builder
-                .open("./.ordinary/store", saferlmdb::open::Flags::empty(), 0o600)
+                .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
         });
 

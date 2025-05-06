@@ -79,11 +79,11 @@ export async function confirm_mfa(
     password,
     mfa_code,
 ) {
-    login(username, password, mfa_code);
+    await login(username, password, mfa_code);
 }
 
 /// todo list the elements that need to be on the page
-export function setupRegisterForm(app_name, onMfa) {
+export function setupRegisterForm(app_name, onRegComplete, onMFAConfirm) {
     const registrationForm = document.getElementById('register-form');
     const qrCodeImg = document.getElementById('register-qr-code');
     const mfaConfirmForm = document.getElementById('register-mfa-confirm-form');
@@ -96,7 +96,7 @@ export function setupRegisterForm(app_name, onMfa) {
 
         try {
             qrCodeImg.src = `data:image/png;base64, ${await register(username, password, app_name)}`;
-            onMfa();
+            onRegComplete();
         } catch (err) {
             console.error(err);
         }
@@ -111,7 +111,7 @@ export function setupRegisterForm(app_name, onMfa) {
     
         try {
             await confirm_mfa(username, password, mfa_code);
-            location.replace('/');
+            onMFAConfirm();
         } catch (err) {
             console.error(err);
         }

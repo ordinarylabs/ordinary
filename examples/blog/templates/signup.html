@@ -25,10 +25,14 @@
             await init();
             
             client.setupLoginForm();
-            client.setupRegisterForm('{{ fixed.site_name }}', () => {
-                registerForm.classList.add('hidden');
-                mfaConfirm.classList.remove('hidden');
-            });
+            client.setupRegisterForm(
+                '{{ fixed.site_name }}', 
+                () => {
+                    registerForm.classList.add('hidden');
+                    mfaConfirm.classList.remove('hidden');
+                },
+                () => location.replace('/'),
+            );
         })();
         
         const signInSection = document.getElementById('signin');
