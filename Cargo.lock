@@ -389,6 +389,9 @@ dependencies = [
  "blake2",
  "bytes",
  "chacha20poly1305",
+ "flume",
+ "notatype",
+ "oneshot",
  "opaque-ke",
  "parking_lot",
  "rand 0.8.5",
@@ -1189,6 +1192,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "flexbuffers",
+ "notatype",
  "prost",
  "prost-types",
  "reqwest",
@@ -1843,6 +1847,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "notatype"
+version = "0.0.0"
+dependencies = [
+ "flexbuffers",
+ "heck",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1981,6 +1995,7 @@ dependencies = [
  "insightful",
  "log",
  "mime",
+ "notatype",
  "parking_lot",
  "reqwest",
  "serde",
@@ -2676,10 +2691,10 @@ dependencies = [
  "insightful",
  "log",
  "mime",
+ "notatype",
  "oneshot",
  "parking_lot",
  "rand 0.8.5",
- "rayon",
  "reqwest",
  "serde",
  "serde_json",
@@ -2747,6 +2762,7 @@ dependencies = [
  "bytes",
  "flume",
  "gobetween",
+ "notatype",
  "oneshot",
  "parking_lot",
  "reqwest",
@@ -2779,6 +2795,7 @@ dependencies = [
  "cbwaw",
  "flexbuffers",
  "heck",
+ "notatype",
  "opaque-ke",
  "parking_lot",
  "saferlmdb",

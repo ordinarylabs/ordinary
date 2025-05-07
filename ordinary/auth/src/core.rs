@@ -5,6 +5,7 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, KeyInit},
 };
+use notatype::Kind;
 use serde::{Deserialize, Serialize};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
@@ -18,9 +19,37 @@ pub use rand::rngs::OsRng;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[derive(Serialize, Deserialize, Clone)]
+pub struct RefreshToken {
+    pub lifetime: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct AccessToken {
+    pub lifetime: u64,
+    pub definition: Kind,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub enum SideEffectAction {
+    SetTokenFields,
+    None,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub enum SideEffect {
+    Extension {
+        name: String,
+        action: SideEffectAction,
+        idx: Option<u8>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 pub struct AuthConfig {
-    pub access_token_lifetime: u64,
-    pub refresh_token_lifetime: u64,
+    pub refresh_token: RefreshToken,
+    pub access_token: AccessToken,
+
+    pub on_register: Vec<SideEffect>,
 }
 
 pub struct Auth {
@@ -34,7 +63,7 @@ pub struct Auth {
     /// DB env
     env: Arc<Environment>,
 
-    /// username -> encrypted_mfa_secret.password_file.claims
+    /// username -> encrypted_mfa_secret.password_file.token_fields
     /// [u8..255] -> [u8; 20][u8; 16][u8; 24],[u8; 192],[u8; ..]
     /// 252..
     user_db: Arc<Database<'static>>,
@@ -43,6 +72,8 @@ pub struct Auth {
     auth_db: Arc<Database<'static>>,
 
     opaque: ServerSetup<crate::DefaultCipherSuite>,
+
+    extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 impl Auth {
@@ -55,6 +86,8 @@ impl Auth {
 
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
+
+        extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let user_db = Arc::new(Database::open(
             env.clone(),
@@ -79,6 +112,8 @@ impl Auth {
             opaque,
             auth_db,
             user_db,
+
+            extensions_caller,
         })
     }
 
@@ -105,11 +140,11 @@ impl Auth {
             return Err("invalid format".into());
         }
 
-        let username = payload[1..(username_len as usize) + 1].to_vec();
+        let username = &payload[1..(username_len as usize) + 1];
         let public_key: [u8; 32] =
             payload[(username_len as usize) + 1..(username_len as usize) + 33].try_into()?;
 
-        let client_finish = payload[username_len as usize + 33..].to_vec();
+        let client_finish = &payload[username_len as usize + 33..];
 
         let mut password_file = crate::registration::server_finish(&client_finish)?;
 
@@ -117,6 +152,15 @@ impl Auth {
 
         let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        if access.get::<[u8], [u8]>(&self.user_db, username).is_ok() {
+            return Err("username already registered".into());
+        }
+
+        drop(access);
 
         let mut encrypted_totp_mfa_secret =
             cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
@@ -129,17 +173,41 @@ impl Auth {
         {
             let mut access = txn.access();
 
-            // TODO: check to see if username already exists
-
             access.put(
                 &self.user_db,
-                &username,
+                &username[..],
                 &password_file,
                 put::Flags::empty(),
             )?;
         }
 
         txn.commit()?;
+
+        for side_effect in self.config.on_register.clone() {
+            match side_effect {
+                SideEffect::Extension {
+                    name: _,
+                    idx,
+                    action,
+                } => {
+                    if let Some(idx) = idx {
+                        let (tx, rx) = oneshot::channel();
+
+                        self.extensions_caller
+                            .send((idx, Bytes::copy_from_slice(username), tx))?;
+
+                        let result = rx.recv()?;
+
+                        match action {
+                            SideEffectAction::None => {}
+                            SideEffectAction::SetTokenFields => {
+                                // todo: put this to user's token fields
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         let public_key = PublicKey::from(public_key);
         let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
@@ -275,7 +343,7 @@ impl Auth {
     fn generate_access_token(&self, payload: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
         crate::token::generate(
             payload,
-            self.config.access_token_lifetime,
+            self.config.access_token.lifetime,
             self.token_hmac_key,
         )
     }
@@ -292,7 +360,7 @@ impl Auth {
     fn generate_refresh_token(&self, username: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
         crate::token::generate(
             username,
-            self.config.refresh_token_lifetime,
+            self.config.refresh_token.lifetime,
             self.token_hmac_key,
         )
     }

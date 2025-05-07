@@ -1,6 +1,6 @@
 # Obfuscation
 
-Obfuscation mechanism engine for Ordinary Framework.
+Obfuscation mechanism for Ordinary Framework.
 
 ## Configuration
 

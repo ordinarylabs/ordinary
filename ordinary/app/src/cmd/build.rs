@@ -200,6 +200,12 @@ package = "getrandom"
 version = "0.3.2"
 features = ["wasm_js"]
 
+[profile.release]
+strip = true
+lto = true
+opt-level = 'z'
+codegen-units = 1
+
 [lib]
 crate-type = ["cdylib", "rlib"]
                     "#

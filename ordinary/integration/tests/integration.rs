@@ -1,4 +1,5 @@
-use gobetween::{Integration, IntegrationConfig, IntegrationKind, PropertyKind};
+use gobetween::{Integration, IntegrationConfig, IntegrationKind};
+use notatype::Kind;
 
 #[tokio::test]
 async fn all() -> Result<(), Box<dyn std::error::Error>> {
@@ -9,10 +10,13 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
             headers: vec![],
         },
         endpoint: "https://jsonplaceholder.typicode.com/todos/1".into(),
-        send: PropertyKind::List {
-            kind: Box::new(PropertyKind::String),
+        send: Kind::List {
+            kind: Box::new(Kind::String),
         },
-        recv: PropertyKind::Object { props: vec![] },
+        recv: Kind::Object {
+            name: "test".into(),
+            fields: vec![],
+        },
     })?;
 
     let result = integration.json(String::new()).await?;

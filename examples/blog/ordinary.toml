@@ -1,25 +1,31 @@
 domain = "blog.bizarre.systems"
 
-[auth]
-access_token_lifetime = 86400
-refresh_token_lifetime = 86400
+[auth.refresh_token]
+lifetime = 86400
 
-[auth.token]
-fields = [
+[auth.access_token]
+lifetime = 86400
+definition = { Object = { name = "token", fields = [
     { name = "user_uuid", kind = "Uuid" }
+] } }
+
+
+[auth]
+## on_register always sends the username as a string
+on_register = [
+    { Extension = { name = "create_user", action = "SetTokenFields" } }
 ]
 
 [[models]]
 name = "image"
 fields = [
-    { name = "image", kind = "Bytes" },
+    { name = "image", kind = "Blob" },
 ]
 
 [[models]]
 name = "user"
 fields = [
-    ## field must be indexed in order to be used in a template route
-    { name = "username", kind = "String", indexed = true, unique = { for = "self" } },
+    { name = "username", kind = "String", indexed = true, unique = true },
 
     { name = "display_name", kind = "String" },
     { name = "public_email", kind = "String" },
@@ -38,123 +44,149 @@ fields = [
         { name = "link", kind = "String" },
     ] } } } } },
 ]
-links = [
-    { model = "image", name = "avatar", rel = "Owns", limit = 1 },
+# links = [
+#     { model = "image", name = "avatar", rel = "Owns", limit = 1 },
+#     { model = "post", name = "posts", rel = "Owns", limit = 0 },
+#     { model = "post", name = "saved_posts", rel = "Ref", limit = 0 },
+#     { model = "comment", name = "comments", rel = "Owns", limit = 0 },
+# ]
 
-    { model = "post", name = "posts", rel = "Owns", limit = 0 },
-    { model = "post", name = "saved_posts", rel = "Ref", limit = 0 },
-    { model = "comment", name = "comments", rel = "Owns", limit = 0 },
-]
+# [[models]]
+# name = "post"
+# fields = [
+#     ## field must be indexed in order to be used in a template route
+#     { name = "slug", kind = "String", indexed = true },
 
-[[models]]
-name = "post"
-fields = [
-    ## field must be indexed in order to be used in a template route
-    { name = "slug", kind = "String", indexed = true, unique = { for = "owner" } },
+#     { name = "title", kind = "String" },
+#     { name = "description", kind = "String" },
+#     { name = "featured", kind = { Object = { name = "featured", fields = [
+#         { name = "path", kind = "String" },
+#         { name = "alt", kind = "String" },
+#         { name = "ext", kind = "String" },
+#         { name = "len", kind = "U16" }
+#     ] } } },
 
-    { name = "title", kind = "String" },
-    { name = "description", kind = "String" },
-    { name = "featured", kind = { Object = { name = "featured", fields = [
-        { name = "path", kind = "String" },
-        { name = "alt", kind = "String" },
-        { name = "ext", kind = "String" },
-        { name = "len", kind = "U16" }
-    ] } } },
-
-    { name = "published_date", kind = "U64" },
-    { name = "categories", kind = { List = { kind = "String" } } },
+#     { name = "published_date", kind = "U64" },
+#     { name = "categories", kind = { List = { kind = "String" } } },
 
 
-    { name = "elements", kind = { List = { kind = { Object = { name = "element", fields = [
-        { name = "tag", kind = "String" },
-        { name = "attrs", kind = { List = { kind = { Object = { name = "attr", fields = [
-            { name = "name", kind = "String" },
-            { name = "value", kind = "String" },
-        ] } } } } },
-        { name = "content", kind = "String" },
-    ] } } } } },
-]
-links = [
-    { model = "user", name = "user", rel = "OwnedBy", limit = 1 },
-    { model = "image", name = "images", rel = "Owns", limit = 0 },
-    { model = "comment", name = "comments", rel = "Ref", limit = 0 },
-]
+#     { name = "elements", kind = { List = { kind = { Object = { name = "element", fields = [
+#         { name = "tag", kind = "String" },
+#         { name = "attrs", kind = { List = { kind = { Object = { name = "attr", fields = [
+#             { name = "name", kind = "String" },
+#             { name = "value", kind = "String" },
+#         ] } } } } },
+#         { name = "content", kind = "String" },
+#     ] } } } } },
+# ]
+# links = [
+#     { model = "user", name = "user", rel = "OwnedBy", limit = 1 },
+#     { model = "image", name = "images", rel = "Owns", limit = 0 },
+#     { model = "comment", name = "comments", rel = "Ref", limit = 0 },
+# ]
 
-[[models]]
-name = "comment"
-fields = [
-    { name = "content", kind = "String" },
-]
-links = [
-    { model = "user", name = "user", rel = "OwnedBy", limit = 1 },
-    { model = "post", name = "post", rel = "Ref", limit = 1 },
-    { model = "comment", name = "comments", rel = "Ref", limit = 0 },
-]
-
-[[extensions]]
-name = "new_post"
-lang = "Rust"
-dir_path = "./extensions/new_post"
-accepts = [
-    { name = "title", kind = "String" },
-]
-returns = [
-    { name = "post_id", kind = "Uuid" },
-]
-access = [
-    { Model = { name = "post", ops = ["Create"] } }
-]
+# [[models]]
+# name = "comment"
+# fields = [
+#     { name = "content", kind = "String" },
+# ]
+# links = [
+#     { model = "user", name = "user", rel = "OwnedBy", limit = 1 },
+#     { model = "post", name = "post", rel = "Ref", limit = 1 },
+#     { model = "comment", name = "comments", rel = "Ref", limit = 0 },
+# ]
 
 [[extensions]]
-name = "edit_post"
+name = "create_user"
 lang = "Rust"
-dir_path = "./extensions/edit_post"
-accepts = [
-    { name = "post_id", kind = "Uuid" },
-    { name = "title", kind = "String" },
-]
+dir_path = "./extensions/create_user"
+visibility = "Internal"
+accepts = "String"
+returns = { Object = { name = "token", fields = [
+    { name = "user_uuid", kind = "Uuid" }
+] } }
 access = [
-    { Model = { name = "post", ops = ["Update"] } }
+    { Model = { name = "user", ops = ["Create"] } },
 ]
 
-[[extensions]]
-name = "save_post"
-lang = "Rust"
-dir_path = "./extensions/save_post"
-accepts = [
-    { name = "post_id", kind = "Uuid" },
-]
-returns = []
-access = [
-    { Model = { name = "user", ops = ["AddLink"] } }
-]
+# [[extensions]]
+# name = "new_post"
+# lang = "Rust"
+# dir_path = "./extensions/new_post"
+# accepts = [
+#     { name = "title", kind = "String" },
+# ]
+# returns = [
+#     { name = "post_id", kind = "Uuid" },
+# ]
+# access = [
+#     { Model = { name = "post", ops = ["Create"] } }
+# ]
 
-[[extensions]]
-name = "new_comment"
-lang = "Rust"
-dir_path = "./extensions/new_comment"
-accepts = [
-    { name = "post_id", kind = "Uuid" },
-    { name = "content", kind = "String" },
-]
-returns = [
-    { name = "comment_id", kind = "Uuid" },
-]
-access = [
-    { Model = { name = "post", ops = ["Create"] } }
-]
+# [[extensions]]
+# name = "new_post"
+# lang = "Rust"
+# dir_path = "./extensions/new_post"
+# accepts = [
+#     { name = "title", kind = "String" },
+# ]
+# returns = [
+#     { name = "post_id", kind = "Uuid" },
+# ]
+# access = [
+#     { Model = { name = "post", ops = ["Create"] } }
+# ]
 
-[[extensions]]
-name = "edit_comment"
-lang = "Rust"
-dir_path = "./extensions/edit_comment"
-accepts = [
-    { name = "comment_id", kind = "Uuid" },
-    { name = "content", kind = "String" },
-]
-access = [
-    { Model = { name = "comment", ops = ["Update"] } },
-]
+# [[extensions]]
+# name = "edit_post"
+# lang = "Rust"
+# dir_path = "./extensions/edit_post"
+# accepts = [
+#     { name = "post_id", kind = "Uuid" },
+#     { name = "title", kind = "String" },
+# ]
+# access = [
+#     { Model = { name = "post", ops = ["Update"] } }
+# ]
+
+# [[extensions]]
+# name = "save_post"
+# lang = "Rust"
+# dir_path = "./extensions/save_post"
+# accepts = [
+#     { name = "post_id", kind = "Uuid" },
+# ]
+# returns = []
+# access = [
+#     { Model = { name = "user", ops = ["AddLink"] } }
+# ]
+
+# [[extensions]]
+# name = "new_comment"
+# lang = "Rust"
+# dir_path = "./extensions/new_comment"
+# accepts = [
+#     { name = "post_id", kind = "Uuid" },
+#     { name = "content", kind = "String" },
+# ]
+# returns = [
+#     { name = "comment_id", kind = "Uuid" },
+# ]
+# access = [
+#     { Model = { name = "post", ops = ["Create"] } }
+# ]
+
+# [[extensions]]
+# name = "edit_comment"
+# lang = "Rust"
+# dir_path = "./extensions/edit_comment"
+# accepts = [
+#     { name = "comment_id", kind = "Uuid" },
+#     { name = "content", kind = "String" },
+# ]
+# access = [
+#     { Model = { name = "comment", ops = ["Update"] } },
+# ]
 
 [assets]
 dir_path = "./assets"
@@ -185,6 +217,24 @@ fields = [
         { name = "description", value = "A place for your most unhinged takes." },
         { name = "image_path", value = "assets/numbers.png" },
     ] } },
+]
+
+[[templates]]
+name = "account"
+cache = "Never"
+path = "./templates/account.html"
+mime = "text/html"
+route = "/account"
+fields = [
+    { Fixed = { fields = [
+        { name = "site_name", value = "Bizarre Blog" },
+        { name = "description", value = "A place for your most unhinged takes." },
+        { name = "image_path", value = "assets/numbers.png" },
+    ] } },
+    # { Model = { name = "user", fields = [
+    #     { name = "id", bind = { Token = { field = "user_uuid" } } },
+    #     { name = "username" },        
+    # ] } }
 ]
 
 # [[templates]]

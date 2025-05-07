@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use cbwaw::{Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
+use cbwaw::{
+    AccessToken, Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, RefreshToken, ServerSetup,
+};
+use notatype::Kind;
 use saferlmdb::EnvBuilder;
 
 #[test]
@@ -20,16 +23,26 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
+    let (tx, _) = flume::unbounded();
+
     let auth = Arc::new(Auth::new(
         "test.example.com".into(),
         AuthConfig {
-            access_token_lifetime: 60 * 60 * 24,
-            refresh_token_lifetime: 60 * 60 * 24,
+            refresh_token: RefreshToken {
+                lifetime: 60 * 60 * 24,
+            },
+            access_token: AccessToken {
+                lifetime: 60 * 60 * 24,
+                definition: Kind::Bool,
+            },
+
+            on_register: vec![],
         },
         b"test key",
         [0u8; 32],
         env.clone(),
         opaque,
+        tx,
     )?);
 
     // registration start

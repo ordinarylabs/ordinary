@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use notatype::Kind;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
     put,
 };
 
-use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 
 pub enum ArtifactKind {
@@ -48,42 +48,6 @@ pub use saferlmdb;
 use uuid::Uuid;
 
 #[derive(Deserialize, Serialize, Clone)]
-pub enum ModelFieldKind {
-    Bool,
-    U16,
-    U64,
-    Bytes,
-    String,
-    List {
-        kind: Box<ModelFieldKind>,
-    },
-    Object {
-        name: String,
-        fields: Vec<ModelField>,
-    },
-}
-
-impl ModelFieldKind {
-    pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<ModelField>)>) {
-        match self {
-            Self::Bool => ("bool".to_string(), None),
-            Self::U16 => ("u16".to_string(), None),
-            Self::U64 => ("u64".to_string(), None),
-            Self::String => ("String".to_string(), None),
-            Self::Bytes => ("Vec<u8>".to_string(), None),
-            Self::List { kind } => {
-                let (kind, fields) = kind.to_stringified_type(prefix);
-                (format!("Vec<{}>", kind), fields)
-            }
-            Self::Object { name, fields } => {
-                let struct_name = format!("{}{}", prefix, name.to_pascal_case());
-                (struct_name.clone(), Some((struct_name, fields.clone())))
-            }
-        }
-    }
-}
-
-#[derive(Deserialize, Serialize, Clone)]
 pub enum ModelRelationship {
     Ref,
     Owns,
@@ -101,8 +65,9 @@ pub struct ModelLink {
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ModelField {
     pub name: String,
-    pub kind: ModelFieldKind,
+    pub kind: Kind,
     pub indexed: Option<bool>,
+    pub unique: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]

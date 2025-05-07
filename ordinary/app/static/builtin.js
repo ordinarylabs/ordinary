@@ -21,8 +21,8 @@ export async function login(
     });
     const encrypted_token = await finish_res.bytes();
 
-    const refresh_token = decrypt_token(encrypted_token, finish_req.session_key);    
-    localStorage.setItem('ORDINARY_REFRESH_TOKEN', JSON.stringify(refresh_token));
+    const refresh_token = decrypt_token(encrypted_token, finish_req.session_key);
+    localStorage.setItem('ORDINARY_REFRESH_TOKEN', JSON.stringify([...refresh_token]));
 
     return refresh_token;
 }

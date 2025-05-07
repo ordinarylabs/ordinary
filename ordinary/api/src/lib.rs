@@ -1,5 +1,8 @@
-use cbwaw::{Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, ServerSetup};
+use cbwaw::{
+    AccessToken, Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, RefreshToken, ServerSetup,
+};
 use insightful::{Monitor, MonitorConfig};
+use notatype::Kind;
 use serde::{Deserialize, Serialize};
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 
@@ -94,16 +97,26 @@ impl Admin {
                 .unwrap()
         });
 
+        let (tx, _) = flume::unbounded();
+
         let auth = Arc::new(Auth::new(
             "admin".into(),
             AuthConfig {
-                access_token_lifetime: 60 * 60 * 24,
-                refresh_token_lifetime: 60 * 60 * 24,
+                refresh_token: RefreshToken {
+                    lifetime: 60 * 60 * 24,
+                },
+                access_token: AccessToken {
+                    lifetime: 60 * 60 * 24,
+                    definition: Kind::Bool,
+                },
+
+                on_register: vec![],
             },
             b"TODO: replace",
             [0u8; 32], // TODO: replace
             env.clone(),
             opaque,
+            tx,
         )?);
 
         Ok(Admin { config, auth, env })

@@ -17,6 +17,7 @@ bytes = { workspace = true }
 cbwaw = { workspace = true }
 flexbuffers = "25.2.10"
 heck = "0.5.0"
+notatype.workspace = true
 opaque-ke = { workspace = true }
 parking_lot = { workspace = true }
 saferlmdb = { workspace = true }

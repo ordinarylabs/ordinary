@@ -29,6 +29,9 @@ opaque-ke.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
 serde.workspace = true
+oneshot.workspace = true
+flume.workspace = true
 
 totp-rs = { version = "5.7.0", features = ["qr", "gen_secret"] }
 x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
+notatype.workspace = true

@@ -25,3 +25,4 @@ bytes.workspace = true
 gobetween.workspace = true
 flume = "0.11.1"
 oneshot = "0.1.11"
+notatype.workspace = true

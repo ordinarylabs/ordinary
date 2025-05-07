@@ -70,6 +70,7 @@ pub enum TemplateCache {
 
 #[derive(Deserialize, Serialize, Clone)]
 pub enum TemplateModelFieldBind {
+    Token { field: String },
     Segment { name: String },
     Param { name: String },
 }

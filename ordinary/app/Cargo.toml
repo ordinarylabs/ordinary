@@ -23,23 +23,24 @@ cbwaw.workspace = true
 rand.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
+flume.workspace = true
+oneshot.workspace = true
+flexbuffers.workspace = true
+serde_json.workspace = true
+bytes.workspace = true
+reqwest.workspace = true
 
 axum = { version = "0.8.4", features = ["macros", "ws"] }
-bytes = "1.7.2"
 log = "0.4.22"
-oneshot = { version = "0.1.8", default-features = false, features = ["std"] }
-rayon = "1.10.0"
-reqwest = "0.12.9"
+
 tokio = { version = "1.40.0", features = ["full"] }
 uuid = { version = "1.11.0", features = ["serde"] }
 toml = "0.8.20"
-flume = "0.11.1"
-flexbuffers = "25.2.10"
 mime = "0.3.17"
-serde_json = "1.0.140"
 
 clap = { version = "4.5.35", features = ["derive"] }
 heck = "0.5.0"
+notatype.workspace = true
 
 [[bin]]
 name = "skyhook"

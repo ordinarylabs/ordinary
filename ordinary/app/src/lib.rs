@@ -85,6 +85,10 @@ impl App {
         let mut rng = OsRng;
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
 
+        let (integrations_tx, integrations_rx) = flume::unbounded();
+        let (extensions_tx, extensions_rx) = flume::unbounded();
+        let (templates_tx, templates_rx) = flume::unbounded();
+
         let store_path = format!("./.ordinary/{}", config.domain);
 
         std::fs::create_dir_all(&store_path)?;
@@ -106,6 +110,7 @@ impl App {
             [0u8; 32], // todo: replace
             env.clone(),
             opaque,
+            extensions_tx.clone(),
         )?);
 
         let storage = Arc::new(stewball::Storage::new(
@@ -115,10 +120,6 @@ impl App {
         )?);
 
         let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);
-
-        let (integrations_tx, integrations_rx) = flume::unbounded();
-        let (extensions_tx, extensions_rx) = flume::unbounded();
-        let (templates_tx, templates_rx) = flume::unbounded();
 
         let reflection = toml::to_string(&config)?;
 
@@ -191,19 +192,24 @@ impl App {
         integrations: Vec<Integration>,
         rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) {
+        let integrations = Arc::new(integrations);
         let max_idx = integrations.len() as u8;
 
         while let Ok((idx, payload, send_back)) = rx.recv_async().await {
             if idx > max_idx {
                 println!("out of range for integrations");
             } else {
-                let integration = &integrations[idx as usize];
+                let integrations = integrations.clone();
 
-                if let Ok(result) = integration.flexbuffer(&payload).await {
-                    if let Err(err) = send_back.send(result) {
-                        println!("{err}");
+                tokio::spawn(async move {
+                    let integration = &integrations[idx as usize];
+
+                    if let Ok(result) = integration.flexbuffer(&payload).await {
+                        if let Err(err) = send_back.send(result) {
+                            println!("{err}");
+                        }
                     }
-                }
+                });
             }
         }
     }
@@ -212,22 +218,27 @@ impl App {
         extensions: Vec<Extension>,
         rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) {
+        let extensions = Arc::new(extensions);
         let max_idx = extensions.len() as u8;
 
         while let Ok((idx, payload, send_back)) = rx.recv_async().await {
             if idx > max_idx {
                 println!("out of range for extensions")
             } else {
-                let extension = &extensions[idx as usize];
+                let extensions = extensions.clone();
 
-                match extension.execute(&payload.into()) {
-                    Ok(result) => {
-                        if let Err(err) = send_back.send(result) {
-                            println!("{err}")
+                tokio::spawn(async move {
+                    let extension = &extensions[idx as usize];
+
+                    match extension.execute(&payload.into()) {
+                        Ok(result) => {
+                            if let Err(err) = send_back.send(result) {
+                                println!("{err}")
+                            }
                         }
+                        Err(err) => println!("{err}"),
                     }
-                    Err(err) => println!("{err}"),
-                }
+                });
             }
         }
     }
@@ -243,42 +254,50 @@ impl App {
             templates_by_route.insert(template.config.route.clone(), template);
         }
 
+        let templates = Arc::new(templates);
+        let templates_by_route = Arc::new(templates_by_route);
+
         let max_idx = templates.len() as u8;
 
         while let Ok((opt, send_back)) = rx.recv_async().await {
-            let res = match opt {
-                TemplateOp::Render(matched_path, path, token, params) => {
-                    if let Some(template) = templates_by_route.get(&matched_path) {
-                        match template.render(path, token, params).await {
-                            Ok((mime, res)) => Ok(TemplateRes::Render(mime, res)),
-                            Err(err) => Err(err),
-                        }
-                    } else {
-                        Err("template does not exist for route".into())
-                    }
-                }
-                TemplateOp::Query(idx, payload) => {
-                    if idx > max_idx {
-                        Err("out of range for templates".into())
-                    } else {
-                        let template = &templates[idx as usize];
+            let templates = templates.clone();
+            let templates_by_route = templates_by_route.clone();
 
-                        match template.query(payload).await {
-                            Ok(res) => Ok(TemplateRes::Query(res)),
-                            Err(err) => Err(err),
+            tokio::spawn(async move {
+                let res = match opt {
+                    TemplateOp::Render(matched_path, path, token, params) => {
+                        if let Some(template) = templates_by_route.get(&matched_path) {
+                            match template.render(path, token, params).await {
+                                Ok((mime, res)) => Ok(TemplateRes::Render(mime, res)),
+                                Err(err) => Err(err),
+                            }
+                        } else {
+                            Err("template does not exist for route".into())
                         }
                     }
-                }
-            };
+                    TemplateOp::Query(idx, payload) => {
+                        if idx > max_idx {
+                            Err("out of range for templates".into())
+                        } else {
+                            let template = &templates[idx as usize];
 
-            match res {
-                Ok(res) => {
-                    if let Err(err) = send_back.send(res) {
-                        println!("{err}");
+                            match template.query(payload).await {
+                                Ok(res) => Ok(TemplateRes::Query(res)),
+                                Err(err) => Err(err),
+                            }
+                        }
                     }
+                };
+
+                match res {
+                    Ok(res) => {
+                        if let Err(err) = send_back.send(res) {
+                            println!("{err}");
+                        }
+                    }
+                    Err(err) => println!("{err}"),
                 }
-                Err(err) => println!("{err}"),
-            }
+            });
         }
     }
 
@@ -317,6 +336,7 @@ impl App {
                     engine.clone(),
                     config,
                     storage,
+                    self.state.extensions_tx.clone(),
                     self.state.integrations_tx.clone(),
                 ) {
                     extensions.push(extension);

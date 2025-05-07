@@ -2,6 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use bytes::Bytes;
+use notatype::Kind;
 use parking_lot::{Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -66,6 +67,35 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ExtensionLang {
     Rust,
+    JavaScript,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ExtensionVisibility {
+    Public,
+    Internal,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ExtensionAccessModelOps {
+    Create,
+    Read,
+    Update,
+    Delete,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ExtensionAccess {
+    Model {
+        name: String,
+        ops: Vec<ExtensionAccessModelOps>,
+    },
+    Integration {
+        name: String,
+    },
+    Extension {
+        name: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -73,20 +103,12 @@ pub struct ExtensionConfig {
     pub name: String,
     pub lang: ExtensionLang,
     pub dir_path: String,
+    pub visibility: ExtensionVisibility,
+    pub access: Vec<ExtensionAccess>,
+    pub accepts: Kind,
+    pub returns: Kind,
 }
 
-/// Extensions are the "bread and butter" of reusability
-/// and code sharing in the context of the Ordinary Framework.
-///
-/// Leveraging WASM and providing a limited set of "host functions"
-/// it should be easy to build out shims for most of the languages
-/// developers might want to run server-side (Rust, Go, Kotlin, C#, C, C++)
-/// with paths to adding support for JavaScript, Python and Ruby.
-///
-/// supported operations (within a plugin)
-/// - kv_store_put
-/// - kv_store_get
-/// - kv_store_delete
 #[derive(Clone)]
 pub struct Extension {
     pub idx: u8,
@@ -96,6 +118,7 @@ pub struct Extension {
     engine: Engine,
 
     storage: Arc<Storage>,
+    extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
@@ -106,6 +129,7 @@ impl Extension {
         engine: Engine,
         config: ExtensionConfig,
         storage: Arc<Storage>,
+        extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
         integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = Arc::new(RwLock::new(Module::new(&engine, src)?));
@@ -118,6 +142,8 @@ impl Extension {
             engine,
 
             storage,
+
+            extensions_caller,
             integrations_caller,
         })
     }
@@ -258,13 +284,47 @@ impl Extension {
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                     let idx = payload[0];
-                    // todo: check that idx is included in list of valid integration calls
+                    // todo: check access to this integration
 
                     let payload = Bytes::copy_from_slice(&payload[1..]);
 
                     let (tx, rx) = oneshot::channel();
 
                     if let Err(err) = integration_caller.send((idx, payload, tx)) {
+                        return 0;
+                    }
+
+                    match rx.recv() {
+                        Ok(val) => {
+                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                return res;
+                            }
+                        }
+                        Err(err) => {
+                            return 0;
+                        }
+                    }
+                }
+
+                0
+            },
+        )?;
+
+        let extensions_caller = self.extensions_caller.clone();
+
+        linker.func_wrap(
+            "env",
+            "extension",
+            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let idx = payload[0];
+                    // todo: check access to this extension
+
+                    let payload = Bytes::copy_from_slice(&payload[1..]);
+
+                    let (tx, rx) = oneshot::channel();
+
+                    if let Err(err) = extensions_caller.send((idx, payload, tx)) {
                         return 0;
                     }
 

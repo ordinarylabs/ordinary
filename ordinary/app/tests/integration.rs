@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use tokio::net::TcpListener;
 
-use cbwaw::{AuthClient, AuthConfig};
+use cbwaw::{AccessToken, AuthClient, AuthConfig, RefreshToken};
 
 use skyhook::{self, App, AppConfig};
 
@@ -13,8 +13,15 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let app = App::new(AppConfig {
         domain: "test.example.com".into(),
         auth: AuthConfig {
-            access_token_lifetime: 86400,
-            refresh_token_lifetime: 86400,
+            refresh_token: RefreshToken {
+                lifetime: 60 * 60 * 24,
+            },
+            access_token: AccessToken {
+                lifetime: 60 * 60 * 24,
+                definition: notatype::Kind::Bool,
+            },
+
+            on_register: vec![],
         },
         models: None,
         integrations: None,
