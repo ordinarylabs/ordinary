@@ -4,15 +4,15 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Field {
+    pub idx: u8,
     pub name: String,
     pub kind: Kind,
-    pub number: Option<u32>,
     pub mapping: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
 pub enum Kind {
-    Null,
+    Void,
     Bool,
     I8,
     U8,
@@ -35,7 +35,7 @@ pub enum Kind {
 impl Kind {
     pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<Field>)>) {
         match self {
-            Self::Null => ("()".to_string(), None),
+            Self::Void => ("()".to_string(), None),
             Self::Bool => ("bool".to_string(), None),
             Self::I8 => ("i8".to_string(), None),
             Self::U8 => ("u8".to_string(), None),
@@ -73,7 +73,7 @@ pub fn json_to_flexbuffer_vec(
 ) -> Result<(), Box<dyn std::error::Error>> {
     match &value {
         serde_json::Value::Null => {
-            if let Kind::Null = kind {
+            if let Kind::Void = kind {
                 vec.push(())
             } else {
                 return Err("should not be null".into());
@@ -196,6 +196,7 @@ pub fn json_to_flexbuffer_vec(
         },
         serde_json::Value::Object(v) => {
             if let Kind::Object { name: _, fields } = &kind {
+                // todo: don't use maps, just use indexes on fields
                 let mut map = vec.start_map();
 
                 for field in fields {
@@ -215,6 +216,7 @@ pub fn json_to_flexbuffer_vec(
     Ok(())
 }
 
+// todo: don't use maps, just use indexes on fields to push to a vec
 pub fn json_to_flexbuffer_map(
     field: &Field,
     value: &serde_json::Value,
@@ -223,7 +225,7 @@ pub fn json_to_flexbuffer_map(
 ) -> Result<(), Box<dyn std::error::Error>> {
     match &value {
         serde_json::Value::Null => {
-            if let Kind::Null = field.kind {
+            if let Kind::Void = field.kind {
                 map.push(name, ());
             } else {
                 return Err("should not be null".into());
