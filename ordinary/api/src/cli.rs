@@ -13,6 +13,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// create a new project
+    New {
+        /// project name
+        name: String,
+        /// project domain
+        domain: String,
+    },
     /// build a project
     Build {
         /// project path
@@ -183,6 +190,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
+        Commands::New { name, domain } => skyhook::cmd::new(name, domain)?,
         Commands::Build { project } => skyhook::cmd::build(project)?,
         Commands::Run { project } => skyhook::cmd::run(project).await?,
 
