@@ -40,18 +40,14 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     app_clone.put_asset("wasm/client.js", &client_js)?;
     app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
 
-    if let Some(extensions) = config.extensions {
-        for (i, config) in extensions.iter().enumerate() {
+    if let Some(actions) = config.actions {
+        for (i, config) in actions.iter().enumerate() {
             if i <= 255 {
                 let path =
                     Path::new(&config.dir_path).join("target/wasm32-wasip1/release/extension.wasm");
-                let extension_bytes = std::fs::read(path)?;
+                let action_bytes = std::fs::read(path)?;
 
-                app_clone.put_artifact(
-                    i as u8,
-                    stewball::ArtifactKind::Extension,
-                    &extension_bytes,
-                )?;
+                app_clone.put_artifact(i as u8, stewball::ArtifactKind::Action, &action_bytes)?;
             }
         }
     }
@@ -61,12 +57,12 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
             if i <= 255 {
                 let path = Path::new(&format!("./.ordinary/gen/server/{}", &config.name))
                     .join("target/wasm32-wasip1/release/template.wasm");
-                let extension_bytes = std::fs::read(path)?;
+                let template_bytes = std::fs::read(path)?;
 
                 app_clone.put_artifact(
                     i as u8,
                     stewball::ArtifactKind::Template,
-                    &extension_bytes,
+                    &template_bytes,
                 )?;
             }
         }

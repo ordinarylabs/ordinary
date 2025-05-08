@@ -65,19 +65,19 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ExtensionLang {
+pub enum ActionLang {
     Rust,
     JavaScript,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ExtensionVisibility {
+pub enum ActionVisibility {
     Public,
     Internal,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ExtensionAccessModelOps {
+pub enum ActionAccessModelOps {
     Create,
     Read,
     Update,
@@ -85,51 +85,51 @@ pub enum ExtensionAccessModelOps {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ExtensionAccess {
+pub enum ActionAccess {
     Model {
         name: String,
-        ops: Vec<ExtensionAccessModelOps>,
+        ops: Vec<ActionAccessModelOps>,
     },
     Integration {
         name: String,
     },
-    Extension {
+    Action {
         name: String,
     },
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-pub struct ExtensionConfig {
+pub struct ActionConfig {
     pub name: String,
-    pub lang: ExtensionLang,
+    pub lang: ActionLang,
     pub dir_path: String,
-    pub visibility: ExtensionVisibility,
-    pub access: Vec<ExtensionAccess>,
+    pub visibility: ActionVisibility,
+    pub access: Vec<ActionAccess>,
     pub accepts: Kind,
     pub returns: Kind,
 }
 
 #[derive(Clone)]
-pub struct Extension {
+pub struct Action {
     pub idx: u8,
-    pub config: ExtensionConfig,
+    pub config: ActionConfig,
 
     module: Arc<RwLock<Module>>,
     engine: Engine,
 
     storage: Arc<Storage>,
-    extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
-impl Extension {
+impl Action {
     pub fn new(
         idx: u8,
         src: &[u8],
         engine: Engine,
-        config: ExtensionConfig,
+        config: ActionConfig,
         storage: Arc<Storage>,
-        extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
         integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = Arc::new(RwLock::new(Module::new(&engine, src)?));
@@ -143,14 +143,14 @@ impl Extension {
 
             storage,
 
-            extensions_caller,
+            actions_caller,
             integrations_caller,
         })
     }
 
-    pub fn set_extension(&mut self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_wasm(&mut self, src: &[u8]) -> Result<(), Box<dyn Error>> {
         self.storage
-            .put_artifact(self.idx, ArtifactKind::Extension, src)?;
+            .put_artifact(self.idx, ArtifactKind::Action, src)?;
 
         let mut module = self.module.write();
         *module = Module::new(&self.engine, src)?;
@@ -310,21 +310,21 @@ impl Extension {
             },
         )?;
 
-        let extensions_caller = self.extensions_caller.clone();
+        let actions_caller = self.actions_caller.clone();
 
         linker.func_wrap(
             "env",
-            "extension",
+            "action",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                     let idx = payload[0];
-                    // todo: check access to this extension
+                    // todo: check access to this action
 
                     let payload = Bytes::copy_from_slice(&payload[1..]);
 
                     let (tx, rx) = oneshot::channel();
 
-                    if let Err(err) = extensions_caller.send((idx, payload, tx)) {
+                    if let Err(err) = actions_caller.send((idx, payload, tx)) {
                         return 0;
                     }
 

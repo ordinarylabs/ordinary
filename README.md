@@ -33,7 +33,7 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
     | storage 💾
         | streams 🎥
         | notifications 📢
-    | extensions 🕸️
+    | actions 🕸️
     | integrations 🔗
     | templates 📄
     | monitors 📊
@@ -41,7 +41,7 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
     | serves one: app client 📱
 
 | plugin 🔌
-    | extensions 🕸️
+    | actions 🕸️
     | integrations 🔗
     | templates 📄
     | monitors 📊
@@ -68,12 +68,12 @@ admin 💻 >
         storage 💾 >
             stream 🎥
             notification 📢
-        extension 🕸️
+        action 🕸️
         integration 🔗
         template 📄
         monitor 📊
         plugin 🔌 >
-            extension 🕸️
+            action 🕸️
             integration 🔗
             template 📄
             monitor 📊
@@ -100,7 +100,7 @@ An app typically corresponds to one or more domains/subdomains, and runs as an H
 
 ## Plugins
 
-Plugins are collections of extensions, integrations, templates and monitors, which make up a full feature or set of functionalities. i.e an e-commerce plugin would enable a developer to set up a customizable storefront and shopping cart experience for their application.
+Plugins are collections of actions, integrations, templates and monitors, which make up a full feature or set of functionalities. i.e an e-commerce plugin would enable a developer to set up a customizable storefront and shopping cart experience for their application.
 
 ## Themes
 
@@ -137,9 +137,9 @@ Templates process the results of storage queries, plugin executions, and proxy r
 
 Templates can be configured to be processed on the server or the client (static pages can also be configured to be pre-processed so they're only evaluated at build time).
 
-## Extensions
+## Actions
 
-At there core Extensions are custom WebAssembly modules that can be used to define new functionality and extend the underlying capabilities of the application. Extensions can be written in Rust, C++, C, Zig, Go, Kotlin, C# and any other language that can be compiled to WebAssembly.
+At there core Actions are custom WebAssembly modules that can be used to define new functionality and extend the underlying capabilities of the application. Actions can be written in Rust, C++, C, Zig, Go, Kotlin, C# and any other language that can be compiled to WebAssembly.
 
 ## Integrations
 

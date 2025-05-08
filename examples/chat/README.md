@@ -1,4 +1,4 @@
-# Extensions
+# Actions
 
 ## Build
 

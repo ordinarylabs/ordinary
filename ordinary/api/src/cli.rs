@@ -102,7 +102,7 @@ enum Commands {
         domain: String,
 
         app: String,
-        extension: String,
+        action: String,
     },
     Upload {
         domain: String,
@@ -260,9 +260,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Install {
             domain,
             app,
-            extension,
+            action,
         } => {
-            println!("install {extension} for {app}");
+            println!("install {action} for {app}");
         }
         Commands::Upload {
             domain,

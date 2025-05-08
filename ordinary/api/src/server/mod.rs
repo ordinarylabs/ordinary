@@ -102,8 +102,8 @@ pub async fn server(
         .route("/app_bridge", put(ops::app::bridge))
         .route("/app_kill", put(ops::app::kill))
         .route("/app_erase", put(ops::app::erase))
-        // extension ops
-        .route("/extension_install", put(ops::extension::install))
+        // action ops
+        .route("/action_install", put(ops::action::install))
         // template ops
         .route("/template_upload", put(ops::template::upload))
         // assets ops

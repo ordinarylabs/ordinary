@@ -22,7 +22,7 @@ use tokio::net::TcpListener;
 
 use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
-use startmeup::{Engine, Extension, ExtensionConfig};
+use startmeup::{Action, ActionConfig, Engine};
 use stencilr::{Template, TemplateConfig};
 use stewball::Storage;
 
@@ -49,7 +49,7 @@ pub struct App {
     pub config: AppConfig,
     state: Arc<AppState>,
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    extensions_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     templates_rx: flume::Receiver<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
@@ -64,7 +64,7 @@ pub struct AppConfig {
     pub auth: AuthConfig,
     pub models: Option<Vec<ModelConfig>>,
     pub integrations: Option<Vec<IntegrationConfig>>,
-    pub extensions: Option<Vec<ExtensionConfig>>,
+    pub actions: Option<Vec<ActionConfig>>,
     pub assets: Option<AssetsConfig>,
     pub templates: Option<Vec<TemplateConfig>>,
 }
@@ -76,7 +76,7 @@ struct AppState {
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
     integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    extensions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     templates_tx: flume::Sender<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
@@ -86,7 +86,7 @@ impl App {
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
 
         let (integrations_tx, integrations_rx) = flume::unbounded();
-        let (extensions_tx, extensions_rx) = flume::unbounded();
+        let (actions_tx, actions_rx) = flume::unbounded();
         let (templates_tx, templates_rx) = flume::unbounded();
 
         let store_path = format!("./.ordinary/{}", config.domain);
@@ -110,7 +110,7 @@ impl App {
             [0u8; 32], // todo: replace
             env.clone(),
             opaque,
-            extensions_tx.clone(),
+            actions_tx.clone(),
         )?);
 
         let storage = Arc::new(stewball::Storage::new(
@@ -131,11 +131,11 @@ impl App {
                 monitor,
                 storage,
                 integrations_tx,
-                extensions_tx,
+                actions_tx,
                 templates_tx,
             }),
             integrations_rx,
-            extensions_rx,
+            actions_rx,
             templates_rx,
         })
     }
@@ -214,23 +214,23 @@ impl App {
         }
     }
 
-    async fn extensions_task(
-        extensions: Vec<Extension>,
+    async fn actions_task(
+        actions: Vec<Action>,
         rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) {
-        let extensions = Arc::new(extensions);
-        let max_idx = extensions.len() as u8;
+        let actions = Arc::new(actions);
+        let max_idx = actions.len() as u8;
 
         while let Ok((idx, payload, send_back)) = rx.recv_async().await {
             if idx > max_idx {
-                println!("out of range for extensions")
+                println!("out of range for actions")
             } else {
-                let extensions = extensions.clone();
+                let actions = actions.clone();
 
                 tokio::spawn(async move {
-                    let extension = &extensions[idx as usize];
+                    let action = &actions[idx as usize];
 
-                    match extension.execute(&payload.into()) {
+                    match action.execute(&payload.into()) {
                         Ok(result) => {
                             if let Err(err) = send_back.send(result) {
                                 println!("{err}")
@@ -303,7 +303,7 @@ impl App {
 
     pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn std::error::Error>> {
         let mut integrations = vec![];
-        let mut extensions = vec![];
+        let mut actions = vec![];
         let mut templates = vec![];
 
         if let Some(integration_configs) = self.config.integrations.clone() {
@@ -316,13 +316,13 @@ impl App {
 
         let engine = Engine::default();
 
-        if let Some(extension_configs) = self.config.extensions.clone() {
+        if let Some(action_configs) = self.config.actions.clone() {
             let mut idx = 0;
 
-            for config in extension_configs {
+            for config in action_configs {
                 let storage = self.state.storage.clone();
 
-                let src = match storage.get_artifact(idx, ArtifactKind::Extension) {
+                let src = match storage.get_artifact(idx, ArtifactKind::Action) {
                     Ok(val) => val,
                     Err(err) => {
                         println!("{err}");
@@ -330,16 +330,16 @@ impl App {
                     }
                 };
 
-                if let Ok(extension) = Extension::new(
+                if let Ok(action) = Action::new(
                     idx,
                     &src[..],
                     engine.clone(),
                     config,
                     storage,
-                    self.state.extensions_tx.clone(),
+                    self.state.actions_tx.clone(),
                     self.state.integrations_tx.clone(),
                 ) {
-                    extensions.push(extension);
+                    actions.push(action);
                 }
 
                 idx += 1;
@@ -366,7 +366,7 @@ impl App {
                     config,
                     engine.clone(),
                     storage,
-                    self.state.extensions_tx.clone(),
+                    self.state.actions_tx.clone(),
                     self.state.integrations_tx.clone(),
                 ) {
                     templates.push(template);
@@ -377,15 +377,15 @@ impl App {
         }
 
         let integrations_rx = self.integrations_rx.clone();
-        let extensions_rx = self.extensions_rx.clone();
+        let actions_rx = self.actions_rx.clone();
         let templates_rx = self.templates_rx.clone();
 
         let integrations_task =
             tokio::spawn(
                 async move { Self::integrations_task(integrations, integrations_rx).await },
             );
-        let extensions_task =
-            tokio::spawn(async move { Self::extensions_task(extensions, extensions_rx).await });
+        let actions_task =
+            tokio::spawn(async move { Self::actions_task(actions, actions_rx).await });
         let templates_task =
             tokio::spawn(async move { Self::templates_task(templates, templates_rx).await });
 
@@ -394,7 +394,7 @@ impl App {
         router = router
             // bare-bones template field queries
             .route("/query", put(ops::templates::query))
-            // action extension calls
+            // action calls
             .route("/invoke", put(ops::invoke))
             // token
             .route("/access_get", put(ops::access_get))
@@ -430,7 +430,7 @@ impl App {
         axum::serve(listener, service).await?;
 
         integrations_task.await?;
-        extensions_task.await?;
+        actions_task.await?;
         templates_task.await?;
 
         Ok(())

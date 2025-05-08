@@ -3,7 +3,7 @@ use gobetween::IntegrationConfig;
 use insightful::MonitorConfig;
 use serde::Serialize;
 use skyhook::{App, AppConfig};
-use startmeup::ExtensionConfig;
+use startmeup::ActionConfig;
 use stencilr::TemplateConfig;
 use stewball::StorageConfig;
 use tokio::net::TcpListener;
@@ -76,7 +76,7 @@ pub struct JsonApp {
     monitor_config: MonitorConfig,
     storage_config: StorageConfig,
     // plugin_configs: Vec<>
-    extension_configs: Vec<ExtensionConfig>,
+    action_configs: Vec<ActionConfig>,
     integration_configs: Vec<IntegrationConfig>,
     template_configs: Vec<TemplateConfig>,
 }

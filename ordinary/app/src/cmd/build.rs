@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fs::File, io::Write, path::Path};
 
 // use serde::Serialize;
 
-use crate::{AppConfig, generate::extension::generate_extension_callers};
+use crate::{AppConfig, generate::action::generate_action_callers};
 
 const BASE_CLIENT: &'static str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/client.rs"));
@@ -30,8 +30,8 @@ pub fn build(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     // let yaml = serde_yaml::to_string(&config)?;
     // println!("yaml len {}", yaml.len());
 
-    if let Some(extensions) = config.extensions.clone() {
-        for config in extensions {
+    if let Some(actions) = config.actions.clone() {
+        for config in actions {
             let path = project_dir.join(config.dir_path);
             std::env::set_current_dir(path)?;
 
@@ -39,13 +39,13 @@ pub fn build(path: &String) -> Result<(), Box<dyn std::error::Error>> {
                 .args(["build", "--target", "wasm32-wasip1", "--release"])
                 .output()?;
 
-            let extension_bytes = std::fs::read("target/wasm32-wasip1/release/extension.wasm")?;
+            let action_bytes = std::fs::read("target/wasm32-wasip1/release/action.wasm")?;
 
             println!(
-                "extension '{}', lang: {:?}, size: {}",
+                "action '{}', lang: {:?}, size: {}",
                 config.name,
                 config.lang,
-                extension_bytes.len()
+                action_bytes.len()
             );
 
             std::env::set_current_dir(&project_dir)?;
@@ -261,10 +261,10 @@ dirs = ["../templates"]
 
     let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
 
-    let append_js = if let Some(extensions) = config.extensions {
-        generate_extension_callers(extensions.clone())
+    let append_js = if let Some(actions) = config.actions {
+        generate_action_callers(actions.clone())
     } else {
-        generate_extension_callers(vec![])
+        generate_action_callers(vec![])
     };
 
     let final_js = format!("{}\n{}", client_js, append_js);

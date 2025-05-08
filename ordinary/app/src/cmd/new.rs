@@ -1,5 +1,7 @@
 use std::io::Write;
 
+// todo: evaluate https://crates.io/crates/dialoguer
+
 pub fn new(name: &String, domain: &String) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir(name)?;
 

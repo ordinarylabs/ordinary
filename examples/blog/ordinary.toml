@@ -13,7 +13,7 @@ definition = { Object = { name = "token", fields = [
 [auth]
 ## on_register always sends the username as a string
 on_register = [
-    { Extension = { name = "create_user", action = "SetTokenFields" } }
+    { Action = { name = "create_user", action = "SetTokenFields" } }
 ]
 
 [[models]]
@@ -96,10 +96,10 @@ fields = [
 #     { model = "comment", name = "comments", rel = "Ref", limit = 0 },
 # ]
 
-[[extensions]]
+[[actions]]
 name = "create_user"
 lang = "Rust"
-dir_path = "./extensions/create_user"
+dir_path = "./actions/create_user"
 visibility = "Internal"
 accepts = "String"
 returns = { Object = { name = "token", fields = [
@@ -109,11 +109,11 @@ access = [
     { Model = { name = "user", ops = ["Create"] } },
 ]
 
-[[extensions]]
+[[actions]]
 name = "new_post"
 lang = "Rust"
 visibility = "Public"
-dir_path = "./extensions/new_post"
+dir_path = "./actions/new_post"
 accepts = { Object = { name = "params", fields = [
     { idx = 0, name = "title", kind = "String" },
 ] } }
@@ -122,11 +122,11 @@ access = [
     { Model = { name = "post", ops = ["Create"] } }
 ]
 
-[[extensions]]
+[[actions]]
 name = "edit_post"
 lang = "Rust"
 visibility = "Public"
-dir_path = "./extensions/edit_post"
+dir_path = "./actions/edit_post"
 accepts = { Object = { name = "params", fields = [
     { idx = 0, name = "id", kind = "Uuid" },
     { idx = 1, name = "title", kind = "String" },
@@ -136,10 +136,10 @@ access = [
     { Model = { name = "post", ops = ["Update"] } }
 ]
 
-# [[extensions]]
+# [[actions]]
 # name = "save_post"
 # lang = "Rust"
-# dir_path = "./extensions/save_post"
+# dir_path = "./actions/save_post"
 # accepts = [
 #     { name = "post_id", kind = "Uuid" },
 # ]
@@ -148,10 +148,10 @@ access = [
 #     { Model = { name = "user", ops = ["AddLink"] } }
 # ]
 
-# [[extensions]]
+# [[actions]]
 # name = "new_comment"
 # lang = "Rust"
-# dir_path = "./extensions/new_comment"
+# dir_path = "./actions/new_comment"
 # accepts = [
 #     { name = "post_id", kind = "Uuid" },
 #     { name = "content", kind = "String" },
@@ -163,10 +163,10 @@ access = [
 #     { Model = { name = "post", ops = ["Create"] } }
 # ]
 
-# [[extensions]]
+# [[actions]]
 # name = "edit_comment"
 # lang = "Rust"
-# dir_path = "./extensions/edit_comment"
+# dir_path = "./actions/edit_comment"
 # accepts = [
 #     { name = "comment_id", kind = "Uuid" },
 #     { name = "content", kind = "String" },

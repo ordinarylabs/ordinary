@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 pub enum ArtifactKind {
     Template,
-    Extension,
+    Action,
 }
 
 /// parent_uuid -> kind -> (item_uuid, value)
@@ -178,7 +178,7 @@ impl Storage {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         let key = match kind {
-            ArtifactKind::Extension => [0, pos],
+            ArtifactKind::Action => [0, pos],
             ArtifactKind::Template => [1, pos],
         };
 
@@ -198,7 +198,7 @@ impl Storage {
         kind: ArtifactKind,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let key = match kind {
-            ArtifactKind::Extension => [0, pos],
+            ArtifactKind::Action => [0, pos],
             ArtifactKind::Template => [1, pos],
         };
 
@@ -216,7 +216,7 @@ impl Storage {
         kind: ArtifactKind,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let key = match kind {
-            ArtifactKind::Extension => [0, pos],
+            ArtifactKind::Action => [0, pos],
             ArtifactKind::Template => [1, pos],
         };
 

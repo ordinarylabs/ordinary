@@ -37,7 +37,7 @@ pub enum SideEffectAction {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub enum SideEffect {
-    Extension {
+    Action {
         name: String,
         action: SideEffectAction,
         idx: Option<u8>,
@@ -73,7 +73,7 @@ pub struct Auth {
 
     opaque: ServerSetup<crate::DefaultCipherSuite>,
 
-    extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 impl Auth {
@@ -87,7 +87,7 @@ impl Auth {
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
 
-        extensions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let user_db = Arc::new(Database::open(
             env.clone(),
@@ -113,7 +113,7 @@ impl Auth {
             auth_db,
             user_db,
 
-            extensions_caller,
+            actions_caller,
         })
     }
 
@@ -185,7 +185,7 @@ impl Auth {
 
         for side_effect in self.config.on_register.clone() {
             match side_effect {
-                SideEffect::Extension {
+                SideEffect::Action {
                     name: _,
                     idx,
                     action,
@@ -193,7 +193,7 @@ impl Auth {
                     if let Some(idx) = idx {
                         let (tx, rx) = oneshot::channel();
 
-                        self.extensions_caller
+                        self.actions_caller
                             .send((idx, Bytes::copy_from_slice(username), tx))?;
 
                         let result = rx.recv()?;

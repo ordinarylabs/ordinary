@@ -31,7 +31,7 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
     let (tx, rx) = oneshot::channel();
 
     if let Err(err) = state
-        .extensions_tx
+        .actions_tx
         .send((idx, bytes::Bytes::copy_from_slice(&body[1..]), tx))
     {
         println!("{err}");

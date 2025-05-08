@@ -119,7 +119,7 @@ pub struct Template {
     module: Arc<RwLock<Module>>,
 
     storage: Arc<Storage>,
-    extension_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    action_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
@@ -130,7 +130,7 @@ impl Template {
         config: TemplateConfig,
         engine: Engine,
         storage: Arc<Storage>,
-        extension_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        action_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
         integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Template, Box<dyn Error>> {
         let module = Arc::new(RwLock::new(Module::new(&engine, src)?));
@@ -141,7 +141,7 @@ impl Template {
             engine,
             module,
             storage,
-            extension_tx,
+            action_tx,
             integration_tx,
         })
     }

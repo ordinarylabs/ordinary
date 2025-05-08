@@ -15,4 +15,4 @@ codegen-units = 1
 
 [[bin]]
 path = "src/main.rs"
-name = "extension"
+name = "action"

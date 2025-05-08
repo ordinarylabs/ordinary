@@ -1,2 +1,2 @@
-pub mod extension;
+pub mod action;
 pub mod template;
