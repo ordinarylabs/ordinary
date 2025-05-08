@@ -3,11 +3,11 @@ members = ["ordinary/*"]
 resolver = "3"
 
 [workspace.dependencies]
-skyhook = { path = "./ordinary/app", version = "0.0.1" }
+skyhook = { path = "./ordinary/app", version = "0.0.3" }
 cbwaw = { path = "./ordinary/auth", version = "0.3.4" }
-stewball = { path = "./ordinary/storage", version = "0.1.1" }
-startmeup = { path = "./ordinary/action", version = "0.0.1" }
-stencilr = { path = "./ordinary/template", version = "0.0.0" }
+stewball = { path = "./ordinary/storage", version = "0.1.2" }
+startmeup = { path = "./ordinary/action", version = "0.0.2" }
+stencilr = { path = "./ordinary/template", version = "0.0.1" }
 ordinary = { path = "./ordinary/api", version = "0.0.0" }
 notatype = { path = "./ordinary/kind", version = "0.0.0" }
 insightful = { path = "./ordinary/monitor", version = "0.0.1" }
