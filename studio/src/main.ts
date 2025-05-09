@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import ace from 'ace-builds';
 import 'ace-builds/esm-resolver';
 
+import type { AppConfig } from './types';
+
 async function getConfig(path): Promise<string> {
   return await invoke('get_config', { path });
 }
@@ -24,7 +26,7 @@ function changeView(inView?: string, inName?: string) {
     if (inView && inName) {
       localStorage.setItem('VIEW', inView);
       localStorage.setItem('NAME', inName);
-  
+
       return [inView, inName];
     } else {
       return [localStorage.getItem('VIEW'), localStorage.getItem('NAME')];
@@ -83,59 +85,11 @@ function changeView(inView?: string, inName?: string) {
   return [view, name];
 }
 
-interface AppConfig {
-  domain: string,
-  assets?: {
-    dir_path: string,
-  },
-  templates: {
-    name: string,
-    path: string,
-    cache: string,
-    mime: string,
-    route: string,
-    fields: { Fixed: { 
-      fields: {
-        name: string,
-        value: string,
-      }[]
-    } } | { Model: {
-      name: string,
-      fields: {
-        name: string,
-        bind: { Token: {
-          field: string,
-        } } | { Segment: {
-          name: string,
-        } } | { Param: {
-          name: string,
-        } }
-      }[]
-    } }
-  }[],
-  actions: {
-    name: string,
-    dir_path: string,
-  }[],
-  models: {
-    name: string,
-    fields: {
-      idx: number,
-      name: string,
-      kind: string,
-      indexed?: boolean,
-      unique?: boolean,
-    }[]
-  }[],
-}
-
 window.addEventListener('DOMContentLoaded', async () => {
   const [view, name] = changeView();
 
   const projPath = '../../examples/blog';
-
   const configJson = await getConfig(projPath);
-
   const config: AppConfig = JSON.parse(configJson);
 
   const domainEl = document.getElementById('domain');
@@ -167,17 +121,17 @@ window.addEventListener('DOMContentLoaded', async () => {
           case 'png': {
             let imgEl = document.createElement('img');
             imgEl.src = `data:image/png;base64, ${await getFileAsB64(projPath, assetsDirPath + '/' + display)}`
-      
+
             assetPreview?.appendChild(imgEl);
             break;
           }
-            
+
         }
       };
 
       if (name === display && view === 'assets') onClick();
       assetLi.addEventListener('click', onClick);
-      
+
       assetsList?.appendChild(assetLi);
     });
   }
@@ -185,7 +139,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (config.templates) {
     const templateEditor = ace.edit('template-editor');
     templateEditor.setTheme("ace/theme/monokai");
-  
+
     templateEditor.addEventListener('change', () => {
       // * send the template down to the rust code
       // * the rust code will then attempt to compile it
@@ -207,7 +161,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
 
 
-    config.templates.forEach((template) => {   
+    config.templates.forEach((template) => {
       const templateLi = document.createElement('li');
       templateLi.textContent = template.name;
 
@@ -253,7 +207,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
       if (name === template.name && view === 'templates') onClick();
       templateLi.addEventListener('click', onClick);
-      
+
       templatesList?.appendChild(templateLi);
     });
   }

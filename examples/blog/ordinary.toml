@@ -6,21 +6,17 @@ lifetime = 86400
 [auth.access_token]
 lifetime = 86400
 definition = { Object = { name = "token", fields = [
-    { idx = 0, name = "user_uuid", kind = "Uuid" }
+    { idx = 0, name = "user_uuid", kind = "Uuid" },
 ] } }
 
 
 [auth]
 ## on_register always sends the username as a string
-on_register = [
-    { Action = { name = "create_user", action = "SetTokenFields" } }
-]
+on_register = [{ Action = { name = "create_user", action = "SetTokenFields" } }]
 
 [[models]]
 name = "image"
-fields = [
-    { idx = 0, name = "image", kind = "Blob" },
-]
+fields = [{ idx = 0, name = "image", kind = "Blob" }]
 
 [[models]]
 name = "user"
@@ -103,11 +99,9 @@ dir_path = "./actions/create_user"
 visibility = "Internal"
 accepts = "String"
 returns = { Object = { name = "token", fields = [
-    { idx = 0, name = "user_uuid", kind = "Uuid" }
+    { idx = 0, name = "user_uuid", kind = "Uuid" },
 ] } }
-access = [
-    { Model = { name = "user", ops = ["Create"] } },
-]
+access = [{ Model = { name = "user", ops = ["Create"] } }]
 
 [[actions]]
 name = "new_post"
@@ -118,9 +112,7 @@ accepts = { Object = { name = "params", fields = [
     { idx = 0, name = "title", kind = "String" },
 ] } }
 returns = "Uuid"
-access = [
-    { Model = { name = "post", ops = ["Create"] } }
-]
+access = [{ Model = { name = "post", ops = ["Create"] } }]
 
 [[actions]]
 name = "edit_post"
@@ -132,9 +124,7 @@ accepts = { Object = { name = "params", fields = [
     { idx = 1, name = "title", kind = "String" },
 ] } }
 returns = "Void"
-access = [
-    { Model = { name = "post", ops = ["Update"] } }
-]
+access = [{ Model = { name = "post", ops = ["Update"] } }]
 
 # [[actions]]
 # name = "save_post"
@@ -186,11 +176,9 @@ mime = "text/html"
 route = "/"
 fields = [
     ## todo: should probably have a "Global" as well
-    { Fixed = { fields = [
-        { name = "site_name", value = "Bizarre Blog" },
-        { name = "description", value = "A place for your most unhinged takes." },
-        { name = "image_path", value = "assets/numbers.png" },
-    ] } },
+    { name = "site_name", value = "Bizarre Blog" },
+    { name = "description", value = "A place for your most unhinged takes." },
+    { name = "image_path", value = "assets/numbers.png" },
 ]
 
 [[templates]]
@@ -200,11 +188,9 @@ path = "./templates/signup.html"
 mime = "text/html"
 route = "/signup"
 fields = [
-    { Fixed = { fields = [
-        { name = "site_name", value = "Bizarre Blog" },
-        { name = "description", value = "A place for your most unhinged takes." },
-        { name = "image_path", value = "assets/numbers.png" },
-    ] } },
+    { name = "site_name", value = "Bizarre Blog" },
+    { name = "description", value = "A place for your most unhinged takes." },
+    { name = "image_path", value = "assets/numbers.png" },
 ]
 
 [[templates]]
@@ -214,16 +200,16 @@ path = "./templates/account.html"
 mime = "text/html"
 route = "/account"
 fields = [
-    { Fixed = { fields = [
-        { name = "site_name", value = "Bizarre Blog" },
-        { name = "description", value = "A place for your most unhinged takes." },
-        { name = "image_path", value = "assets/numbers.png" },
-    ] } },
-    # { Model = { name = "user", fields = [
-    #     { name = "id", bind = { Token = { field = "user_uuid" } } },
-    #     { name = "username" },        
-    # ] } }
+    { name = "site_name", value = "Bizarre Blog" },
+    { name = "description", value = "A place for your most unhinged takes." },
+    { name = "image_path", value = "assets/numbers.png" },
 ]
+# models = [
+#     { name = "user", fields = [
+#         { name = "id", bind = { Token = { field = "user_uuid" } } },
+#         { name = "username" },
+#     ] },
+# ]
 
 # [[templates]]
 # name = "user"
@@ -232,13 +218,13 @@ fields = [
 # mime = "text/html"
 # route = "/{username}"
 # fields = [
-#     { Fixed = { fields = [
-#         { name = "domain", value = "blog.bizarre.systems" },
-#         { name = "site_name", value = "Bizarre Blog" },
-#     ] } },
-#     { Model = { name = "user", fields = [
+#     { name = "domain", value = "blog.bizarre.systems" },
+#     { name = "site_name", value = "Bizarre Blog" },
+# ]
+# models = [
+#     { name = "user", fields = [
 #         { name = "username", bind = { Segment = { name = "username" } } },
-        
+
 #         { name = "posts", fields = [
 #             { name = "title" },
 #             { name = "description" },
@@ -249,7 +235,7 @@ fields = [
 
 #         ] },
 #         { name = "comments", fields = [] },
-#     ] } }
+#     ] } 
 # ]
 
 # [[templates]]
@@ -259,12 +245,12 @@ fields = [
 # mime = "text/xml"
 # route = "/{username}/feed"
 # fields = [
-#     { Fixed = { fields = [
-#         { name = "domain", value = "blog.bizarre.systems" },
-#         { name = "site_name", value = "Bizarre Blog" },
-#         { name = "current_year", value = "2025" },
-#     ] } },
-#     { Model = { name = "user", fields = [
+#     { name = "domain", value = "blog.bizarre.systems" },
+#     { name = "site_name", value = "Bizarre Blog" },
+#     { name = "current_year", value = "2025" },
+# ]
+# models = [
+#     { name = "user", fields = [
 #         { name = "username", bind = { Segment = { name = "username" } } },
 #         { name = "display_name" },
 #         { name = "posts", fields = [
@@ -279,7 +265,7 @@ fields = [
 #                 { name = "len" },
 #             ] },
 #         ] }
-#     ] } }
+#     ] }
 # ]
 
 # [[templates]]
@@ -290,11 +276,14 @@ fields = [
 # route = "/{username}/{slug}"
 # params = ["referral"]
 # fields = [
-#     { Fixed = { fields = [
-#         { name = "site_name", value = "Bizarre Blog" },
-#     ] } },
-#     { Model = { name = "post", fields = [
-#         ## every model has an id even if not defined explicitly
+#     { name = "site_name", value = "Bizarre Blog" },
+# ]
+# models = [
+#     { name = "user", fields = [
+#         { name = "display_name" },
+#         { name = "username", bind = { Param = { name = "referral" } } },
+#     ] },
+#     { name = "post", fields = [
 #         { name = "id", as_arg = "post_id" },
 #         { name = "slug", bind = { Segment = { name = "slug" } } },
 
@@ -319,9 +308,5 @@ fields = [
 #             { name = "user" },
 #             { name = "content" },
 #         ] }
-#     ] } },
-#     { Model = { name = "user", fields = [
-#         { name = "display_name" },
-#         { name = "username", bind = { Param = { name = "referral" } } },
-#     ] } },
+#     ] },
 # ]

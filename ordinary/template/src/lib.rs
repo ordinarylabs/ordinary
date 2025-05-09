@@ -83,21 +83,15 @@ pub struct TemplateModelField {
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateFixedField {
+pub struct TemplateModel {
     pub name: String,
-    pub value: String,
+    pub fields: Vec<TemplateModelField>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub enum TemplateField {
-    Model {
-        name: String,
-        fields: Vec<TemplateModelField>,
-    },
-    Integration {},
-    Fixed {
-        fields: Vec<TemplateFixedField>,
-    },
+pub struct TemplateField {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -108,6 +102,7 @@ pub struct TemplateConfig {
     pub route: String,
     pub cache: Option<TemplateCache>,
     pub fields: Option<Vec<TemplateField>>,
+    pub models: Option<Vec<TemplateModel>>,
 }
 
 #[derive(Clone)]
