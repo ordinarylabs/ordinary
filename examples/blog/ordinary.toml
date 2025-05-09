@@ -185,6 +185,7 @@ path = "./templates/index.html"
 mime = "text/html"
 route = "/"
 fields = [
+    ## todo: should probably have a "Global" as well
     { Fixed = { fields = [
         { name = "site_name", value = "Bizarre Blog" },
         { name = "description", value = "A place for your most unhinged takes." },

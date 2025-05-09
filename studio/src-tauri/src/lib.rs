@@ -1,0 +1,101 @@
+use std::fs;
+use std::fs::DirEntry;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
+
+use skyhook::AppConfig;
+
+#[tauri::command]
+fn get_config(path: &str) -> String {
+    let path = Path::new(path).join("ordinary.toml");
+    if let Ok(ordinary_toml) = fs::read_to_string(path) {
+        match toml::from_str::<AppConfig>(&ordinary_toml) {
+            Ok(config) => {
+                if let Ok(config_json) = serde_json::to_string(&config) {
+                    return config_json;
+                }
+            }
+            Err(err) => println!("err: {}", err.to_string())
+        }
+    }
+
+    String::new()
+}
+
+#[tauri::command]
+fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
+    let full_path = Path::new(proj_path).join(assets_dir_path);
+
+    let paths = Arc::new(Mutex::new(vec![]));
+
+    match traverse(&full_path, &|entry| {
+        let path = entry.path();
+        if let Some(path) = path.to_str() {
+            let paths = Arc::clone(&paths);
+            let mut paths = paths.lock().unwrap();
+            paths.push(path.to_string());
+        }
+    }) {
+        Ok(_) => {
+            let paths = Arc::clone(&paths);
+            let paths = paths.lock().unwrap();
+
+            match serde_json::to_string(&paths.clone()) {
+                Ok(v) => v,
+                Err(_) => String::new(),
+            }
+        }
+        Err(_) => String::new(),
+    }
+}
+
+#[tauri::command]
+fn get_file(proj_path: &str, file_path: &str) -> String {
+    let full_path = Path::new(proj_path).join(file_path);
+    if let Ok(html) = fs::read_to_string(full_path) {
+        return html;
+    }
+
+    String::new()
+}
+
+#[tauri::command]
+fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
+    let full_path = Path::new(proj_path).join(file_path);
+    if let Ok(file) = fs::read(full_path) {
+        return b64.encode(file);
+    }
+
+    String::new()
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            get_assets_paths,
+            get_file,
+            get_file_as_b64
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_dir() {
+                traverse(&path, cb)?;
+            } else {
+                cb(&entry);
+            }
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,164 @@
+body {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+body, pre, html {
+  margin: 0;
+  padding: 0;
+}
+
+code, pre {
+  height: 100%;
+}
+
+main {
+  display: flex;
+}
+
+button, input[type="submit"] {
+  background-color: black;
+  color: white;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+button.red {
+  background-color: red;
+  border: solid 1px red;
+}
+
+button.blue {
+  background-color: blue;
+  border: solid 1px blue;
+}
+
+button.green {
+  background-color: green;
+  border: solid 1px green;
+}
+
+button.outline {
+  background-color: transparent;
+  color: black;
+  border: solid 1px black;
+  box-sizing: border-box;
+}
+
+button:hover, input[type="submit"]:hover {
+  opacity: 0.7;
+}
+
+button:disabled, input:disabled {
+  opacity: 0.7;
+}
+
+details {
+  margin: 10px 0;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+label {
+  margin: 0 0 20px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+input.name,
+input.value {
+  width: 100px;
+}
+
+div.name-value {
+  display: flex;
+}
+
+input, select {
+  margin-top: 10px;
+}
+
+.checkbox-label {
+  display: unset;
+  margin: 0 0 2px 0;
+}
+
+input[type="checkbox"] {
+  margin-right: 5px;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 2px 20px;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 40px;
+  border-bottom: 1px solid lightgrey;
+  padding: 0 4px;
+}
+
+summary:hover {
+  cursor: pointer;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.left {
+  width: 225px;
+  height: calc(100vh - 41px);
+  border-right: 1px solid lightgrey;
+}
+
+#left-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px;
+}
+
+.center {
+  width: calc(100vw - 450px);
+  height: calc(100vh - 41px);
+}
+
+#templates-center, #actions-center {
+  display: flex;
+}
+
+#template-editor, #template-preview, #action-editor, #action-terminal {
+  width: 50%;
+  height: 100%;
+}
+
+#asset-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.right {
+  width: 225px;
+  height: calc(100vh - 41px);
+  overflow-y: auto;
+  border-left: 1px solid lightgrey;
+}
+
+.right-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px;
+}
