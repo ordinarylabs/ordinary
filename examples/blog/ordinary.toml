@@ -9,6 +9,12 @@ definition = { Object = { name = "token", fields = [
     { idx = 0, name = "user_uuid", kind = "Uuid" },
 ] } }
 
+[globals]
+declarations = [
+    { name = "domain", value = "blog.bizarre.systems" },
+    { name = "site_name", value = "Bizarre Blog" },
+    { name = "description", value = "A place for your most unhinged takes." },
+]
 
 [auth]
 ## on_register always sends the username as a string
@@ -174,12 +180,8 @@ cache = "Static"
 path = "./templates/index.html"
 mime = "text/html"
 route = "/"
-fields = [
-    ## todo: should probably have a "Global" as well
-    { name = "site_name", value = "Bizarre Blog" },
-    { name = "description", value = "A place for your most unhinged takes." },
-    { name = "image_path", value = "assets/numbers.png" },
-]
+fields = [{ name = "image_path", value = "assets/numbers.png" }]
+globals = ["site_name", "description"]
 
 [[templates]]
 name = "signup"
@@ -187,11 +189,8 @@ cache = "Static"
 path = "./templates/signup.html"
 mime = "text/html"
 route = "/signup"
-fields = [
-    { name = "site_name", value = "Bizarre Blog" },
-    { name = "description", value = "A place for your most unhinged takes." },
-    { name = "image_path", value = "assets/numbers.png" },
-]
+fields = [{ name = "image_path", value = "assets/numbers.png" }]
+globals = ["site_name", "description"]
 
 [[templates]]
 name = "account"
@@ -199,11 +198,8 @@ cache = "Never"
 path = "./templates/account.html"
 mime = "text/html"
 route = "/account"
-fields = [
-    { name = "site_name", value = "Bizarre Blog" },
-    { name = "description", value = "A place for your most unhinged takes." },
-    { name = "image_path", value = "assets/numbers.png" },
-]
+fields = [{ name = "image_path", value = "assets/numbers.png" }]
+globals = ["site_name", "description"]
 # models = [
 #     { name = "user", fields = [
 #         { name = "id", bind = { Token = { field = "user_uuid" } } },
@@ -217,10 +213,7 @@ fields = [
 # path = "./templates/user.html"
 # mime = "text/html"
 # route = "/{username}"
-# fields = [
-#     { name = "domain", value = "blog.bizarre.systems" },
-#     { name = "site_name", value = "Bizarre Blog" },
-# ]
+# globals = ["site_name"]
 # models = [
 #     { name = "user", fields = [
 #         { name = "username", bind = { Segment = { name = "username" } } },
@@ -245,10 +238,9 @@ fields = [
 # mime = "text/xml"
 # route = "/{username}/feed"
 # fields = [
-#     { name = "domain", value = "blog.bizarre.systems" },
-#     { name = "site_name", value = "Bizarre Blog" },
 #     { name = "current_year", value = "2025" },
 # ]
+# globals = ["site_name", "domain"]
 # models = [
 #     { name = "user", fields = [
 #         { name = "username", bind = { Segment = { name = "username" } } },
@@ -275,9 +267,7 @@ fields = [
 # mime = "text/html"
 # route = "/{username}/{slug}"
 # params = ["referral"]
-# fields = [
-#     { name = "site_name", value = "Bizarre Blog" },
-# ]
+# globals = ["site_name"]
 # models = [
 #     { name = "user", fields = [
 #         { name = "display_name" },

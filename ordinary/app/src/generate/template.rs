@@ -65,6 +65,7 @@ pub fn generate_template_renderers(
     file_name: &String,
     template_config: TemplateConfig,
     model_config_map: &BTreeMap<String, ModelConfig>,
+    global_vars: BTreeMap<String, String>,
 ) -> (String, String) {
     let mut structs = vec![];
     let mut top_level_fields = vec![];
@@ -177,13 +178,37 @@ pub fn generate_template_renderers(
         }
     }
 
-    if let Some(fields) = template_config.fields {
-        let prefix = format!("{}TemplateFixed", template_config.name.to_pascal_case());
+    if let Some(globals) = template_config.globals {
+        let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
 
-        top_level_fields.push(("fixed".to_string(), prefix.clone()));
+        top_level_fields.push(("globals".to_string(), prefix.clone()));
 
         let mut str_struct_def = format!("struct {} {{", &prefix);
-        let mut str_struct_fill = format!("let fixed = {} {{", &prefix);
+        let mut str_struct_fill = format!("let globals = {} {{", &prefix);
+
+        for global in globals {
+            str_struct_def = format!("{}\n   {}: &'static str,", str_struct_def, global);
+
+            if let Some(value) = global_vars.get(&global) {
+                str_struct_fill =
+                    format!("{}\n      {}: r#\"{}\"#,", str_struct_fill, global, value);
+            }
+        }
+
+        str_struct_def = format!("{}\n}}", str_struct_def);
+        str_struct_fill = format!("{}\n    }};", str_struct_fill);
+
+        structs.push(str_struct_def);
+        filled_structs.push(str_struct_fill);
+    };
+
+    if let Some(fields) = template_config.fields {
+        let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
+
+        top_level_fields.push(("template".to_string(), prefix.clone()));
+
+        let mut str_struct_def = format!("struct {} {{", &prefix);
+        let mut str_struct_fill = format!("let template = {} {{", &prefix);
 
         for field in fields {
             str_struct_def = format!("{}\n   {}: &'static str,", str_struct_def, field.name);

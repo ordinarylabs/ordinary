@@ -5,15 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ fixed.site_name } | {{ user.display_name }}</title>
+    <title>{{ globals.site_name } | {{ user.display_name }}</title>
     <meta name="description" content="{{ user.about }}">
 
-    <meta property="og:title" content="{{ fixed.site_name } | {{ user.display_name }}" />
+    <meta property="og:title" content="{{ globals.site_name } | {{ user.display_name }}" />
     <meta property="og:description" content="{{ user.about }}" />
     <meta property="og:type" content="profile" />
     <meta property="og:image" content="/{{ user.avatar_path }}" />
     <meta property="og:url" content="/{{ user.username }}" />
-    <meta property="og:site_name" content="{{ fixed.site_name }}" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
 </head>
 
 <body>
@@ -28,9 +28,9 @@
         <h2>Posts</h2>
 
         {% for post in user.posts %}
-            <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}">
-            <h3>{{ post.title }}</h3>
-            <p>{{ post.description }}</p>
+        <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}">
+        <h3>{{ post.title }}</h3>
+        <p>{{ post.description }}</p>
         {% endfor %}
     </main>
     <footer></footer>

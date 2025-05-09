@@ -103,10 +103,19 @@ use askama::Template;
 
             file.write_all(template_str.as_bytes())?;
 
+            let mut global_vars = BTreeMap::new();
+
+            if let Some(globals) = config.globals.clone() {
+                for global_var in globals.declarations {
+                    global_vars.insert(global_var.name, global_var.value);
+                }
+            }
+
             let (server, client) = crate::generate::template::generate_template_renderers(
                 file_name,
                 template_config.clone(),
                 &model_config_map,
+                global_vars,
             );
 
             client_file = format!("{}\n{}", client_file, client);

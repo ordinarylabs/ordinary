@@ -5,21 +5,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ fixed.site_name }}</title>
-    <meta name="description" content="{{ fixed.description }}">
-    
-    <meta property="og:title" content="{{ fixed.site_name }}" />
-    <meta property="og:description" content="{{ fixed.description }}" />
+    <title>{{ globals.site_name }}</title>
+    <meta name="description" content="{{ globals.description }}">
+
+    <meta property="og:title" content="{{ globals.site_name }}" />
+    <meta property="og:description" content="{{ globals.description }}" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/{{ fixed.image_path }}" />
+    <meta property="og:image" content="/{{ template.image_path }}" />
     <meta property="og:url" content="/" />
-    <meta property="og:site_name" content="{{ fixed.site_name }}" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
 </head>
 
 <body>
     <header>
-        <a href="/">{{ fixed.site_name }}</a>
-    
+        <a href="/">{{ globals.site_name }}</a>
+
         <a href="/signup">Sign up!</a>
     </header>
     <main>
@@ -27,18 +27,18 @@
 
         <h1>The cynical blogging platform that you didn't ask for</h1>
 
-        <p>{{ fixed.description }}</p>
+        <p>{{ globals.description }}</p>
 
         <h2>Unapologetic reach</h2>
         <p>
-            Annoy a broader audience: broadcast via every decentralized 
+            Annoy a broader audience: broadcast via every decentralized
             social protocol (if we missed your favorite, too bad).
-            <ul>
-                <li>RSS</li>
-                <li>ActivityPub</li>
-                <li>Bluesky</li>
-                <li>Nostr</li>
-            </ul>
+        <ul>
+            <li>RSS</li>
+            <li>ActivityPub</li>
+            <li>Bluesky</li>
+            <li>Nostr</li>
+        </ul>
         </p>
 
         <h2>Creepy insights</h2>
@@ -46,7 +46,7 @@
             Figure out who your real friends are.
         </p>
         <p>
-            Every generated "Share" link automatically embeds the 
+            Every generated "Share" link automatically embeds the
             sharer's username, so that you can see who cares about you
             and who is pretending to.
         </p>
@@ -57,36 +57,36 @@
 
         <h2>Aggressive monetization</h2>
         <p>
-            Have you ever wanted to just straight up beg your audience for money? 
+            Have you ever wanted to just straight up beg your audience for money?
             Well, now you can.
         </p>
         <p>
-            In addition to charging subscription fees, you can also place a tip-jar at the 
+            In addition to charging subscription fees, you can also place a tip-jar at the
             top of your user page.
         </p>
         <p>
             Feel free to link to your other payment platforms.
         </p>
         <p>
-            Don't stop at tip-jars and subscription fees, you can also have your audience 
+            Don't stop at tip-jars and subscription fees, you can also have your audience
             pay-per-view.
         </p>
 
         <h2>Unpredictable pricing</h2>
         <p>Opt in to randomized membership pricing.</p>
         <p>
-            Select the $11/mo option <i>OR</i> get a charged 
+            Select the $11/mo option <i>OR</i> get a charged
             a random amount between $5 and $25 each month.
         </p>
         <p>
-            With pay-to-post, you'll be charged based on the time of day and 
+            With pay-to-post, you'll be charged based on the time of day and
             day of the week: $1 + (24hr Time / Numerical Day of the Week) UTC.
         </p>
 
         <h2>No-trust verification</h2>
         <p>
-            The easiest way to start an exclusive club is to start a regular ol' club 
-            and not forget to exclude people. At <a href="/">{{ fixed.site_name }}</a> we are
+            The easiest way to start an exclusive club is to start a regular ol' club
+            and not forget to exclude people. At <a href="/">{{ globals.site_name }}</a> we are
             seeking to maximize inclusiveness.
         </p>
         <p>
@@ -102,7 +102,7 @@
 
         <h2>Want to GTFO?</h2>
         <p>
-            Do you think all of this stinks? Are you upset there isn't a built in AI integration? Feel free to 
+            Do you think all of this stinks? Are you upset there isn't a built in AI integration? Feel free to
             <a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/examples/blog">fork it</a>,
             change it, and run something you think is better (be warned: we're about as
             good at writing code as we are at marketing a product).

@@ -5,20 +5,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ fixed.site_name }}</title>
-    <meta name="description" content="{{ fixed.description }}">
+    <title>{{ globals.site_name }}</title>
+    <meta name="description" content="{{ globals.description }}">
 
-    <meta property="og:title" content="{{ fixed.site_name }}" />
-    <meta property="og:description" content="{{ fixed.description }}" />
+    <meta property="og:title" content="{{ globals.site_name }}" />
+    <meta property="og:description" content="{{ globals.description }}" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/{{ fixed.image_path }}" />
+    <meta property="og:image" content="/{{ template.image_path }}" />
     <meta property="og:url" content="/" />
-    <meta property="og:site_name" content="{{ fixed.site_name }}" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
 </head>
 
 <body>
     <header>
-        <a href="/">{{ fixed.site_name }}</a>
+        <a href="/">{{ globals.site_name }}</a>
     </header>
     <main>
         <h1>Account</h1>

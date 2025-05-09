@@ -101,6 +101,7 @@ pub struct TemplateConfig {
     pub mime: String,
     pub route: String,
     pub cache: Option<TemplateCache>,
+    pub globals: Option<Vec<String>>,
     pub fields: Option<Vec<TemplateField>>,
     pub models: Option<Vec<TemplateModel>>,
 }

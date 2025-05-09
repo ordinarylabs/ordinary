@@ -5,15 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ fixed.site_name }} | Sign up!</title>
-    <meta name="description" content="{{ fixed.description }}">
-    
-    <meta property="og:title" content="{{ fixed.site_name }}" />
-    <meta property="og:description" content="{{ fixed.description }}" />
+    <title>{{ globals.site_name }} | Sign up!</title>
+    <meta name="description" content="{{ globals.description }}">
+
+    <meta property="og:title" content="{{ globals.site_name }}" />
+    <meta property="og:description" content="{{ globals.description }}" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/{{ fixed.image_path }}" />
+    <meta property="og:image" content="/{{ template.image_path }}" />
     <meta property="og:url" content="/signup" />
-    <meta property="og:site_name" content="{{ fixed.site_name }}" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
 
     <script type="module" defer>
         import init, { setupLoginForm, setupRegisterForm } from '/assets/wasm/client.js';
@@ -23,10 +23,10 @@
 
         (async () => {
             await init();
-            
+
             setupLoginForm(() => location.replace('/'));
             setupRegisterForm(
-                '{{ fixed.site_name }}', 
+                '{{ globals.site_name }}',
                 () => {
                     registerForm.classList.add('hidden');
                     mfaConfirm.classList.remove('hidden');
@@ -34,7 +34,7 @@
                 () => location.replace('/'),
             );
         })();
-        
+
         const signInSection = document.getElementById('signin');
         const registrationSection = document.getElementById('registration');
 
@@ -45,8 +45,8 @@
             signInSection.classList.remove('hidden');
             registrationSection.classList.add('hidden');
         });
-        
-        switchToRegistration.addEventListener('click', () => {            
+
+        switchToRegistration.addEventListener('click', () => {
             signInSection.classList.add('hidden');
             registrationSection.classList.remove('hidden');
         });
@@ -61,7 +61,7 @@
 
 <body>
     <header>
-        <a href="/">{{ fixed.site_name }}</a>
+        <a href="/">{{ globals.site_name }}</a>
     </header>
     <main>
         <section id="registration">
@@ -74,10 +74,10 @@
                 <input id="register-password" type="password">
                 <button type="submit">submit</button>
             </form>
-            
+
             <div id="mfa-confirm" class="hidden">
                 <img id="register-qr-code" alt="mfa-qr-code" />
-                
+
                 <form id="register-mfa-confirm-form">
                     <label for="register-mfa-code">MFA code:</label>
                     <input id="register-mfa-code" type="text">
@@ -100,7 +100,7 @@
                 <input id="login-mfa-code" type="text">
                 <button type="submit">submit</button>
             </form>
-    
+
             <div id="no-account">
                 don't have an account? <button id="switch-to-registration">make one, instead!</button>
             </div>

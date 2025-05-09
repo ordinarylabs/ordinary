@@ -57,11 +57,22 @@ pub struct App {
 pub struct AssetsConfig {
     pub dir_path: String,
 }
+#[derive(Deserialize, Serialize, Clone)]
+pub struct GlobalVar {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct Globals {
+    pub declarations: Vec<GlobalVar>,
+}
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AppConfig {
     pub domain: String,
     pub auth: AuthConfig,
+    pub globals: Option<Globals>,
     pub models: Option<Vec<ModelConfig>>,
     pub integrations: Option<Vec<IntegrationConfig>>,
     pub actions: Option<Vec<ActionConfig>>,

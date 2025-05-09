@@ -23,6 +23,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
 
             on_register: vec![],
         },
+        globals: None,
         models: None,
         integrations: None,
         actions: None,
