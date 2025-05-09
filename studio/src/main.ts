@@ -132,7 +132,7 @@ interface AppConfig {
 window.addEventListener('DOMContentLoaded', async () => {
   const [view, name] = changeView();
 
-  const projPath = '/Users/seanwatters/Development/Ordinary/examples/blog';
+  const projPath = '../../examples/blog';
 
   const configJson = await getConfig(projPath);
 
