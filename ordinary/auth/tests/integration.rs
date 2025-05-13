@@ -35,8 +35,6 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
                 lifetime: 60 * 60 * 24,
                 definition: Kind::Bool,
             },
-
-            on_register: vec![],
         },
         b"test key",
         [0u8; 32],

@@ -16,10 +16,6 @@ declarations = [
     { name = "description", value = "A place for your most unhinged takes." },
 ]
 
-[auth]
-## on_register always sends the username as a string
-on_register = [{ Action = { name = "create_user", action = "SetTokenFields" } }]
-
 [[models]]
 name = "image"
 fields = [{ idx = 0, name = "image", kind = "Blob" }]
@@ -102,17 +98,24 @@ fields = [
 name = "create_user"
 lang = "Rust"
 dir_path = "./actions/create_user"
-visibility = "Internal"
+triggers = ["Registration"]
 accepts = "String"
 returns = { Object = { name = "token", fields = [
     { idx = 0, name = "user_uuid", kind = "Uuid" },
 ] } }
-access = [{ Model = { name = "user", ops = ["Create"] } }]
+access = [
+    { Auth = { ops = [
+        "SetTokenFields",
+    ] } },
+    { Model = { name = "user", ops = [
+        "Create",
+    ] } },
+]
 
 [[actions]]
 name = "new_post"
 lang = "Rust"
-visibility = "Public"
+triggers = ["Form"]
 dir_path = "./actions/new_post"
 accepts = { Object = { name = "params", fields = [
     { idx = 0, name = "title", kind = "String" },
@@ -123,8 +126,8 @@ access = [{ Model = { name = "post", ops = ["Create"] } }]
 [[actions]]
 name = "edit_post"
 lang = "Rust"
-visibility = "Public"
 dir_path = "./actions/edit_post"
+triggers = ["Form"]
 accepts = { Object = { name = "params", fields = [
     { idx = 0, name = "id", kind = "Uuid" },
     { idx = 1, name = "title", kind = "String" },

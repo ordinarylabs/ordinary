@@ -1,177 +1,187 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="stylesheet" href="/src/styles.css" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ordinary Studio</title>
-    <script type="module" src="/src/main.js" defer></script>
-  </head>
 
-  <body>
-    <header>
-      <div>
-        <button class="outline">Open</button>
-        <button class="outline">Clone</button>
-        <button class="green">New +</button>
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="/src/styles.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ordinary Studio</title>
+  <script type="module" src="/src/main.js" defer></script>
+</head>
+
+<body>
+  <header>
+    <div>
+      <button class="outline">Open</button>
+      <button class="outline">Clone</button>
+      <button class="green">New +</button>
+    </div>
+    <strong id="domain"></strong>
+    <div>
+      <button class="red">Run ></button>
+      <button class="blue">Publish ^</button>
+    </div>
+  </header>
+  <main>
+    <!-- left pane -->
+    <section class="left">
+      <div id="left-header">
+        <button>Add +</button>
       </div>
-      <strong id="domain"></strong>
-      <div>
-        <button class="red">Run ></button>
-        <button class="blue">Publish ^</button>
+      <details>
+        <summary>Assets</summary>
+        <ul id="assets-list"></ul>
+      </details>
+      <details>
+        <summary>Pages</summary>
+        <ul id="templates-list"></ul>
+      </details>
+      <details>
+        <summary>Theme</summary>
+        <ul id="theme-list"></ul>
+      </details>
+      <details>
+        <summary>Content</summary>
+        <ul id="content-list"></ul>
+      </details>
+      <details>
+        <summary>Models</summary>
+        <ul id="models-list"></ul>
+      </details>
+      <details>
+        <summary>Actions</summary>
+        <ul id="actions-list"></ul>
+      </details>
+      <details>
+        <summary>Integrations</summary>
+        <ul id="integrations-list"></ul>
+      </details>
+    </section>
+    <!-- center pane -->
+    <section id="assets-center" class="center hidden">
+      <section id="asset-preview"></section>
+    </section>
+    <section id="templates-center" class="center">
+      <section id="template-editor"></section>
+      <section id="template-preview"></section>
+    </section>
+    <section id="models-center" class="center hidden">
+      <section id="models-erd"></section>
+    </section>
+    <section id="actions-center" class="center hidden">
+      <section id="action-editor"></section>
+      <section id="action-terminal"></section>
+    </section>
+    <!-- right pane -->
+    <section id="templates-right" class="right">
+      <div class="right-header">
+        <div></div>
+        <button>New Element +</button>
       </div>
-    </header>
-    <main>
-      <!-- left pane -->
-      <section class="left">
-        <div id="left-header">
-          <button>Add +</button>
-        </div>
-        <details>
-          <summary>Models</summary>
-          <ul id="models-list"></ul>
-        </details>
-        <details>
-          <summary>Actions</summary>
-          <ul id="actions-list"></ul>
-        </details>
-        <details>
-          <summary>Assets</summary>
-          <ul id="assets-list"></ul>
-        </details>
-        <details>
-          <summary>Templates</summary>
-          <ul id="templates-list"></ul>
-        </details>
-        <details>
-          <summary>Integrations</summary>
-          <ul id="integrations-list"></ul>
-        </details>
+      <section id="template-config">
+        <form id="template-config-form">
+          <label>
+            Name
+            <input type="text" id="template-name">
+          </label>
+          <label>
+            Route
+            <input type="text" id="template-route">
+          </label>
+          <label>
+            Cache
+            <select name="cache" id="template-cache">
+              <option value="Never">Never</option>
+              <option value="Static">Static</option>
+              <option value="Computed">Computed</option>
+            </select>
+          </label>
+          <label>
+            Path
+            <input type="text" id="template-path">
+          </label>
+          <label>
+            MIME
+            <select name="mime" id="template-mime">
+              <option value="application/json">application/json</option>
+              <option value="image/svg+xml">image/svg+xml</option>
+              <option value="text/css">text/css</option>
+              <option value="text/csv">text/csv</option>
+              <option value="text/html">text/html</option>
+              <option value="text/javascript">text/javascript</option>
+              <option value="text/plain">text/plain</option>
+              <option value="text/xml">text/xml</option>
+            </select>
+          </label>
+          <input disabled type="submit" value="Save">
+        </form>
       </section>
-      <!-- center pane -->
-      <section id="assets-center" class="center hidden">
-        <section id="asset-preview"></section>
-      </section>
-      <section id="templates-center" class="center">
-        <section id="template-editor"></section>
-        <section id="template-preview"></section>
-      </section>
-      <section id="models-center" class="center hidden">
-        <section id="models-erd"></section>        
-      </section>
-      <section id="actions-center" class="center hidden">
-        <section id="action-editor"></section>
-        <section id="action-terminal"></section>
-      </section>
-      <!-- right pane -->
-      <section id="templates-right" class="right">
-        <div class="right-header">
-          <div></div>
-          <button>New Element +</button>
-        </div>
-        <section id="template-config">
-          <form id="template-config-form">
-            <label>
-              Name
-              <input type="text" id="template-name">
-            </label>
-            <label>
-              Route
-              <input type="text" id="template-route">
-            </label>
-            <label>
-              Cache
-              <select name="cache" id="template-cache">
-                <option value="Never">Never</option>
-                <option value="Static">Static</option>
-                <option value="Computed">Computed</option>
-              </select>
-            </label>
-            <label>
-              Path
-              <input type="text" id="template-path">
-            </label>
-            <label>
-              MIME
-              <select name="mime" id="template-mime">
-                <option value="application/json">application/json</option>
-                <option value="image/svg+xml">image/svg+xml</option>
-                <option value="text/css">text/css</option>
-                <option value="text/csv">text/csv</option>
-                <option value="text/html">text/html</option>
-                <option value="text/javascript">text/javascript</option>
-                <option value="text/plain">text/plain</option>
-                <option value="text/xml">text/xml</option>
-              </select>
-            </label>
-            <input disabled type="submit" value="Save">
+      <details>
+        <summary>Fields</summary>
+        <section id="template-fields">
+          <form id="fixed-fields">
+            <div class="name-value">
+              <input class="name" type="text" value="asdf">
+              <input class="value" type="text" value="asdf">
+            </div>
           </form>
         </section>
-        <details>
-          <summary>Fields</summary>
-          <section id="template-fields">
-            <form id="fixed-fields">
-              <div class="name-value">
-                <input class="name" type="text" value="asdf">
-                <input class="value" type="text" value="asdf">
-              </div>
-            </form>
-          </section>
-        </details>
-        <details>
-          <summary>Models</summary>
-          <section id="template-models">
-            <form id="model-fields">
-              <label>
-                Model
-                <select name="model" id="template-models-select">
-                  <option value="user">user</option>
-                  <option value="post">post</option>
-                </select>
-              </label>
-              <label>
-                Fields
-                <label class="checkbox-label"><input type="checkbox">username</label>
-                <label class="checkbox-label"><input type="checkbox">display_name</label>
-              </label>
-            </form>
-          </section>
-        </details>
-        <details>
-          <summary>Styles</summary>
-          <section id="template-styles"></section>
-        </details>
-      </section>
-      <section id="assets-right" class="right hidden">
-        <section id="asset-config"></section>
-      </section>
-        <section id="models-right" class="right hidden">
-        <section id="model-config"></section>
-        <details>
-          <summary>Fields</summary>
-          <section id="model-fields"></section>
-        </details>
-        <details>
-          <summary>Links</summary>
-          <section id="model-links"></section>
-        </details>
-      </section>
-      <section id="actions-right" class="right hidden">
-        <section id="action-config"></section>
-        <details>
-          <summary>Accepts</summary>
-          <section id="action-accepts"></section>
-        </details>
-        <details>
-          <summary>Returns</summary>
-          <section id="action-returns"></section>
-        </details>
-        <details>
-          <summary>Dependencies</summary>
-          <section id="action-dependencies"></section>
-        </details>
-      </section>
-    </main>
-    <footer></footer>
-  </body>
+      </details>
+      <details>
+        <summary>Models</summary>
+        <section id="template-models">
+          <form id="model-fields">
+            <label>
+              Model
+              <select name="model" id="template-models-select">
+                <option value="user">user</option>
+                <option value="post">post</option>
+              </select>
+            </label>
+            <label>
+              Fields
+              <label class="checkbox-label"><input type="checkbox">username</label>
+              <label class="checkbox-label"><input type="checkbox">display_name</label>
+            </label>
+          </form>
+        </section>
+      </details>
+      <details>
+        <summary>Styles</summary>
+        <section id="template-styles"></section>
+      </details>
+    </section>
+    <section id="assets-right" class="right hidden">
+      <section id="asset-config"></section>
+    </section>
+    <section id="models-right" class="right hidden">
+      <section id="model-config"></section>
+      <details>
+        <summary>Fields</summary>
+        <section id="model-fields"></section>
+      </details>
+      <details>
+        <summary>Links</summary>
+        <section id="model-links"></section>
+      </details>
+    </section>
+    <section id="actions-right" class="right hidden">
+      <section id="action-config"></section>
+      <details>
+        <summary>Accepts</summary>
+        <section id="action-accepts"></section>
+      </details>
+      <details>
+        <summary>Returns</summary>
+        <section id="action-returns"></section>
+      </details>
+      <details>
+        <summary>Dependencies</summary>
+        <section id="action-dependencies"></section>
+      </details>
+    </section>
+  </main>
+  <footer></footer>
+</body>
+
 </html>

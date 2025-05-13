@@ -71,17 +71,16 @@ pub enum ActionLang {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionVisibility {
-    Public,
-    Internal,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionAccessModelOps {
     Create,
     Read,
     Update,
     Delete,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ActionAccessAuthOps {
+    SetTokenFields,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -96,6 +95,17 @@ pub enum ActionAccess {
     Action {
         name: String,
     },
+    Auth {
+        ops: Vec<ActionAccessAuthOps>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ActionTrigger {
+    Job,
+    Form,
+    // validate that the accepts type its compatible with the registration trigger
+    Registration,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -103,10 +113,10 @@ pub struct ActionConfig {
     pub name: String,
     pub lang: ActionLang,
     pub dir_path: String,
-    pub visibility: ActionVisibility,
     pub access: Vec<ActionAccess>,
     pub accepts: Kind,
     pub returns: Kind,
+    pub triggers: Vec<ActionTrigger>,
 }
 
 #[derive(Clone)]

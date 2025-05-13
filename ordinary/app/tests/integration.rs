@@ -20,8 +20,6 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
                 lifetime: 60 * 60 * 24,
                 definition: notatype::Kind::Bool,
             },
-
-            on_register: vec![],
         },
         globals: None,
         models: None,

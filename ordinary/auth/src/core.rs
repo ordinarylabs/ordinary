@@ -30,26 +30,9 @@ pub struct AccessToken {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-pub enum SideEffectAction {
-    SetTokenFields,
-    None,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub enum SideEffect {
-    Action {
-        name: String,
-        action: SideEffectAction,
-        idx: Option<u8>,
-    },
-}
-
-#[derive(Serialize, Deserialize, Clone)]
 pub struct AuthConfig {
     pub refresh_token: RefreshToken,
     pub access_token: AccessToken,
-
-    pub on_register: Vec<SideEffect>,
 }
 
 pub struct Auth {
@@ -182,32 +165,6 @@ impl Auth {
         }
 
         txn.commit()?;
-
-        for side_effect in self.config.on_register.clone() {
-            match side_effect {
-                SideEffect::Action {
-                    name: _,
-                    idx,
-                    action,
-                } => {
-                    if let Some(idx) = idx {
-                        let (tx, rx) = oneshot::channel();
-
-                        self.actions_caller
-                            .send((idx, Bytes::copy_from_slice(username), tx))?;
-
-                        let result = rx.recv()?;
-
-                        match action {
-                            SideEffectAction::None => {}
-                            SideEffectAction::SetTokenFields => {
-                                // todo: put this to user's token fields
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         let public_key = PublicKey::from(public_key);
         let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);

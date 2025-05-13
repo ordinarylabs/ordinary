@@ -109,8 +109,6 @@ impl Admin {
                     lifetime: 60 * 60 * 24,
                     definition: Kind::Bool,
                 },
-
-                on_register: vec![],
             },
             b"TODO: replace",
             [0u8; 32], // TODO: replace

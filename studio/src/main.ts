@@ -88,7 +88,7 @@ function changeView(inView?: string, inName?: string) {
 window.addEventListener('DOMContentLoaded', async () => {
   const [view, name] = changeView();
 
-  const projPath = '../../examples/blog';
+  const projPath = '../../examples/platforms/blog';
   const configJson = await getConfig(projPath);
   const config: AppConfig = JSON.parse(configJson);
 
