@@ -68,8 +68,7 @@ enum Commands {
 
     // app ops
     Deploy {
-        domain: String,
-
+        /// app dir
         app: String,
     },
     List {
@@ -92,12 +91,6 @@ enum Commands {
         app: String,
     },
 
-    Add {
-        domain: String,
-
-        app: String,
-        plugin: String,
-    },
     Install {
         domain: String,
 
@@ -235,7 +228,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => {}
         },
 
-        Commands::Deploy { domain, app } => {
+        Commands::Deploy { app } => {
             println!("deploy app");
         }
         Commands::List { domain } => {}
@@ -252,11 +245,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Erase { domain, app } => {
             println!("erase {app}");
         }
-        Commands::Add {
-            domain,
-            app,
-            plugin,
-        } => {}
         Commands::Install {
             domain,
             app,

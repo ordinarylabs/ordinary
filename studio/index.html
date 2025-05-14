@@ -12,21 +12,28 @@
 <body>
   <header>
     <div>
-      <button class="outline">Open</button>
-      <button class="outline">Clone</button>
-      <button class="green">New +</button>
+      <button id="open-btn" class="outline">Open</button>
+      <button class="green">Clone</button>
+      <button>New +</button>
     </div>
-    <strong id="domain"></strong>
     <div>
-      <button class="red">Run ></button>
-      <button class="blue">Publish ^</button>
+      <select>
+        <option>main</option>
+      </select>
+      <button class="green">Branch</button>
+      <button class="red">Commit</button>
+      <button class="yellow">Pull</button>
+      <button class="blue">Push</button>
+      <!-- <select>
+        <option>environment</option>
+      </select> -->
     </div>
   </header>
   <main>
     <!-- left pane -->
     <section class="left">
       <div id="left-header">
-        <button>Add +</button>
+        <h4 id="domain"></h4>
       </div>
       <details>
         <summary>Assets</summary>
@@ -63,7 +70,9 @@
     </section>
     <section id="templates-center" class="center">
       <section id="template-editor"></section>
-      <section id="template-preview"></section>
+      <section id="template-preview">
+        <iframe id="template-preview-iframe" src="http://localhost:8081"></iframe>
+      </section>
     </section>
     <section id="models-center" class="center hidden">
       <section id="models-erd"></section>
@@ -75,8 +84,7 @@
     <!-- right pane -->
     <section id="templates-right" class="right">
       <div class="right-header">
-        <div></div>
-        <button>New Element +</button>
+        <h4>Page</h4>
       </div>
       <section id="template-config">
         <form id="template-config-form">

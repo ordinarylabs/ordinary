@@ -20,47 +20,45 @@ pub async fn deploy(
     State(state): State<Arc<crate::server::ServerState>>,
     body: String,
 ) -> impl IntoResponse {
-    // !! config is used to define the shape/bounds of the application.
-    // !! the plugins, templates and connections have to be inserted/established
-    // !! using individual commands/requests.
     let config: AppConfig = toml::from_str(&body).unwrap();
     let name = config.domain.clone();
 
-    let app = Arc::new(App::new(config).expect("failed to create app"));
+    if let Ok(app) = App::new(config) {
+        let app = Arc::new(app);
 
-    let mut apps = state.apps.lock();
+        let mut apps = state.apps.lock();
 
-    if apps.contains_key(&name) {
-        return (StatusCode::CONFLICT, Bytes::new());
+        if apps.contains_key(&name) {
+            return (StatusCode::CONFLICT, Bytes::new());
+        }
+
+        let app_clone = app.clone();
+
+        let handle = std::thread::spawn(|| {
+            if let Ok(rt) = tokio::runtime::Runtime::new() {
+                rt.block_on(async move {
+                    if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:0")).await {
+                        println!(
+                            "{} running on port: {}",
+                            app_clone.config.domain,
+                            listener.local_addr().unwrap()
+                        );
+
+                        if let Err(err) = app_clone.start(listener).await {
+                            println!("{err}");
+                        }
+                    }
+                });
+            }
+        });
+
+        apps.insert(name, (handle, app));
+        drop(apps);
+
+        return (StatusCode::OK, Bytes::new());
     }
 
-    let app_clone = app.clone();
-
-    // todo: apps should be configured to run on as a separate async task,
-    // todo: on a separate thread, or as a separate process
-
-    // ?? set up a storage sync socket, for connection to other nodes
-
-    // start the app instance in a new task
-    let handle = tokio::spawn(async move {
-        let listener = TcpListener::bind(format!("0.0.0.0:0")).await.unwrap();
-
-        println!(
-            "{} running on port: {}",
-            app_clone.config.domain,
-            listener.local_addr().unwrap()
-        );
-
-        app_clone
-            .start(listener)
-            .await
-            .expect("failed to start app")
-    });
-
-    apps.insert(name, (handle, app));
-    drop(apps);
-
-    (StatusCode::OK, Bytes::new())
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[derive(Serialize)]

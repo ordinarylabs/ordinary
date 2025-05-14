@@ -1,6 +1,6 @@
 [package]
 name = "ordinary"
-version = "0.0.0"
+version = "0.0.1"
 edition = "2024"
 authors = ["sean watters <sean@ordinarylabs.io>"]
 
@@ -23,7 +23,7 @@ stencilr.workspace = true
 axum = { version = "0.8.4", features = ["macros", "ws"] }
 
 clap = { version = "4.5.35", features = ["derive"] }
-tokio = { version = "1.40.0", features = ["full"] }
+tokio = { version = "1.45.0", features = ["full"] }
 flume = "0.11.1"
 toml = "0.8.20"
 serde.workspace = true

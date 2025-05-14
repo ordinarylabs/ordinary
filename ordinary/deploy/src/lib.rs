@@ -8,6 +8,7 @@ use stewball::saferlmdb::{self, EnvBuilder, Environment};
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -28,13 +29,13 @@ pub struct DeploymentEnvConfig {
 
 impl Admin {
     pub fn init(
-        env_name: &String,
-        port: &String,
-        password: &String,
+        env_name: &str,
+        port: &str,
+        password: &str,
     ) -> Result<String, Box<dyn std::error::Error>> {
         let config = DeploymentEnvConfig {
-            name: env_name.clone(),
-            port: port.clone(),
+            name: env_name.to_string(),
+            port: port.to_string(),
         };
         let config_file = toml::to_string(&config)?;
 
@@ -42,7 +43,14 @@ impl Admin {
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
         let serialized = opaque.serialize();
 
-        fs::create_dir_all(format!("./.ordinary/environments/{}/data", env_name))?;
+        let str_path = format!("./.ordinary/environments/{}/data", env_name);
+        let path = Path::new(&str_path);
+
+        if path.exists() {
+            return Err("environment already initialized".into());
+        }
+
+        fs::create_dir_all(path)?;
         fs::write(
             format!("./.ordinary/environments/{}/Config.toml", env_name),
             config_file,
@@ -52,7 +60,7 @@ impl Admin {
             serialized,
         )?;
 
-        let admin = Admin::new(config)?;
+        let admin = Admin::new(&env_name)?;
 
         let (state, reg_start_req) =
             AuthClient::registration_start_req(b"root", password.as_bytes())?;
@@ -69,14 +77,19 @@ impl Admin {
         let qr_code = AuthClient::decrypt_totp_mfa_qr(
             reg_finish_res,
             private_key,
-            env_name.clone(),
+            env_name.to_string(),
             "root".into(),
         )?;
 
         Ok(qr_code)
     }
 
-    pub fn new(config: DeploymentEnvConfig) -> Result<Admin, Box<dyn std::error::Error>> {
+    pub fn new(name: &str) -> Result<Admin, Box<dyn std::error::Error>> {
+        let config: DeploymentEnvConfig = toml::from_str(&fs::read_to_string(format!(
+            "./.ordinary/environments/{}/Config.toml",
+            name
+        ))?)?;
+
         let serialized = fs::read(format!("./.ordinary/environments/{}/opaque", config.name))?;
         let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized) {
             Ok(o) => o,

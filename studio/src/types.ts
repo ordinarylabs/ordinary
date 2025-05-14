@@ -1,8 +1,8 @@
-interface AssetsConfig {
+export interface AssetsConfig {
     dir_path: string,
 }
 
-interface ModelConfig {
+export interface ModelConfig {
     name: string,
     fields: {
         idx: number,
@@ -13,17 +13,17 @@ interface ModelConfig {
     }[]
 }
 
-interface ActionConfig {
+export interface ActionConfig {
     name: string,
     dir_path: string,
 }
 
-interface TemplateField {
+export interface TemplateField {
     name: string,
     value: string,
 }
 
-type TemplateModelFieldBinding = {
+export type TemplateModelFieldBinding = {
     Token: {
         field: string,
     }
@@ -37,17 +37,17 @@ type TemplateModelFieldBinding = {
     }
 }
 
-interface TemplateModelField {
+export interface TemplateModelField {
     name: string,
     bind: TemplateModelFieldBinding,
 }[]
 
-interface TemplateModel {
+export interface TemplateModel {
     name: string,
     fields: TemplateModelField[],
 }
 
-interface TemplateConfig {
+export interface TemplateConfig {
     name: string,
     path: string,
     cache: string,

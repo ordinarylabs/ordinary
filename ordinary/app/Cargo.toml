@@ -33,7 +33,7 @@ reqwest.workspace = true
 axum = { version = "0.8.4", features = ["macros", "ws"] }
 log = "0.4.22"
 
-tokio = { version = "1.40.0", features = ["full"] }
+tokio = { version = "1.45.0", features = ["full"] }
 uuid = { version = "1.11.0", features = ["serde"] }
 toml = "0.8.20"
 mime = "0.3.17"

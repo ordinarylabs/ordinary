@@ -17,7 +17,7 @@ fn get_config(path: &str) -> String {
                     return config_json;
                 }
             }
-            Err(err) => println!("err: {}", err.to_string())
+            Err(err) => println!("err: {}", err.to_string()),
         }
     }
 
@@ -52,7 +52,7 @@ fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
 }
 
 #[tauri::command]
-fn get_file(proj_path: &str, file_path: &str) -> String {
+fn get_file_as_string(proj_path: &str, file_path: &str) -> String {
     let full_path = Path::new(proj_path).join(file_path);
     if let Ok(html) = fs::read_to_string(full_path) {
         return html;
@@ -74,12 +74,13 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             get_config,
             get_assets_paths,
-            get_file,
-            get_file_as_b64
+            get_file_as_string,
+            get_file_as_b64,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
