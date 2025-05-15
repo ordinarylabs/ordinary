@@ -10,6 +10,16 @@ use skyhook::AppConfig;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[tauri::command]
+async fn build(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::build(proj_path).await {
+        Ok(_) => {}
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
+}
+
+#[tauri::command]
 async fn login() {
     if let Ok(secret) = std::fs::read("./.ordinary/studio/mfa_secret") {
         if let Ok(secret_bytes) = Secret::Raw(secret).to_bytes() {
@@ -79,10 +89,37 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     Ok(())
 }
 
+// templates
+#[tauri::command]
+async fn upload_all(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::upload_all("http://localhost:8080", proj_path).await {
+        Ok(_) => {}
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
+}
+
 // action
 #[tauri::command]
-fn install() {
-    //
+async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
+    match AdminClient::install("http://localhost:8080", proj_path, action_name).await {
+        Ok(_) => {}
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
+}
+
+// action
+#[tauri::command]
+async fn install_all(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::install_all("http://localhost:8080", proj_path).await {
+        Ok(_) => {}
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -155,12 +192,16 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            get_config,
+            build,
             login,
             deploy,
             write,
             write_all,
             upload,
+            upload_all,
+            install,
+            install_all,
+            get_config,
             get_assets_paths,
             get_file_as_string,
             get_file_as_b64,

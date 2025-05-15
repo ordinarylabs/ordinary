@@ -41,10 +41,11 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
 
     if let Some(actions) = config.actions {
+        // todo: this should be based on an idx property
         for (i, config) in actions.iter().enumerate() {
             if i <= 255 {
                 let path =
-                    Path::new(&config.dir_path).join("target/wasm32-wasip1/release/extension.wasm");
+                    Path::new(&config.dir_path).join("target/wasm32-wasip1/release/action.wasm");
                 let action_bytes = std::fs::read(path)?;
 
                 app_clone.put_artifact(i as u8, stewball::ArtifactKind::Action, &action_bytes)?;

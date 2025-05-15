@@ -1,6 +1,17 @@
+use bytes::Bytes;
 use flexbuffers::{MapBuilder, VectorBuilder};
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
+
+pub enum ActionOp {
+    Set(u8, Bytes),
+    Call(u8, Bytes),
+}
+
+pub enum ActionRes {
+    Set,
+    Call(Bytes),
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Field {

@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use notatype::Kind;
+use notatype::{ActionOp, ActionRes, Kind};
 use parking_lot::{Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -124,25 +124,29 @@ pub struct Action {
     pub idx: u8,
     pub config: ActionConfig,
 
-    module: Arc<RwLock<Module>>,
+    module: Arc<RwLock<Option<Module>>>,
     engine: Engine,
 
     storage: Arc<Storage>,
-    actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
 impl Action {
     pub fn new(
         idx: u8,
-        src: &[u8],
+        src: Option<Bytes>,
         engine: Engine,
         config: ActionConfig,
         storage: Arc<Storage>,
-        actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
         integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Self, Box<dyn Error>> {
-        let module = Arc::new(RwLock::new(Module::new(&engine, src)?));
+        let module = if let Some(src) = src {
+            Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
+        } else {
+            Arc::new(RwLock::new(None))
+        };
 
         Ok(Self {
             idx,
@@ -158,12 +162,12 @@ impl Action {
         })
     }
 
-    pub fn set_wasm(&mut self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
         self.storage
             .put_artifact(self.idx, ArtifactKind::Action, src)?;
 
         let mut module = self.module.write();
-        *module = Module::new(&self.engine, src)?;
+        *module = Some(Module::new(&self.engine, src)?);
 
         Ok(())
     }
@@ -334,14 +338,16 @@ impl Action {
 
                     let (tx, rx) = oneshot::channel();
 
-                    if let Err(err) = actions_caller.send((idx, payload, tx)) {
+                    if let Err(err) = actions_caller.send((ActionOp::Call(idx, payload), tx)) {
                         return 0;
                     }
 
                     match rx.recv() {
                         Ok(val) => {
-                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                return res;
+                            if let ActionRes::Call(val) = val {
+                                if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                    return res;
+                                }
                             }
                         }
                         Err(err) => {
@@ -354,7 +360,9 @@ impl Action {
             },
         )?;
 
-        linker.module(&mut store, "", &self.module.read())?;
+        if let Some(module) = &*self.module.read() {
+            linker.module(&mut store, "", &module)?;
+        }
 
         linker
             .get_default(&mut store, "")?

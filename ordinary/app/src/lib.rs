@@ -21,6 +21,7 @@ use stewball::{ArtifactKind, ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
 
 use insightful::{Monitor, MonitorConfig};
+use notatype::{ActionOp, ActionRes};
 use serde::{Deserialize, Serialize};
 use startmeup::{Action, ActionConfig, Engine};
 use stencilr::{Template, TemplateConfig};
@@ -29,21 +30,17 @@ use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
 
 pub(crate) enum TemplateOp {
+    Set(u8, Bytes),
     Query(u8, Bytes),
-
     /// matched_path, path, token, params
     Render(String, String, Option<String>, Option<String>),
-
-    Set(u8, Vec<u8>),
 }
 
 pub(crate) enum TemplateRes {
+    Set,
     Query(Bytes),
-
     /// matched_path, path, token, params
     Render(String, Bytes),
-
-    Set,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -53,7 +50,7 @@ pub struct App {
     pub config: AppConfig,
     state: Arc<AppState>,
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    actions_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_rx: flume::Receiver<(ActionOp, oneshot::Sender<ActionRes>)>,
     templates_rx: flume::Receiver<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
@@ -91,7 +88,7 @@ struct AppState {
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
     integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    actions_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     templates_tx: flume::Sender<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
@@ -208,7 +205,19 @@ impl App {
 
         self.state
             .templates_tx
-            .send((TemplateOp::Set(pos, bin.to_vec()), tx))?;
+            .send((TemplateOp::Set(pos, Bytes::copy_from_slice(bin)), tx))?;
+
+        rx.recv()?;
+
+        Ok(())
+    }
+
+    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+        let (tx, rx) = oneshot::channel();
+
+        self.state
+            .actions_tx
+            .send((ActionOp::Set(pos, Bytes::copy_from_slice(bin)), tx))?;
 
         rx.recv()?;
 
@@ -243,30 +252,51 @@ impl App {
 
     async fn actions_task(
         actions: Vec<Action>,
-        rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        rx: flume::Receiver<(ActionOp, oneshot::Sender<ActionRes>)>,
     ) {
         let actions = Arc::new(actions);
         let max_idx = actions.len() as u8;
 
-        while let Ok((idx, payload, send_back)) = rx.recv_async().await {
-            if idx > max_idx {
-                println!("out of range for actions")
-            } else {
-                let actions = actions.clone();
+        while let Ok((op, send_back)) = rx.recv_async().await {
+            let actions = actions.clone();
 
-                tokio::spawn(async move {
-                    let action = &actions[idx as usize];
+            tokio::spawn(async move {
+                let res = match op {
+                    ActionOp::Call(idx, payload) => {
+                        if idx > max_idx {
+                            Err("out of range for actions".into())
+                        } else {
+                            let action = &actions[idx as usize];
 
-                    match action.execute(&payload.into()) {
-                        Ok(result) => {
-                            if let Err(err) = send_back.send(result) {
-                                println!("{err}")
+                            match action.execute(&payload.into()) {
+                                Ok(result) => Ok(ActionRes::Call(result)),
+                                Err(err) => Err(err),
                             }
                         }
-                        Err(err) => println!("{err}"),
                     }
-                });
-            }
+                    ActionOp::Set(idx, bin) => {
+                        if idx > max_idx {
+                            Err("out of range for action".into())
+                        } else {
+                            let action = &actions[idx as usize];
+
+                            match action.set_wasm(&bin) {
+                                Ok(_) => Ok(ActionRes::Set),
+                                Err(err) => Err(err),
+                            }
+                        }
+                    }
+                };
+
+                match res {
+                    Ok(res) => {
+                        if let Err(err) = send_back.send(res) {
+                            println!("{err}")
+                        }
+                    }
+                    Err(err) => println!("{err}"),
+                }
+            });
         }
     }
 
@@ -320,7 +350,7 @@ impl App {
                         } else {
                             let template = &templates[idx as usize];
 
-                            match template.set_template(&bin) {
+                            match template.set_wasm(&bin) {
                                 Ok(_) => Ok(TemplateRes::Set),
                                 Err(err) => Err(err),
                             }
@@ -362,16 +392,16 @@ impl App {
                 let storage = self.state.storage.clone();
 
                 let src = match storage.get_artifact(idx, ArtifactKind::Action) {
-                    Ok(val) => val,
+                    Ok(val) => Some(val),
                     Err(err) => {
                         println!("{err}");
-                        Bytes::new()
+                        None
                     }
                 };
 
                 if let Ok(action) = Action::new(
                     idx,
-                    &src[..],
+                    src,
                     engine.clone(),
                     config,
                     storage,

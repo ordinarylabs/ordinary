@@ -5,7 +5,7 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, KeyInit},
 };
-use notatype::Kind;
+use notatype::{ActionOp, ActionRes, Kind};
 use serde::{Deserialize, Serialize};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
@@ -56,7 +56,7 @@ pub struct Auth {
 
     opaque: ServerSetup<crate::DefaultCipherSuite>,
 
-    actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
 }
 
 impl Auth {
@@ -70,7 +70,7 @@ impl Auth {
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
 
-        actions_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let user_db = Arc::new(Database::open(
             env.clone(),

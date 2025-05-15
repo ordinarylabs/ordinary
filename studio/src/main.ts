@@ -1,7 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog';
 
 import { getSetProjPath } from './state';
-import { deploy, getConfig, login, upload, write, writeAll } from './bridge';
+import { build, deploy, getConfig, installAll, login, uploadAll, writeAll } from './bridge';
 
 import { initPages, initActions, initAssets, initModels } from './views';
 
@@ -30,18 +30,16 @@ window.addEventListener('DOMContentLoaded', async () => {
     getSetProjPath(newProjPath);
   });
 
-  // todo: only run on start
-  await login();
-  // todo: only run on change
-  await deploy(projPath);
-
-  // await write(projPath, 'nested/numbers.png');
-  await writeAll(projPath);
-
-  await upload(projPath, 'signup');
-
   await initAssets(config);
   initPages(config);
   initModels(config);
   initActions(config);
+
+  // setup
+  await build(projPath);
+  await login();
+  await deploy(projPath);
+  await writeAll(projPath);
+  await uploadAll(projPath);
+  await installAll(projPath);
 });

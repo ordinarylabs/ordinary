@@ -13,6 +13,7 @@ pub enum IntegrationKind {
         metadata: Vec<(String, String)>,
     },
     CapnProto,
+    GraphQL,
     Postgres {
         statement: String,
     },
@@ -50,6 +51,7 @@ impl Integration {
             }
             IntegrationKind::Grpc { metadata } => Ok("".into()),
             IntegrationKind::CapnProto => Ok("".into()),
+            IntegrationKind::GraphQL => Ok("".into()),
             IntegrationKind::Postgres { statement } => Ok("".into()),
             IntegrationKind::OpenSearch => Ok("".into()),
         }
@@ -74,6 +76,7 @@ impl Integration {
             }
             IntegrationKind::Grpc { metadata } => Ok(Bytes::new()),
             IntegrationKind::CapnProto => Ok(Bytes::new()),
+            IntegrationKind::GraphQL => Ok(Bytes::new()),
             IntegrationKind::Postgres { statement } => Ok(Bytes::new()),
             IntegrationKind::OpenSearch => Ok(Bytes::new()),
         }

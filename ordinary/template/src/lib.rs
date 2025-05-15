@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use notatype::{ActionOp, ActionRes};
 use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::sync::Arc;
@@ -129,7 +130,7 @@ pub struct Template {
     module: Arc<RwLock<Option<Module>>>,
 
     storage: Arc<Storage>,
-    action_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
@@ -140,7 +141,7 @@ impl Template {
         config: TemplateConfig,
         engine: Engine,
         storage: Arc<Storage>,
-        action_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
         integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Template, Box<dyn Error>> {
         let module = if let Some(src) = src {
@@ -181,7 +182,7 @@ impl Template {
         Ok((self.config.mime.clone(), rendered))
     }
 
-    pub fn set_template(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
         self.storage
             .put_artifact(self.idx, ArtifactKind::Template, src)?;
 

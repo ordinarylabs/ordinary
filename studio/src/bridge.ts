@@ -6,6 +6,10 @@ export async function getConfig(path: string): Promise<AppConfig> {
     return JSON.parse(value) as AppConfig;
 }
 
+export async function build(projPath: string): Promise<void> {
+    await invoke('build', { projPath });
+}
+
 export async function login(): Promise<void> {
     await invoke('login');
 }
@@ -24,6 +28,18 @@ export async function writeAll(projPath: string): Promise<void> {
 
 export async function upload(projPath: string, templateName: string): Promise<void> {
     await invoke('upload', { projPath, templateName });
+}
+
+export async function uploadAll(projPath: string): Promise<void> {
+    await invoke('upload_all', { projPath });
+}
+
+export async function install(projPath: string, actionName: string): Promise<void> {
+    await invoke('install', { projPath, actionName });
+}
+
+export async function installAll(projPath: string): Promise<void> {
+    await invoke('install_all', { projPath });
 }
 
 export async function getAssetPaths(projPath: string, assetsDirPath: string): Promise<string> {

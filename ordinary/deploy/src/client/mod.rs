@@ -118,6 +118,12 @@ impl AdminClient {
         Ok(access_token.to_vec())
     }
 
+    pub async fn build(proj_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+        skyhook::cmd::build(proj_path)?;
+
+        Ok(())
+    }
+
     pub async fn deploy(domain: &str, proj_path: &str) -> Result<u16, Box<dyn std::error::Error>> {
         let client = reqwest::Client::new();
 
@@ -213,8 +219,6 @@ impl AdminClient {
         let paths = Arc::clone(&paths);
         let paths = paths.lock().unwrap().clone();
 
-        println!("{:?}", paths);
-
         for (path, file_path) in paths {
             let content = std::fs::read(file_path)?;
 
@@ -242,19 +246,11 @@ impl AdminClient {
         let config: AppConfig = toml::from_str(&config_toml)?;
 
         if let Some(templates) = config.templates {
-            skyhook::cmd::build(proj_path)?;
-
-            let js_path = Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js");
-
-            println!("{:?}", js_path);
-
             let client_js =
                 std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
             let client_wasm = std::fs::read(
                 Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
             )?;
-
-            println!("hits");
 
             let access_token = Self::get_access(domain).await?;
 
@@ -292,8 +288,6 @@ impl AdminClient {
                         .join(&template.name)
                         .join("target/wasm32-wasip1/release/template.wasm");
 
-                    println!("{:?}", bin_path);
-
                     let template_bytes = std::fs::read(bin_path)?;
 
                     client
@@ -311,8 +305,210 @@ impl AdminClient {
         Ok(())
     }
 
-    pub fn install(domain: &str) {
-        let client = reqwest::Client::new();
+    pub async fn upload_all(
+        domain: &str,
+        proj_path: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = Path::new(proj_path).join("ordinary.toml");
+        let config_toml = read_to_string(path)?;
+
+        let config: AppConfig = toml::from_str(&config_toml)?;
+
+        if let Some(templates) = config.templates {
+            let client_js =
+                std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
+            let client_wasm = std::fs::read(
+                Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
+            )?;
+
+            let access_token = Self::get_access(domain).await?;
+
+            let client = reqwest::Client::new();
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client.js",
+                    config.domain
+                ))
+                .body(client_js)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client_bg.wasm",
+                    config.domain
+                ))
+                .body(client_wasm)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            // todo: this should be based on an idx property
+            for (i, template) in templates.iter().enumerate() {
+                let bin_path = Path::new(proj_path)
+                    .join(".ordinary/gen/server")
+                    .join(&template.name)
+                    .join("target/wasm32-wasip1/release/template.wasm");
+
+                let template_bytes = std::fs::read(bin_path)?;
+
+                client
+                    .put(format!("{domain}/template_upload/{}/{}", config.domain, i,))
+                    .body(template_bytes)
+                    .header("authorization", b64.encode(&access_token))
+                    .send()
+                    .await?
+                    .bytes()
+                    .await?;
+            }
+        }
+
+        Ok(())
+    }
+
+    pub async fn install(
+        domain: &str,
+        proj_path: &str,
+        action_name: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = Path::new(proj_path).join("ordinary.toml");
+        let config_toml = read_to_string(path)?;
+
+        let config: AppConfig = toml::from_str(&config_toml)?;
+
+        if let Some(actions) = config.actions {
+            let client_js =
+                std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
+            let client_wasm = std::fs::read(
+                Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
+            )?;
+
+            let access_token = Self::get_access(domain).await?;
+
+            let client = reqwest::Client::new();
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client.js",
+                    config.domain
+                ))
+                .body(client_js)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client_bg.wasm",
+                    config.domain
+                ))
+                .body(client_wasm)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            // todo: this should be based on an idx property
+            for (i, action) in actions.iter().enumerate() {
+                if action.name == action_name {
+                    let bin_path = Path::new(proj_path)
+                        .join(&action.dir_path)
+                        .join("target/wasm32-wasip1/release/action.wasm");
+
+                    println!("{:?}, {}", bin_path, bin_path.exists());
+
+                    let action_bytes = std::fs::read(bin_path)?;
+
+                    client
+                        .put(format!("{domain}/action_install/{}/{}", config.domain, i,))
+                        .body(action_bytes)
+                        .header("authorization", b64.encode(&access_token))
+                        .send()
+                        .await?
+                        .bytes()
+                        .await?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    pub async fn install_all(
+        domain: &str,
+        proj_path: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = Path::new(proj_path).join("ordinary.toml");
+        let config_toml = read_to_string(path)?;
+
+        let config: AppConfig = toml::from_str(&config_toml)?;
+
+        if let Some(actions) = config.actions {
+            let client_js =
+                std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
+            let client_wasm = std::fs::read(
+                Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
+            )?;
+
+            let access_token = Self::get_access(domain).await?;
+
+            let client = reqwest::Client::new();
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client.js",
+                    config.domain
+                ))
+                .body(client_js)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client_bg.wasm",
+                    config.domain
+                ))
+                .body(client_wasm)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            // todo: this should be based on an idx property
+            for (i, action) in actions.iter().enumerate() {
+                let bin_path = Path::new(proj_path)
+                    .join(&action.dir_path)
+                    .join("target/wasm32-wasip1/release/action.wasm");
+
+                println!("{:?}, {}", bin_path, bin_path.exists());
+
+                let action_bytes = std::fs::read(bin_path)?;
+
+                client
+                    .put(format!("{domain}/action_install/{}/{}", config.domain, i))
+                    .body(action_bytes)
+                    .header("authorization", b64.encode(&access_token))
+                    .send()
+                    .await?
+                    .bytes()
+                    .await?;
+            }
+        }
+
+        Ok(())
     }
 }
 
