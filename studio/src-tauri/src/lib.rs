@@ -47,13 +47,14 @@ async fn login() {
 
 // app, model, content, integrations, additions
 #[tauri::command]
-async fn deploy(proj_path: &str) -> Result<(), ()> {
+async fn deploy(proj_path: &str) -> Result<u16, String> {
     match AdminClient::deploy("http://localhost:8080", proj_path).await {
-        Ok(port) => println!("port {port}"),
-        Err(err) => println!("{err}"),
-    };
-
-    Ok(())
+        Ok(port) => {
+            println!("port {port}");
+            Ok(port)
+        }
+        Err(err) => Err(format!("{err}").into()),
+    }
 }
 
 // asset, theme

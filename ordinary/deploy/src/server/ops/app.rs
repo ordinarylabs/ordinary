@@ -30,8 +30,11 @@ pub async fn deploy(
 
         let mut apps = state.apps.lock();
 
-        if apps.contains_key(&domain) {
-            return (StatusCode::CONFLICT, Bytes::new());
+        if let Some((port, _, _)) = apps.get(&domain) {
+            return (
+                StatusCode::CONFLICT,
+                Bytes::copy_from_slice(&port.to_be_bytes()),
+            );
         }
 
         let app_clone = app.clone();
@@ -60,12 +63,13 @@ pub async fn deploy(
             }
         });
 
-        apps.insert(domain, (handle, app));
-        drop(apps);
-
         if let Ok(port) = rx.recv() {
+            apps.insert(domain, (port, handle, app));
+
             return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
         }
+
+        drop(apps);
     }
 
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())

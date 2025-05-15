@@ -7,9 +7,6 @@ import { initPages, initActions, initAssets, initModels } from './views';
 
 window.addEventListener('DOMContentLoaded', async () => {
   const projPath = getSetProjPath();
-
-  // todo: "deploy" the project's config via http request
-
   const config = await getConfig(projPath);
 
   const domainEl = document.getElementById('domain');
@@ -30,15 +27,17 @@ window.addEventListener('DOMContentLoaded', async () => {
     getSetProjPath(newProjPath);
   });
 
+  await login();
+  const port = await deploy(projPath);
+  console.log(port);
+
   await initAssets(config);
-  initPages(config);
+  initPages(config, port);
   initModels(config);
   initActions(config);
 
   // setup
   await build(projPath);
-  await login();
-  await deploy(projPath);
   await writeAll(projPath);
   await uploadAll(projPath);
   await installAll(projPath);

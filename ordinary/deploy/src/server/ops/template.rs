@@ -25,7 +25,7 @@ pub async fn upload(
 
         let apps = state.apps.lock();
 
-        if let Some((_, app)) = apps.get(&domain) {
+        if let Some((_, _, app)) = apps.get(&domain) {
             if let Err(err) = app.set_template(idx, &body) {
                 println!("{err}");
             } else {

@@ -5,7 +5,7 @@ import type { AppConfig } from '../types';
 import { getSetView, getSetProjPath } from '../state';
 import { getFileAsString } from '../bridge';
 
-export function initPages(config: AppConfig) {
+export function initPages(config: AppConfig, port: number) {
     const [view, name] = getSetView();
     const projPath = getSetProjPath();
 
@@ -20,6 +20,8 @@ export function initPages(config: AppConfig) {
 
             // todo: on change, build and "upload" the template
         });
+
+        const templatePreviewIFrame = document.getElementById('template-preview-iframe') as HTMLIFrameElement;
 
         const templatesList = document.getElementById('templates-list');
         const templateConfigForm = document.getElementById('template-config-form') as HTMLFormElement;
@@ -53,6 +55,8 @@ export function initPages(config: AppConfig) {
                 }
 
                 templateEditor.setValue(templateFile);
+
+                templatePreviewIFrame.src = `http://localhost:${port}${template.route}`;
 
                 templateNameInput.value = template.name;
                 templateRouteInput.value = template.route;
