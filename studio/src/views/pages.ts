@@ -3,7 +3,7 @@ import 'ace-builds/esm-resolver';
 
 import type { AppConfig } from '../types';
 import { getSetView, getSetProjPath } from '../state';
-import { getFileAsString } from '../bridge';
+import { build, deploy, getFileAsString, upload, writeStringToFile } from '../bridge';
 
 export function initPages(config: AppConfig, port: number) {
     const [view, name] = getSetView();
@@ -12,14 +12,6 @@ export function initPages(config: AppConfig, port: number) {
     if (config.templates) {
         const templateEditor = ace.edit('template-editor');
         templateEditor.setTheme("ace/theme/monokai");
-
-        templateEditor.addEventListener('change', () => {
-            // * send the template down to the rust code
-            // * the rust code will then attempt to compile it
-            // * if compilation succeeds it will send it off to the server that the iframe observes
-
-            // todo: on change, build and "upload" the template
-        });
 
         const templatePreviewIFrame = document.getElementById('template-preview-iframe') as HTMLIFrameElement;
 
@@ -37,7 +29,6 @@ export function initPages(config: AppConfig, port: number) {
         const selectFields = [templateCacheSelect, templateMIMESelect];
 
         config.templates.forEach((template) => {
-            // todo: build and upload each template
             const templateLi = document.createElement('li');
             templateLi.textContent = template.name;
 
@@ -55,6 +46,24 @@ export function initPages(config: AppConfig, port: number) {
                 }
 
                 templateEditor.setValue(templateFile);
+
+                let templateDebounce;
+
+                templateEditor.addEventListener('change', () => {
+                    if (templateDebounce) clearTimeout(templateDebounce);
+
+                    templateDebounce = setTimeout(async () => {
+                        const value = templateEditor.getValue();
+                        await writeStringToFile(projPath, template.path, value);
+
+                        await build(projPath);
+                        await upload(projPath, template.name);
+
+                        templatePreviewIFrame.src = templatePreviewIFrame.src;
+
+                        templateDebounce = null;
+                    }, 500);
+                });
 
                 templatePreviewIFrame.src = `http://localhost:${port}${template.route}`;
 

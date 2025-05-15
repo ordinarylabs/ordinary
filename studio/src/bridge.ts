@@ -50,6 +50,10 @@ export async function getFileAsString(projPath: string, filePath: string): Promi
     return await invoke('get_file_as_string', { projPath, filePath });
 }
 
+export async function writeStringToFile(projPath: string, filePath: string, value: string): Promise<void> {
+    await invoke('write_string_to_file', { projPath, filePath, value });
+}
+
 export async function getFileAsB64(projPath: string, filePath: string): Promise<string> {
     return await invoke('get_file_as_b64', { projPath, filePath });
 }

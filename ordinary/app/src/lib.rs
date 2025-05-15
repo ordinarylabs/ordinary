@@ -280,7 +280,7 @@ impl App {
                         } else {
                             let action = &actions[idx as usize];
 
-                            match action.set_wasm(&bin) {
+                            match action.set_wasm(&bin[..]) {
                                 Ok(_) => Ok(ActionRes::Set),
                                 Err(err) => Err(err),
                             }
@@ -350,7 +350,7 @@ impl App {
                         } else {
                             let template = &templates[idx as usize];
 
-                            match template.set_wasm(&bin) {
+                            match template.set_wasm(&bin[..]) {
                                 Ok(_) => Ok(TemplateRes::Set),
                                 Err(err) => Err(err),
                             }

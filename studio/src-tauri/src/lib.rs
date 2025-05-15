@@ -170,11 +170,19 @@ fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
 #[tauri::command]
 fn get_file_as_string(proj_path: &str, file_path: &str) -> String {
     let full_path = Path::new(proj_path).join(file_path);
-    if let Ok(html) = fs::read_to_string(full_path) {
-        return html;
+    if let Ok(file) = fs::read_to_string(full_path) {
+        return file;
     }
 
     String::new()
+}
+
+#[tauri::command]
+fn write_string_to_file(proj_path: &str, file_path: &str, value: &str) {
+    let full_path = Path::new(proj_path).join(file_path);
+    if let Err(err) = fs::write(full_path, value) {
+        println!("{err}");
+    }
 }
 
 #[tauri::command]
@@ -205,6 +213,7 @@ pub fn run() {
             get_config,
             get_assets_paths,
             get_file_as_string,
+            write_string_to_file,
             get_file_as_b64,
         ])
         .run(tauri::generate_context!())
