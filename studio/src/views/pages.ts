@@ -33,7 +33,7 @@ export function initPages(config: AppConfig, port: number) {
             templateLi.textContent = template.name;
 
             const onClick = async () => {
-                getSetView('templates', template.name);
+                getSetView('templates', template.name, [templateLi]);
 
                 const templateFile = await getFileAsString(projPath, template.path);
 
@@ -45,6 +45,7 @@ export function initPages(config: AppConfig, port: number) {
                     }
                 }
 
+                templateEditor.removeAllListeners('change');
                 templateEditor.setValue(templateFile);
 
                 let templateDebounce;

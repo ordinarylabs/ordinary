@@ -15,7 +15,7 @@ export function initModels(config: AppConfig) {
             modelLi.textContent = model.name;
 
             const onClick = () => {
-                getSetView('models', model.name);
+                getSetView('models', model.name, [modelLi]);
                 console.log(model.fields);
             };
 

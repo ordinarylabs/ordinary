@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Ordinary Studio",
+        "title": "Ordinary",
         "width": 1600,
         "height": 1000
       }

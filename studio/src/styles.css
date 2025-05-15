@@ -18,14 +18,68 @@ main {
   display: flex;
 }
 
+summary {
+  width: 100%;
+  font-size: 14px;
+  cursor: pointer;
+  margin: 2px 0;
+}
+
+label {
+  font-size: 14px;
+}
+
+details>ul {
+  font-size: 14px;
+  margin-top: 6px;
+}
+
+details>ul>li {
+  cursor: pointer;
+  /* width: fit-content; */
+  padding: 3px 6px;
+}
+
+details>ul>li.selected {
+  background-color: lightgrey;
+  width: unset;
+  border-radius: 5px;
+}
+
+summary>button {
+  float: right;
+  background-color: transparent;
+  font-size: 20px;
+  font-weight: 300;
+  border: none;
+  color: black;
+  margin: -5px 5px 0 0;
+  padding: 0;
+}
+
 button,
 input[type="submit"] {
   background-color: black;
   border: solid 1px black;
   color: white;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border-radius: 5px;
   cursor: pointer;
+  margin: 0 2px;
+}
+
+header>div {
+  display: flex;
+  align-items: center;
+}
+
+header>div>select {
+  margin: 0 2px;
+}
+
+header>div>svg {
+  height: 30px;
+  margin-right: 5px;
 }
 
 button.red {

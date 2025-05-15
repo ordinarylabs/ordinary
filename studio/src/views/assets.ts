@@ -24,7 +24,7 @@ export async function initAssets(config: AppConfig) {
             assetLi.textContent = display;
 
             const onClick = async () => {
-                getSetView('assets', display);
+                getSetView('assets', display, [assetLi]);
 
                 const assetPreview = document.getElementById('asset-preview');
                 if (assetPreview) assetPreview.innerHTML = '';

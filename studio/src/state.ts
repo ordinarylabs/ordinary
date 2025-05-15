@@ -8,7 +8,9 @@ export function getSetProjPath(projPath?: string) {
     }
 }
 
-export function getSetView(inView?: string, inName?: string) {
+let prevSelectedElements: HTMLElement[] = [];
+
+export function getSetView(inView?: string, inName?: string, selectedElements?: HTMLElement[]) {
     const [view, name] = (() => {
         if (inView && inName) {
             localStorage.setItem('VIEW', inView);
@@ -19,6 +21,16 @@ export function getSetView(inView?: string, inName?: string) {
             return [localStorage.getItem('VIEW'), localStorage.getItem('NAME')];
         }
     })();
+
+    prevSelectedElements.forEach((el) => {
+        el.classList.remove('selected');
+    });
+
+    selectedElements?.forEach((el) => {
+        el.classList.add('selected');
+    });
+
+    prevSelectedElements = selectedElements ?? [];
 
     const assetsCenter = document.getElementById('assets-center');
     const templatesCenter = document.getElementById('templates-center');
