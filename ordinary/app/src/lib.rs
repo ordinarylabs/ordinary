@@ -33,6 +33,8 @@ pub(crate) enum TemplateOp {
 
     /// matched_path, path, token, params
     Render(String, String, Option<String>, Option<String>),
+
+    Set(u8, Vec<u8>),
 }
 
 pub(crate) enum TemplateRes {
@@ -40,6 +42,8 @@ pub(crate) enum TemplateRes {
 
     /// matched_path, path, token, params
     Render(String, Bytes),
+
+    Set,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -199,6 +203,18 @@ impl App {
         Ok(())
     }
 
+    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+        let (tx, rx) = oneshot::channel();
+
+        self.state
+            .templates_tx
+            .send((TemplateOp::Set(pos, bin.to_vec()), tx))?;
+
+        rx.recv()?;
+
+        Ok(())
+    }
+
     async fn integrations_task(
         integrations: Vec<Integration>,
         rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
@@ -298,6 +314,18 @@ impl App {
                             }
                         }
                     }
+                    TemplateOp::Set(idx, bin) => {
+                        if idx > max_idx {
+                            Err("out of range for templates".into())
+                        } else {
+                            let template = &templates[idx as usize];
+
+                            match template.set_template(&bin) {
+                                Ok(_) => Ok(TemplateRes::Set),
+                                Err(err) => Err(err),
+                            }
+                        }
+                    }
                 };
 
                 match res {
@@ -364,23 +392,26 @@ impl App {
                 let storage = self.state.storage.clone();
 
                 let src = match storage.get_artifact(idx, ArtifactKind::Template) {
-                    Ok(val) => val,
+                    Ok(val) => Some(val),
                     Err(err) => {
                         println!("{err}");
-                        Bytes::new()
+                        None
                     }
                 };
 
-                if let Ok(template) = Template::new(
+                match Template::new(
                     idx,
-                    &src[..],
+                    src,
                     config,
                     engine.clone(),
                     storage,
                     self.state.actions_tx.clone(),
                     self.state.integrations_tx.clone(),
                 ) {
-                    templates.push(template);
+                    Ok(template) => {
+                        templates.push(template);
+                    }
+                    Err(err) => println!("{err}"),
                 }
 
                 idx += 1

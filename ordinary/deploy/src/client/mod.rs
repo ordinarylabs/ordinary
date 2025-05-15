@@ -231,8 +231,84 @@ impl AdminClient {
         Ok(())
     }
 
-    pub fn upload(domain: &str, template_name: &str) {
-        let client = reqwest::Client::new();
+    pub async fn upload(
+        domain: &str,
+        proj_path: &str,
+        template_name: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = Path::new(proj_path).join("ordinary.toml");
+        let config_toml = read_to_string(path)?;
+
+        let config: AppConfig = toml::from_str(&config_toml)?;
+
+        if let Some(templates) = config.templates {
+            skyhook::cmd::build(proj_path)?;
+
+            let js_path = Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js");
+
+            println!("{:?}", js_path);
+
+            let client_js =
+                std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
+            let client_wasm = std::fs::read(
+                Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
+            )?;
+
+            println!("hits");
+
+            let access_token = Self::get_access(domain).await?;
+
+            let client = reqwest::Client::new();
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client.js",
+                    config.domain
+                ))
+                .body(client_js)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            client
+                .put(format!(
+                    "{domain}/assets_write/{}/wasm/client_bg.wasm",
+                    config.domain
+                ))
+                .body(client_wasm)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+
+            // todo: this should be based on an idx property
+            for (i, template) in templates.iter().enumerate() {
+                if template.name == template_name {
+                    let bin_path = Path::new(proj_path)
+                        .join(".ordinary/gen/server")
+                        .join(&template.name)
+                        .join("target/wasm32-wasip1/release/template.wasm");
+
+                    println!("{:?}", bin_path);
+
+                    let template_bytes = std::fs::read(bin_path)?;
+
+                    client
+                        .put(format!("{domain}/template_upload/{}/{}", config.domain, i,))
+                        .body(template_bytes)
+                        .header("authorization", b64.encode(&access_token))
+                        .send()
+                        .await?
+                        .bytes()
+                        .await?;
+                }
+            }
+        }
+
+        Ok(())
     }
 
     pub fn install(domain: &str) {

@@ -10,7 +10,7 @@ use std::sync::Arc;
 #[axum::debug_handler]
 pub async fn write(
     State(state): State<Arc<crate::server::ServerState>>,
-    Path(mut path): Path<String>,
+    Path((domain, path)): Path<(String, String)>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -20,16 +20,13 @@ pub async fn write(
         }
     }
 
-    if let Some(domain) = path.split("/").next() {
-        println!("{domain}");
-        let apps = state.apps.lock();
+    let apps = state.apps.lock();
 
-        if let Some((_, app)) = apps.get(domain) {
-            let path = path.split_off(domain.len() + 1);
-            println!("{path}");
-            if let Err(err) = app.put_asset(&path, &body) {
-                println!("{err}");
-            }
+    if let Some((_, app)) = apps.get(&domain) {
+        if let Err(err) = app.put_asset(&path, &body) {
+            println!("{err}");
+        } else {
+            return (StatusCode::OK, Bytes::new());
         }
     }
 

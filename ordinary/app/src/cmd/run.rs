@@ -53,6 +53,7 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if let Some(templates) = config.templates {
+        // todo: this should be based on an idx property
         for (i, config) in templates.iter().enumerate() {
             if i <= 255 {
                 let path = Path::new(&format!("./.ordinary/gen/server/{}", &config.name))

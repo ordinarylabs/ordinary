@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, fs::File, io::Write, path::Path};
+use std::{collections::BTreeMap, env::set_current_dir, fs::File, io::Write, path::Path};
 
 // use serde::Serialize;
 
@@ -7,7 +7,9 @@ use crate::{AppConfig, generate::action::generate_action_callers};
 const BASE_CLIENT: &'static str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/client.rs"));
 
-pub fn build(path: &String) -> Result<(), Box<dyn std::error::Error>> {
+pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let start_dir = std::env::current_dir()?;
+
     let path = Path::new(path);
     std::env::set_current_dir(path)?;
     let project_dir = std::env::current_dir()?;
@@ -280,6 +282,8 @@ dirs = ["../templates"]
 
     let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
     client_js_file.write_all(final_js.as_bytes())?;
+
+    set_current_dir(start_dir)?;
 
     Ok(())
 }

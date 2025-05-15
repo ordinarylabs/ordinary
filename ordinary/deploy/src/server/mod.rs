@@ -103,11 +103,17 @@ pub async fn server(
         .route("/app_kill", put(ops::app::kill))
         .route("/app_erase", put(ops::app::erase))
         // assets ops
-        .route("/assets_write/{*path}", put(ops::assets::write))
+        .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
         // template ops
-        .route("/template_upload", put(ops::template::upload))
+        .route(
+            "/template_upload/{domain}/{*path}",
+            put(ops::template::upload),
+        )
         // action ops
-        .route("/action_install", put(ops::action::install))
+        .route(
+            "/action_install/{domain}/{*path}",
+            put(ops::action::install),
+        )
         .with_state(state);
 
     println!("listening on http://0.0.0.0:{port}");

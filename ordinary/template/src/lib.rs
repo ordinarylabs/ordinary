@@ -126,7 +126,7 @@ pub struct Template {
     pub config: TemplateConfig,
 
     engine: Engine,
-    module: Arc<RwLock<Module>>,
+    module: Arc<RwLock<Option<Module>>>,
 
     storage: Arc<Storage>,
     action_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
@@ -136,14 +136,18 @@ pub struct Template {
 impl Template {
     pub fn new(
         idx: u8,
-        src: &[u8],
+        src: Option<Bytes>,
         config: TemplateConfig,
         engine: Engine,
         storage: Arc<Storage>,
         action_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
         integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Template, Box<dyn Error>> {
-        let module = Arc::new(RwLock::new(Module::new(&engine, src)?));
+        let module = if let Some(src) = src {
+            Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
+        } else {
+            Arc::new(RwLock::new(None))
+        };
 
         Ok(Template {
             idx,
@@ -177,12 +181,12 @@ impl Template {
         Ok((self.config.mime.clone(), rendered))
     }
 
-    pub fn set_template(&mut self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_template(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
         self.storage
             .put_artifact(self.idx, ArtifactKind::Template, src)?;
 
         let mut module = self.module.write();
-        *module = Module::new(&self.engine, src)?;
+        *module = Some(Module::new(&self.engine, src)?);
 
         Ok(())
     }
@@ -230,7 +234,9 @@ impl Template {
             },
         )?;
 
-        linker.module(&mut store, "", &self.module.read())?;
+        if let Some(module) = &*self.module.read() {
+            linker.module(&mut store, "", &module)?;
+        }
 
         linker
             .get_default(&mut store, "")?

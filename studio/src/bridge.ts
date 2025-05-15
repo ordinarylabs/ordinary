@@ -22,6 +22,10 @@ export async function writeAll(projPath: string): Promise<void> {
     await invoke('write_all', { projPath });
 }
 
+export async function upload(projPath: string, templateName: string): Promise<void> {
+    await invoke('upload', { projPath, templateName });
+}
+
 export async function getAssetPaths(projPath: string, assetsDirPath: string): Promise<string> {
     return await invoke('get_assets_paths', { projPath, assetsDirPath });
 }
