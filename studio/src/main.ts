@@ -1,7 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog';
 
 import { getSetProjPath } from './state';
-import { deploy, getConfig, login, write } from './bridge';
+import { deploy, getConfig, login, write, writeAll } from './bridge';
 
 import { initPages, initActions, initAssets, initModels } from './views';
 
@@ -35,7 +35,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   // todo: only run on change
   await deploy(projPath);
 
-  await write(projPath, 'nested/numbers.png');
+  // await write(projPath, 'nested/numbers.png');
+  await writeAll(projPath);
 
   await initAssets(config);
   initPages(config);

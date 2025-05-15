@@ -57,6 +57,17 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     Ok(())
 }
 
+// asset, theme
+#[tauri::command]
+async fn write_all(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::write_all("http://localhost:8080", proj_path).await {
+        Ok(_) => {}
+        Err(err) => println!("{err}"),
+    }
+
+    Ok(())
+}
+
 // template
 #[tauri::command]
 fn upload() {
@@ -143,6 +154,7 @@ pub fn run() {
             login,
             deploy,
             write,
+            write_all,
             get_assets_paths,
             get_file_as_string,
             get_file_as_b64,

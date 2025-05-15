@@ -1,5 +1,8 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use skyhook::AppConfig;
+use std::fs::DirEntry;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::{fs::read_to_string, path::Path};
 
 use cbwaw::AuthClient;
@@ -147,8 +150,6 @@ impl AdminClient {
         proj_path: &str,
         asset_path: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let client = reqwest::Client::new();
-
         let path = Path::new(proj_path).join("ordinary.toml");
         let config_toml = read_to_string(path)?;
 
@@ -160,6 +161,7 @@ impl AdminClient {
             let content = std::fs::read(path)?;
 
             let access_token = Self::get_access(domain).await?;
+            let client = reqwest::Client::new();
 
             client
                 .put(format!(
@@ -178,8 +180,55 @@ impl AdminClient {
     }
 
     /// write all assets in assets dir_path
-    pub fn write_all(domain: &str, proj_path: &str) {
+    pub async fn write_all(
+        domain: &str,
+        proj_path: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = Path::new(proj_path).join("ordinary.toml");
+        let config_toml = read_to_string(path)?;
+
+        let config: AppConfig = toml::from_str(&config_toml)?;
+
+        let paths: Arc<Mutex<Vec<(String, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
+
+        if let Some(assets) = config.assets {
+            let parent_path = Path::new(proj_path).join(assets.dir_path);
+
+            traverse(&parent_path, &|entry| {
+                if let Ok(path) = entry.path().strip_prefix(&parent_path) {
+                    if let Some(path) = path.to_str() {
+                        let paths = Arc::clone(&paths);
+                        let mut paths = paths.lock().unwrap();
+
+                        paths.push((path.to_string(), entry.path().clone()))
+                    }
+                }
+            })?;
+        }
+
+        let access_token = Self::get_access(domain).await?;
+
         let client = reqwest::Client::new();
+
+        let paths = Arc::clone(&paths);
+        let paths = paths.lock().unwrap().clone();
+
+        println!("{:?}", paths);
+
+        for (path, file_path) in paths {
+            let content = std::fs::read(file_path)?;
+
+            client
+                .put(format!("{domain}/assets_write/{}/{}", config.domain, path))
+                .body(content)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+        }
+
+        Ok(())
     }
 
     pub fn upload(domain: &str, template_name: &str) {
@@ -189,4 +238,19 @@ impl AdminClient {
     pub fn install(domain: &str) {
         let client = reqwest::Client::new();
     }
+}
+
+pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_dir() {
+                traverse(&path, cb)?;
+            } else {
+                cb(&entry);
+            }
+        }
+    }
+    Ok(())
 }
