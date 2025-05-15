@@ -1,16 +1,11 @@
-use axum::Json;
-use gobetween::IntegrationConfig;
-use insightful::MonitorConfig;
-use serde::Serialize;
 use skyhook::{App, AppConfig};
-use startmeup::ActionConfig;
-use stencilr::TemplateConfig;
-use stewball::StorageConfig;
 use tokio::net::TcpListener;
+
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
 use std::sync::Arc;
@@ -18,31 +13,44 @@ use std::sync::Arc;
 #[axum::debug_handler]
 pub async fn deploy(
     State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
+    if let Some(access_token) = headers.get("authorization") {
+        if let Ok(access_token) = b64.decode(access_token) {
+            println!("{:?}", access_token);
+        }
+    }
+
     let config: AppConfig = toml::from_str(&body).unwrap();
-    let name = config.domain.clone();
+    let domain = config.domain.clone();
 
     if let Ok(app) = App::new(config) {
         let app = Arc::new(app);
 
         let mut apps = state.apps.lock();
 
-        if apps.contains_key(&name) {
+        if apps.contains_key(&domain) {
             return (StatusCode::CONFLICT, Bytes::new());
         }
 
         let app_clone = app.clone();
+
+        let (tx, rx) = oneshot::channel();
 
         let handle = std::thread::spawn(|| {
             if let Ok(rt) = tokio::runtime::Runtime::new() {
                 rt.block_on(async move {
                     if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:0")).await {
                         println!(
-                            "{} running on port: {}",
+                            "{} running at: {}",
                             app_clone.config.domain,
                             listener.local_addr().unwrap()
                         );
+
+                        if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
+                            println!("{err}")
+                        }
 
                         if let Err(err) = app_clone.start(listener).await {
                             println!("{err}");
@@ -52,43 +60,23 @@ pub async fn deploy(
             }
         });
 
-        apps.insert(name, (handle, app));
+        apps.insert(domain, (handle, app));
         drop(apps);
 
-        return (StatusCode::OK, Bytes::new());
+        if let Ok(port) = rx.recv() {
+            return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
+        }
     }
 
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-
-#[derive(Serialize)]
-pub struct JsonUser {
-    username: String,
-    permissions: Vec<u8>,
-}
-
-#[derive(Serialize)]
-pub struct JsonApp {
-    users: Vec<JsonUser>,
-    app_config: AppConfig,
-    monitor_config: MonitorConfig,
-    storage_config: StorageConfig,
-    // plugin_configs: Vec<>
-    action_configs: Vec<ActionConfig>,
-    integration_configs: Vec<IntegrationConfig>,
-    template_configs: Vec<TemplateConfig>,
 }
 
 #[axum::debug_handler]
 pub async fn list(
     State(state): State<Arc<crate::server::ServerState>>,
     body: Bytes,
-) -> Json<Vec<JsonApp>> {
-    // get the user
-    // get the relationship to all apps
-    // get all the users for all the apps
-
-    Json(vec![])
+) -> impl IntoResponse {
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]

@@ -3675,6 +3675,7 @@ name = "ordinary"
 version = "0.0.1"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "cbwaw",
  "clap",
  "flume",
@@ -3684,6 +3685,7 @@ dependencies = [
  "log",
  "mime",
  "notatype",
+ "oneshot",
  "parking_lot",
  "reqwest",
  "serde",
@@ -3709,6 +3711,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "toml",
+ "totp-rs",
 ]
 
 [[package]]

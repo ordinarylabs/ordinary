@@ -35,6 +35,8 @@ mime = "0.3.17"
 heck = "0.5.0"
 cbwaw.workspace = true
 notatype.workspace = true
+oneshot.workspace = true
+base64 = "0.22.1"
 
 [[bin]]
 name = "ordinary"

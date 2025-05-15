@@ -4,7 +4,7 @@ export function getSetProjPath(projPath?: string) {
 
         return projPath;
     } else {
-        return localStorage.getItem('PROJ_PATH');
+        return localStorage.getItem('PROJ_PATH') ?? '';
     }
 }
 

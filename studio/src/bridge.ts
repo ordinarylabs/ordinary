@@ -1,19 +1,31 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppConfig } from './types';
 
-export async function getConfig(path): Promise<AppConfig> {
+export async function getConfig(path: string): Promise<AppConfig> {
     const value: string = await invoke('get_config', { path });
     return JSON.parse(value) as AppConfig;
 }
 
-export async function getAssetPaths(projPath, assetsDirPath): Promise<string> {
+export async function login(): Promise<void> {
+    await invoke('login');
+}
+
+export async function deploy(projPath: string): Promise<void> {
+    await invoke('deploy', { projPath });
+}
+
+export async function write(projPath: string, assetPath: string): Promise<void> {
+    await invoke('write', { projPath, assetPath });
+}
+
+export async function getAssetPaths(projPath: string, assetsDirPath: string): Promise<string> {
     return await invoke('get_assets_paths', { projPath, assetsDirPath });
 }
 
-export async function getFileAsString(projPath, filePath): Promise<string> {
+export async function getFileAsString(projPath: string, filePath: string): Promise<string> {
     return await invoke('get_file_as_string', { projPath, filePath });
 }
 
-export async function getFileAsB64(projPath, filePath): Promise<string> {
+export async function getFileAsB64(projPath: string, filePath: string): Promise<string> {
     return await invoke('get_file_as_b64', { projPath, filePath });
 }

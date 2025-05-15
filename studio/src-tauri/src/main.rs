@@ -1,13 +1,26 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::{
+    fs::{create_dir_all, File},
+    io::Write,
+};
+
 use ordinary::Admin;
 use tauri::async_runtime::TokioRuntime;
 
 fn main() {
     std::thread::spawn(|| {
         match Admin::init("studio", "8080", "password") {
-            Ok(_) => {}
+            Ok((_, secret)) => {
+                if create_dir_all("./.ordinary/studio").is_ok() {
+                    if let Ok(mut file) = File::create("./.ordinary/studio/mfa_secret") {
+                        if let Err(err) = file.write_all(&secret) {
+                            println!("{err}");
+                        }
+                    }
+                };
+            }
             Err(err) => println!("{err}"),
         };
 

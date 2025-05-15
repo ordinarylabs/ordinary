@@ -65,7 +65,7 @@ impl AuthClient {
         Ok((private_key, buf.into()))
     }
 
-    fn decrypt_totp_mfa(
+    pub fn decrypt_totp_mfa(
         response: Bytes,
         private_key: [u8; 32],
         app_name: String,

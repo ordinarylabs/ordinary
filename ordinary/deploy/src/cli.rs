@@ -193,7 +193,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             port,
             password,
         } => {
-            let qr_code = Admin::init(environment, port, password)?;
+            let (qr_code, _) = Admin::init(environment, port, password)?;
             println!("data:image/png;base64,{qr_code}")
         }
         Commands::Start { environment } => cmd::start(environment).await?,

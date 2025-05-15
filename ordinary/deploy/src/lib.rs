@@ -13,7 +13,10 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+mod client;
 mod server;
+
+pub use client::AdminClient;
 
 pub struct Admin {
     auth: Arc<Auth>,
@@ -32,7 +35,7 @@ impl Admin {
         env_name: &str,
         port: &str,
         password: &str,
-    ) -> Result<String, Box<dyn std::error::Error>> {
+    ) -> Result<(String, Vec<u8>), Box<dyn std::error::Error>> {
         let config = DeploymentEnvConfig {
             name: env_name.to_string(),
             port: port.to_string(),
@@ -74,14 +77,14 @@ impl Admin {
         )?;
         let reg_finish_res = admin.auth.registration_finish(reg_finish_req)?;
 
-        let qr_code = AuthClient::decrypt_totp_mfa_qr(
+        let totp = AuthClient::decrypt_totp_mfa(
             reg_finish_res,
             private_key,
             env_name.to_string(),
             "root".into(),
         )?;
 
-        Ok(qr_code)
+        Ok((totp.get_qr_base64()?, totp.secret))
     }
 
     pub fn new(name: &str) -> Result<Admin, Box<dyn std::error::Error>> {
@@ -144,64 +147,4 @@ impl Admin {
 
         Ok(())
     }
-}
-
-pub struct AdminClient {}
-
-impl AdminClient {
-    pub async fn login(
-        domain: &String,
-        username: &String,
-        password: &String,
-        mfa_code: &String,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let client = reqwest::Client::new();
-
-        let (state, login_start_req) =
-            AuthClient::login_start_req(username.as_bytes(), password.as_bytes())?;
-        let login_start_res = client
-            // todo: determine how to manage HTTPS vs not.
-            // todo: can probably have a flag in the client/config.toml
-            .put(format!("http://{domain}/login_start"))
-            .body(login_start_req)
-            .send()
-            .await?
-            .bytes()
-            .await?;
-
-        let (login_finish_req, session_key) = AuthClient::login_finish_req(
-            username.as_bytes(),
-            password.as_bytes(),
-            mfa_code.clone(),
-            &state,
-            &login_start_res,
-        )?;
-        let login_finish_res = client
-            .put(format!("http://{domain}/login_finish"))
-            .body(login_finish_req)
-            .send()
-            .await?
-            .bytes()
-            .await?;
-
-        let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
-
-        fs::create_dir_all(format!("./.ordinary/clients/{}", domain))?;
-        fs::write(
-            format!("./.ordinary/clients/{}/refresh_token", domain),
-            refresh_token,
-        )?;
-
-        Ok(())
-    }
-
-    pub fn deploy_req() {}
-
-    pub fn kill_req() {}
-
-    pub fn install_req() {}
-
-    pub fn upload_req() {}
-
-    pub fn erase_req() {}
 }

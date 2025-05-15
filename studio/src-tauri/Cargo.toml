@@ -26,5 +26,6 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8.22"
+totp-rs = { version = "5.7.0", features = ["qr", "gen_secret"] }
 base64 = "0.22.1"
 tauri-plugin-dialog = "2"

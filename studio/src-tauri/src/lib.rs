@@ -5,7 +5,69 @@ use std::sync::{Arc, Mutex};
 
 use base64::{engine::general_purpose::STANDARD as b64, Engine};
 
+use ordinary::AdminClient;
 use skyhook::AppConfig;
+use totp_rs::{Algorithm, Secret, TOTP};
+
+#[tauri::command]
+async fn login() {
+    if let Ok(secret) = std::fs::read("./.ordinary/studio/mfa_secret") {
+        if let Ok(secret_bytes) = Secret::Raw(secret).to_bytes() {
+            if let Ok(totp) = TOTP::new(
+                Algorithm::SHA1,
+                6,
+                1,
+                30,
+                secret_bytes,
+                Some("studio".to_string()),
+                "root".to_string(),
+            ) {
+                if let Ok(mfa_code) = totp.generate_current() {
+                    if let Err(err) =
+                        AdminClient::login("http://localhost:8080", "root", "password", &mfa_code)
+                            .await
+                    {
+                        println!("{err}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// app, model, content, integrations, additions
+#[tauri::command]
+async fn deploy(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::deploy("http://localhost:8080", proj_path).await {
+        Ok(port) => println!("port {port}"),
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
+}
+
+// asset, theme
+#[tauri::command]
+async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
+    match AdminClient::write("http://localhost:8080", proj_path, asset_path).await {
+        Ok(_) => {}
+        Err(err) => println!("{err}"),
+    }
+
+    Ok(())
+}
+
+// template
+#[tauri::command]
+fn upload() {
+    //
+}
+
+// action
+#[tauri::command]
+fn install() {
+    //
+}
 
 #[tauri::command]
 fn get_config(path: &str) -> String {
@@ -78,6 +140,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             get_config,
+            login,
+            deploy,
+            write,
             get_assets_paths,
             get_file_as_string,
             get_file_as_b64,

@@ -33,6 +33,11 @@ button.red {
   border: solid 1px red;
 }
 
+button.purple {
+  background-color: purple;
+  border: solid 1px purple;
+}
+
 button.yellow {
   background-color: goldenrod;
   border: solid 1px goldenrod;
