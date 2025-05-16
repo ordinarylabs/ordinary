@@ -16,6 +16,33 @@ declarations = [
     { name = "description", value = "A place for your most unhinged takes." },
 ]
 
+[flags]
+declarations = [{ name = "flag1", percentage = 50 }]
+
+[content]
+definitions = [
+    { name = "section", fields = [
+        { name = "subheading", kind = "String" },
+        { name = "paragraphs", kind = { List = { kind = "String" } } },
+    ] },
+]
+objects = [
+    { name = "section", fields = [
+        { name = "subheading", value = "Unapologetic reach" },
+        { name = "paragraphs", value = [
+            "Annoy a broader audience: broadcast via every decentralized social protocol (if we missed your favorite, too bad).",
+        ] },
+    ] },
+    { name = "section", fields = [
+        { name = "subheading", value = "Creepy insights" },
+        { name = "paragraphs", value = [
+            "Figure out who your real friends are.",
+            "Every generated \"Share\" link automatically embeds the sharer's username, so that you can see who cares about you and who is pretending to.",
+            "Track the performance of your campaigns on other platforms by cramming in custom identifiers.",
+        ] },
+    ] },
+]
+
 [[models]]
 name = "image"
 fields = [{ idx = 0, name = "image", kind = "Blob" }]

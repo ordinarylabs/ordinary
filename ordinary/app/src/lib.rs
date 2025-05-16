@@ -21,13 +21,14 @@ use stewball::{ArtifactKind, ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
 
 use insightful::{Monitor, MonitorConfig};
-use notatype::{ActionOp, ActionRes};
+use notatype::{ActionOp, ActionRes, Kind};
 use serde::{Deserialize, Serialize};
 use startmeup::{Action, ActionConfig, Engine};
 use stencilr::{Template, TemplateConfig};
 use stewball::Storage;
 
 use stewball::saferlmdb::{self, EnvBuilder};
+use toml::Value;
 
 pub(crate) enum TemplateOp {
     Set(u8, Bytes),
@@ -59,14 +60,56 @@ pub struct AssetsConfig {
     pub dir_path: String,
 }
 #[derive(Deserialize, Serialize, Clone)]
-pub struct GlobalVar {
+pub struct GlobalDeclaration {
     pub name: String,
     pub value: String,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Globals {
-    pub declarations: Vec<GlobalVar>,
+    pub declarations: Vec<GlobalDeclaration>,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct Flag {
+    pub name: String,
+    /// must be less than 100
+    pub percentage: u8,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct Flags {
+    pub declarations: Vec<Flag>,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ContentDefinitionField {
+    pub name: String,
+    pub kind: Kind,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ContentDefinition {
+    pub name: String,
+    pub fields: Vec<ContentDefinitionField>,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ContentObjectField {
+    pub name: String,
+    pub value: Value,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ContentObject {
+    pub name: String,
+    pub fields: Vec<ContentObjectField>,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct Content {
+    pub definitions: Vec<ContentDefinition>,
+    pub objects: Vec<ContentObject>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -74,6 +117,8 @@ pub struct AppConfig {
     pub domain: String,
     pub auth: AuthConfig,
     pub globals: Option<Globals>,
+    pub flags: Option<Flags>,
+    pub content: Option<Content>,
     pub models: Option<Vec<ModelConfig>>,
     pub integrations: Option<Vec<IntegrationConfig>>,
     pub actions: Option<Vec<ActionConfig>>,
