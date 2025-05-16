@@ -53,12 +53,11 @@ enum Commands {
         password: String,
         mfa_code: String,
     },
-    Logout {
-        domain: String,
-    },
+    /// log out of the deployment environment
+    Logout { domain: String },
 
-    // user ops
-    // create, delete, list
+    /// user ops
+    /// create, delete, list
     User {
         domain: String,
 
@@ -66,51 +65,53 @@ enum Commands {
         command: UserSubcommands,
     },
 
-    // app ops
+    /// deploy an app config to a deployment server
     Deploy {
+        /// deployment server domain
+        domain: String,
+
         /// app dir
         app: String,
     },
-    List {
-        domain: String,
-    },
+    /// list the apps you've been assigned to, running on a deployment server
+    List { domain: String },
+    /// bridge an app on this deployment server to an instance
+    /// running on another deployment server.
     Bridge {
         domain: String,
 
         app: String,
         remote: String,
     },
-    Kill {
-        domain: String,
+    /// stop the running app's thread
+    Kill { domain: String, app: String },
+    /// erase all app data from the deployment server
+    Erase { domain: String, app: String },
 
-        app: String,
-    },
-    Erase {
-        domain: String,
-
-        app: String,
-    },
-
+    /// install an action onto an app
     Install {
         domain: String,
 
         app: String,
         action: String,
     },
+    /// upload a template to an app
     Upload {
         domain: String,
 
         app: String,
         template: String,
     },
+    /// write an asset to an app
     Write {
         domain: String,
 
         app: String,
-        assets: String,
+        asset: String,
     },
 }
 
+/// permission for app operations on the deployment server
 #[derive(Clone)]
 enum Permission {
     Admin,
@@ -157,20 +158,23 @@ impl clap::ValueEnum for Permission {
 #[derive(Subcommand)]
 enum UserSubcommands {
     List,
-    /// username can't collide with app names
+    /// create a user
     Create {
         username: String,
         password: String,
     },
+    /// add a user to an app
     Add {
         app: String,
         username: String,
     },
+    /// assign a user a permission for an app
     Assign {
         app: String,
         username: String,
         permission: Permission,
     },
+    /// remove a user's permission for an app
     Remove {
         app: String,
         username: String,
@@ -183,11 +187,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
+        // commands for creating and running projects locally
         Commands::New { name, domain } => skyhook::cmd::new(name, domain)?,
         Commands::Build { project } => skyhook::cmd::build(project)?,
         Commands::Run { project } => skyhook::cmd::run(project).await?,
 
-        // operations that are only run from command line
+        // operations for setting up a deployment server
         Commands::Init {
             environment,
             port,
@@ -198,10 +203,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Start { environment } => cmd::start(environment).await?,
 
-        // once admin server is running these hit it from the
-        // remote. you should only need to ssh into the server
-        // you want to run the server on, once. then everything
-        // can be done from the remote machine.
+        // commands for interacting with deployment server
         Commands::Login {
             domain,
             username,
@@ -228,8 +230,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => {}
         },
 
-        Commands::Deploy { app } => {
-            println!("deploy app");
+        Commands::Deploy { domain, app } => {
+            let port = AdminClient::deploy(domain, app).await?;
+            println!("running on port: {port}");
         }
         Commands::List { domain } => {}
         Commands::Bridge {
@@ -250,20 +253,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             app,
             action,
         } => {
-            println!("install {action} for {app}");
+            AdminClient::install(domain, app, action).await?;
         }
         Commands::Upload {
             domain,
             app,
             template,
         } => {
-            println!("upload {template} for {app}");
+            AdminClient::upload(domain, app, template).await?;
         }
-        Commands::Write {
-            domain,
-            app,
-            assets,
-        } => {}
+        Commands::Write { domain, app, asset } => {
+            AdminClient::write(domain, app, asset).await?;
+        }
     };
 
     Ok(())
