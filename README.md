@@ -1,23 +1,12 @@
 # Ordinary
 
-Ordinary is a web-application framework, designed for composability though configuration.
-
-Build your applications by stitching together Plugins, Templates, and Proxies configurations provided by the community, or build them custom for your own purposes.
-
-Secure-by-default: authentication and authorization are built-in to the base unit of the framework architecture. 
-
-With storage considered a first-class component, all Templates and Plugins have access to an integrated graph store which is embedded with your application; meaning low latency, and that you don't have to set up and maintain a separate database server.
-
-Multi-node setup is a core design consideration, so sharding, replication, and load balancing are all managed by the framework; simply spin up a new node and register it with the cluster.
-
-Monitoring as a first-class citizen also enables you to leverage a suite of pre-made fully-customizable dashboards to track events as they propagate throughout the system.
+Ordinary is a web-application framework, deployment server, 
 
 ## Structure
 
 ```sh
-## outline of concepts
-
-| admin 💻
+## infrastructure
+| deployment server 💻
     | auth 🔒
     | monitors 📊
     | hosts many: apps 🕸️
@@ -28,8 +17,10 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
     | template 📄
     | corresponds to one: admin 💻
     
-| app 🌐
+## experiences
+| app server 🌐
     | auth 🔒
+    | assets 🖼️
     | storage 💾
         | streams 🎥
         | notifications 📢
@@ -37,53 +28,43 @@ Monitoring as a first-class citizen also enables you to leverage a suite of pre-
     | integrations 🔗
     | templates 📄
     | monitors 📊
-    | imports many: plugins 🔌
     | serves one: app client 📱
-
-| plugin 🔌
-    | actions 🕸️
-    | integrations 🔗
-    | templates 📄
-    | monitors 📊
-    | leverages storage 💾 from app 🌐
-    | inherits auth 🔒 from app 🌐
 
 | app client 📱
     | auth 🔒
-    | e2ee 🔐
-    | flags 🚩
+    | obfuscation 🔐
     | themes 🎨
+    | flags 🚩
+    | content 🔤
     | templates 📄
+    | triggers 🎬
     | corresponds to one: app 🕸️
 ```
 
 ```sh
-## hierarchy of concepts
-
-admin 💻 > 
+## hierarchy
+deployment env 💻 > 
     auth 🔒
     monitor 📊
-    app 🌐 >
+    app server 🌐 >
         auth 🔒
+        assets 🖼️
         storage 💾 >
-            stream 🎥
-            notification 📢
-        action 🕸️
-        integration 🔗
-        template 📄
+            streams 🎥
+            notifications 📢
+        actions 🕸️
+        integrations 🔗
+        templates 📄
         monitor 📊
-        plugin 🔌 >
-            action 🕸️
-            integration 🔗
-            template 📄
-            monitor 📊
 
-clients 📱/💻 >
+client 📱/💻 >
     auth 🔒
-    e2ee 🔐
-    flag 🚩
-    theme 🎨
-    template 📄
+    obfuscation 🔐
+    flags 🚩
+    content 🔤
+    themes 🎨
+    templates 📄
+    triggers 🎬
 ```
 
 ## Admin
@@ -92,20 +73,17 @@ clients 📱/💻 >
 
 The admin process facilitates the running of multiple apps on a single node, and peer connections to app instances on other nodes. It is started on a host machine and then exposes commands via an HTTP server.
 
+This is also referred to as the "deployment server" or "deployment environment."
+
 ## Apps
 
-The app module contains the mechanisms for auth, storage, template processing, request proxying and plugin execution.
+The app module contains the mechanisms for auth, storage, template processing, request proxying and action invocation.
 
-An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server. Apps can be configured to be run as an async task, on a separate thread, or in a separate process.
-
-## Plugins
-
-Plugins are collections of actions, integrations, templates and monitors, which make up a full feature or set of functionalities. i.e an e-commerce plugin would enable a developer to set up a customizable storefront and shopping cart experience for their application.
+An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server. Each app runs on a dedicated thread in the deployment environment.
 
 ## Themes
 
-Themes are just plain ol' CSS files.
-
+Themes are sets of JavaScript files (web components) and CSS files whose components/rules can be individually selected for inclusion.
 
 ## Clients
 
@@ -149,6 +127,6 @@ Integrations are designed to stand between a client, and web requests to 3rd par
 
 Application monitoring is event/behavior oriented, meaning that each time a user or application triggers a behavior that has been configured to be tracked, it is recorded as an event that can be observed by the application developer or admin.
 
-## Encryption
+## Obfuscation
 
-Encryption is configurable at the entity/item level. Unencrypted, server-side encrypted and end-to-end encrypted are the top-level configuration options. If unencrypted, data is stored as-is, unmodified (this is useful for public/non-sensitive data). If server-side encrypted, the data is encrypted on the server, but the application owner and admin will have access to view the data, as they maintain the encryption key (server-side encryption can be configured to use AES256 or XChaCha8/12, but defaults to XChaCha20Poly1305). If E2EE is selected, data stored on the server is inaccessible to the application owner and admin, and can only be accessed by you or the person(s) you intend to share with (`libsignal` will be the default but `rgp` can be selected).
+Obfuscation allows you to configure fields or entire models to be sent and stored in such a way that they are opaque to the host/application owner. It is the intention to support `libsignal` and `rgp` for this purpose.
