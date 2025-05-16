@@ -1,6 +1,8 @@
 # Ordinary
 
-A deployment environment, application framework, CMS, auth provider, database, edge runtime, and observability platform, all rolled into one. Build, measure, learn with an intuitive design studio, CLI and context-aware performance insights.
+A deployment environment, application framework, CMS, auth provider, database, reverse proxy, edge runtime, and observability platform, all rolled into one. 
+
+Build, measure, learn with an intuitive design studio, CLI and context-aware performance insights.
 
 ## Structure
 
