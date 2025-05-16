@@ -1,6 +1,6 @@
 # Ordinary
 
-Ordinary is a deployment environment, web-application framework, CMS, auth provider, database, edge runtime, observability platform, and design studio, all rolled into one.
+A deployment environment, application framework, CMS, auth provider, database, edge runtime, and observability platform, all rolled into one. Build, measure, learn with an intuitive design studio, CLI and context-aware performance insights.
 
 ## Structure
 
