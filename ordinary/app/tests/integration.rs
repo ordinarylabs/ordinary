@@ -27,6 +27,8 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         actions: None,
         assets: None,
         templates: None,
+        content: None,
+        flags: None,
     })?;
 
     tokio::spawn(async move {
