@@ -22,18 +22,21 @@ declarations = [{ name = "flag1", percentage = 50 }]
 [content]
 definitions = [
     { name = "section", fields = [
+        { name = "page", kind = "String", indexed = true },
         { name = "subheading", kind = "String" },
         { name = "paragraphs", kind = { List = { kind = "String" } } },
     ] },
 ]
 objects = [
     { name = "section", fields = [
+        { name = "page", value = "home" },
         { name = "subheading", value = "Unapologetic reach" },
         { name = "paragraphs", value = [
             "Annoy a broader audience: broadcast via every decentralized social protocol (if we missed your favorite, too bad).",
         ] },
     ] },
     { name = "section", fields = [
+        { name = "page", value = "home" },
         { name = "subheading", value = "Creepy insights" },
         { name = "paragraphs", value = [
             "Figure out who your real friends are.",

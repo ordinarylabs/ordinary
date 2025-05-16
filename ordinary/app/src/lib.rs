@@ -98,6 +98,7 @@ pub struct ContentDefinition {
 pub struct ContentObjectField {
     pub name: String,
     pub value: Value,
+    pub indexed: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
