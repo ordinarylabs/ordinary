@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand};
 use ordinary::{Admin, AdminClient};
+use qrcodegen::{QrCode, QrCodeEcc};
 
 mod cmd;
 
@@ -198,8 +199,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             port,
             password,
         } => {
-            let (qr_code, _) = Admin::init(environment, port, password)?;
-            println!("data:image/png;base64,{qr_code}")
+            let (mfa_url, _) = Admin::init(environment, port, password)?;
+
+            // taken from QR code demo on qrcodegen repo https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L196
+            let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium).unwrap();
+            let border: i32 = 4;
+            for y in -border..qr.size() + border {
+                for x in -border..qr.size() + border {
+                    let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
+                    print!("{0}{0}", c);
+                }
+                println!();
+            }
+            println!();
         }
         Commands::Start { environment } => cmd::start(environment).await?,
 

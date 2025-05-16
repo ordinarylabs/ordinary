@@ -3688,6 +3688,7 @@ dependencies = [
  "notatype",
  "oneshot",
  "parking_lot",
+ "qrcodegen",
  "reqwest",
  "serde",
  "skyhook",

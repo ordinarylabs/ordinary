@@ -37,6 +37,7 @@ cbwaw.workspace = true
 notatype.workspace = true
 oneshot.workspace = true
 base64 = "0.22.1"
+qrcodegen = "1.8.0"
 
 [[bin]]
 name = "ordinary"

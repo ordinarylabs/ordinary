@@ -84,7 +84,7 @@ impl Admin {
             "root".into(),
         )?;
 
-        Ok((totp.get_qr_base64()?, totp.secret))
+        Ok((totp.get_url(), totp.secret))
     }
 
     pub fn new(name: &str) -> Result<Admin, Box<dyn std::error::Error>> {
