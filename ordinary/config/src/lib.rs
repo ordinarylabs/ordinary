@@ -89,20 +89,10 @@ pub struct GlobalDeclaration {
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct Globals {
-    pub declarations: Vec<GlobalDeclaration>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
 pub struct Flag {
     pub name: String,
     /// must be less than 100
     pub percentage: u8,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct Flags {
-    pub declarations: Vec<Flag>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -233,10 +223,10 @@ pub struct AppConfig {
     pub auth: AuthConfig,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub globals: Option<Globals>,
+    pub globals: Option<Vec<GlobalDeclaration>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub flags: Option<Flags>,
+    pub flags: Option<Vec<Flag>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub content: Option<Content>,

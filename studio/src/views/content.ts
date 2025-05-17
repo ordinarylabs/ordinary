@@ -18,7 +18,7 @@ export async function initContent(config: AppConfig) {
             getSetView('content', 'flags', [flagsLi]);
             contentCenter.innerHTML = '<h4>Flags<h4>';
 
-            config.flags?.declarations.forEach((flag) => {
+            config.flags?.forEach((flag) => {
                 console.log(flag);
             });
         };
@@ -38,7 +38,7 @@ export async function initContent(config: AppConfig) {
             getSetView('content', 'globals', [globalsLi]);
             contentCenter.innerHTML = '<h4>Globals<h4>';
 
-            config.globals?.declarations.forEach((declaration) => {
+            config.globals?.forEach((declaration) => {
                 console.log(declaration);
             });
         };

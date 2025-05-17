@@ -20,30 +20,26 @@
             }
         }
     },
-    "globals": {
-        "declarations": [
-            {
-                "name": "domain",
-                "value": "blog.bizarre.systems"
-            },
-            {
-                "name": "site_name",
-                "value": "Bizarre Blog"
-            },
-            {
-                "name": "description",
-                "value": "A place for your most unhinged takes."
-            }
-        ]
-    },
-    "flags": {
-        "declarations": [
-            {
-                "name": "flag1",
-                "percentage": 50
-            }
-        ]
-    },
+    "globals": [
+        {
+            "name": "domain",
+            "value": "blog.bizarre.systems"
+        },
+        {
+            "name": "site_name",
+            "value": "Bizarre Blog"
+        },
+        {
+            "name": "description",
+            "value": "A place for your most unhinged takes."
+        }
+    ],
+    "flags": [
+        {
+            "name": "flag1",
+            "percentage": 50
+        }
+    ],
     "content": {
         "file_path": "./content.json",
         "definitions": [

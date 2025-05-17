@@ -102,7 +102,7 @@ use askama::Template;
             let mut global_vars = BTreeMap::new();
 
             if let Some(globals) = config.globals.clone() {
-                for global_var in globals.declarations {
+                for global_var in globals {
                     global_vars.insert(global_var.name, global_var.value);
                 }
             }

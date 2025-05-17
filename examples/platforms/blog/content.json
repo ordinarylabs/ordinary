@@ -1,6 +1,6 @@
 [
     {
-        "kind": "section",
+        "instanceof": "section",
         "fields": [
             {
                 "name": "page",
@@ -23,7 +23,7 @@
         ]
     },
     {
-        "kind": "section",
+        "instanceof": "section",
         "fields": [
             {
                 "name": "page",

@@ -9,7 +9,7 @@ stewball = { path = "./ordinary/storage", version = "0.1.2" }
 startmeup = { path = "./ordinary/action", version = "0.0.2" }
 stencilr = { path = "./ordinary/template", version = "0.0.1" }
 ordinary = { path = "./ordinary/deploy", version = "0.0.1" }
-notatype = { path = "./ordinary/kind", version = "0.0.0" }
+notatype = { path = "./ordinary/kind", version = "0.0.2" }
 configinator = { path = "./ordinary/config", version = "0.0.0" }
 insightful = { path = "./ordinary/monitor", version = "0.0.1" }
 gobetween = { path = "./ordinary/integration", version = "0.0.0" }

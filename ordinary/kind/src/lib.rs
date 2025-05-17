@@ -14,54 +14,141 @@ pub enum ActionRes {
     Call(Bytes),
 }
 
+/// Struct representation of a field in the `content.json`
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ContentField {
+    /// field name
     pub name: String,
+    /// JSON Value for the field. Type will
+    /// be validated when uploaded.
     pub value: Value,
 }
 
+/// Struct representation of an object in the `content.json`
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ContentObject {
-    pub name: String,
+    /// specifies which content definition the object should
+    /// be validated against.
+    pub instanceof: String,
+    /// fields to be validated and then stored for consumption
+    /// by templates.
     pub fields: Vec<ContentField>,
 }
 
+/// Fields are used to describe properties on a model,
+/// IO for actions/integrations and content definitions.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Field {
+    /// The index used for compact, vector based serialization.
+    /// The index is preserved even if the property name changes.
+    /// Each field must be assigned an index value from 0-255, with
+    /// no gaps (i.e cannot go from 2 to 4 without also having a field
+    /// with an index of 3).
     pub idx: u8,
+    /// this is the name that is used when accessing a property in a template
+    /// and will be the name that is used in the JSON serialized format.
+    ///
+    /// ## Definition
+    ///
+    /// ```json
+    /// {
+    ///     "models": [
+    ///         {
+    ///             "name": "post",
+    ///             "fields": [
+    ///                 { "idx": 0, "name": "title", kind: "String" }
+    ///             ]
+    ///         }
+    ///     ]
+    /// }
+    /// ```
+    ///
+    /// ## Template
+    ///
+    /// ```html
+    /// <h1>{{ post.title }}</h1>
+    /// ```
+    ///
+    /// ## JSON serialized results
+    ///
+    /// ```json
+    /// {
+    ///     "posts": [
+    ///         { "title": "some title 1" },
+    ///         { "title": "some title 2" },
+    ///     ]
+    /// }
+    /// ```
     pub name: String,
+    /// the "kind" represents the type of the value that will
+    /// be stored or sent.
     pub kind: Kind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub mapping: Option<String>,
+    /// Used for models and content definitions. Determines whether
+    /// you can access an object/item by this property. All items
+    /// have are automatically stored ID that can be used for look
+    /// up if no properties are indexed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub indexed: Option<bool>,
+    /// Used for models and content to ensure that no duplicate
+    /// items/objects can be created with the same value for a given field.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub unique: Option<bool>,
+    /// Used for integrations, so that a property on the external
+    /// resource's response can be renamed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub mapping: Option<String>,
 }
 
+/// Defines the types recognized by this framework.
 #[derive(Serialize, Deserialize, Clone)]
 pub enum Kind {
+    /// null/void/undefined/None
     Void,
+    /// boolean/true/false
     Bool,
+    /// integers between
     I8,
+    /// integers between
     U8,
+    /// integers between
     I16,
+    /// integers between
     U16,
+    /// integers between
     I32,
+    /// integers between
     U32,
+    /// integers between
     I64,
+    /// integers between
     U64,
+    /// floats between
     F32,
+    /// floats between
     F64,
+    /// universal unique identifiers. 16 bytes
+    /// or 36 characters.
     Uuid,
+    /// array of bytes.
     Blob,
+    /// text/string/characters.
     String,
-    List { kind: Box<Kind> },
+    /// array of values.
+    List {
+        /// the type for the values stored in the list.
+        kind: Box<Kind>,
+    },
     // Enum { name: String, opts: Vec<String> },
-    Object { name: String, fields: Vec<Field> },
+    /// complex kind with its own name and subfields.
+    Object {
+        /// the object definition's name.
+        name: String,
+        /// nested subfields.
+        fields: Vec<Field>,
+    },
 }
 
 impl Kind {
@@ -98,6 +185,7 @@ impl Kind {
     }
 }
 
+/// Validates, converts and pushes a JSON Value to a FlexBuffer vector.
 pub fn json_to_flexbuffer_vec(
     kind: &Kind,
     value: &serde_json::Value,
@@ -249,6 +337,7 @@ pub fn json_to_flexbuffer_vec(
 }
 
 // todo: don't use maps, just use indexes on fields to push to a vec
+/// Validates, converts and inserts a JSON Value into a FlexBuffer map.
 pub fn json_to_flexbuffer_map(
     field: &Field,
     value: &serde_json::Value,

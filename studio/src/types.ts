@@ -86,7 +86,7 @@ export interface ContentDefinition {
 }
 
 export interface ContentObject {
-    name: string,
+    instanceof: string,
     fields: {
         name: string,
         value: any,
@@ -109,8 +109,8 @@ export interface AppConfig {
     models?: ModelConfig[],
     actions?: ActionConfig[],
     templates?: TemplateConfig[],
-    globals?: { declarations: Global[] },
-    flags?: { declarations: Flag[] },
+    globals?: Global[],
+    flags?: Flag[],
     content?: {
         file_path: string,
         definitions: ContentDefinition[],
