@@ -36,22 +36,26 @@ export function getSetView(inView?: string, inName?: string, selectedElements?: 
     const templatesCenter = document.getElementById('templates-center');
     const modelsCenter = document.getElementById('models-center');
     const actionsCenter = document.getElementById('actions-center');
+    const contentCenter = document.getElementById('content-center');
 
     const assetsRight = document.getElementById('assets-right');
     const templatesRight = document.getElementById('templates-right');
     const modelsRight = document.getElementById('models-right');
     const actionsRight = document.getElementById('actions-right');
+    const contentRight = document.getElementById('content-right');
 
     const all = [
         assetsCenter,
         templatesCenter,
         modelsCenter,
         actionsCenter,
+        contentCenter,
 
         assetsRight,
         templatesRight,
         modelsRight,
         actionsRight,
+        contentRight,
     ];
 
     all.forEach((el) => {
@@ -77,6 +81,11 @@ export function getSetView(inView?: string, inName?: string, selectedElements?: 
         case 'actions': {
             actionsCenter?.classList.remove('hidden');
             actionsRight?.classList.remove('hidden');
+            break;
+        }
+        case 'content': {
+            contentCenter?.classList.remove('hidden');
+            contentRight?.classList.remove('hidden');
             break;
         }
     }

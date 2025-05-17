@@ -1,16 +1,37 @@
+export interface Field {
+    idx: number,
+    name: string,
+    kind: Kind,
+    indexed?: boolean,
+    unique?: boolean,
+}
+
+export type Kind =
+    | 'Void'
+    | 'Bool'
+    | 'I8'
+    | 'U8'
+    | 'I16'
+    | 'U16'
+    | 'I32'
+    | 'U32'
+    | 'I64'
+    | 'U64'
+    | 'F32'
+    | 'F64'
+    | 'Uuid'
+    | 'Blob'
+    | 'String'
+    | { List: { kind: Kind }, Object: null }
+    | { Object: { name: string, fields: Field[] }, List: null }
+
 export interface AssetsConfig {
     dir_path: string,
 }
 
 export interface ModelConfig {
     name: string,
-    fields: {
-        idx: number,
-        name: string,
-        kind: string,
-        indexed?: boolean,
-        unique?: boolean,
-    }[]
+    fields: Field[],
 }
 
 export interface ActionConfig {
@@ -23,7 +44,7 @@ export interface TemplateField {
     value: string,
 }
 
-export type TemplateModelFieldBinding = {
+export type TemplateRefFieldBind = {
     Token: {
         field: string,
     }
@@ -37,14 +58,14 @@ export type TemplateModelFieldBinding = {
     }
 }
 
-export interface TemplateModelField {
+export interface TemplateRefField {
     name: string,
-    bind: TemplateModelFieldBinding,
+    bind: TemplateRefFieldBind,
 }[]
 
-export interface TemplateModel {
+export interface TemplateRef {
     name: string,
-    fields: TemplateModelField[],
+    fields: TemplateRefField[],
 }
 
 export interface TemplateConfig {
@@ -54,8 +75,24 @@ export interface TemplateConfig {
     mime: string,
     route: string,
     fields?: TemplateField[],
-    models?: TemplateModel[],
+    globals?: string[],
+    models?: TemplateRef[],
+    content?: TemplateRef[],
 }
+
+export interface ContentDefinition {
+    name: string,
+    fields: Field[],
+}
+
+export interface ContentObject {
+    name: string,
+    fields: {
+        name: string,
+        value: any,
+    }[],
+}
+
 
 export interface AppConfig {
     domain: string,
@@ -63,4 +100,8 @@ export interface AppConfig {
     models?: ModelConfig[],
     actions?: ActionConfig[],
     templates?: TemplateConfig[],
+    content?: {
+        definitions: ContentDefinition[],
+        objects: ContentObject[],
+    }
 }

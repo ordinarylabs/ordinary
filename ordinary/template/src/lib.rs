@@ -70,42 +70,29 @@ pub enum TemplateCache {
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub enum TemplateFieldBind {
-    Token { field: String },
-    Segment { name: String },
-    Param { name: String },
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateModelField {
-    pub name: String,
-    pub bind: Option<TemplateFieldBind>,
-    pub fields: Option<Vec<TemplateModelField>>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateModel {
-    pub name: String,
-    pub fields: Vec<TemplateModelField>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
 pub struct TemplateField {
     pub name: String,
     pub value: String,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateContentField {
-    pub name: String,
-    pub bind: Option<TemplateFieldBind>,
-    pub fields: Option<Vec<TemplateModelField>>,
+pub enum TemplateRefFieldBind {
+    Token { field: String },
+    Segment { name: String },
+    Param { name: String },
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateContent {
+pub struct TemplateRefField {
     pub name: String,
-    pub fields: Vec<TemplateContentField>,
+    pub bind: Option<TemplateRefFieldBind>,
+    pub fields: Option<Vec<TemplateRefField>>,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct TemplateRef {
+    pub name: String,
+    pub fields: Vec<TemplateRefField>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -115,10 +102,10 @@ pub struct TemplateConfig {
     pub mime: String,
     pub route: String,
     pub cache: Option<TemplateCache>,
-    pub globals: Option<Vec<String>>,
     pub fields: Option<Vec<TemplateField>>,
-    pub models: Option<Vec<TemplateModel>>,
-    pub content: Option<Vec<TemplateContent>>,
+    pub globals: Option<Vec<String>>,
+    pub models: Option<Vec<TemplateRef>>,
+    pub content: Option<Vec<TemplateRef>>,
 }
 
 #[derive(Clone)]

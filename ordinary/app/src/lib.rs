@@ -21,7 +21,7 @@ use stewball::{ArtifactKind, ModelConfig, StorageConfig};
 use tokio::net::TcpListener;
 
 use insightful::{Monitor, MonitorConfig};
-use notatype::{ActionOp, ActionRes, Kind};
+use notatype::{ActionOp, ActionRes, Field, Kind};
 use serde::{Deserialize, Serialize};
 use startmeup::{Action, ActionConfig, Engine};
 use stencilr::{Template, TemplateConfig};
@@ -83,22 +83,15 @@ pub struct Flags {
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct ContentDefinitionField {
-    pub name: String,
-    pub kind: Kind,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
 pub struct ContentDefinition {
     pub name: String,
-    pub fields: Vec<ContentDefinitionField>,
+    pub fields: Vec<Field>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ContentObjectField {
     pub name: String,
     pub value: Value,
-    pub indexed: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]

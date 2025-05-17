@@ -4,6 +4,7 @@ import { getSetProjPath } from './state';
 import { build, deploy, getConfig, installAll, login, uploadAll, writeAll } from './bridge';
 
 import { initPages, initActions, initAssets, initModels } from './views';
+import { initContent } from './views/content';
 
 window.addEventListener('DOMContentLoaded', async () => {
   const projPath = getSetProjPath();
@@ -35,6 +36,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initPages(config, port);
   initModels(config);
   initActions(config);
+  initContent(config);
 
   // setup
   await build(projPath);
