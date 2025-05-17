@@ -21,7 +21,7 @@ mfa = [
     ## could have email and SMS options later?
 ]
 
-[auth.token] 
+[auth.token]
 access = { alg = "BLAKE2", exp = "1d" }
 refresh = { alg = "BLAKE2", exp = "7d" }
 
@@ -29,19 +29,15 @@ refresh = { alg = "BLAKE2", exp = "7d" }
 ## application variables
 [variables]
 ## fixed and written in the config
-environment = [
-    { name = "EXAMPLE_ENV_VAR", value = "hello!" }
-]
+environment = [{ name = "EXAMPLE_ENV_VAR", value = "hello!" }]
 ## fixed and only accessible on the server.
 ## fed from admin to the task/thread/process on startup
-secrets = [
-    "EXAMPLE_APP_SECRET"
-]
+secrets = ["EXAMPLE_APP_SECRET"]
 ## settable by the client and server at runtime
 session = [
     { name = "EXAMPLE_SESSION_VARIABLE_0", loc = "client", default = "hello!" },
     { name = "EXAMPLE_SESSION_VARIABLE_1", loc = "server", default = "from the server!" },
-    { name = "EXAMPLE_SESSION_VARIABLE_2", loc = "both", default = "wherever!" }
+    { name = "EXAMPLE_SESSION_VARIABLE_2", loc = "both", default = "wherever!" },
 ]
 
 [[flags]]
@@ -72,11 +68,11 @@ subscribable = false
 redundancy = { Erasure = { splits = 10, min_nodes = 3, code = "reed-solomon" } }
 fields = [
     { name = "name", kind = "String", idx = 0 },
-    { name = "age", kind = "u8", idx = 1 }
+    { name = "age", kind = "u8", idx = 1 },
 ]
 links = [
     { model = "cat", kind = "Ref", idx = 2 },
-    { model = "dog", kind = "Nest", idx = 3 }
+    { model = "dog", kind = "Nest", idx = 3 },
 ]
 
 [[models]]
@@ -86,13 +82,8 @@ compression = "none"
 notifiable = false
 subscribable = false
 redundancy = { Replica = { min_count = 3 } }
-fields = [
-    { name = "name", kind = "String" },
-    { name = "age", kind = "u8" }
-]
-links = [
-    { model = "user", kind = "reference" }
-]
+fields = [{ name = "name", kind = "String" }, { name = "age", kind = "u8" }]
+links = [{ model = "user", kind = "reference" }]
 
 [[models]]
 name = "dog"
@@ -101,13 +92,8 @@ compression = "gzip"
 notifiable = false
 subscribable = false
 redundancy = { Replica = { min_count = 1 } }
-fields = [
-    { name = "name", kind = "String" },
-    { name = "age", kind = "u8" }
-]
-links = [
-    { model = "user", kind = "reference" }
-]
+fields = [{ name = "name", kind = "String" }, { name = "age", kind = "u8" }]
+links = [{ model = "user", kind = "reference" }]
 
 [[models]]
 name = "message"
@@ -121,7 +107,7 @@ subscribable = false
 redundancy = { Replica = { min_count = 1 } }
 props = [
     { name = "content", kind = "String" },
-    { name = "images", kind = "Vec<Vec<u8>>" }
+    { name = "images", kind = "Vec<Vec<u8>>" },
 ]
 
 [[models]]
@@ -133,9 +119,7 @@ notifiable = false
 subscribable = true
 redundancy = { Erasure = { splits = 5, min_nodes = 1, code = "raptor" } }
 ## todo: some better formatting for raw bytes
-props = [
-    { name = "frame", kind = "Vec<u8>" }
-]
+props = [{ name = "frame", kind = "Vec<u8>" }]
 
 ## !! 255 limit on every top-level property (models, templates, fragments, extensions, integrations)
 ## !! plugins are namespaced and allow you to expand the surface area of your app in domain specific
@@ -156,13 +140,8 @@ path = "./extensions/add"
 memory = "some limit"
 duration = "some limit"
 compression = "auto"
-accepts = [
-    { U8 = { name = "a" } }, 
-    { U8 = { name = "b" } },
-]
-returns = [
-    { U16 = { name = "c" } },
-]
+accepts = [{ U8 = { name = "a" } }, { U8 = { name = "b" } }]
+returns = [{ U16 = { name = "c" } }]
 
 [[extensions]]
 idx = 1
@@ -170,19 +149,10 @@ name = "subtract"
 language = "rust"
 path = "./extensions/subtract"
 compression = "auto"
-accepts = [
-    { U8 = { name = "a" } }, 
-    { U8 = { name = "b" } },
-]
-returns = [
-    { I16 = { name = "c" } },
-]
-integrations = [
-    { name = "integration1", props = ["userId"] }
-]
-models = [
-    { name = "User", props = ["name"] }
-]
+accepts = [{ U8 = { name = "a" } }, { U8 = { name = "b" } }]
+returns = [{ I16 = { name = "c" } }]
+integrations = [{ name = "integration1", props = ["userId"] }]
+models = [{ name = "User", props = ["name"] }]
 
 ## !! ideally integrations would pass through
 ## !! a standardized serialization format, but
@@ -205,14 +175,14 @@ name = "integration1"
 endpoint = "https://jsonplaceholder.typicode.com/todos/1"
 ## passes json straight through
 kind = { Rest = { method = "GET", headers = [
-    { 0 = "Authorization", 1 = "Bearer {{EXAMPLE_SESSION_VARIABLE_0}}" }
-]} }
+    { 0 = "Authorization", 1 = "Bearer {{EXAMPLE_SESSION_VARIABLE_0}}" },
+] } }
 send = []
 recv = [
     { property = "userId", kind = "U32" },
     { property = "id", kind = "U32" },
     { property = "title", kind = "String" },
-    { property = "completed", kind = "Bool" }    
+    { property = "completed", kind = "Bool" },
 ]
 
 [[integrations]]
@@ -220,11 +190,9 @@ name = "integration2"
 ## passes protobuf straight through
 endpoint = "https://somegrpc.com"
 kind = { Grpc = { metadata = [
-    { 0 = "Authorization", 1 = "Bearer {{EXAMPLE_SESSION_VARIABLE_0}}" }
-]} } 
-send = [
-    { name = "userId", kind = "U32" },
-]
+    { 0 = "Authorization", 1 = "Bearer {{EXAMPLE_SESSION_VARIABLE_0}}" },
+] } }
+send = [{ name = "userId", kind = "U32", validators = [] }]
 recv = { Object = { props = [
     ## max number of props
     { name = "userId", kind = "U32", idx = 0 },
@@ -233,7 +201,7 @@ recv = { Object = { props = [
     { name = "completed", kind = "Bool" },
     { name = "some_list", kind = { List = { kind = "String" } } },
     { name = "some_nested", kind = { Object = { props = [
-        { name = "test_prop", kind = "Bool" }
+        { name = "test_prop", kind = "Bool" },
     ] } } },
 ] } }
 
@@ -242,19 +210,17 @@ recv = { Object = { props = [
 name = "query1"
 endpoint = "postgresql://ordinary_user:{{EXAMPLE_DATABASE_PWD}}@localhost/ordinary_database"
 kind = { Postgres = { statement = "SELECT * FROM ... (use send property)" } }
-send = [
-    { name = "userId", kind = "U32" },
-]
+send = [{ name = "userId", kind = "U32" }]
 ## translates the return values from the SQL statement
 recv = [
     { U32 = { name = "userId", mapping = "user_id" } },
     { List = { name = "cat_names", kind = { String = {} } } },
     { List = { name = "dogs", kind = { Map = { props = [
-        { String = { name = "name", mapping = "dog_name" } }
-    ]} } } },
+        { String = { name = "name", mapping = "dog_name" } },
+    ] } } } },
     { Map = { name = "stuff", props = [
-        { I32 = { name = "asdf" }}
-    ] } }
+        { I32 = { name = "asdf" } },
+    ] } },
 ]
 
 [[integration]]
@@ -286,18 +252,20 @@ cache = "never"
 ## ?? executed on the server and sends down the result
 query = [
     ## only exactly what will be used should be included in the 'props'
-    { Model = { name = "user", props = ["name"], id = { Extract = "Path" } } },
+    { Model = { name = "user", props = [
+        "name",
+    ], id = { Extract = "Path" } } },
     { Extension = { name = "add", as = "result", accepts = [
         { name = "a", value = { Var = 1 } },
-        { name = "b", value = { Link = { model = "user", prop = "" } } }
-    ], returns = ["c"] } },
+        { name = "b", value = { Link = { model = "user", prop = "" } } },
+    ], returns = [
+        "c",
+    ] } },
 ]
 ## actions are either plugins or proxies that are triggered by a user
 ## or an event on the client. where they are executed depends on what if
 ## and server resources they depend on.
-actions = [
-    { Extension = {} }
-]
+actions = [{ Extension = {} }]
 
 [[templates]]
 path = "index.html"
