@@ -23,7 +23,7 @@ pub async fn deploy(
         }
     }
 
-    let config: AppConfig = toml::from_str(&body).unwrap();
+    let config: AppConfig = serde_json::from_str(&body).unwrap();
     let domain = config.domain.clone();
 
     if let Ok(app) = App::new(config) {

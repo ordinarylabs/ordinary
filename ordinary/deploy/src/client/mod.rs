@@ -127,15 +127,15 @@ impl AdminClient {
 
         let client = reqwest::Client::new();
 
-        let path = Path::new(proj_path).join("ordinary.toml");
-        let config_toml = read_to_string(path)?;
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
 
         let access_token = Self::get_access(domain).await?;
 
         println!("deploying app...");
         let deploy_res = client
             .put(format!("{domain}/app_deploy"))
-            .body(config_toml)
+            .body(config_json)
             .header("authorization", b64.encode(access_token))
             .send()
             .await?
@@ -160,10 +160,10 @@ impl AdminClient {
     ) -> Result<(), Box<dyn std::error::Error>> {
         println!("starting 'write'...");
 
-        let path = Path::new(proj_path).join("ordinary.toml");
-        let config_toml = read_to_string(path)?;
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
 
-        let config: AppConfig = toml::from_str(&config_toml)?;
+        let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(assets) = config.assets {
             let path = Path::new(proj_path).join(assets.dir_path).join(asset_path);
@@ -199,10 +199,10 @@ impl AdminClient {
     ) -> Result<(), Box<dyn std::error::Error>> {
         println!("starting 'write_all'...");
 
-        let path = Path::new(proj_path).join("ordinary.toml");
-        let config_toml = read_to_string(path)?;
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
 
-        let config: AppConfig = toml::from_str(&config_toml)?;
+        let config: AppConfig = serde_json::from_str(&config_json)?;
 
         let paths: Arc<Mutex<Vec<(String, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
@@ -302,10 +302,10 @@ impl AdminClient {
     ) -> Result<(), Box<dyn std::error::Error>> {
         println!("starting 'upload'...");
 
-        let path = Path::new(proj_path).join("ordinary.toml");
-        let config_toml = read_to_string(path)?;
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
 
-        let config: AppConfig = toml::from_str(&config_toml)?;
+        let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
             let access_token = Self::get_access(domain).await?;
@@ -351,10 +351,10 @@ impl AdminClient {
     ) -> Result<(), Box<dyn std::error::Error>> {
         println!("starting 'upload_all'...");
 
-        let path = Path::new(proj_path).join("ordinary.toml");
-        let config_toml = read_to_string(path)?;
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
 
-        let config: AppConfig = toml::from_str(&config_toml)?;
+        let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
             let access_token = Self::get_access(domain).await?;
@@ -400,10 +400,10 @@ impl AdminClient {
     ) -> Result<(), Box<dyn std::error::Error>> {
         println!("starting 'install'...");
 
-        let path = Path::new(proj_path).join("ordinary.toml");
-        let config_toml = read_to_string(path)?;
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
 
-        let config: AppConfig = toml::from_str(&config_toml)?;
+        let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
             let access_token = Self::get_access(domain).await?;
@@ -452,10 +452,10 @@ impl AdminClient {
     ) -> Result<(), Box<dyn std::error::Error>> {
         println!("starting 'install_all'...");
 
-        let path = Path::new(proj_path).join("ordinary.toml");
-        let config_toml = read_to_string(path)?;
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
 
-        let config: AppConfig = toml::from_str(&config_toml)?;
+        let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
             let access_token = Self::get_access(domain).await?;

@@ -1,6 +1,6 @@
 # Ordinary
 
-A deployment platform, web framework, CMS, auth provider, database, reverse proxy, edge runtime, and observability platform, all rolled into one. 
+A deployment environment, web server, auth provider, content management system, distributed graph database, asset manager, content cache, load balancer, reverse proxy, edge runtime, and observability platform, all rolled into one.
 
 "Build, measure, learn" with an intuitive design studio, developer CLI, feature flags, context-aware application insights, and more.
 

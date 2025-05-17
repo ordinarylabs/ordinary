@@ -125,9 +125,9 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 fn get_config(path: &str) -> String {
-    let path = Path::new(path).join("ordinary.toml");
-    if let Ok(ordinary_toml) = fs::read_to_string(path) {
-        match toml::from_str::<AppConfig>(&ordinary_toml) {
+    let path = Path::new(path).join("ordinary.json");
+    if let Ok(ordinary_json) = fs::read_to_string(path) {
+        match serde_json::from_str::<AppConfig>(&ordinary_json) {
             Ok(config) => {
                 if let Ok(config_json) = serde_json::to_string(&config) {
                     return config_json;

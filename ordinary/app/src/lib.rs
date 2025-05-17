@@ -107,7 +107,7 @@ impl App {
 
         let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);
 
-        let reflection = toml::to_string(&config)?;
+        let reflection = serde_json::to_string(&config)?;
 
         Ok(App {
             config,
@@ -455,8 +455,8 @@ impl App {
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
                         StatusCode::OK,
-                        [("content-type", "text/toml")],
-                        bytes::Bytes::copy_from_slice(state.reflection.as_bytes()),
+                        [("content-type", "application/json")],
+                        state.reflection.clone(),
                     )
                 }),
             );

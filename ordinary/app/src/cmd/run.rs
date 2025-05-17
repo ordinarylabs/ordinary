@@ -7,9 +7,9 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
     std::env::set_current_dir(path)?;
 
-    let config_str = std::fs::read_to_string("./ordinary.toml")?;
+    let config_str = std::fs::read_to_string("./ordinary.json")?;
 
-    let config: AppConfig = toml::from_str(&config_str).unwrap();
+    let config: AppConfig = serde_json::from_str(&config_str).unwrap();
     let name = config.domain.clone();
 
     let app = Arc::new(App::new(config.clone())?);

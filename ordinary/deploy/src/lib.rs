@@ -39,7 +39,7 @@ impl Admin {
             name: env_name.to_string(),
             port: port.to_string(),
         };
-        let config_file = toml::to_string(&config)?;
+        let config_file = serde_json::to_string(&config)?;
 
         let mut rng = OsRng;
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
@@ -54,7 +54,7 @@ impl Admin {
 
         fs::create_dir_all(path)?;
         fs::write(
-            format!("./.ordinary/environments/{}/Config.toml", env_name),
+            format!("./.ordinary/environments/{}/config.json", env_name),
             config_file,
         )?;
         fs::write(
@@ -87,8 +87,8 @@ impl Admin {
     }
 
     pub fn new(name: &str) -> Result<Admin, Box<dyn std::error::Error>> {
-        let config: DeploymentEnvConfig = toml::from_str(&fs::read_to_string(format!(
-            "./.ordinary/environments/{}/Config.toml",
+        let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(format!(
+            "./.ordinary/environments/{}/config.json",
             name
         ))?)?;
 

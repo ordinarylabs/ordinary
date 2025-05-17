@@ -35,14 +35,12 @@ log = "0.4.22"
 
 tokio = { version = "1.45.0", features = ["full"] }
 uuid = { version = "1.11.0", features = ["serde"] }
-toml = "0.8.20"
 mime = "0.3.17"
 
 clap = { version = "4.5.35", features = ["derive"] }
 heck = "0.5.0"
 notatype.workspace = true
 configinator.workspace = true
-serde_yaml = "0.9.34"
 
 [[bin]]
 name = "skyhook"

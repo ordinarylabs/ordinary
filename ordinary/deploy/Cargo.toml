@@ -25,7 +25,6 @@ axum = { version = "0.8.4", features = ["macros", "ws"] }
 clap = { version = "4.5.35", features = ["derive"] }
 tokio = { version = "1.45.0", features = ["full"] }
 flume = "0.11.1"
-toml = "0.8.20"
 serde.workspace = true
 parking_lot.workspace = true
 
@@ -39,6 +38,7 @@ oneshot.workspace = true
 configinator.workspace = true
 base64 = "0.22.1"
 qrcodegen = "1.8.0"
+serde_json.workspace = true
 
 [[bin]]
 name = "ordinary"

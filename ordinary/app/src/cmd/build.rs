@@ -14,8 +14,8 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     std::env::set_current_dir(path)?;
     let project_dir = std::env::current_dir()?;
 
-    let config_str = std::fs::read_to_string("./ordinary.toml")?;
-    let config: AppConfig = toml::from_str(&config_str).unwrap();
+    let config_str = std::fs::read_to_string("./ordinary.json")?;
+    let config: AppConfig = serde_json::from_str(&config_str).unwrap();
 
     // let mut serializer = flexbuffers::FlexbufferSerializer::new();
     // config.serialize(&mut serializer)?;
@@ -23,14 +23,8 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     // let flex = serializer.view();
     // println!("flex len {}", flex.len());
 
-    let json = serde_json::to_string_pretty(&config)?;
-    println!("json len {}", json);
-
-    // let toml = toml::to_string(&config)?;
-    // println!("toml len {}", toml.len());
-
-    // let yaml = serde_yaml::to_string(&config)?;
-    // println!("yaml len {}", yaml.len());
+    // let json = serde_json::to_string_pretty(&config)?;
+    // println!("json len {}", json);
 
     if let Some(actions) = config.actions.clone() {
         for config in actions {

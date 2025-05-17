@@ -24,7 +24,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       }],
     });
 
-    const newProjPath = file?.replace('/ordinary.toml', '');
+    const newProjPath = file?.replace('/ordinary.json', '');
     getSetProjPath(newProjPath);
   });
 
@@ -36,7 +36,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initPages(config, port);
   initModels(config);
   initActions(config);
-  initContent(config);
+  await initContent(config);
 
   // setup
   await build(projPath);
