@@ -133,21 +133,9 @@ pub struct ModelLink {
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct ModelField {
-    pub name: String,
-    pub kind: Kind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub indexed: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub unique: Option<bool>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
 pub struct ModelConfig {
     pub name: String,
-    pub fields: Vec<ModelField>,
+    pub fields: Vec<Field>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub links: Option<Vec<ModelLink>>,

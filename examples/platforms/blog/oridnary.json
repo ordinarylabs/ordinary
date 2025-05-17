@@ -53,7 +53,8 @@
                     {
                         "idx": 0,
                         "name": "page",
-                        "kind": "String"
+                        "kind": "String",
+                        "indexed": true
                     },
                     {
                         "idx": 1,
@@ -83,6 +84,7 @@
             "name": "image",
             "fields": [
                 {
+                    "idx": 0,
                     "name": "image",
                     "kind": "Blob"
                 }
@@ -92,36 +94,44 @@
             "name": "user",
             "fields": [
                 {
+                    "idx": 0,
                     "name": "username",
                     "kind": "String",
                     "indexed": true,
                     "unique": true
                 },
                 {
+                    "idx": 1,
                     "name": "display_name",
                     "kind": "String"
                 },
                 {
+                    "idx": 2,
                     "name": "public_email",
                     "kind": "String"
                 },
                 {
+                    "idx": 3,
                     "name": "about",
                     "kind": "String"
                 },
                 {
+                    "idx": 4,
                     "name": "avatar_path",
                     "kind": "String"
                 },
                 {
+                    "idx": 5,
                     "name": "avatar_alt",
                     "kind": "String"
                 },
                 {
+                    "idx": 6,
                     "name": "last_published_date",
                     "kind": "U64"
                 },
                 {
+                    "idx": 7,
                     "name": "categories",
                     "kind": {
                         "List": {
@@ -130,6 +140,7 @@
                     }
                 },
                 {
+                    "idx": 8,
                     "name": "social_links",
                     "kind": {
                         "List": {
@@ -159,6 +170,7 @@
                     }
                 },
                 {
+                    "idx": 9,
                     "name": "payment_links",
                     "kind": {
                         "List": {
