@@ -93,6 +93,15 @@ export interface ContentObject {
     }[],
 }
 
+interface Global {
+    name: string,
+    value: string,
+}
+
+interface Flag {
+    name: string,
+    percentage: number,
+}
 
 export interface AppConfig {
     domain: string,
@@ -100,8 +109,10 @@ export interface AppConfig {
     models?: ModelConfig[],
     actions?: ActionConfig[],
     templates?: TemplateConfig[],
+    globals?: { declarations: Global[] },
+    flags?: { declarations: Flag[] },
     content?: {
         definitions: ContentDefinition[],
         objects: ContentObject[],
-    }
+    },
 }
