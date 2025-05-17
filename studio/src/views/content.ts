@@ -1,8 +1,10 @@
-import { getSetView } from '../state';
-import type { AppConfig, Field } from '../types';
+import { getFileAsString } from '../bridge';
+import { getSetProjPath, getSetView } from '../state';
+import type { AppConfig, ContentObject, Field } from '../types';
 
-export function initContent(config: AppConfig) {
+export async function initContent(config: AppConfig) {
     const [view, name] = getSetView();
+    const projPath = getSetProjPath();
 
     const contentList = document.getElementById('content-list') as HTMLElement;
     const contentCenter = document.getElementById('content-center') as HTMLElement;
@@ -51,6 +53,9 @@ export function initContent(config: AppConfig) {
 
 
     if (config.content) {
+        const contentJson = await getFileAsString(projPath, config.content?.file_path ?? '');
+        const objects: ContentObject[] = JSON.parse(contentJson);
+
         config.content.definitions.forEach((def) => {
             const defLi = document.createElement('li');
             defLi.textContent = def.name;
@@ -67,7 +72,7 @@ export function initContent(config: AppConfig) {
                     // todo: hydrate the definition form on the right
                 });
 
-                config.content?.objects.forEach((obj) => {
+                objects.forEach((obj) => {
                     const form = document.createElement('form');
 
                     obj.fields.forEach((field) => {

@@ -1,6 +1,5 @@
-use cbwaw::{
-    AccessToken, Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, RefreshToken, ServerSetup,
-};
+use cbwaw::{Auth, AuthClient, DefaultCipherSuite, OsRng, ServerSetup};
+use configinator::{AccessToken, AuthConfig, RefreshToken};
 use insightful::{Monitor, MonitorConfig};
 use notatype::Kind;
 use serde::{Deserialize, Serialize};

@@ -11,7 +11,7 @@ pub mod token;
 #[cfg(feature = "core")]
 mod core;
 #[cfg(feature = "core")]
-pub use core::{AccessToken, Auth, AuthConfig, RefreshToken};
+pub use core::Auth;
 
 #[cfg(feature = "client")]
 mod client;

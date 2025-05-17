@@ -1,4 +1,4 @@
-use startmeup::ActionConfig;
+use configinator::ActionConfig;
 
 const BUILTIN_JS: &'static str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/builtin.js"));

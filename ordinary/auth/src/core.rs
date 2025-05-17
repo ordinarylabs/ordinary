@@ -5,8 +5,8 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, KeyInit},
 };
-use notatype::{ActionOp, ActionRes, Kind};
-use serde::{Deserialize, Serialize};
+use configinator::AuthConfig;
+use notatype::{ActionOp, ActionRes};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
@@ -17,23 +17,6 @@ pub use opaque_ke::ServerSetup;
 pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
-
-#[derive(Serialize, Deserialize, Clone)]
-pub struct RefreshToken {
-    pub lifetime: u64,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub struct AccessToken {
-    pub lifetime: u64,
-    pub definition: Kind,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub struct AuthConfig {
-    pub refresh_token: RefreshToken,
-    pub access_token: AccessToken,
-}
 
 pub struct Auth {
     domain: String,

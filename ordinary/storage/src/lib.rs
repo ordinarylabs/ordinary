@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use notatype::Kind;
+use configinator::StorageConfig;
+
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
     put,
@@ -46,41 +47,6 @@ use bytes::{BufMut, Bytes, BytesMut};
 
 pub use saferlmdb;
 use uuid::Uuid;
-
-#[derive(Deserialize, Serialize, Clone)]
-pub enum ModelRelationship {
-    Ref,
-    Owns,
-    OwnedBy,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct ModelLink {
-    pub name: String,
-    pub model: String,
-    pub rel: ModelRelationship,
-    pub limit: usize,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct ModelField {
-    pub name: String,
-    pub kind: Kind,
-    pub indexed: Option<bool>,
-    pub unique: Option<bool>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct ModelConfig {
-    pub name: String,
-    pub fields: Vec<ModelField>,
-    pub links: Option<Vec<ModelLink>>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct StorageConfig {
-    pub models: Vec<ModelConfig>,
-}
 
 /// storage format:
 /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])

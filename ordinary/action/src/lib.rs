@@ -2,10 +2,11 @@ use std::error::Error;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use notatype::{ActionOp, ActionRes, Kind};
+use notatype::{ActionOp, ActionRes};
 use parking_lot::{Mutex, RwLock};
 
-use serde::{Deserialize, Serialize};
+use configinator::ActionConfig;
+
 use stewball::{ArtifactKind, Storage};
 use wasi_common::{
     WasiCtx,
@@ -62,61 +63,6 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
     let ptr64 = (ptr as i64) << 32;
     let len64 = len as i64;
     Some(ptr64 | len64)
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionLang {
-    Rust,
-    JavaScript,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionAccessModelOps {
-    Create,
-    Read,
-    Update,
-    Delete,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionAccessAuthOps {
-    SetTokenFields,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionAccess {
-    Model {
-        name: String,
-        ops: Vec<ActionAccessModelOps>,
-    },
-    Integration {
-        name: String,
-    },
-    Action {
-        name: String,
-    },
-    Auth {
-        ops: Vec<ActionAccessAuthOps>,
-    },
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionTrigger {
-    Job,
-    Form,
-    // validate that the accepts type its compatible with the registration trigger
-    Registration,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub struct ActionConfig {
-    pub name: String,
-    pub lang: ActionLang,
-    pub dir_path: String,
-    pub access: Vec<ActionAccess>,
-    pub accepts: Kind,
-    pub returns: Kind,
-    pub triggers: Vec<ActionTrigger>,
 }
 
 #[derive(Clone)]

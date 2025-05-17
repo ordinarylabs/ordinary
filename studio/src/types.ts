@@ -112,7 +112,7 @@ export interface AppConfig {
     globals?: { declarations: Global[] },
     flags?: { declarations: Flag[] },
     content?: {
+        file_path: string,
         definitions: ContentDefinition[],
-        objects: ContentObject[],
     },
 }

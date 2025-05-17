@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
-use cbwaw::{
-    AccessToken, Auth, AuthClient, AuthConfig, DefaultCipherSuite, OsRng, RefreshToken, ServerSetup,
-};
+use cbwaw::{Auth, AuthClient, DefaultCipherSuite, OsRng, ServerSetup};
+use configinator::{AccessToken, AuthConfig, RefreshToken};
 use notatype::Kind;
 use saferlmdb::EnvBuilder;
 

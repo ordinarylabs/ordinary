@@ -2,9 +2,10 @@ use std::net::SocketAddr;
 
 use tokio::net::TcpListener;
 
-use cbwaw::{AccessToken, AuthClient, AuthConfig, RefreshToken};
+use cbwaw::AuthClient;
 
-use skyhook::{self, App, AppConfig};
+use configinator::{AccessToken, AppConfig, AuthConfig, RefreshToken};
+use skyhook::{self, App};
 
 async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();

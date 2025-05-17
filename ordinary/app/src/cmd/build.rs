@@ -23,8 +23,8 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     // let flex = serializer.view();
     // println!("flex len {}", flex.len());
 
-    // let json = serde_json::to_string_pretty(&config)?;
-    // println!("json len {}", json);
+    let json = serde_json::to_string_pretty(&config)?;
+    println!("json len {}", json);
 
     // let toml = toml::to_string(&config)?;
     // println!("toml len {}", toml.len());

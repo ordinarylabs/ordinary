@@ -2,6 +2,7 @@ use bytes::Bytes;
 use flexbuffers::{MapBuilder, VectorBuilder};
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 pub enum ActionOp {
     Set(u8, Bytes),
@@ -13,11 +14,25 @@ pub enum ActionRes {
     Call(Bytes),
 }
 
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ContentField {
+    pub name: String,
+    pub value: Value,
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ContentObject {
+    pub name: String,
+    pub fields: Vec<ContentField>,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Field {
     pub idx: u8,
     pub name: String,
     pub kind: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub mapping: Option<String>,
 }
 

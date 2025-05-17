@@ -1,6 +1,6 @@
 use bytes::Bytes;
+use configinator::TemplateConfig;
 use notatype::{ActionOp, ActionRes};
-use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::sync::Arc;
 use stewball::{ArtifactKind, Storage};
@@ -60,52 +60,6 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
     let ptr64 = (ptr as i64) << 32;
     let len64 = len as i64;
     Some(ptr64 | len64)
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub enum TemplateCache {
-    Never,
-    Static,
-    Computed,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateField {
-    pub name: String,
-    pub value: String,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub enum TemplateRefFieldBind {
-    Token { field: String },
-    Segment { name: String },
-    Param { name: String },
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateRefField {
-    pub name: String,
-    pub bind: Option<TemplateRefFieldBind>,
-    pub fields: Option<Vec<TemplateRefField>>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateRef {
-    pub name: String,
-    pub fields: Vec<TemplateRefField>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct TemplateConfig {
-    pub name: String,
-    pub path: String,
-    pub mime: String,
-    pub route: String,
-    pub cache: Option<TemplateCache>,
-    pub fields: Option<Vec<TemplateField>>,
-    pub globals: Option<Vec<String>>,
-    pub models: Option<Vec<TemplateRef>>,
-    pub content: Option<Vec<TemplateRef>>,
 }
 
 #[derive(Clone)]

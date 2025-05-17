@@ -1,0 +1,400 @@
+{
+    "domain": "blog.bizarre.systems",
+    "auth": {
+        "refresh_token": {
+            "lifetime": 86400
+        },
+        "access_token": {
+            "lifetime": 86400,
+            "definition": {
+                "Object": {
+                    "name": "token",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "user_uuid",
+                            "kind": "Uuid"
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "globals": {
+        "declarations": [
+            {
+                "name": "domain",
+                "value": "blog.bizarre.systems"
+            },
+            {
+                "name": "site_name",
+                "value": "Bizarre Blog"
+            },
+            {
+                "name": "description",
+                "value": "A place for your most unhinged takes."
+            }
+        ]
+    },
+    "flags": {
+        "declarations": [
+            {
+                "name": "flag1",
+                "percentage": 50
+            }
+        ]
+    },
+    "content": {
+        "definitions": [
+            {
+                "name": "section",
+                "fields": [
+                    {
+                        "idx": 0,
+                        "name": "page",
+                        "kind": "String"
+                    },
+                    {
+                        "idx": 1,
+                        "name": "subheading",
+                        "kind": "String"
+                    },
+                    {
+                        "idx": 2,
+                        "name": "paragraphs",
+                        "kind": {
+                            "List": {
+                                "kind": "String"
+                            }
+                        }
+                    },
+                    {
+                        "idx": 3,
+                        "name": "number",
+                        "kind": "U8"
+                    }
+                ]
+            }
+        ],
+        "objects": [
+            {
+                "name": "section",
+                "fields": [
+                    {
+                        "name": "page",
+                        "value": "home"
+                    },
+                    {
+                        "name": "subheading",
+                        "value": "Unapologetic reach"
+                    },
+                    {
+                        "name": "paragraphs",
+                        "value": [
+                            "Annoy a broader audience: broadcast via every decentralized social protocol (if we missed your favorite, too bad)."
+                        ]
+                    },
+                    {
+                        "name": "number",
+                        "value": 123
+                    }
+                ]
+            },
+            {
+                "name": "section",
+                "fields": [
+                    {
+                        "name": "page",
+                        "value": "home"
+                    },
+                    {
+                        "name": "subheading",
+                        "value": "Creepy insights"
+                    },
+                    {
+                        "name": "paragraphs",
+                        "value": [
+                            "Figure out who your real friends are.",
+                            "Every generated \"Share\" link automatically embeds the sharer's username, so that you can see who cares about you and who is pretending to.",
+                            "Track the performance of your campaigns on other platforms by cramming in custom identifiers."
+                        ]
+                    },
+                    {
+                        "name": "number",
+                        "value": 123
+                    }
+                ]
+            }
+        ]
+    },
+    "models": [
+        {
+            "name": "image",
+            "fields": [
+                {
+                    "name": "image",
+                    "kind": "Blob"
+                }
+            ]
+        },
+        {
+            "name": "user",
+            "fields": [
+                {
+                    "name": "username",
+                    "kind": "String",
+                    "indexed": true,
+                    "unique": true
+                },
+                {
+                    "name": "display_name",
+                    "kind": "String"
+                },
+                {
+                    "name": "public_email",
+                    "kind": "String"
+                },
+                {
+                    "name": "about",
+                    "kind": "String"
+                },
+                {
+                    "name": "avatar_path",
+                    "kind": "String"
+                },
+                {
+                    "name": "avatar_alt",
+                    "kind": "String"
+                },
+                {
+                    "name": "last_published_date",
+                    "kind": "U64"
+                },
+                {
+                    "name": "categories",
+                    "kind": {
+                        "List": {
+                            "kind": "String"
+                        }
+                    }
+                },
+                {
+                    "name": "social_links",
+                    "kind": {
+                        "List": {
+                            "kind": {
+                                "Object": {
+                                    "name": "social_link",
+                                    "fields": [
+                                        {
+                                            "idx": 0,
+                                            "name": "platform",
+                                            "kind": "String"
+                                        },
+                                        {
+                                            "idx": 1,
+                                            "name": "link",
+                                            "kind": "String"
+                                        },
+                                        {
+                                            "idx": 2,
+                                            "name": "verified",
+                                            "kind": "Bool"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "payment_links",
+                    "kind": {
+                        "List": {
+                            "kind": {
+                                "Object": {
+                                    "name": "payment_link",
+                                    "fields": [
+                                        {
+                                            "idx": 0,
+                                            "name": "platform",
+                                            "kind": "String"
+                                        },
+                                        {
+                                            "idx": 1,
+                                            "name": "link",
+                                            "kind": "String"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    ],
+    "actions": [
+        {
+            "name": "create_user",
+            "lang": "Rust",
+            "dir_path": "./actions/create_user",
+            "access": [
+                {
+                    "Auth": {
+                        "ops": [
+                            "SetTokenFields"
+                        ]
+                    }
+                },
+                {
+                    "Model": {
+                        "name": "user",
+                        "ops": [
+                            "Create"
+                        ]
+                    }
+                }
+            ],
+            "accepts": "String",
+            "returns": {
+                "Object": {
+                    "name": "token",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "user_uuid",
+                            "kind": "Uuid"
+                        }
+                    ]
+                }
+            },
+            "triggers": [
+                "Registration"
+            ]
+        },
+        {
+            "name": "new_post",
+            "lang": "Rust",
+            "dir_path": "./actions/new_post",
+            "access": [
+                {
+                    "Model": {
+                        "name": "post",
+                        "ops": [
+                            "Create"
+                        ]
+                    }
+                }
+            ],
+            "accepts": {
+                "Object": {
+                    "name": "params",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "title",
+                            "kind": "String"
+                        }
+                    ]
+                }
+            },
+            "returns": "Uuid",
+            "triggers": [
+                "Form"
+            ]
+        },
+        {
+            "name": "edit_post",
+            "lang": "Rust",
+            "dir_path": "./actions/edit_post",
+            "access": [
+                {
+                    "Model": {
+                        "name": "post",
+                        "ops": [
+                            "Update"
+                        ]
+                    }
+                }
+            ],
+            "accepts": {
+                "Object": {
+                    "name": "params",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "id",
+                            "kind": "Uuid"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "title",
+                            "kind": "String"
+                        }
+                    ]
+                }
+            },
+            "returns": "Void",
+            "triggers": [
+                "Form"
+            ]
+        }
+    ],
+    "assets": {
+        "dir_path": "./assets"
+    },
+    "templates": [
+        {
+            "name": "home",
+            "path": "./templates/index.html",
+            "mime": "text/html",
+            "route": "/",
+            "cache": "Static",
+            "fields": [
+                {
+                    "name": "image_path",
+                    "value": "assets/numbers.png"
+                }
+            ],
+            "globals": [
+                "site_name",
+                "description"
+            ]
+        },
+        {
+            "name": "signup",
+            "path": "./templates/signup.html",
+            "mime": "text/html",
+            "route": "/signup",
+            "cache": "Static",
+            "fields": [
+                {
+                    "name": "image_path",
+                    "value": "assets/numbers.png"
+                }
+            ],
+            "globals": [
+                "site_name",
+                "description"
+            ]
+        },
+        {
+            "name": "account",
+            "path": "./templates/account.html",
+            "mime": "text/html",
+            "route": "/account",
+            "cache": "Never",
+            "fields": [
+                {
+                    "name": "image_path",
+                    "value": "assets/numbers.png"
+                }
+            ],
+            "globals": [
+                "site_name",
+                "description"
+            ]
+        }
+    ]
+}

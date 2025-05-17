@@ -14,21 +14,21 @@ use axum::http::StatusCode;
 use axum::routing::{get, put};
 
 use bytes::Bytes;
-use cbwaw::{Auth, AuthConfig};
+use cbwaw::Auth;
 use cbwaw::{DefaultCipherSuite, OsRng, ServerSetup};
-use gobetween::{Integration, IntegrationConfig};
-use stewball::{ArtifactKind, ModelConfig, StorageConfig};
+use gobetween::Integration;
+use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
+use configinator::{AppConfig, StorageConfig};
 use insightful::{Monitor, MonitorConfig};
-use notatype::{ActionOp, ActionRes, Field, Kind};
+use notatype::{ActionOp, ActionRes};
 use serde::{Deserialize, Serialize};
-use startmeup::{Action, ActionConfig, Engine};
-use stencilr::{Template, TemplateConfig};
+use startmeup::{Action, Engine};
+use stencilr::Template;
 use stewball::Storage;
 
 use stewball::saferlmdb::{self, EnvBuilder};
-use toml::Value;
 
 pub(crate) enum TemplateOp {
     Set(u8, Bytes),
@@ -53,71 +53,6 @@ pub struct App {
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     actions_rx: flume::Receiver<(ActionOp, oneshot::Sender<ActionRes>)>,
     templates_rx: flume::Receiver<(TemplateOp, oneshot::Sender<TemplateRes>)>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct AssetsConfig {
-    pub dir_path: String,
-}
-#[derive(Deserialize, Serialize, Clone)]
-pub struct GlobalDeclaration {
-    pub name: String,
-    pub value: String,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct Globals {
-    pub declarations: Vec<GlobalDeclaration>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct Flag {
-    pub name: String,
-    /// must be less than 100
-    pub percentage: u8,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct Flags {
-    pub declarations: Vec<Flag>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct ContentDefinition {
-    pub name: String,
-    pub fields: Vec<Field>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct ContentObjectField {
-    pub name: String,
-    pub value: Value,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct ContentObject {
-    pub name: String,
-    pub fields: Vec<ContentObjectField>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct Content {
-    pub definitions: Vec<ContentDefinition>,
-    pub objects: Vec<ContentObject>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-pub struct AppConfig {
-    pub domain: String,
-    pub auth: AuthConfig,
-    pub globals: Option<Globals>,
-    pub flags: Option<Flags>,
-    pub content: Option<Content>,
-    pub models: Option<Vec<ModelConfig>>,
-    pub integrations: Option<Vec<IntegrationConfig>>,
-    pub actions: Option<Vec<ActionConfig>>,
-    pub assets: Option<AssetsConfig>,
-    pub templates: Option<Vec<TemplateConfig>>,
 }
 
 struct AppState {

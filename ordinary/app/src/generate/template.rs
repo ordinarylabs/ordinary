@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
+use configinator::{ModelConfig, TemplateConfig};
 use heck::ToPascalCase;
-use stencilr::{TemplateConfig, TemplateField};
-use stewball::ModelConfig;
 
 const BASE_SERVER: &'static str = r#"
 /// generated

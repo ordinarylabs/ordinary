@@ -713,6 +713,7 @@ dependencies = [
  "blake2",
  "bytes",
  "chacha20poly1305",
+ "configinator",
  "flume",
  "notatype",
  "oneshot",
@@ -904,6 +905,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
+]
+
+[[package]]
+name = "configinator"
+version = "0.0.0"
+dependencies = [
+ "notatype",
+ "serde",
 ]
 
 [[package]]
@@ -2206,6 +2215,7 @@ name = "gobetween"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "configinator",
  "flexbuffers",
  "notatype",
  "prost",
@@ -3679,6 +3689,7 @@ dependencies = [
  "base64 0.22.1",
  "cbwaw",
  "clap",
+ "configinator",
  "flume",
  "gobetween",
  "heck 0.5.0",
@@ -3704,6 +3715,7 @@ name = "ordinary-studio"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "configinator",
  "ordinary",
  "serde",
  "serde_json",
@@ -4972,6 +4984,7 @@ dependencies = [
  "bytes",
  "cbwaw",
  "clap",
+ "configinator",
  "flexbuffers",
  "flume",
  "gobetween",
@@ -5097,6 +5110,7 @@ name = "startmeup"
 version = "0.0.2"
 dependencies = [
  "bytes",
+ "configinator",
  "flume",
  "gobetween",
  "notatype",
@@ -5121,6 +5135,7 @@ name = "stencilr"
 version = "0.0.1"
 dependencies = [
  "bytes",
+ "configinator",
  "flume",
  "notatype",
  "oneshot",
@@ -5137,6 +5152,7 @@ version = "0.1.2"
 dependencies = [
  "bytes",
  "cbwaw",
+ "configinator",
  "flexbuffers",
  "heck 0.5.0",
  "notatype",

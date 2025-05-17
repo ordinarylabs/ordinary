@@ -20,32 +20,13 @@ declarations = [
 declarations = [{ name = "flag1", percentage = 50 }]
 
 [content]
+file_path = "./content.json"
 definitions = [
     { name = "section", fields = [
         { idx = 0, name = "page", kind = "String", indexed = true },
         { idx = 1, name = "subheading", kind = "String" },
         { idx = 2, name = "paragraphs", kind = { List = { kind = "String" } } },
         { idx = 3, name = "number", kind = "U8" },
-    ] },
-]
-objects = [
-    { name = "section", fields = [
-        { name = "page", value = "home" },
-        { name = "subheading", value = "Unapologetic reach" },
-        { name = "paragraphs", value = [
-            "Annoy a broader audience: broadcast via every decentralized social protocol (if we missed your favorite, too bad).",
-        ] },
-        { name = "number", value = 123 },
-    ] },
-    { name = "section", fields = [
-        { name = "page", value = "home" },
-        { name = "subheading", value = "Creepy insights" },
-        { name = "paragraphs", value = [
-            "Figure out who your real friends are.",
-            "Every generated \"Share\" link automatically embeds the sharer's username, so that you can see who cares about you and who is pretending to.",
-            "Track the performance of your campaigns on other platforms by cramming in custom identifiers.",
-        ] },
-        { name = "number", value = 123 },
     ] },
 ]
 

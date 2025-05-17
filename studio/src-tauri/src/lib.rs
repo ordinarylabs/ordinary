@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use base64::{engine::general_purpose::STANDARD as b64, Engine};
 
+use configinator::AppConfig;
 use ordinary::AdminClient;
-use skyhook::AppConfig;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[tauri::command]

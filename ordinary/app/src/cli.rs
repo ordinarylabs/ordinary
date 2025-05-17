@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand};
-use skyhook::{App, AppConfig};
+use configinator::AppConfig;
+use skyhook::App;
 
 mod cmd;
 mod generate;

@@ -1,33 +1,7 @@
 use bytes::Bytes;
-use notatype::{Kind, json_to_flexbuffer_vec};
+use configinator::{IntegrationConfig, IntegrationKind};
+use notatype::json_to_flexbuffer_vec;
 use prost::Message;
-use serde::{Deserialize, Serialize};
-
-#[derive(Serialize, Deserialize, Clone)]
-pub enum IntegrationKind {
-    Rest {
-        method: String,
-        headers: Vec<(String, String)>,
-    },
-    Grpc {
-        metadata: Vec<(String, String)>,
-    },
-    CapnProto,
-    GraphQL,
-    Postgres {
-        statement: String,
-    },
-    OpenSearch,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub struct IntegrationConfig {
-    pub name: String,
-    pub kind: IntegrationKind,
-    pub endpoint: String,
-    pub send: Kind,
-    pub recv: Kind,
-}
 
 #[derive(Clone)]
 pub struct Integration {

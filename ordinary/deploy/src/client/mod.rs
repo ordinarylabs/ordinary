@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
-use skyhook::AppConfig;
+use configinator::AppConfig;
 use std::fs::DirEntry;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

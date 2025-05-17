@@ -1,4 +1,5 @@
-use skyhook::{App, AppConfig};
+use configinator::AppConfig;
+use skyhook::App;
 use tokio::net::TcpListener;
 
 use base64::{Engine, engine::general_purpose::STANDARD as b64};

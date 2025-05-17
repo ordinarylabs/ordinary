@@ -1,4 +1,5 @@
-use gobetween::{Integration, IntegrationConfig, IntegrationKind};
+use configinator::{IntegrationConfig, IntegrationKind};
+use gobetween::Integration;
 use notatype::Kind;
 
 #[tokio::test]
