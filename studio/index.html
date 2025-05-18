@@ -158,6 +158,8 @@
         <h4>Page</h4>
       </div>
       <section id="template-config">
+        <!-- should display the number of bytes transferred, and other locally attainable page speed insights. -->
+        <!-- it should be obvious _as you develop_ what the impact is going to be on your user. -->
         <form id="template-config-form">
           <label>
             Name
@@ -243,7 +245,17 @@
       </details>
     </section>
     <section id="assets-right" class="right hidden">
-      <section id="asset-config"></section>
+      <section id="asset-config">
+        <!-- display the specs for the asset (size, b64 size, file type, mime type) -->
+        <!-- 
+          display the load time as "latency" with a tooltip that explains this is only
+          for relative comparisons on this machine.
+
+          may want other tips like "reduce image size" and have integrated tools for
+          image manipulation that make it easy to prepare large images for the web.
+        -->
+        <!-- should also include the ability to set things like "minify" toggle for JS and CSS files -->
+      </section>
     </section>
     <section id="models-right" class="right hidden">
       <section id="model-config"></section>
