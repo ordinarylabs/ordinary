@@ -1,8 +1,8 @@
 # Ordinary
 
-A deployment environment, web server, auth provider, CMS, graph database, ORM, asset manager, content cache, load balancer, reverse proxy, edge runtime, and observability platform, all rolled into one.
+A deployment environment, web server, auth provider, CMS, graph database, ORM, asset manager, content cache, load balancer, strongly-typed proxy, edge runtime, and observability platform, all rolled into one.
 
-"Build, measure, learn" with an intuitive design studio, developer CLI, feature flags, context-aware application insights, and more.
+"Build, measure, learn" with an intuitive design studio, developer CLI, context-aware application monitoring, and feature flagging.
 
 ## Structure
 
