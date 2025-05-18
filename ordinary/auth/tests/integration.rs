@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use cbwaw::{Auth, AuthClient, DefaultCipherSuite, OsRng, ServerSetup};
-use configinator::{AccessToken, AuthConfig, RefreshToken};
-use notatype::Kind;
+use configinator::{AccessTokenConfig, AuthConfig, RefreshTokenConfig};
 use saferlmdb::EnvBuilder;
 
 #[test]
@@ -27,12 +26,12 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let auth = Arc::new(Auth::new(
         "test.example.com".into(),
         AuthConfig {
-            refresh_token: RefreshToken {
+            refresh_token: RefreshTokenConfig {
                 lifetime: 60 * 60 * 24,
             },
-            access_token: AccessToken {
+            access_token: AccessTokenConfig {
                 lifetime: 60 * 60 * 24,
-                definition: Kind::Bool,
+                fields: vec![],
             },
         },
         b"test key",

@@ -1,78 +1,169 @@
 use notatype::{Field, Kind};
 use serde::{Deserialize, Serialize};
 
+/// Configuration for refresh tokens.
 #[derive(Serialize, Deserialize, Clone)]
-pub struct RefreshToken {
+pub struct RefreshTokenConfig {
+    /// How long a token should be valid for.
     pub lifetime: u64,
 }
 
+/// Configuration for access tokens.
 #[derive(Serialize, Deserialize, Clone)]
-pub struct AccessToken {
+pub struct AccessTokenConfig {
+    /// How long a token should be valid for.
     pub lifetime: u64,
-    pub definition: Kind,
+    /// Token fields/claims definition.
+    pub fields: Vec<Field>,
 }
 
+/// Auth configuration.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct AuthConfig {
-    pub refresh_token: RefreshToken,
-    pub access_token: AccessToken,
+    /// Configuration for refresh tokens.
+    pub refresh_token: RefreshTokenConfig,
+    /// Configuration for access tokens.
+    pub access_token: AccessTokenConfig,
 }
 
+/// Template caching policy.
 #[derive(Deserialize, Serialize, Clone)]
-pub enum TemplateCache {
+pub enum TemplateCachePolicy {
+    /// Set so that the template is always evaluated
+    /// and executed at runtime.
     Never,
+    /// If all resources accessed by the template allow
+    /// for "Static" compilation, a file can be generated
+    /// instead of doing any execution at runtime.
     Static,
+    /// The cache is aware of the resources the template
+    /// accessed, and will automatically invalidate the cache
+    /// when an item is modified in the database (only works
+    /// with models defined in the Ordinary Application, and not
+    /// with Integrations).
     Computed,
 }
 
+/// Field used within the scope of a single template.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct TemplateField {
+    /// Field name
     pub name: String,
+    /// Specifies the type of the value.
+    pub kind: Kind,
+    /// Validated by `kind` at build time.
+    ///
+    /// Fixed to `String` type for now.
     pub value: String,
+    // todo: pub value: serde_json::Value;
 }
 
+/// Binding options for template field refs.
 #[derive(Deserialize, Serialize, Clone)]
 pub enum TemplateRefFieldBind {
-    Token { field: String },
-    Segment { name: String },
-    Param { name: String },
+    /// Bind this property to a token field.
+    Token {
+        /// Name of the field that this property should bind to.
+        /// (i.e "username" if you'd like to have an "/account" route
+        /// that interprets the request based on the logged in user's
+        /// token claims/fields).
+        field: String,
+    },
+    /// Bind this property to a route segment (i.e /{something})
+    Segment {
+        /// Specifies the name of the route segment that this property is binding to.
+        name: String,
+    },
+    /// Bind this property to a querystring parameter (i.e /myroute?qwer=...)
+    Param {
+        /// name of the querystring parameter to bind to
+        name: String,
+    },
 }
 
+/// Declaration for which fields from a content definition
+/// or data model to include.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct TemplateRefField {
+    /// Name of field to be included.
     pub name: String,
+    /// Option to bind this field's value to a route
+    /// segment, querystring parameter or token field.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub bind: Option<TemplateRefFieldBind>,
+    /// List of any nested subfields to include for this field.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub fields: Option<Vec<TemplateRefField>>,
 }
 
+/// How templates reference Content Definitions
+/// and Data Models, and the specific fields it
+/// wants to include.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct TemplateRef {
+    /// Name of the model or content definition.
     pub name: String,
+    /// Which fields to include.
     pub fields: Vec<TemplateRefField>,
 }
 
+/// Template configuration for Ordinary Applications.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct TemplateConfig {
+    /// Template's name.
     pub name: String,
+    /// Relative path to the template file
     pub path: String,
+    /// Used as the `content-type` header for HTTP responses.
     pub mime: String,
+    /// The route used in the HTTP server to serve this template.
+    /// Can use segments to bind to properties on models or content
+    /// definitions:
+    ///
+    /// ```json
+    /// {
+    ///     ...
+    ///     "route": "/posts/{slug}",
+    ///     ...
+    ///     "models": [
+    ///         {
+    ///             "name": "post",
+    ///             "fields": [
+    ///                 { "name": "slug", "bind": { "Segment": { "name": "slug" } } },
+    ///             ]
+    ///         }
+    ///     ]
+    /// }
+    /// ```
     pub route: String,
+    /// Used to specify the cache policy for this template. If a template
+    /// only leverages static resources (content, assets, and globals), it can
+    /// set "Static" cache and generate a file to be served instead of interpreted
+    /// at runtime.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub cache: Option<TemplateCache>,
+    pub cache: Option<TemplateCachePolicy>,
+    /// Used for template-specific variables that don't need to be shared
+    /// beyond the scope of the given template, and don't warrant a content
+    /// object.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub fields: Option<Vec<TemplateField>>,
+    /// List of global variables to be included with the compiled template
+    /// binary. Globals are excluded by default and have to be explicitly
+    /// listed in the globals to be accessed from the template.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub globals: Option<Vec<String>>,
+    /// List of models and what fields the template needs from the models.
+    /// This is effectively a query definition.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub models: Option<Vec<TemplateRef>>,
+    /// List of content definitions and the content definition fields
+    /// that this template will use.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub content: Option<Vec<TemplateRef>>,
@@ -80,18 +171,36 @@ pub struct TemplateConfig {
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AssetsConfig {
+    /// Relative path to assets directory.
     pub dir_path: String,
 }
+
+/// Global constant definition.
 #[derive(Deserialize, Serialize, Clone)]
-pub struct GlobalDeclaration {
+pub struct Global {
+    /// Name of the global constant.
     pub name: String,
+    /// Type definition for the global variable.
+    pub kind: Kind,
+    /// Value of the global constant (validated by against the `kind`
+    /// at build time).
+    ///
+    /// Fixed to `String` type for now.
     pub value: String,
+    // todo: pub value: serde_json::Value;
 }
 
+/// Feature flag definition.
+///
+/// Many more options will be available in the future.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Flag {
+    /// Name of the feature flag.
     pub name: String,
-    /// must be less than 100
+    /// Percentage of users that will have this
+    /// flag turned on.
+    ///
+    /// Must be less than 100.
     pub percentage: u8,
 }
 
@@ -101,148 +210,344 @@ pub struct ContentDefinition {
     pub fields: Vec<Field>,
 }
 
+/// Content is used for static values that should be updated
+/// independent of document structure, stylings or behavior.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Content {
+    /// Specifies the path to the JSON file which contains
+    /// the content objects.
     pub file_path: String,
+    /// Definitions/structure of the content objects in the
+    /// `content.json`.
     pub definitions: Vec<ContentDefinition>,
 }
 
+/// Specifies the type of relationship between
+/// two linked models.
 #[derive(Deserialize, Serialize, Clone)]
 pub enum ModelRelationship {
+    /// Refers to another entity by ID and
+    /// parent ID.
     Ref,
+    /// Nests other entity under itself
+    /// making its ID the parent ID.
     Owns,
+    /// Nests self under the other entity
+    /// making the other entity's ID its
+    /// parent ID.
     OwnedBy,
 }
 
+/// Mechanism for linking two models together
+/// to establish a relationship between them.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ModelLink {
+    /// Name of the link, used as field name
+    /// when specifying fields to include for
+    /// a template.
     pub name: String,
+    /// Name of the other model to link.
     pub model: String,
+    /// Kind of relationship this link establishes.
     pub rel: ModelRelationship,
+    /// Limit on number of records that can be
+    /// stored for this reference. If set to 0
+    /// no limit is placed.
     pub limit: usize,
 }
 
+/// Defines a model in the Ordinary Database.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct ModelConfig {
+    /// Name of the model.
     pub name: String,
+    /// Fields on the model.
     pub fields: Vec<Field>,
+    /// Links to other models.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub links: Option<Vec<ModelLink>>,
 }
 
-#[derive(Deserialize, Serialize)]
-pub struct StorageConfig {
-    pub models: Vec<ModelConfig>,
-}
-
+/// The protocol for the integration.
 #[derive(Serialize, Deserialize, Clone)]
-pub enum IntegrationKind {
+pub enum IntegrationProtocol {
+    /// For integrating an external JSON/HTTP API.
     Rest {
+        /// HTTP method.
         method: String,
+        /// ...
         headers: Vec<(String, String)>,
     },
-    Grpc {
-        metadata: Vec<(String, String)>,
-    },
+    /// When integrating an external gRPC API.
+    Grpc { metadata: Vec<(String, String)> },
+    /// When integrating an external Cap'n Proto API.
     CapnProto,
+    /// When integrating an external GraphQL API.
     GraphQL,
-    Postgres {
-        statement: String,
-    },
+    /// When integrating an external PostgreSQL database.
+    Postgres { statement: String },
+    /// When integrating an external OpenSearch database.
     OpenSearch,
 }
 
+/// The mechanism for reverse proxying and calling
+/// out to external APIs.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct IntegrationConfig {
+    /// Name of the integration.
     pub name: String,
-    pub kind: IntegrationKind,
+    /// Protocol used for communicating with the external service.
+    pub protocol: IntegrationProtocol,
+    /// Endpoint that the external service lives at.
     pub endpoint: String,
+    /// Definition for the parameters of the receiving service.
+    ///
+    /// (Automatically translated to the service's protocol/encoding format).
     pub send: Kind,
+    /// Definition for the returned value of the external service.
+    ///
+    /// (Automatically translated from the service's protocol/encoding format).
     pub recv: Kind,
 }
 
+/// The language in which the action is written.
+///
+/// Many more languages will be supported in the future.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionLang {
+    /// Action is written in the Rust programming language.
     Rust,
+    /// Action is written in JavaScript.
     JavaScript,
 }
 
+/// Model operations that an action is allowed to make.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionAccessModelOps {
+    /// Can create an item for this model.
     Create,
+    /// Can read an item for this model.
     Read,
+    /// Can update an item for this model.
     Update,
+    /// Can delete an item for this model.
     Delete,
 }
 
+/// Auth operations that an action can make.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionAccessAuthOps {
+    /// Allows the action the ability to set
+    /// a user's access token fields/claims.
     SetTokenFields,
 }
 
+/// Defines access permissions that an Ordinary
+/// Action can configure.
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionAccess {
+pub enum ActionAccessPermission {
+    /// Provides the action access to a given model.
     Model {
+        /// Name of the model.
         name: String,
+        /// List of allowed operations that the action
+        /// can take on the model.
         ops: Vec<ActionAccessModelOps>,
     },
+    /// Provides the action access to a given integration.
     Integration {
+        /// Name of the integration the action can access.
         name: String,
     },
+    /// Provides the action access to another action.
     Action {
+        /// Name of the other action.
         name: String,
     },
+    /// Provides the action access to Ordinary Auth.
     Auth {
+        /// Which operations the action is allowed to take.
         ops: Vec<ActionAccessAuthOps>,
     },
 }
 
+/// Action trigger options.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionTrigger {
-    Job,
+    /// HTTP request with the Ordinary data format
+    Ordinary,
+    /// gRPC formatted request
+    Grpc,
+    /// JSON API call
+    Rest,
+    /// Web Form Submission
     Form,
-    // validate that the accepts type its compatible with the registration trigger
+    /// Login event from Auth
+    Login,
+    /// Registration event from Auth
     Registration,
+    /// Run on model creation, with the created
+    /// item as argument.
+    ModelCreate { name: String },
+    /// Run on model update with the before/after
+    /// items as arguments.
+    ModelUpdate { name: String },
+    /// Run on model deletion with the deleted item
+    /// as an argument.
+    ModelDelete { name: String },
+    /// Have the action triggered on a regular cadence.
+    Job { expression: String },
 }
 
+/// Configuration parameters for Ordinary Actions.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ActionConfig {
+    /// Action name. Must be unique.
     pub name: String,
+    /// The source language the action is written in.
     pub lang: ActionLang,
+    /// Relative path to the source directory for the action.
     pub dir_path: String,
-    pub access: Vec<ActionAccess>,
+    /// Which Ordinary Application resources the action has access to.
+    pub access: Vec<ActionAccessPermission>,
+    /// Input definition for the action.
     pub accepts: Kind,
+    /// Output definition for the action.
     pub returns: Kind,
+    /// How this action is called (i.e side effect from DB/Auth,
+    /// http API call, browser form submission, etc.)
     pub triggers: Vec<ActionTrigger>,
 }
 
+/// Config definition for an Ordinary Application
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AppConfig {
+    /// Domain name for the application to be run from the
+    /// deployment environment.
     pub domain: String,
-    pub auth: AuthConfig,
+    /// Auth config for the Ordinary application.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub globals: Option<Vec<GlobalDeclaration>>,
+    pub auth: Option<AuthConfig>,
+    /// Global constants that can be accessed from templates
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub globals: Option<Vec<Global>>,
+    /// Feature flags which can be referenced from templates
+    /// to inform application behavior, and run experiments.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub flags: Option<Vec<Flag>>,
+    /// Definitions for static content "types"/object structure
+    /// that can be used to inform template/page development (i.e
+    /// one might define a "post" content definition, and then create
+    /// a template for their blog).
+    ///
+    /// ## ordinary.json
+    ///
+    /// ```json
+    /// {
+    ///     "content": {
+    ///         "file_path": "./content.json",
+    ///         "definitions": [
+    ///             {
+    ///                 "name": "post",
+    ///                 "fields": [
+    ///                     { "idx": 0, "name": "slug", "kind": "String", "indexed": true, "unique": true },
+    ///                     { "idx": 1, "name": "title", "kind": "String" },
+    ///                     { "idx": 2, "name": "body", "kind": "String" }
+    ///                 ]
+    ///             }
+    ///         ]
+    ///     }
+    ///     "templates": [
+    ///         {
+    ///             "name": "post",
+    ///             "path": "./post.html",
+    ///             "mime": "text/html",
+    ///             "route": "/posts/{slug}",
+    ///             "content": [
+    ///                 {
+    ///                     "name": "post",
+    ///                     "fields": [
+    ///                         { "name": "slug", "bind": { "Segment": { "name": "slug" } } },
+    ///                         { "name": "title" },
+    ///                         { "name": "body" }
+    ///                     ]
+    ///                 }
+    ///             ]
+    ///         }
+    ///     ]
+    /// }
+    /// ```
+    ///
+    /// ## content.json
+    ///
+    /// ```json
+    /// [
+    ///     {
+    ///         "instanceof": "post",
+    ///         "fields": [
+    ///             { "name": "slug", "value": "post1" },
+    ///             { "name": "title", "value": "My First Post" },
+    ///             { "name": "body", "value": "This is a post about stuff." },
+    ///         ]
+    ///     },
+    ///     {
+    ///         "instanceof": "post",
+    ///         "fields": [
+    ///             { "name": "slug", "value": "post2" },
+    ///             { "name": "title", "value": "My Second Post" },
+    ///             { "name": "body", "value": "This is a post about other stuff." },
+    ///         ]
+    ///     }
+    /// ]
+    /// ```
+    ///
+    /// ## post.html
+    ///
+    /// ```html
+    /// <h1>{{ post.title }}</h1>
+    /// <p>{{ post.body }}</p>
+    /// ```
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub content: Option<Content>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    /// Definitions for the models (and their relationships to
+    /// other models) that will be stored in the Ordinary database.
     pub models: Option<Vec<ModelConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    /// Definitions for the external APIs that will be integrated
+    /// into the Ordinary application.
     pub integrations: Option<Vec<IntegrationConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    /// IO, access and language configuration for actions that
+    /// are compiled to and executed as WebAssembly modules.
     pub actions: Option<Vec<ActionConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    /// Specifies the asset directory and per-path configuration
+    /// details for assets that require preprocessing (TypeScript, SCSS,
+    /// JavaScript minification, etc.)
     pub assets: Option<AssetsConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    /// Configuration for the templates/pages that the application
+    /// will render. Each template is compiled to a WebAssembly module
+    /// which accepts runtime arguments for models/content/integrations, and can be
+    /// executed on either the server or the client.
+    ///
+    /// With the option to render on the client, only the result of the server
+    /// query needs to be sent, in a compact, optimized, format.
+    ///
+    /// Currently all rendering is happening server-side, and only HTML is being sent.
+    ///
+    /// In an ideal/future state multiple modes will be supported, even up to a full
+    /// 'noscript' config.
     pub templates: Option<Vec<TemplateConfig>>,
 }

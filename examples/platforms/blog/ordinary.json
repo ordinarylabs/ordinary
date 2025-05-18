@@ -6,31 +6,29 @@
         },
         "access_token": {
             "lifetime": 86400,
-            "definition": {
-                "Object": {
-                    "name": "token",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "user_uuid",
-                            "kind": "Uuid"
-                        }
-                    ]
+            "fields": [
+                {
+                    "idx": 0,
+                    "name": "user_uuid",
+                    "kind": "Uuid"
                 }
-            }
+            ]
         }
     },
     "globals": [
         {
             "name": "domain",
+            "kind": "String",
             "value": "blog.bizarre.systems"
         },
         {
             "name": "site_name",
+            "kind": "String",
             "value": "Bizarre Blog"
         },
         {
             "name": "description",
+            "kind": "String",
             "value": "A place for your most unhinged takes."
         }
     ],
@@ -216,18 +214,7 @@
                 }
             ],
             "accepts": "String",
-            "returns": {
-                "Object": {
-                    "name": "token",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "user_uuid",
-                            "kind": "Uuid"
-                        }
-                    ]
-                }
-            },
+            "returns": "Void",
             "triggers": [
                 "Registration"
             ]
@@ -313,6 +300,7 @@
             "fields": [
                 {
                     "name": "image_path",
+                    "kind": "String",
                     "value": "assets/numbers.png"
                 }
             ],
@@ -330,6 +318,7 @@
             "fields": [
                 {
                     "name": "image_path",
+                    "kind": "String",
                     "value": "assets/numbers.png"
                 }
             ],
@@ -347,6 +336,7 @@
             "fields": [
                 {
                     "name": "image_path",
+                    "kind": "String",
                     "value": "assets/numbers.png"
                 }
             ],

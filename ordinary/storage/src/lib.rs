@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use configinator::StorageConfig;
-
+use configinator::ModelConfig;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
     put,
@@ -83,12 +82,12 @@ pub struct Storage {
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
 
-    config: StorageConfig,
+    model_configs: Vec<ModelConfig>,
 }
 
 impl Storage {
     pub fn new(
-        config: StorageConfig,
+        model_configs: Vec<ModelConfig>,
         encryption_key: [u8; 32],
         env: Arc<Environment>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
@@ -126,7 +125,7 @@ impl Storage {
             asset_db,
             artifact_db,
 
-            config,
+            model_configs,
         })
     }
 

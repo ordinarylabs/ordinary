@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use configinator::StorageConfig;
 use saferlmdb::EnvBuilder;
 use stewball::{QueryResult, Storage, StorageClient};
 
@@ -18,7 +17,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
-    let storage = Storage::new(StorageConfig { models: vec![] }, [0u8; 32], env)?;
+    let storage = Storage::new(vec![], [0u8; 32], env)?;
 
     let user_uuid = [0u8; 16];
 

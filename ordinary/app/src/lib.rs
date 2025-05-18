@@ -20,7 +20,7 @@ use gobetween::Integration;
 use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
-use configinator::{AppConfig, StorageConfig};
+use configinator::{AccessTokenConfig, AppConfig, AuthConfig, RefreshTokenConfig};
 use insightful::{Monitor, MonitorConfig};
 use notatype::{ActionOp, ActionRes};
 use serde::{Deserialize, Serialize};
@@ -89,18 +89,38 @@ impl App {
                 .unwrap()
         });
 
-        let auth = Arc::new(Auth::new(
-            config.domain.clone(),
-            config.auth.clone(),
-            b"TODO: replace",
-            [0u8; 32], // todo: replace
-            env.clone(),
-            opaque,
-            actions_tx.clone(),
-        )?);
+        let auth = if let Some(auth) = config.auth.clone() {
+            Arc::new(Auth::new(
+                config.domain.clone(),
+                auth,
+                b"TODO: replace",
+                [0u8; 32], // todo: replace
+                env.clone(),
+                opaque,
+                actions_tx.clone(),
+            )?)
+        } else {
+            Arc::new(Auth::new(
+                config.domain.clone(),
+                AuthConfig {
+                    refresh_token: RefreshTokenConfig {
+                        lifetime: 60 * 60 * 24,
+                    },
+                    access_token: AccessTokenConfig {
+                        lifetime: 60 * 60 * 24,
+                        fields: vec![],
+                    },
+                },
+                b"TODO: replace",
+                [0u8; 32], // todo: replace
+                env.clone(),
+                opaque,
+                actions_tx.clone(),
+            )?)
+        };
 
         let storage = Arc::new(stewball::Storage::new(
-            StorageConfig { models: vec![] },
+            vec![],
             [0u8; 32], // todo: replace
             env.clone(),
         )?);

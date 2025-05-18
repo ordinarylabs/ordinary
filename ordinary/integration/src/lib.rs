@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use configinator::{IntegrationConfig, IntegrationKind};
+use configinator::{IntegrationConfig, IntegrationProtocol};
 use notatype::json_to_flexbuffer_vec;
 use prost::Message;
 
@@ -15,26 +15,26 @@ impl Integration {
 
     /// accepts and returns as JSON string
     pub async fn json(&self, payload: String) -> Result<String, Box<dyn std::error::Error>> {
-        match &self.config.kind {
-            IntegrationKind::Rest { method, headers } => {
+        match &self.config.protocol {
+            IntegrationProtocol::Rest { method, headers } => {
                 let res = self.rest(method, headers, payload).await?;
 
                 // translate any mappings
 
                 Ok(res.to_string())
             }
-            IntegrationKind::Grpc { metadata } => Ok("".into()),
-            IntegrationKind::CapnProto => Ok("".into()),
-            IntegrationKind::GraphQL => Ok("".into()),
-            IntegrationKind::Postgres { statement } => Ok("".into()),
-            IntegrationKind::OpenSearch => Ok("".into()),
+            IntegrationProtocol::Grpc { metadata } => Ok("".into()),
+            IntegrationProtocol::CapnProto => Ok("".into()),
+            IntegrationProtocol::GraphQL => Ok("".into()),
+            IntegrationProtocol::Postgres { statement } => Ok("".into()),
+            IntegrationProtocol::OpenSearch => Ok("".into()),
         }
     }
 
     // accepts and returns as FlexBuffer bytes.
     pub async fn flexbuffer(&self, payload: &Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
-        match &self.config.kind {
-            IntegrationKind::Rest { method, headers } => {
+        match &self.config.protocol {
+            IntegrationProtocol::Rest { method, headers } => {
                 // translate flexbuffer to json
 
                 let json = String::new();
@@ -48,11 +48,11 @@ impl Integration {
 
                 Ok(Bytes::copy_from_slice(builder.view()))
             }
-            IntegrationKind::Grpc { metadata } => Ok(Bytes::new()),
-            IntegrationKind::CapnProto => Ok(Bytes::new()),
-            IntegrationKind::GraphQL => Ok(Bytes::new()),
-            IntegrationKind::Postgres { statement } => Ok(Bytes::new()),
-            IntegrationKind::OpenSearch => Ok(Bytes::new()),
+            IntegrationProtocol::Grpc { metadata } => Ok(Bytes::new()),
+            IntegrationProtocol::CapnProto => Ok(Bytes::new()),
+            IntegrationProtocol::GraphQL => Ok(Bytes::new()),
+            IntegrationProtocol::Postgres { statement } => Ok(Bytes::new()),
+            IntegrationProtocol::OpenSearch => Ok(Bytes::new()),
         }
     }
 

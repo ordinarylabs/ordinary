@@ -1,7 +1,6 @@
 use cbwaw::{Auth, AuthClient, DefaultCipherSuite, OsRng, ServerSetup};
-use configinator::{AccessToken, AuthConfig, RefreshToken};
+use configinator::{AccessTokenConfig, AuthConfig, RefreshTokenConfig};
 use insightful::{Monitor, MonitorConfig};
-use notatype::Kind;
 use serde::{Deserialize, Serialize};
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 
@@ -117,12 +116,12 @@ impl Admin {
         let auth = Arc::new(Auth::new(
             "admin".into(),
             AuthConfig {
-                refresh_token: RefreshToken {
+                refresh_token: RefreshTokenConfig {
                     lifetime: 60 * 60 * 24,
                 },
-                access_token: AccessToken {
+                access_token: AccessTokenConfig {
                     lifetime: 60 * 60 * 24,
-                    definition: Kind::Bool,
+                    fields: vec![],
                 },
             },
             b"TODO: replace",

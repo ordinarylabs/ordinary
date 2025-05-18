@@ -15,3 +15,4 @@ categories = []
 [dependencies]
 serde.workspace = true
 notatype.workspace = true
+serde_json.workspace = true

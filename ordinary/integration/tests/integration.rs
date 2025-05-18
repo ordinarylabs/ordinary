@@ -1,4 +1,4 @@
-use configinator::{IntegrationConfig, IntegrationKind};
+use configinator::{IntegrationConfig, IntegrationProtocol};
 use gobetween::Integration;
 use notatype::Kind;
 
@@ -6,7 +6,7 @@ use notatype::Kind;
 async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let integration = Integration::new(IntegrationConfig {
         name: "test".into(),
-        kind: IntegrationKind::Rest {
+        protocol: IntegrationProtocol::Rest {
             method: "GET".into(),
             headers: vec![],
         },
