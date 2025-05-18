@@ -487,7 +487,7 @@ pub struct AppConfig {
     /// ```json
     /// [
     ///     {
-    ///         "instanceof": "post",
+    ///         "instance_of": "post",
     ///         "fields": [
     ///             { "name": "slug", "value": "post1" },
     ///             { "name": "title", "value": "My First Post" },
@@ -495,7 +495,7 @@ pub struct AppConfig {
     ///         ]
     ///     },
     ///     {
-    ///         "instanceof": "post",
+    ///         "instance_of": "post",
     ///         "fields": [
     ///             { "name": "slug", "value": "post2" },
     ///             { "name": "title", "value": "My Second Post" },

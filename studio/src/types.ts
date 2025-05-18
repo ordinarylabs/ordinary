@@ -86,7 +86,7 @@ export interface ContentDefinition {
 }
 
 export interface ContentObject {
-    instanceof: string,
+    instance_of: string,
     fields: {
         name: string,
         value: any,

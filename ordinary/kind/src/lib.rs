@@ -29,7 +29,7 @@ pub struct ContentField {
 pub struct ContentObject {
     /// specifies which content definition the object should
     /// be validated against.
-    pub instanceof: String,
+    pub instance_of: String,
     /// fields to be validated and then stored for consumption
     /// by templates.
     pub fields: Vec<ContentField>,

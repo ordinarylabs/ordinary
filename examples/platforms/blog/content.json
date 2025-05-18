@@ -1,6 +1,6 @@
 [
     {
-        "instanceof": "section",
+        "instance_of": "section",
         "fields": [
             {
                 "name": "page",
@@ -23,7 +23,7 @@
         ]
     },
     {
-        "instanceof": "section",
+        "instance_of": "section",
         "fields": [
             {
                 "name": "page",

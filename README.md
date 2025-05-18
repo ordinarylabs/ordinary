@@ -2,71 +2,45 @@
 
 A deployment environment, web server, auth provider, CMS, graph database, ORM, asset manager, content cache, load balancer, strongly-typed proxy, edge runtime, and observability platform, all rolled into one.
 
-"Build, measure, learn" with an intuitive design studio, developer CLI, context-aware application monitoring, and feature flagging.
+"Build, measure, learn" with an intuitive design studio, developer CLI, anonymized application insights, and feature flagging.
 
 ## Structure
 
 ```sh
 ## infrastructure
-| deployment server 💻
+| deployment server 🌐
     | auth 🔒
     | monitors 📊
     | hosts many: apps 🕸️
-    | serves one: admin client 💻
+    | serves one: admin 💻
 
-| admin client 💻
+| admin 💻
     | auth 🔒
     | template 📄
-    | corresponds to one: admin 💻
+    | interacts with one: deployment server 🌐
     
-## experiences
-| app server 🌐
+## applications
+| app 🕸️
     | auth 🔒
     | assets 🖼️
     | storage 💾
         | streams 🎥
         | notifications 📢
-    | actions 🕸️
+    | content 🔤
+    | actions 🎬
     | integrations 🔗
     | templates 📄
     | monitors 📊
     | serves one: app client 📱
+    | runs on one or many: deployment servers 🌐
 
-| app client 📱
+| client 📱
     | auth 🔒
-    | obfuscation 🔐
-    | themes 🎨
     | flags 🚩
-    | content 🔤
+    | themes 🎨
     | templates 📄
-    | triggers 🎬
-    | corresponds to one: app 🕸️
-```
-
-```sh
-## hierarchy
-deployment env 💻 > 
-    auth 🔒
-    monitor 📊
-    app server 🌐 >
-        auth 🔒
-        assets 🖼️
-        storage 💾 >
-            streams 🎥
-            notifications 📢
-        actions 🕸️
-        integrations 🔗
-        templates 📄
-        monitor 📊
-
-client 📱/💻 >
-    auth 🔒
-    obfuscation 🔐
-    flags 🚩
-    content 🔤
-    themes 🎨
-    templates 📄
-    triggers 🎬
+    | obfuscation 🔐
+    | interacts with one: app 🕸️
 ```
 
 ## Studio & CLI
