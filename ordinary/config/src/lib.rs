@@ -2,14 +2,14 @@ use notatype::{Field, Kind};
 use serde::{Deserialize, Serialize};
 
 /// Configuration for refresh tokens.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RefreshTokenConfig {
     /// How long a token should be valid for.
     pub lifetime: u64,
 }
 
 /// Configuration for access tokens.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AccessTokenConfig {
     /// How long a token should be valid for.
     pub lifetime: u64,
@@ -18,7 +18,7 @@ pub struct AccessTokenConfig {
 }
 
 /// Auth configuration.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AuthConfig {
     /// Configuration for refresh tokens.
     pub refresh_token: RefreshTokenConfig,
@@ -109,15 +109,33 @@ pub struct TemplateRef {
     pub fields: Vec<TemplateRefField>,
 }
 
+#[derive(Deserialize, Serialize, Clone)]
+pub enum TemplateAuthOption {
+    /// Used for `fetch` requests from JavaScript
+    Authorization,
+    /// Used for <img src="...">, CSS, HTML and JavaScript.
+    /// (HttpOnly, with an origin check to protect
+    /// against CSRF).
+    Cookie,
+    /// Will first check the `Authorization` header,
+    /// if not present will then check for cookie.
+    AuthorizationOrCookie,
+}
+
+// ?? templates should probably be called "views"
 /// Template configuration for Ordinary Applications.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct TemplateConfig {
     /// Template's name.
     pub name: String,
-    /// Relative path to the template file
-    pub path: String,
+    // todo: switch this to an enum of mime types
     /// Used as the `content-type` header for HTTP responses.
+    /// Validated against file extension (if `path` is present).
     pub mime: String,
+    /// Relative path to the template file
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub path: Option<String>,
     /// The route used in the HTTP server to serve this template.
     /// Can use segments to bind to properties on models or content
     /// definitions:
@@ -138,6 +156,13 @@ pub struct TemplateConfig {
     /// }
     /// ```
     pub route: String,
+    /// Specifies the kind of authentication needed to access this template.
+    /// If left blank, template will be publicly accessible (though if any downstream
+    /// resources require authentication, they may fail to be retrieved, causing odd
+    /// rendering behavior).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub auth: Option<TemplateAuthOption>,
     /// Used to specify the cache policy for this template. If a template
     /// only leverages static resources (content, assets, and globals), it can
     /// set "Static" cache and generate a file to be served instead of interpreted
@@ -270,7 +295,7 @@ pub struct ModelConfig {
 }
 
 /// The protocol for the integration.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum IntegrationProtocol {
     /// For integrating an external JSON/HTTP API.
     Rest {
@@ -293,7 +318,7 @@ pub enum IntegrationProtocol {
 
 /// The mechanism for reverse proxying and calling
 /// out to external APIs.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct IntegrationConfig {
     /// Name of the integration.
     pub name: String,
@@ -400,8 +425,26 @@ pub enum ActionTrigger {
     Job { expression: String },
 }
 
+/// Options for action auth. Specifies where token is stored.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ActionAuthOption {
+    /// Used for API calls via JavaScript `fetch` or other
+    /// language HTTP clients.
+    ///
+    /// (Stores token in LocalStorage for web clients).
+    Authorization,
+    /// Used for form submissions and other HTML only action
+    /// triggers (can also be used with JavaScript fetch).
+    ///
+    /// (Uses HttpOnly, and validates origin to protect against CSRF).
+    Cookie,
+    /// First checks for `Authorization` header, if present will ignore
+    /// any cookie headers; if not present, then checks for cookies.
+    AuthorizationOrCookie,
+}
+
 /// Configuration parameters for Ordinary Actions.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ActionConfig {
     /// Action name. Must be unique.
     pub name: String,
@@ -409,6 +452,10 @@ pub struct ActionConfig {
     pub lang: ActionLang,
     /// Relative path to the source directory for the action.
     pub dir_path: String,
+    /// Specify the type of authentication for your action. If left
+    /// blank, action is public and will execute without authenticating
+    /// the caller (any downstream resources that depend on a token).
+    pub auth: Option<ActionAuthOption>,
     /// Which Ordinary Application resources the action has access to.
     pub access: Vec<ActionAccessPermission>,
     /// Input definition for the action.

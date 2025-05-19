@@ -37,7 +37,7 @@ pub struct ContentObject {
 
 /// Fields are used to describe properties on a model,
 /// IO for actions/integrations and content definitions.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Field {
     /// The index used for compact, vector based serialization.
     /// The index is preserved even if the property name changes.
@@ -103,7 +103,7 @@ pub struct Field {
 }
 
 /// Defines the types recognized by this framework.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Kind {
     /// null/void/undefined/None
     Void,

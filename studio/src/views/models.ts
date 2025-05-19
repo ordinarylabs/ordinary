@@ -15,6 +15,9 @@ export function initModels(config: AppConfig) {
         config.models.forEach((model) => {
             console.log(model);
 
+            // !! evaluate https://svelteflow.dev/api-reference
+            // !! for ERD/flow diagram. would require switching to svelte.
+
             const modelLi = document.createElement('li');
             modelLi.textContent = model.name;
 

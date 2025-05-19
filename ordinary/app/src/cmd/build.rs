@@ -76,113 +76,115 @@ use askama::Template;
 
     if let Some(templates) = config.templates {
         for template_config in templates {
-            let path = project_dir.join(&template_config.path);
-            let template_str = std::fs::read_to_string(&path)?;
+            if let Some(template_path) = &template_config.path {
+                let path = project_dir.join(template_path);
+                let template_str = std::fs::read_to_string(&path)?;
 
-            println!(
-                "template '{}', mime: {}, size: {}",
-                &template_config.name,
-                &template_config.mime,
-                template_str.len()
-            );
+                println!(
+                    "template '{}', mime: {}, size: {}",
+                    &template_config.name,
+                    &template_config.mime,
+                    template_str.len()
+                );
 
-            let file_name = match path.extension() {
-                Some(ext) => match ext.to_str() {
-                    Some(ext) => &format!("{}.{}", &template_config.name, ext),
+                let file_name = match path.extension() {
+                    Some(ext) => match ext.to_str() {
+                        Some(ext) => &format!("{}.{}", &template_config.name, ext),
+                        None => &template_config.name,
+                    },
                     None => &template_config.name,
-                },
-                None => &template_config.name,
-            };
+                };
 
-            let file_path = templates_dir_path.join(&file_name);
-            let mut file = File::create(file_path)?;
+                let file_path = templates_dir_path.join(&file_name);
+                let mut file = File::create(file_path)?;
 
-            file.write_all(template_str.as_bytes())?;
+                file.write_all(template_str.as_bytes())?;
 
-            let mut global_vars = BTreeMap::new();
+                let mut global_vars = BTreeMap::new();
 
-            if let Some(globals) = config.globals.clone() {
-                for global_var in globals {
-                    global_vars.insert(global_var.name, global_var.value);
+                if let Some(globals) = config.globals.clone() {
+                    for global_var in globals {
+                        global_vars.insert(global_var.name, global_var.value);
+                    }
                 }
-            }
 
-            let (server, client) = crate::generate::template::generate_template_renderers(
-                file_name,
-                template_config.clone(),
-                &model_config_map,
-                global_vars,
-            );
+                let (server, client) = crate::generate::template::generate_template_renderers(
+                    file_name,
+                    template_config.clone(),
+                    &model_config_map,
+                    global_vars,
+                );
 
-            client_file = format!("{}\n{}", client_file, client);
+                client_file = format!("{}\n{}", client_file, client);
 
-            // server
-            std::fs::create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
+                // server
+                std::fs::create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
 
-            let server_main_rs = server_dir_path
-                .join(&template_config.name)
-                .join("src")
-                .join("main.rs");
-            let mut server_main_rs_file = File::create(server_main_rs)?;
-            server_main_rs_file.write_all(server.as_bytes())?;
+                let server_main_rs = server_dir_path
+                    .join(&template_config.name)
+                    .join("src")
+                    .join("main.rs");
+                let mut server_main_rs_file = File::create(server_main_rs)?;
+                server_main_rs_file.write_all(server.as_bytes())?;
 
-            let server_cargo = server_dir_path
-                .join(&template_config.name)
-                .join("Cargo.toml");
-            let mut server_cargo_file = File::create(server_cargo)?;
-            server_cargo_file.write_all(
-                format!(
+                let server_cargo = server_dir_path
+                    .join(&template_config.name)
+                    .join("Cargo.toml");
+                let mut server_cargo_file = File::create(server_cargo)?;
+                server_cargo_file.write_all(
+                    format!(
+                        r#"# generated
+    [workspace]
+    
+    [package]
+    name = "{}"
+    edition = "2024"
+    
+    [dependencies]
+    askama = "0.13.1"
+    
+    [profile.release]
+    strip = true
+    lto = true
+    opt-level = 'z'
+    codegen-units = 1
+    
+    [[bin]]
+    path = "src/main.rs"
+    name = "template"
+                        "#,
+                        template_config.name
+                    )
+                    .as_bytes(),
+                )?;
+
+                let server_askama = server_dir_path
+                    .join(&template_config.name)
+                    .join("askama.toml");
+                let mut server_askama_file = File::create(server_askama)?;
+                server_askama_file.write_all(
                     r#"# generated
-[workspace]
+    [general]
+    dirs = ["../../templates"]
+    "#
+                    .as_bytes(),
+                )?;
 
-[package]
-name = "{}"
-edition = "2024"
+                let path = server_dir_path.join(&template_config.name);
+                std::env::set_current_dir(path)?;
 
-[dependencies]
-askama = "0.13.1"
+                std::process::Command::new("cargo")
+                    .args(["build", "--target", "wasm32-wasip1", "--release"])
+                    .output()?;
 
-[profile.release]
-strip = true
-lto = true
-opt-level = 'z'
-codegen-units = 1
+                let template_bytes = std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
 
-[[bin]]
-path = "src/main.rs"
-name = "template"
-                    "#,
-                    template_config.name
-                )
-                .as_bytes(),
-            )?;
-
-            let server_askama = server_dir_path
-                .join(&template_config.name)
-                .join("askama.toml");
-            let mut server_askama_file = File::create(server_askama)?;
-            server_askama_file.write_all(
-                r#"# generated
-[general]
-dirs = ["../../templates"]
-"#
-                .as_bytes(),
-            )?;
-
-            let path = server_dir_path.join(&template_config.name);
-            std::env::set_current_dir(path)?;
-
-            std::process::Command::new("cargo")
-                .args(["build", "--target", "wasm32-wasip1", "--release"])
-                .output()?;
-
-            let template_bytes = std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
-
-            println!(
-                "server template bin '{}', size: {}",
-                template_config.name,
-                template_bytes.len()
-            );
+                println!(
+                    "server template bin '{}', size: {}",
+                    template_config.name,
+                    template_bytes.len()
+                );
+            }
 
             std::env::set_current_dir(&project_dir)?;
         }
