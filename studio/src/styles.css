@@ -77,9 +77,13 @@ header>div>select {
   margin: 0 2px;
 }
 
-header>div>svg {
+#logo {
   height: 30px;
   margin-right: 5px;
+}
+
+pre {
+  background-color: red;
 }
 
 button.red {
@@ -186,7 +190,25 @@ summary:hover {
   display: none !important;
 }
 
-.left {
+#project-list {
+  display: flex;
+}
+
+#add-project {
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.project {
+  border: 2px solid black;
+  border-radius: 5px;
+  width: 100px;
+  height: 125px;
+}
+
+#left {
   width: 225px;
   height: calc(100vh - 41px);
   border-right: 1px solid lightgrey;

@@ -1,18 +1,48 @@
 export function getSetProjPath(projPath?: string) {
-    if (projPath) {
+    const projPaths = new Set<string>(JSON.parse(localStorage.getItem('PROJ_PATHS') ?? '[]'));
+
+    if (typeof projPath === 'string') {
+        projPaths.add(projPath);
+        localStorage.setItem('PROJ_PATHS', JSON.stringify([...projPaths]));
         localStorage.setItem('PROJ_PATH', projPath);
 
-        return projPath;
+        return [projPath, [...projPaths]] as const;
     } else {
-        return localStorage.getItem('PROJ_PATH') ?? '';
+        return [localStorage.getItem('PROJ_PATH') ?? '', [...projPaths]] as const;
     }
 }
 
 let prevSelectedElements: HTMLElement[] = [];
 
+const assetsCenter = document.getElementById('assets-center') as HTMLElement;
+const templatesCenter = document.getElementById('templates-center') as HTMLElement;
+const modelsCenter = document.getElementById('models-center') as HTMLElement;
+const actionsCenter = document.getElementById('actions-center') as HTMLElement;
+const contentCenter = document.getElementById('content-center') as HTMLElement;
+
+const assetsRight = document.getElementById('assets-right') as HTMLElement;
+const templatesRight = document.getElementById('templates-right') as HTMLElement;
+const modelsRight = document.getElementById('models-right') as HTMLElement;
+const actionsRight = document.getElementById('actions-right') as HTMLElement;
+const contentRight = document.getElementById('content-right') as HTMLElement;
+
+const all = [
+    assetsCenter,
+    templatesCenter,
+    modelsCenter,
+    actionsCenter,
+    contentCenter,
+
+    assetsRight,
+    templatesRight,
+    modelsRight,
+    actionsRight,
+    contentRight,
+];
+
 export function getSetView(inView?: string, inName?: string, selectedElements?: HTMLElement[]) {
     const [view, name] = (() => {
-        if (inView && inName) {
+        if (typeof inView === 'string' && typeof inName === 'string') {
             localStorage.setItem('VIEW', inView);
             localStorage.setItem('NAME', inName);
 
@@ -32,34 +62,9 @@ export function getSetView(inView?: string, inName?: string, selectedElements?: 
 
     prevSelectedElements = selectedElements ?? [];
 
-    const assetsCenter = document.getElementById('assets-center');
-    const templatesCenter = document.getElementById('templates-center');
-    const modelsCenter = document.getElementById('models-center');
-    const actionsCenter = document.getElementById('actions-center');
-    const contentCenter = document.getElementById('content-center');
-
-    const assetsRight = document.getElementById('assets-right');
-    const templatesRight = document.getElementById('templates-right');
-    const modelsRight = document.getElementById('models-right');
-    const actionsRight = document.getElementById('actions-right');
-    const contentRight = document.getElementById('content-right');
-
-    const all = [
-        assetsCenter,
-        templatesCenter,
-        modelsCenter,
-        actionsCenter,
-        contentCenter,
-
-        assetsRight,
-        templatesRight,
-        modelsRight,
-        actionsRight,
-        contentRight,
-    ];
 
     all.forEach((el) => {
-        el?.classList.add('hidden');
+        el.classList.add('hidden');
     });
 
     switch (view) {

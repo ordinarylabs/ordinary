@@ -1,6 +1,8 @@
 import { getSetView } from "../state";
 import type { AppConfig } from "../types";
 
+const modelsList = document.getElementById('models-list') as HTMLUListElement;
+
 export function initModels(config: AppConfig) {
     const [view, name] = getSetView();
 
@@ -8,15 +10,16 @@ export function initModels(config: AppConfig) {
         // todo: on change, re "deploy" app to get schema updates
         // ?? same goes for content & integrations
 
-        const modelsList = document.getElementById('models-list');
+        modelsList.innerHTML = '';
 
         config.models.forEach((model) => {
+            console.log(model);
+
             const modelLi = document.createElement('li');
             modelLi.textContent = model.name;
 
-            const onClick = () => {
+            const onClick = async () => {
                 getSetView('models', model.name, [modelLi]);
-                console.log(model.fields);
             };
 
             if (name === model.name && view === 'models') onClick();

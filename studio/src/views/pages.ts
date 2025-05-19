@@ -5,28 +5,30 @@ import type { AppConfig } from '../types';
 import { getSetView, getSetProjPath } from '../state';
 import { build, deploy, getFileAsString, upload, writeStringToFile } from '../bridge';
 
+const templatePreviewIFrame = document.getElementById('template-preview-iframe') as HTMLIFrameElement;
+
+const templatesList = document.getElementById('templates-list') as HTMLElement;
+const templateConfigForm = document.getElementById('template-config-form') as HTMLFormElement;
+
+const templateNameInput = document.getElementById('template-name') as HTMLInputElement;
+const templateRouteInput = document.getElementById('template-route') as HTMLInputElement;
+const templatePathInput = document.getElementById('template-path') as HTMLInputElement;
+
+const templateCacheSelect = document.getElementById('template-cache') as HTMLSelectElement;
+const templateMIMESelect = document.getElementById('template-mime') as HTMLSelectElement;
+
+const inputFields = [templateNameInput, templateRouteInput, templatePathInput];
+const selectFields = [templateCacheSelect, templateMIMESelect];
+
 export function initPages(config: AppConfig, port: number) {
     const [view, name] = getSetView();
-    const projPath = getSetProjPath();
+    const [projPath] = getSetProjPath();
 
     if (config.templates) {
         const templateEditor = ace.edit('template-editor');
         templateEditor.setTheme("ace/theme/monokai");
 
-        const templatePreviewIFrame = document.getElementById('template-preview-iframe') as HTMLIFrameElement;
-
-        const templatesList = document.getElementById('templates-list');
-        const templateConfigForm = document.getElementById('template-config-form') as HTMLFormElement;
-
-        const templateNameInput = document.getElementById('template-name') as HTMLInputElement;
-        const templateRouteInput = document.getElementById('template-route') as HTMLInputElement;
-        const templatePathInput = document.getElementById('template-path') as HTMLInputElement;
-
-        const templateCacheSelect = document.getElementById('template-cache') as HTMLSelectElement;
-        const templateMIMESelect = document.getElementById('template-mime') as HTMLSelectElement;
-
-        const inputFields = [templateNameInput, templateRouteInput, templatePathInput];
-        const selectFields = [templateCacheSelect, templateMIMESelect];
+        templatesList.innerHTML = '';
 
         config.templates.forEach((template) => {
             const templateLi = document.createElement('li');

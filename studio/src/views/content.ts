@@ -4,7 +4,7 @@ import type { AppConfig, ContentObject, Field } from '../types';
 
 export async function initContent(config: AppConfig) {
     const [view, name] = getSetView();
-    const projPath = getSetProjPath();
+    const [projPath] = getSetProjPath();
 
     const contentList = document.getElementById('content-list') as HTMLElement;
     const contentCenter = document.getElementById('content-center') as HTMLElement;

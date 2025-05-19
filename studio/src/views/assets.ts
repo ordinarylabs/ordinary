@@ -2,9 +2,11 @@ import { getAssetPaths, getFileAsB64 } from "../bridge";
 import { getSetProjPath, getSetView } from "../state";
 import type { AppConfig } from "../types";
 
+const assetsList = document.getElementById('assets-list') as HTMLUListElement;
+
 export async function initAssets(config: AppConfig) {
     const [view, name] = getSetView();
-    const projPath = getSetProjPath();
+    const [projPath] = getSetProjPath();
 
     const assetsDirPath = config.assets?.dir_path;
 
@@ -12,7 +14,7 @@ export async function initAssets(config: AppConfig) {
         const assetPathsJson = await getAssetPaths(projPath, assetsDirPath);
         const assetPaths: string[] = JSON.parse(assetPathsJson);
 
-        const assetsList = document.getElementById('assets-list');
+        assetsList.innerHTML = '';
 
         assetPaths.forEach((path) => {
             // todo: "write" every asset

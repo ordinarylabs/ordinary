@@ -5,19 +5,22 @@ import type { AppConfig } from '../types';
 import { getSetView, getSetProjPath } from '../state';
 import { getFileAsString } from '../bridge';
 
+const actionsList = document.getElementById('actions-list') as HTMLElement;
+
 export function initActions(config: AppConfig) {
     const [view, name] = getSetView();
-    const projPath = getSetProjPath();
+    const [projPath] = getSetProjPath();
 
     if (config.actions) {
         const actionEditor = ace.edit('action-editor');
         actionEditor.setTheme("ace/theme/monokai");
 
+        actionsList.innerHTML = '';
+
         actionEditor.addEventListener('change', () => {
             // todo: on save, build and "install" the action
         });
 
-        const actionsList = document.getElementById('actions-list');
 
         config.actions.forEach((action) => {
             const actionLi = document.createElement('li');
@@ -35,7 +38,7 @@ export function initActions(config: AppConfig) {
             if (name === action.name && view === 'actions') onClick();
             actionLi.addEventListener('click', onClick);
 
-            actionsList?.appendChild(actionLi);
+            actionsList.appendChild(actionLi);
         });
     }
 }

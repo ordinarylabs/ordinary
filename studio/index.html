@@ -12,7 +12,7 @@
 <body>
   <header>
     <div>
-      <svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 81.75 63.25">
+      <svg id="logo" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 81.75 63.25">
         <defs>
           <style>
             .cls-1 {
@@ -84,8 +84,16 @@
     </div>
   </header>
   <main>
+    <section id="projects">
+      <h1>Projects</h1>
+      <ul id="project-list">
+        <li>
+          <div id="add-project" class="project">+</div>
+        </li>
+      </ul>
+    </section>
     <!-- left pane -->
-    <section class="left">
+    <section id="left" class="hidden">
       <div id="left-header">
         <h4 id="domain"></h4>
       </div>
@@ -136,7 +144,7 @@
     <section id="assets-center" class="center hidden">
       <section id="asset-preview"></section>
     </section>
-    <section id="templates-center" class="center">
+    <section id="templates-center" class="center hidden">
       <section id="template-editor"></section>
       <section id="template-preview">
         <iframe id="template-preview-iframe"></iframe>
@@ -153,7 +161,7 @@
       <section id="action-terminal"></section>
     </section>
     <!-- right pane -->
-    <section id="templates-right" class="right">
+    <section id="templates-right" class="right hidden">
       <div class="right-header">
         <h4>Page</h4>
       </div>

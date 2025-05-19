@@ -56,12 +56,12 @@ fields = [
         { idx = 1, name = "link", kind = "String" },
     ] } } } } },
 ]
-# links = [
-#     { model = "image", name = "avatar", rel = "Owns", limit = 1 },
-#     { model = "post", name = "posts", rel = "Owns", limit = 0 },
-#     { model = "post", name = "saved_posts", rel = "Ref", limit = 0 },
-#     { model = "comment", name = "comments", rel = "Owns", limit = 0 },
-# ]
+links = [
+    { model = "image", name = "avatar", rel = "Owns", limit = 1 },
+    #     { model = "post", name = "posts", rel = "Owns", limit = 0 },
+    #     { model = "post", name = "saved_posts", rel = "Ref", limit = 0 },
+    #     { model = "comment", name = "comments", rel = "Owns", limit = 0 },
+]
 
 # [[models]]
 # name = "post"

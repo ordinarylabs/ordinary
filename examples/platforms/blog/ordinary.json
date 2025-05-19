@@ -188,6 +188,14 @@
                         }
                     }
                 }
+            ],
+            "links": [
+                {
+                    "model": "image",
+                    "name": "avatar",
+                    "rel": "Owns",
+                    "limit": 1
+                }
             ]
         }
     ],
