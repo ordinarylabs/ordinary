@@ -42,6 +42,7 @@
         "file_path": "./content.json",
         "definitions": [
             {
+                "idx": 0,
                 "name": "section",
                 "fields": [
                     {
@@ -75,6 +76,7 @@
     },
     "models": [
         {
+            "idx": 0,
             "name": "image",
             "fields": [
                 {
@@ -85,6 +87,7 @@
             ]
         },
         {
+            "idx": 1,
             "name": "user",
             "fields": [
                 {

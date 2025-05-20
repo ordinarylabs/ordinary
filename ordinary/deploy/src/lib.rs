@@ -101,7 +101,7 @@ impl Admin {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(10485760).unwrap();
-            env_builder.set_maxdbs(7).unwrap();
+            env_builder.set_maxdbs(8).unwrap();
             env_builder
                 .open(
                     &format!("./.ordinary/environments/{}/data", config.name),

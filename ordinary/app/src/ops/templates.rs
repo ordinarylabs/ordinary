@@ -16,16 +16,13 @@ pub async fn render(
 ) -> impl IntoResponse {
     let headers = req.headers();
 
-    let token = match headers.get("Authorization") {
+    // todo: pass headers through as a map
+    // todo: and token will be retrieved based on the template
+    // todo: config (if cookies selected, check cookies, if
+    // todo: authorization selected check authorization).
+    let b64_token = match headers.get("authorization") {
         Some(hv) => match hv.to_str() {
-            Ok(s) => {
-                if s.len() > 7 {
-                    Some(String::from(&s[7..]))
-                } else {
-                    println!("invalid authorization header");
-                    None
-                }
-            }
+            Ok(s) => Some(s.to_string()),
             Err(err) => {
                 println!("{err}");
                 None
@@ -45,7 +42,7 @@ pub async fn render(
         TemplateOp::Render(
             matched_path.as_str().to_string(),
             req.uri().path().into(),
-            token,
+            b64_token,
             params,
         ),
         tx,

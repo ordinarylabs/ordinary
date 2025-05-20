@@ -17,6 +17,8 @@ use wasmtime::{
 
 pub use wasmtime::Engine;
 
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+
 fn read_wasm_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, len: i32) -> Option<Vec<u8>> {
     let mem = match caller.get_export("memory") {
         Some(Extern::Memory(mem)) => mem,
@@ -91,6 +93,8 @@ impl Template {
             Arc::new(RwLock::new(None))
         };
 
+        // setup segment, token and param bindings.
+
         Ok(Template {
             idx,
             config,
@@ -102,7 +106,7 @@ impl Template {
         })
     }
 
-    // accepts token + path + params and then uses config to go request all the stuff
+    // accepts token + bound arguments and then uses config to go request all the stuff
     pub async fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         // get all the async services stuff
         // produces the data as flexbuffer
@@ -115,6 +119,17 @@ impl Template {
         token: Option<String>,
         params: Option<String>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
+        // todo: get bound arguments out of path params
+
+        // if self.config.route
+
+        // todo: shift this up to a map
+        // for field in self.config.fields {
+        //     if field.
+        // }
+
+        // let decoded_token = b64.decode(&token);
+
         // translate into query payload
         let result = self.query(Bytes::new()).await?;
 

@@ -22,7 +22,7 @@ use tokio::net::TcpListener;
 
 use configinator::{AccessTokenConfig, AppConfig, AuthConfig, RefreshTokenConfig};
 use insightful::{Monitor, MonitorConfig};
-use notatype::{ActionOp, ActionRes};
+use notatype::{ActionOp, ActionRes, ContentObject};
 use serde::{Deserialize, Serialize};
 use startmeup::{Action, Engine};
 use stencilr::Template;
@@ -83,7 +83,7 @@ impl App {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(10485760).unwrap();
-            env_builder.set_maxdbs(7).unwrap();
+            env_builder.set_maxdbs(8).unwrap();
             env_builder
                 .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
@@ -121,6 +121,7 @@ impl App {
 
         let storage = Arc::new(stewball::Storage::new(
             vec![],
+            vec![],
             [0u8; 32], // todo: replace
             env.clone(),
         )?);
@@ -144,6 +145,14 @@ impl App {
             actions_rx,
             templates_rx,
         })
+    }
+
+    pub fn update_content(
+        &self,
+        objects: Vec<ContentObject>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        self.state.storage.update_content(objects)?;
+        Ok(())
     }
 
     pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
@@ -472,6 +481,19 @@ impl App {
             // display the config of the service
             .route(
                 "/reflection",
+                get(|State(state): State<Arc<AppState>>| async move {
+                    (
+                        StatusCode::OK,
+                        [("content-type", "application/json")],
+                        state.reflection.clone(),
+                    )
+                }),
+            )
+            // todo: allows people to generate code for custom clients
+            // todo: and test against endpoints.
+            // ?? just returns reflection JSON for now
+            .route(
+                "/playground",
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
                         StatusCode::OK,

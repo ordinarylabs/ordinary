@@ -11,13 +11,13 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         let mut env_builder = EnvBuilder::new().unwrap();
         env_builder.set_maxreaders(126).unwrap();
         env_builder.set_mapsize(10485760).unwrap();
-        env_builder.set_maxdbs(7).unwrap();
+        env_builder.set_maxdbs(8).unwrap();
         env_builder
             .open("./store", saferlmdb::open::Flags::empty(), 0o600)
             .unwrap()
     });
 
-    let storage = Storage::new(vec![], [0u8; 32], env)?;
+    let storage = Storage::new(vec![], vec![], [0u8; 32], env)?;
 
     let user_uuid = [0u8; 16];
 

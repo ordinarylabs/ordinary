@@ -1,6 +1,7 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
-use configinator::ModelConfig;
+use configinator::{ContentDefinition, ModelConfig};
+use notatype::{ContentObject, Kind};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
     put,
@@ -78,16 +79,22 @@ pub struct Storage {
     asset_db: Arc<Database<'static>>,
     /// stores artifacts to be executed by plugin and template tasks
     artifact_db: Arc<Database<'static>>,
+    /// stores the content to be piped into template renderers
+    ///
+    /// key([definition_idx][field_idx][indexed_value]) -> value([flexbuffer_bytes])
+    content_db: Arc<Database<'static>>,
 
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
 
-    model_configs: Vec<ModelConfig>,
+    model_configs: BTreeMap<String, ModelConfig>,
+    content_defs: BTreeMap<String, ContentDefinition>,
 }
 
 impl Storage {
     pub fn new(
         model_configs: Vec<ModelConfig>,
+        content_defs: Vec<ContentDefinition>,
         encryption_key: [u8; 32],
         env: Arc<Environment>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
@@ -114,6 +121,23 @@ impl Storage {
             Some("artifact"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
+        let content_db = Arc::new(Database::open(
+            env.clone(),
+            Some("content"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
+        let mut model_config_map = BTreeMap::new();
+
+        for config in model_configs {
+            model_config_map.insert(config.name.clone(), config);
+        }
+
+        let mut content_def_map = BTreeMap::new();
+
+        for def in content_defs {
+            content_def_map.insert(def.name.clone(), def);
+        }
 
         Ok(Self {
             env: env.clone(),
@@ -124,14 +148,71 @@ impl Storage {
 
             asset_db,
             artifact_db,
+            content_db,
 
-            model_configs,
+            model_configs: model_config_map,
+            content_defs: content_def_map,
         })
     }
 
     pub fn stat(&self) -> Result<Stat, Box<dyn std::error::Error>> {
         let stat = self.env.stat()?;
         return Ok(stat);
+    }
+
+    pub fn update_content(
+        &self,
+        objects: Vec<ContentObject>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+
+            for object in objects {
+                let mut keys = vec![];
+                let mut real_fields_map = BTreeMap::new();
+
+                for field in object.fields {
+                    real_fields_map.insert(field.name.clone(), field.value);
+                }
+
+                if let Some(content_def) = self.content_defs.get(&object.instance_of) {
+                    for field in &content_def.fields {
+                        if field.indexed.is_some() && field.indexed.unwrap() == true {
+                            if let Some(real_field_value) = real_fields_map.get(&field.name) {
+                                match field.kind {
+                                    Kind::String => {
+                                        if let Some(value) = real_field_value.as_str() {
+                                            let key = vec![content_def.idx, field.idx]
+                                                .extend_from_slice(value.as_bytes());
+
+                                            keys.push(key);
+                                        }
+                                    }
+                                    _ => {
+                                        return Err("cannot index on type non string type".into());
+                                    }
+                                }
+                            }
+                        }
+
+                        // todo: validate uniqueness as well
+                    }
+                }
+
+                // todo: convert object to flexbuffer
+                let content: Vec<u8> = vec![];
+
+                for key in keys {
+                    access.put(&self.content_db, &key, &content[..], put::Flags::empty())?;
+                }
+            }
+        }
+
+        txn.commit()?;
+
+        Ok(())
     }
 
     pub fn put_artifact(

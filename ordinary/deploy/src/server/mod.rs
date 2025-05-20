@@ -114,6 +114,8 @@ pub async fn server(
             "/action_install/{domain}/{*path}",
             put(ops::action::install),
         )
+        // content ops
+        .route("/content_update/{domain}", put(ops::content::update))
         .with_state(state);
 
     println!("listening on http://0.0.0.0:{port}");

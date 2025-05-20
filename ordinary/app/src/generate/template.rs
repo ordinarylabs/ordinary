@@ -69,6 +69,8 @@ fn build_ref_fields(
             } else {
                 match &field.kind {
                     Kind::Object { name, fields } => {
+                        // ?? if kind is object and no fields are included
+                        // ?? then the object returns nothing
                         // todo: error
                     }
                     _ => {
@@ -92,9 +94,12 @@ fn build_ref_fields(
                                                 root_access, idx, accessor
                                             );
                                         } else {
+                                            // ?? lists of lists not allowed for now, and list of objects
+                                            // ?? handled above.
                                             // todo: error
                                         }
                                     } else {
+                                        // ?? shouldn't be reachable
                                         // todo: error
                                     }
                                 }
@@ -107,6 +112,7 @@ fn build_ref_fields(
                 }
             }
         } else {
+            // ?? field does not exist on model or content definition
             // todo: error
         }
     }

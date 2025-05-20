@@ -1,6 +1,12 @@
 use notatype::{Field, Kind};
 use serde::{Deserialize, Serialize};
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct Check {
+    // todo: what to validate the token against
+    // ?? i.e "token.fields.username is included in list of post.author.followers.usernames"
+}
+
 /// Configuration for refresh tokens.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RefreshTokenConfig {
@@ -117,7 +123,7 @@ pub struct TemplateRef {
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum TemplateAuthOption {
+pub enum TemplateAuthHeader {
     /// Used for `fetch` requests from JavaScript
     Authorization,
     /// Used for <img src="...">, CSS, HTML and JavaScript.
@@ -169,7 +175,11 @@ pub struct TemplateConfig {
     /// rendering behavior).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub auth: Option<TemplateAuthOption>,
+    pub auth: Option<TemplateAuthHeader>,
+    /// What to check the token fields against
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub check: Option<Check>,
     /// Used to specify the cache policy for this template. If a template
     /// only leverages static resources (content, assets, and globals), it can
     /// set "Static" cache and generate a file to be served instead of interpreted
@@ -238,12 +248,24 @@ pub struct Flag {
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentDefinition {
+    /// Unique index for the content definition.
+    pub idx: u8,
+
+    /// Name of the content definition.
     pub name: String,
+
+    /// Fields for the content definition.
+    ///
+    /// Note: only fields with the `String` kind can
+    /// be indexed for now.
     pub fields: Vec<Field>,
 }
 
 /// Content is used for static values that should be updated
 /// independent of document structure, stylings or behavior.
+///
+/// Content is stored in a denormalized format for indexed fields
+/// to optimize for maximum read efficiency.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Content {
     /// Specifies the path to the JSON file which contains
@@ -291,6 +313,9 @@ pub struct ModelLink {
 /// Defines a model in the Ordinary Database.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelConfig {
+    /// Index of the model. Used for its kind
+    /// for storage keys.
+    pub idx: u8,
     /// Name of the model.
     pub name: String,
     /// Fields on the model.
@@ -434,7 +459,7 @@ pub enum ActionTrigger {
 
 /// Options for action auth. Specifies where token is stored.
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionAuthOption {
+pub enum ActionAuthHeader {
     /// Used for API calls via JavaScript `fetch` or other
     /// language HTTP clients.
     ///
@@ -462,7 +487,13 @@ pub struct ActionConfig {
     /// Specify the type of authentication for your action. If left
     /// blank, action is public and will execute without authenticating
     /// the caller (any downstream resources that depend on a token).
-    pub auth: Option<ActionAuthOption>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub auth: Option<ActionAuthHeader>,
+    /// What to check the token fields against
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub check: Option<Check>,
     /// Which Ordinary Application resources the action has access to.
     pub access: Vec<ActionAccessPermission>,
     /// Input definition for the action.
@@ -568,29 +599,27 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub content: Option<Content>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
     /// Definitions for the models (and their relationships to
     /// other models) that will be stored in the Ordinary database.
-    pub models: Option<Vec<ModelConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    pub models: Option<Vec<ModelConfig>>,
     /// Definitions for the external APIs that will be integrated
     /// into the Ordinary application.
-    pub integrations: Option<Vec<IntegrationConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    pub integrations: Option<Vec<IntegrationConfig>>,
     /// IO, access and language configuration for actions that
     /// are compiled to and executed as WebAssembly modules.
-    pub actions: Option<Vec<ActionConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    pub actions: Option<Vec<ActionConfig>>,
     /// Specifies the asset directory and per-path configuration
     /// details for assets that require preprocessing (TypeScript, SCSS,
     /// JavaScript minification, etc.)
-    pub assets: Option<AssetsConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    pub assets: Option<AssetsConfig>,
     /// Configuration for the templates/pages that the application
     /// will render. Each template is compiled to a WebAssembly module
     /// which accepts runtime arguments for models/content/integrations, and can be
@@ -603,5 +632,7 @@ pub struct AppConfig {
     ///
     /// In an ideal/future state multiple modes will be supported, even up to a full
     /// 'noscript' config.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub templates: Option<Vec<TemplateConfig>>,
 }

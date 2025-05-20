@@ -12,9 +12,9 @@ A deployment environment, web server, auth provider, CMS, graph database, ORM, a
     | auth 🔒
     | monitors 📊
     | hosts many: apps 🕸️
-    | serves one: admin 💻
+    | serves one: admin console 💻
 
-| admin 💻
+| admin console 💻
     | auth 🔒
     | template 📄
     | interacts with one: deployment server 🌐
@@ -34,7 +34,7 @@ A deployment environment, web server, auth provider, CMS, graph database, ORM, a
     | serves one: app client 📱
     | runs on one or many: deployment servers 🌐
 
-| client 📱
+| app client 📱
     | auth 🔒
     | flags 🚩
     | themes 🎨

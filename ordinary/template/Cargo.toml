@@ -23,3 +23,4 @@ stewball.workspace = true
 wasi-common = "32.0.0"
 wasmtime = "32.0.0"
 configinator.workspace = true
+base64 = "0.22.1"
