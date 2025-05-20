@@ -183,6 +183,66 @@ impl Kind {
             }
         }
     }
+
+    pub fn to_stringified_type_w_lifetime(
+        &self,
+        prefix: &str,
+        lifetime: &str,
+    ) -> (String, Option<(String, Vec<Field>)>) {
+        match self {
+            Self::Void => ("()".to_string(), None),
+            Self::Bool => ("bool".to_string(), None),
+            Self::I8 => ("i8".to_string(), None),
+            Self::U8 => ("u8".to_string(), None),
+            Self::I16 => ("i16".to_string(), None),
+            Self::U16 => ("u16".to_string(), None),
+            Self::I32 => ("i32".to_string(), None),
+            Self::U32 => ("u32".to_string(), None),
+            Self::I64 => ("i64".to_string(), None),
+            Self::U64 => ("u64".to_string(), None),
+            Self::F32 => ("f32".to_string(), None),
+            Self::F64 => ("f64".to_string(), None),
+            Self::Uuid => ("[u8; 16]".to_string(), None),
+            Self::Blob => (format!("&'{} [u8]", lifetime), None),
+            Self::String => (format!("&'{} str", lifetime), None),
+            Self::List { kind } => {
+                let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime);
+                (format!("Vec<{}>", kind), fields)
+            }
+            // Self::Enum { name, opts } => {
+            //     let enum_name = format!("{}{}", prefix, name.to_pascal_case());
+
+            // }
+            Self::Object { name, fields } => {
+                let struct_name = format!("{}{}", prefix, name.to_pascal_case());
+                (struct_name.clone(), Some((struct_name, fields.clone())))
+            }
+        }
+    }
+
+    /// based on https://docs.rs/flexbuffers/latest/flexbuffers/struct.Reader.html
+    pub fn to_flexbuffer_accessor(&self) -> Option<&'static str> {
+        match self {
+            Self::Void => None,
+            Self::Bool => Some(".as_bool()"),
+            Self::I8 => Some(".as_i8()"),
+            Self::U8 => Some(".as_u8()"),
+            Self::I16 => Some(".as_i16()"),
+            Self::U16 => Some(".as_u16()"),
+            Self::I32 => Some(".as_i32()"),
+            Self::U32 => Some(".as_u32()"),
+            Self::I64 => Some(".as_i64()"),
+            Self::U64 => Some(".as_u64()"),
+            Self::F32 => Some(".as_f32()"),
+            Self::F64 => Some(".as_f64()"),
+            Self::Uuid => Some(".as_blob()"),
+            Self::Blob => Some(".as_blob()"),
+            Self::String => Some(".as_str()"),
+            Self::List { kind } => None,
+            // Self::Enum { name, opts } => None,
+            Self::Object { name, fields } => None,
+        }
+    }
 }
 
 /// Validates, converts and pushes a JSON Value to a FlexBuffer vector.

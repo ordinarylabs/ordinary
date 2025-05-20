@@ -58,6 +58,14 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&server_dir_path)?;
     std::fs::create_dir_all(&templates_dir_path)?;
 
+    let mut content_def_map = BTreeMap::new();
+
+    if let Some(content) = config.content {
+        for content_def in content.definitions {
+            content_def_map.insert(content_def.name.clone(), content_def.clone());
+        }
+    }
+
     let mut model_config_map = BTreeMap::new();
 
     if let Some(models) = config.models {
@@ -111,6 +119,7 @@ use askama::Template;
                 let (server, client) = crate::generate::template::generate_template_renderers(
                     file_name,
                     template_config.clone(),
+                    &content_def_map,
                     &model_config_map,
                     global_vars,
                 );
@@ -142,6 +151,7 @@ use askama::Template;
     
     [dependencies]
     askama = "0.13.1"
+    flexbuffers = "25.2.10"
     
     [profile.release]
     strip = true
@@ -213,6 +223,7 @@ wasm-bindgen = "0.2.100"
 askama = "0.13.1"
 cbwaw = {{ version = "0.3.3", default-features = false, features = ["client"] }}
 bytes = "1.7.2"
+flexbuffers = "25.2.10"
 
 [dependencies.getrandom02] 
 package = "getrandom"

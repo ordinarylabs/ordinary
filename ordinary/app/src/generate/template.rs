@@ -1,74 +1,273 @@
 use std::collections::BTreeMap;
 
-use configinator::{ModelConfig, TemplateConfig};
+use configinator::{ContentDefinition, ModelConfig, TemplateConfig, TemplateRef, TemplateRefField};
 use heck::ToPascalCase;
+use notatype::{Field, Kind};
 
-const BASE_SERVER: &'static str = r#"
-/// generated
-use std::error::Error;
-use askama::Template;
+const BASE_SERVER: &'static str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/server.rs"));
 
-unsafe extern "C" {
-    fn host_get_input() -> i64;
-    fn host_set_output(ptr: i32, len: i32) -> i32;
-}
+/// returns (struct_def_internals, instantiation/runtime parse, additional_structs)
+fn build_ref_fields(
+    base_name: &String,
+    ref_fields: &Vec<TemplateRefField>,
+    fields: &Vec<Field>,
+    idx_chain: Vec<u8>,
+) -> (String, String, Vec<String>) {
+    let mut field_map = BTreeMap::new();
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
-    let mut buf: Vec<u8> = Vec::with_capacity(len);
-
-    let ptr = buf.as_mut_ptr();
-    std::mem::forget(buf);
-
-    ptr
-}
-
-pub fn recv_in() -> Result<Option<Vec<u8>>, Box<dyn Error>> {
-    let input = unsafe { host_get_input() };
-
-    if input == 0 {
-        return Ok(None);
+    for field in fields {
+        field_map.insert(field.name.clone(), field.clone());
     }
 
-    let input_ptr = (input >> 32) as i32;
-    let input_len = input as i32;
+    let mut def_fields = String::new();
+    let mut instance_fields = String::new();
 
-    let input = unsafe {
-        Vec::from_raw_parts(input_ptr as *mut u8, input_len as usize, input_len as usize)
-    };
+    let mut additional_structs = vec![];
 
-    Ok(Some(input))
-}
+    for ref_field in ref_fields {
+        let mut idx_chain = idx_chain.clone();
+        idx_chain.push(ref_field.idx);
 
-pub fn send_out(output: Option<Vec<u8>>) -> Result<(), Box<dyn Error>> {
-    let res = match output {
-        Some(mut output) => {
-            let output_len = output.len();
-            let output_ptr = output.as_mut_ptr();
+        if let Some(field) = field_map.get(&ref_field.name) {
+            if let Some(sub_fields) = &ref_field.fields {
+                match &field.kind {
+                    Kind::List { kind } => {
+                        // todo: handle list of objects
+                    }
+                    Kind::Object { name, fields } => {
+                        let struct_name = format!("{}{}", base_name, name).to_pascal_case();
 
-            std::mem::forget(output);
-            unsafe { host_set_output(output_ptr as i32, output_len as i32) }
+                        let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
+                            build_ref_fields(&struct_name, &sub_fields, &fields, idx_chain);
+
+                        for additional_struct in sub_additional_structs {
+                            additional_structs.push(additional_struct);
+                        }
+
+                        let struct_def = format!(
+                            r#"struct {}<'a> {{{}
+}}"#,
+                            struct_name, sub_def_fields
+                        );
+
+                        additional_structs.push(struct_def);
+                        def_fields =
+                            format!("{}\n  {}: {}<'a>,", def_fields, field.name, struct_name);
+
+                        instance_fields = format!(
+                            r#"{}
+ {}: {} {{{}
+}}"#,
+                            instance_fields, field.name, struct_name, sub_instance_fields,
+                        );
+                    }
+                    _ => {
+                        // todo: error
+                    }
+                }
+            } else {
+                match &field.kind {
+                    Kind::Object { name, fields } => {
+                        // todo: error
+                    }
+                    _ => {
+                        let (t, _) = field.kind.to_stringified_type_w_lifetime(&base_name, "a");
+                        def_fields = format!("{}\n  {}: {},", def_fields, field.name, t);
+
+                        let mut root_access = format!("root.as_vector()");
+
+                        for (i, idx) in idx_chain.iter().enumerate() {
+                            if i < idx_chain.len() - 1 {
+                                root_access = format!("{}.idx({}).as_vector()", root_access, idx)
+                            } else {
+                                if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
+                                    root_access =
+                                        format!("{}.idx({}){}", root_access, idx, accessor);
+                                } else {
+                                    if let Kind::List { kind } = &field.kind {
+                                        if let Some(accessor) = kind.to_flexbuffer_accessor() {
+                                            root_access = format!(
+                                                "{}.idx({}).as_vector().iter().map(|v| v{}).collect()",
+                                                root_access, idx, accessor
+                                            );
+                                        } else {
+                                            // todo: error
+                                        }
+                                    } else {
+                                        // todo: error
+                                    }
+                                }
+                            }
+                        }
+
+                        // todo: fix
+                        instance_fields =
+                            format!("{}\n {}: {},", instance_fields, field.name, root_access);
+                    }
+                }
+            }
+        } else {
+            // todo: error
         }
-        None => unsafe { host_set_output(1, 0) },
-    };
-
-    if res == 1 {
-        Ok(())
-    } else {
-        Err("failed to write to output".into())
     }
+
+    (def_fields, instance_fields, additional_structs)
 }
-"#;
+
+/// returns (struct_defs, instantiation/runtime parse)
+fn build_content_struct_for_ref(
+    template_name: &String,
+    template_ref: &TemplateRef,
+    content_def: &ContentDefinition,
+    idx_chain: Vec<u8>,
+) -> (String, String, String) {
+    let mut str_struct_defs = String::new();
+
+    let struct_name = format!(
+        "{}TemplateContent{}",
+        template_name.to_pascal_case(),
+        content_def.name.to_pascal_case()
+    );
+
+    let (struct_def_fields, struct_instance_fields, additional_struct_defs) = build_ref_fields(
+        &struct_name,
+        &template_ref.fields,
+        &content_def.fields,
+        idx_chain,
+    );
+
+    for struct_def in additional_struct_defs {
+        str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+    }
+
+    let struct_def = format!(
+        r#"struct {}<'a> {{{}
+}}"#,
+        struct_name, struct_def_fields,
+    );
+
+    let struct_instantiation = format!(
+        r#"post: {} {{{}
+}},"#,
+        struct_name.to_pascal_case(),
+        struct_instance_fields
+    );
+
+    str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+
+    (struct_name, str_struct_defs, struct_instantiation)
+}
+
+fn build_link_fields(
+    template_ref: &TemplateRef,
+    model_config_map: &BTreeMap<String, ModelConfig>,
+) -> (String, String, Vec<String>) {
+    let mut def_fields = String::new();
+    let mut instance_fields = String::new();
+    let mut additional_struct_defs = vec![];
+
+    (def_fields, instance_fields, additional_struct_defs)
+}
+
+fn build_model_struct_for_ref(
+    template_name: &String,
+    template_ref: &TemplateRef,
+    model_config: &ModelConfig,
+    model_config_map: &BTreeMap<String, ModelConfig>,
+    idx_chain: Vec<u8>,
+) -> (String, String) {
+    let mut str_struct_defs = String::new();
+    let mut str_struct_instantiation = String::new();
+
+    let struct_name = format!(
+        "{}TemplateModel{}",
+        template_name.to_pascal_case(),
+        model_config.name.to_pascal_case()
+    );
+
+    let (struct_def_fields, struct_instance_fields, additional_struct_defs) = build_ref_fields(
+        &struct_name,
+        &template_ref.fields,
+        &model_config.fields,
+        idx_chain,
+    );
+
+    for struct_def in additional_struct_defs {
+        str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+    }
+
+    let (link_def_fields, link_instance_fields, link_additional_struct_defs) =
+        build_link_fields(template_ref, model_config_map);
+
+    for struct_def in link_additional_struct_defs {
+        str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+    }
+
+    let struct_def = format!(
+        r#"struct {} {{{}{}
+}}"#,
+        struct_name, struct_def_fields, link_def_fields
+    );
+
+    str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+
+    (str_struct_defs, str_struct_instantiation)
+}
 
 pub fn generate_template_renderers(
     file_name: &String,
     template_config: TemplateConfig,
+    content_def_map: &BTreeMap<String, ContentDefinition>,
     model_config_map: &BTreeMap<String, ModelConfig>,
     global_vars: BTreeMap<String, String>,
 ) -> (String, String) {
     let mut structs = vec![];
     let mut top_level_fields = vec![];
     let mut filled_structs = vec![];
+
+    if let Some(content_refs) = template_config.content {
+        let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
+        let mut base_struct_def = format!("struct {}<'a> {{", struct_name);
+
+        let mut content_ref_instantiations = String::new();
+
+        for content_ref in content_refs {
+            let idx_chain = vec![content_ref.idx];
+
+            if let Some(content_def) = content_def_map.get(&content_ref.name) {
+                let (struct_name, str_struct_defs, struct_instantiation) =
+                    build_content_struct_for_ref(
+                        &template_config.name,
+                        &content_ref,
+                        content_def,
+                        idx_chain,
+                    );
+
+                content_ref_instantiations =
+                    format!("{}\n{}", content_ref_instantiations, struct_instantiation);
+
+                base_struct_def = format!(
+                    "{}\n {}: {}<'a>",
+                    base_struct_def, content_ref.name, struct_name
+                );
+                structs.push(str_struct_defs);
+            }
+        }
+
+        base_struct_def = format!("{}\n}}", base_struct_def);
+
+        structs.push(base_struct_def);
+
+        filled_structs.push(format!(
+            r#"let content = {} {{
+    {}
+}};"#,
+            struct_name, content_ref_instantiations
+        ));
+
+        top_level_fields.push(("content".into(), format!("{}<'a>", struct_name)));
+    }
 
     if let Some(models) = template_config.models {
         for model in models {
@@ -249,10 +448,20 @@ pub fn generate_template_renderers(
 
 #[derive(Template)]
 #[template(path = "{}")]
-struct {}Template {{{}}}
+struct {}Template<'a> {{{}}}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {{
     let args: Option<Vec<u8>> = recv_in()?;
+
+    let root = match args {{
+        Some(args) => args,
+        None => {{
+            let root = flexbuffers::Builder::default();
+            root.view().to_vec()
+        }}
+    }};
+
+    let root = flexbuffers::Reader::get_root(&root[..])?;
 
     {}
 

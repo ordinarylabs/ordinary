@@ -27,7 +27,7 @@ pub struct AuthConfig {
 }
 
 /// Template caching policy.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateCachePolicy {
     /// Set so that the template is always evaluated
     /// and executed at runtime.
@@ -45,7 +45,7 @@ pub enum TemplateCachePolicy {
 }
 
 /// Field used within the scope of a single template.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateField {
     /// Field name
     pub name: String,
@@ -59,7 +59,7 @@ pub struct TemplateField {
 }
 
 /// Binding options for template field refs.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateRefFieldBind {
     /// Bind this property to a token field.
     Token {
@@ -83,8 +83,11 @@ pub enum TemplateRefFieldBind {
 
 /// Declaration for which fields from a content definition
 /// or data model to include.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateRefField {
+    /// Specifies index for reference field. Index
+    /// must be unique across fields for a given reference.
+    pub idx: u8,
     /// Name of field to be included.
     pub name: String,
     /// Option to bind this field's value to a route
@@ -101,15 +104,19 @@ pub struct TemplateRefField {
 /// How templates reference Content Definitions
 /// and Data Models, and the specific fields it
 /// wants to include.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateRef {
+    /// Specifies the index position for the referenced
+    /// data. Index must be unique across data models and
+    /// content definitions.
+    pub idx: u8,
     /// Name of the model or content definition.
     pub name: String,
     /// Which fields to include.
     pub fields: Vec<TemplateRefField>,
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateAuthOption {
     /// Used for `fetch` requests from JavaScript
     Authorization,
@@ -124,7 +131,7 @@ pub enum TemplateAuthOption {
 
 // ?? templates should probably be called "views"
 /// Template configuration for Ordinary Applications.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateConfig {
     /// Template's name.
     pub name: String,
@@ -194,14 +201,14 @@ pub struct TemplateConfig {
     pub content: Option<Vec<TemplateRef>>,
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
 }
 
 /// Global constant definition.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Global {
     /// Name of the global constant.
     pub name: String,
@@ -218,7 +225,7 @@ pub struct Global {
 /// Feature flag definition.
 ///
 /// Many more options will be available in the future.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Flag {
     /// Name of the feature flag.
     pub name: String,
@@ -229,7 +236,7 @@ pub struct Flag {
     pub percentage: u8,
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentDefinition {
     pub name: String,
     pub fields: Vec<Field>,
@@ -237,7 +244,7 @@ pub struct ContentDefinition {
 
 /// Content is used for static values that should be updated
 /// independent of document structure, stylings or behavior.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Content {
     /// Specifies the path to the JSON file which contains
     /// the content objects.
@@ -249,7 +256,7 @@ pub struct Content {
 
 /// Specifies the type of relationship between
 /// two linked models.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ModelRelationship {
     /// Refers to another entity by ID and
     /// parent ID.
@@ -265,7 +272,7 @@ pub enum ModelRelationship {
 
 /// Mechanism for linking two models together
 /// to establish a relationship between them.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelLink {
     /// Name of the link, used as field name
     /// when specifying fields to include for
@@ -282,7 +289,7 @@ pub struct ModelLink {
 }
 
 /// Defines a model in the Ordinary Database.
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelConfig {
     /// Name of the model.
     pub name: String,
@@ -468,7 +475,7 @@ pub struct ActionConfig {
 }
 
 /// Config definition for an Ordinary Application
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AppConfig {
     /// Domain name for the application to be run from the
     /// deployment environment.

@@ -1,0 +1,103 @@
+{
+    "domain": "simple.blog",
+    "content": {
+        "file_path": "./content.json",
+        "definitions": [
+            {
+                "name": "post",
+                "fields": [
+                    {
+                        "idx": 0,
+                        "name": "slug",
+                        "kind": "String",
+                        "indexed": true,
+                        "unique": true
+                    },
+                    {
+                        "idx": 1,
+                        "name": "title",
+                        "kind": "String"
+                    },
+                    {
+                        "idx": 2,
+                        "name": "body",
+                        "kind": "String"
+                    },
+                    {
+                        "idx": 3,
+                        "name": "images",
+                        "kind": {
+                            "List": {
+                                "kind": "String"
+                            }
+                        }
+                    },
+                    {
+                        "idx": 4,
+                        "name": "user",
+                        "kind": {
+                            "Object": {
+                                "name": "User",
+                                "fields": [
+                                    {
+                                        "idx": 0,
+                                        "name": "username",
+                                        "kind": "String"
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ]
+            }
+        ]
+    },
+    "templates": [
+        {
+            "name": "post",
+            "path": "./templates/post.html",
+            "mime": "text/html",
+            "route": "/{slug}",
+            "cache": "Static",
+            "content": [
+                {
+                    "idx": 0,
+                    "name": "post",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "slug",
+                            "bind": {
+                                "Segment": {
+                                    "name": "slug"
+                                }
+                            }
+                        },
+                        {
+                            "idx": 1,
+                            "name": "title"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "body"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "images"
+                        },
+                        {
+                            "idx": 4,
+                            "name": "user",
+                            "fields": [
+                                {
+                                    "idx": 0,
+                                    "name": "username"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
