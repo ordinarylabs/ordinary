@@ -1,5 +1,19 @@
 {
     "domain": "simple.blog",
+    "models": [
+        {
+            "name": "user",
+            "fields": [
+                {
+                    "idx": 0,
+                    "name": "username",
+                    "kind": "String",
+                    "indexed": true,
+                    "unique": true
+                }
+            ]
+        }
+    ],
     "content": {
         "file_path": "./content.json",
         "definitions": [
@@ -94,6 +108,18 @@
                                     "name": "username"
                                 }
                             ]
+                        }
+                    ]
+                }
+            ],
+            "models": [
+                {
+                    "idx": 1,
+                    "name": "user",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "username"
                         }
                     ]
                 }

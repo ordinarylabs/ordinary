@@ -57,7 +57,7 @@ fn build_ref_fields(
 
                         instance_fields = format!(
                             r#"{}
- {}: {} {{{}
+    {}: {} {{{}
 }}"#,
                             instance_fields, field.name, struct_name, sub_instance_fields,
                         );
@@ -101,9 +101,8 @@ fn build_ref_fields(
                             }
                         }
 
-                        // todo: fix
                         instance_fields =
-                            format!("{}\n {}: {},", instance_fields, field.name, root_access);
+                            format!("{}\n   {}: {},", instance_fields, field.name, root_access);
                     }
                 }
             }
@@ -148,8 +147,9 @@ fn build_content_struct_for_ref(
     );
 
     let struct_instantiation = format!(
-        r#"post: {} {{{}
+        r#" {}: {} {{{}
 }},"#,
+        template_ref.name,
         struct_name.to_pascal_case(),
         struct_instance_fields
     );
@@ -176,12 +176,11 @@ fn build_model_struct_for_ref(
     model_config: &ModelConfig,
     model_config_map: &BTreeMap<String, ModelConfig>,
     idx_chain: Vec<u8>,
-) -> (String, String) {
+) -> (String, String, String) {
     let mut str_struct_defs = String::new();
-    let mut str_struct_instantiation = String::new();
 
     let struct_name = format!(
-        "{}TemplateModel{}",
+        "{}TemplateModels{}",
         template_name.to_pascal_case(),
         model_config.name.to_pascal_case()
     );
@@ -205,14 +204,23 @@ fn build_model_struct_for_ref(
     }
 
     let struct_def = format!(
-        r#"struct {} {{{}{}
+        r#"struct {}<'a> {{{}{}
 }}"#,
         struct_name, struct_def_fields, link_def_fields
     );
 
+    let struct_instantiation = format!(
+        r#" {}: {} {{{}{}
+}},"#,
+        template_ref.name,
+        struct_name.to_pascal_case(),
+        struct_instance_fields,
+        link_instance_fields,
+    );
+
     str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
 
-    (str_struct_defs, str_struct_instantiation)
+    (struct_name, str_struct_defs, struct_instantiation)
 }
 
 pub fn generate_template_renderers(
@@ -269,112 +277,156 @@ pub fn generate_template_renderers(
         top_level_fields.push(("content".into(), format!("{}<'a>", struct_name)));
     }
 
-    if let Some(models) = template_config.models {
-        for model in models {
-            let name = model.name;
-            let fields = model.fields;
-            let prefix = format!(
-                "{}Template{}",
-                template_config.name.to_pascal_case(),
-                name.to_pascal_case()
-            );
+    if let Some(model_refs) = template_config.models {
+        let struct_name = format!("{}TemplateModels", template_config.name.to_pascal_case());
+        let mut base_struct_def = format!("struct {}<'a> {{", struct_name);
 
-            top_level_fields.push((name.clone(), prefix.clone()));
+        let mut model_ref_instantiations = String::new();
 
-            let mut str_struct = format!("struct {} {{", &prefix);
+        for model_ref in model_refs {
+            let idx_chain = vec![model_ref.idx];
 
-            if let Some(model_config) = model_config_map.get(&name) {
-                let mut model_field_map = BTreeMap::new();
-                let mut model_link_map = BTreeMap::new();
+            if let Some(model_def) = model_config_map.get(&model_ref.name) {
+                let (struct_name, str_struct_defs, struct_instantiation) =
+                    build_model_struct_for_ref(
+                        &template_config.name,
+                        &model_ref,
+                        model_def,
+                        model_config_map,
+                        idx_chain,
+                    );
 
-                for model_field in model_config.fields.clone() {
-                    model_field_map.insert(model_field.name.clone(), model_field.clone());
-                }
+                model_ref_instantiations =
+                    format!("{}\n{}", model_ref_instantiations, struct_instantiation);
 
-                if let Some(links) = model_config.links.clone() {
-                    for model_link in links.clone() {
-                        model_link_map.insert(model_link.name.clone(), model_link.clone());
-                    }
-                }
-
-                for template_field in fields {
-                    if let Some(model_field) = model_field_map.get(&template_field.name) {
-                        let (kind, sub_struct) = model_field.kind.to_stringified_type(&prefix);
-
-                        if let Some((name, fields)) = sub_struct {
-                            let mut sub_struct = format!("struct {} {{", name);
-
-                            // todo: add the guts and make this whole thing recursive
-
-                            sub_struct = format!("{}\n}}", sub_struct);
-                            structs.push(sub_struct);
-                        }
-
-                        str_struct =
-                            format!("{}\n  {}: {},", str_struct, template_field.name, kind);
-                    }
-
-                    if let Some(model_link) = model_link_map.get(&template_field.name) {
-                        if let Some(model_config) = model_config_map.get(&model_link.model) {
-                            let struct_name =
-                                format!("{}{}", prefix, model_config.name.to_pascal_case());
-
-                            if model_link.limit == 1 {
-                                str_struct = format!(
-                                    "{}\n  {}: {},",
-                                    str_struct, template_field.name, struct_name,
-                                );
-                            } else {
-                                str_struct = format!(
-                                    "{}\n  {}: Vec<{}>,",
-                                    str_struct, template_field.name, struct_name,
-                                );
-                            }
-
-                            let mut sub_struct = format!("struct {} {{", struct_name);
-
-                            for model_field in model_config.fields.clone() {
-                                model_field_map
-                                    .insert(model_field.name.clone(), model_field.clone());
-                            }
-
-                            if let Some(template_fields) = template_field.fields.clone() {
-                                for template_field in template_fields {
-                                    if let Some(model_field) =
-                                        model_field_map.get(&template_field.name)
-                                    {
-                                        let (kind, nested_struct) =
-                                            model_field.kind.to_stringified_type(&prefix);
-
-                                        sub_struct = format!(
-                                            "{}\n  {}: {},",
-                                            sub_struct, template_field.name, kind
-                                        );
-
-                                        if let Some((name, fields)) = nested_struct {
-                                            let mut nested_struct = format!("struct {} {{", name);
-
-                                            // todo: add the guts and make this whole thing recursive
-
-                                            nested_struct = format!("{}\n}}", nested_struct);
-                                            structs.push(nested_struct);
-                                        }
-                                    }
-                                }
-                            }
-
-                            sub_struct = format!("{}\n}}", sub_struct);
-                            structs.push(sub_struct);
-                        }
-                    }
-                }
+                base_struct_def = format!(
+                    "{}\n {}: {}<'a>",
+                    base_struct_def, model_ref.name, struct_name
+                );
+                structs.push(str_struct_defs);
             }
-
-            str_struct = format!("{}\n}}", str_struct);
-
-            structs.push(str_struct);
         }
+
+        base_struct_def = format!("{}\n}}", base_struct_def);
+
+        structs.push(base_struct_def);
+
+        filled_structs.push(format!(
+            r#"let models = {} {{
+    {}
+}};"#,
+            struct_name, model_ref_instantiations
+        ));
+
+        top_level_fields.push(("models".into(), format!("{}<'a>", struct_name)));
     }
+
+    // if let Some(models) = template_config.models {
+    //     for model in models {
+    //         let name = model.name;
+    //         let fields = model.fields;
+    //         let prefix = format!(
+    //             "{}Template{}",
+    //             template_config.name.to_pascal_case(),
+    //             name.to_pascal_case()
+    //         );
+
+    //         top_level_fields.push((name.clone(), prefix.clone()));
+
+    //         let mut str_struct = format!("struct {} {{", &prefix);
+
+    //         if let Some(model_config) = model_config_map.get(&name) {
+    //             let mut model_field_map = BTreeMap::new();
+    //             let mut model_link_map = BTreeMap::new();
+
+    //             for model_field in model_config.fields.clone() {
+    //                 model_field_map.insert(model_field.name.clone(), model_field.clone());
+    //             }
+
+    //             if let Some(links) = model_config.links.clone() {
+    //                 for model_link in links.clone() {
+    //                     model_link_map.insert(model_link.name.clone(), model_link.clone());
+    //                 }
+    //             }
+
+    //             for template_field in fields {
+    //                 if let Some(model_field) = model_field_map.get(&template_field.name) {
+    //                     let (kind, sub_struct) = model_field.kind.to_stringified_type(&prefix);
+
+    //                     if let Some((name, fields)) = sub_struct {
+    //                         let mut sub_struct = format!("struct {} {{", name);
+
+    //                         // todo: add the guts and make this whole thing recursive
+
+    //                         sub_struct = format!("{}\n}}", sub_struct);
+    //                         structs.push(sub_struct);
+    //                     }
+
+    //                     str_struct =
+    //                         format!("{}\n  {}: {},", str_struct, template_field.name, kind);
+    //                 }
+
+    //                 if let Some(model_link) = model_link_map.get(&template_field.name) {
+    //                     if let Some(model_config) = model_config_map.get(&model_link.model) {
+    //                         let struct_name =
+    //                             format!("{}{}", prefix, model_config.name.to_pascal_case());
+
+    //                         if model_link.limit == 1 {
+    //                             str_struct = format!(
+    //                                 "{}\n  {}: {},",
+    //                                 str_struct, template_field.name, struct_name,
+    //                             );
+    //                         } else {
+    //                             str_struct = format!(
+    //                                 "{}\n  {}: Vec<{}>,",
+    //                                 str_struct, template_field.name, struct_name,
+    //                             );
+    //                         }
+
+    //                         let mut sub_struct = format!("struct {} {{", struct_name);
+
+    //                         for model_field in model_config.fields.clone() {
+    //                             model_field_map
+    //                                 .insert(model_field.name.clone(), model_field.clone());
+    //                         }
+
+    //                         if let Some(template_fields) = template_field.fields.clone() {
+    //                             for template_field in template_fields {
+    //                                 if let Some(model_field) =
+    //                                     model_field_map.get(&template_field.name)
+    //                                 {
+    //                                     let (kind, nested_struct) =
+    //                                         model_field.kind.to_stringified_type(&prefix);
+
+    //                                     sub_struct = format!(
+    //                                         "{}\n  {}: {},",
+    //                                         sub_struct, template_field.name, kind
+    //                                     );
+
+    //                                     if let Some((name, fields)) = nested_struct {
+    //                                         let mut nested_struct = format!("struct {} {{", name);
+
+    //                                         // todo: add the guts and make this whole thing recursive
+
+    //                                         nested_struct = format!("{}\n}}", nested_struct);
+    //                                         structs.push(nested_struct);
+    //                                     }
+    //                                 }
+    //                             }
+    //                         }
+
+    //                         sub_struct = format!("{}\n}}", sub_struct);
+    //                         structs.push(sub_struct);
+    //                     }
+    //                 }
+    //             }
+    //         }
+
+    //         str_struct = format!("{}\n}}", str_struct);
+
+    //         structs.push(str_struct);
+    //     }
+    // }
 
     if let Some(globals) = template_config.globals {
         let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
