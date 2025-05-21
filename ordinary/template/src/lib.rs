@@ -1,8 +1,11 @@
+use axum::http::HeaderMap;
 use bytes::Bytes;
-use configinator::TemplateConfig;
+use configinator::{
+    ContentDefinition, ModelConfig, TemplateAuthHeader, TemplateConfig, TemplateRefFieldBind,
+};
 use notatype::{ActionOp, ActionRes};
-use std::error::Error;
 use std::sync::Arc;
+use std::{collections::BTreeMap, error::Error};
 use stewball::{ArtifactKind, Storage};
 
 use parking_lot::{Mutex, RwLock};
@@ -77,11 +80,23 @@ pub struct Template {
     integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 }
 
+/// Values get plugged in at runtime.
+enum BindingQuery {
+    /// model_idx, field_idx
+    Model(u8, u8),
+    /// def_idx, field_idx
+    Content(u8, u8),
+}
+
 impl Template {
     pub fn new(
         idx: u8,
         src: Option<Bytes>,
+
         config: TemplateConfig,
+        model_map: &BTreeMap<String, &ModelConfig>,
+        content_map: &BTreeMap<String, &ContentDefinition>,
+
         engine: Engine,
         storage: Arc<Storage>,
         action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
@@ -93,7 +108,71 @@ impl Template {
             Arc::new(RwLock::new(None))
         };
 
-        // setup segment, token and param bindings.
+        // todo: pre-build queries based on bindings
+
+        // path_position, ref_idx, query
+        let segment_queries: Vec<(usize, u8, BindingQuery)> = vec![];
+        // param_name, ref_idx, query
+        let param_queries: Vec<(String, u8, BindingQuery)> = vec![];
+        // token_field_idx, ref_idx, query
+        let token_queries: Vec<(u8, u8, BindingQuery)> = vec![];
+
+        if let Some(content_refs) = &config.content {
+            for content_ref in content_refs {
+                if let Some(content_def) = content_map.get(&content_ref.name) {
+                    // content_ref
+                    // content_def
+
+                    let mut def_fields_map = BTreeMap::new();
+
+                    for field in &content_def.fields {
+                        def_fields_map.insert(field.name.clone(), field);
+                    }
+
+                    for ref_field in &content_ref.fields {
+                        if let Some(def_field) = def_fields_map.get(&ref_field.name) {
+                            // ref_field
+                            // def_field
+
+                            if let Some(binding) = &ref_field.bind {
+                                match binding {
+                                    TemplateRefFieldBind::Segment { name } => {
+
+                                        // set the path index for this content ref
+                                    }
+                                    TemplateRefFieldBind::Param { name } => {
+                                        // set the param check for this content ref
+                                    }
+                                    TemplateRefFieldBind::Token { field } => {
+                                        // set the token field for this content ref
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(model_refs) = &config.models {
+            for model_ref in model_refs {
+                for field in &model_ref.fields {
+                    if let Some(binding) = &field.bind {
+                        match binding {
+                            TemplateRefFieldBind::Segment { name } => {
+                                // set the path index for this model ref
+                            }
+                            TemplateRefFieldBind::Param { name } => {
+                                // set the param check for this model ref
+                            }
+                            TemplateRefFieldBind::Token { field } => {
+                                // set the token field for this model ref
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         Ok(Template {
             idx,
@@ -108,6 +187,9 @@ impl Template {
 
     // accepts token + bound arguments and then uses config to go request all the stuff
     pub async fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        // loop through all the content requests
+        // loop through all the model requests
+
         // get all the async services stuff
         // produces the data as flexbuffer
         Ok(Bytes::new())
@@ -116,10 +198,32 @@ impl Template {
     pub async fn render(
         &self,
         path: String,
-        token: Option<String>,
+        headers: HeaderMap,
         params: Option<String>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
         // todo: get bound arguments out of path params
+
+        if let Some(auth) = &self.config.auth {
+            match auth {
+                TemplateAuthHeader::Cookie => {}
+                TemplateAuthHeader::Authorization => {
+                    let token = match headers.get("authorization") {
+                        Some(hv) => match hv.to_str() {
+                            Ok(s) => {
+                                let token = b64.decode(&s)?;
+                                Some(token)
+                            }
+                            Err(err) => {
+                                println!("{err}");
+                                None
+                            }
+                        },
+                        None => None,
+                    };
+                }
+                TemplateAuthHeader::AuthorizationOrCookie => {}
+            }
+        }
 
         // if self.config.route
 

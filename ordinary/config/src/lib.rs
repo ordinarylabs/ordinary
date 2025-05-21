@@ -539,7 +539,7 @@ pub struct AppConfig {
     ///             {
     ///                 "name": "post",
     ///                 "fields": [
-    ///                     { "idx": 0, "name": "slug", "kind": "String", "indexed": true, "unique": true },
+    ///                     { "idx": 0, "name": "slug", "kind": "String", "indexed": true },
     ///                     { "idx": 1, "name": "title", "kind": "String" },
     ///                     { "idx": 2, "name": "body", "kind": "String" }
     ///                 ]

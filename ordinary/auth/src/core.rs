@@ -116,6 +116,8 @@ impl Auth {
 
         let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
+        println!("in auth {:?}", totp_mfa_secret);
+
         let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
@@ -222,6 +224,22 @@ impl Auth {
 
             let nonce = XNonce::from_slice(&user_record[36..60]);
             let mfa_secret = cipher.decrypt(nonce, &user_record[0..36]).unwrap();
+
+            let url = TOTP::new(
+                // !! choosing to be fine with SHA1 for now
+                // !! because many of the major MFA authenticator
+                // !! apps don't support SHA256 or SHA512
+                Algorithm::SHA1,
+                6,
+                1,
+                30,
+                Secret::Raw(mfa_secret.clone()).to_bytes().unwrap(),
+                Some(self.domain.clone()),
+                std::str::from_utf8(&username)?.to_string(),
+            )?
+            .get_url();
+
+            println!("in auth {}", url);
 
             let mfa_code = TOTP::new(
                 // !! choosing to be fine with SHA1 for now

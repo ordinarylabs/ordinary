@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, put};
 
 use bytes::Bytes;
@@ -20,7 +20,7 @@ use gobetween::Integration;
 use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
-use configinator::{AccessTokenConfig, AppConfig, AuthConfig, RefreshTokenConfig};
+use configinator::{AccessTokenConfig, AppConfig, AuthConfig, ModelConfig, RefreshTokenConfig};
 use insightful::{Monitor, MonitorConfig};
 use notatype::{ActionOp, ActionRes, ContentObject};
 use serde::{Deserialize, Serialize};
@@ -33,8 +33,8 @@ use stewball::saferlmdb::{self, EnvBuilder};
 pub(crate) enum TemplateOp {
     Set(u8, Bytes),
     Query(u8, Bytes),
-    /// matched_path, path, token, params
-    Render(String, String, Option<String>, Option<String>),
+    /// matched_path, path, header map, params
+    Render(String, String, HeaderMap, Option<String>),
 }
 
 pub(crate) enum TemplateRes {
@@ -374,6 +374,21 @@ impl App {
     }
 
     pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn std::error::Error>> {
+        let mut model_map = BTreeMap::new();
+        let mut content_map = BTreeMap::new();
+
+        if let Some(models) = &self.config.models {
+            for model in models {
+                model_map.insert(model.name.clone(), model);
+            }
+        }
+
+        if let Some(content) = &self.config.content {
+            for content_def in &content.definitions {
+                content_map.insert(content_def.name.clone(), content_def);
+            }
+        }
+
         let mut integrations = vec![];
         let mut actions = vec![];
         let mut templates = vec![];
@@ -436,6 +451,8 @@ impl App {
                     idx,
                     src,
                     config,
+                    &model_map,
+                    &content_map,
                     engine.clone(),
                     storage,
                     self.state.actions_tx.clone(),

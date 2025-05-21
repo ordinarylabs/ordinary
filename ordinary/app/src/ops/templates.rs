@@ -14,23 +14,6 @@ pub async fn render(
     matched_path: MatchedPath,
     req: Request,
 ) -> impl IntoResponse {
-    let headers = req.headers();
-
-    // todo: pass headers through as a map
-    // todo: and token will be retrieved based on the template
-    // todo: config (if cookies selected, check cookies, if
-    // todo: authorization selected check authorization).
-    let b64_token = match headers.get("authorization") {
-        Some(hv) => match hv.to_str() {
-            Ok(s) => Some(s.to_string()),
-            Err(err) => {
-                println!("{err}");
-                None
-            }
-        },
-        None => None,
-    };
-
     let params = match req.uri().query() {
         Some(p) => Some(p.to_string()),
         None => None,
@@ -42,7 +25,7 @@ pub async fn render(
         TemplateOp::Render(
             matched_path.as_str().to_string(),
             req.uri().path().into(),
-            b64_token,
+            req.headers().clone(),
             params,
         ),
         tx,

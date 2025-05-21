@@ -3,7 +3,6 @@ export interface Field {
     name: string,
     kind: Kind,
     indexed?: boolean,
-    unique?: boolean,
 }
 
 export type Kind =

@@ -211,7 +211,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 println!();
             }
-            println!();
+            println!("{}", mfa_url);
         }
         Commands::Start { environment } => cmd::start(environment).await?,
 

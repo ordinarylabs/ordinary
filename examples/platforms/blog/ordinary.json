@@ -94,8 +94,7 @@
                     "idx": 0,
                     "name": "username",
                     "kind": "String",
-                    "indexed": true,
-                    "unique": true
+                    "indexed": true
                 },
                 {
                     "idx": 1,

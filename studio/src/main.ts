@@ -3,7 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { getSetProjPath, getSetView } from './state';
 import { build, deploy, getConfig, installAll, login, uploadAll, writeAll } from './bridge';
 
-import { initPages, initActions, initAssets, initModels } from './views';
+import { initTemplates, initActions, initAssets, initModels } from './views';
 import { initContent } from './views/content';
 
 const ordinaryLogo = document.getElementById('logo') as HTMLElement;
@@ -82,7 +82,7 @@ async function selectProject(projPath: string) {
 
   // initialize editor pages
   await initAssets(config);
-  initPages(config, port);
+  initTemplates(config, port);
   initModels(config);
   initActions(config);
   await initContent(config);

@@ -20,7 +20,7 @@ const templateMIMESelect = document.getElementById('template-mime') as HTMLSelec
 const inputFields = [templateNameInput, templateRouteInput, templatePathInput];
 const selectFields = [templateCacheSelect, templateMIMESelect];
 
-export function initPages(config: AppConfig, port: number) {
+export function initTemplates(config: AppConfig, port: number) {
     const [view, name] = getSetView();
     const [projPath] = getSetProjPath();
 

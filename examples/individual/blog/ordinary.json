@@ -9,8 +9,7 @@
                     "idx": 0,
                     "name": "username",
                     "kind": "String",
-                    "indexed": true,
-                    "unique": true
+                    "indexed": true
                 }
             ]
         }
@@ -26,8 +25,7 @@
                         "idx": 0,
                         "name": "slug",
                         "kind": "String",
-                        "indexed": true,
-                        "unique": true
+                        "indexed": true
                     },
                     {
                         "idx": 1,

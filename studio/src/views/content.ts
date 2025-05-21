@@ -80,10 +80,7 @@ export async function initContent(config: AppConfig) {
 
                         if (defField.indexed) {
                             // todo: identify indexed field
-                        }
-
-                        if (defField.unique) {
-                            // todo: identify and validate uniqueness
+                            // ?? validate uniqueness
                         }
 
                         if (typeof defField.kind === 'string') {

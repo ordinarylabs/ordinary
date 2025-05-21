@@ -87,14 +87,13 @@ pub struct Field {
     /// you can access an object/item by this property. All items
     /// have are automatically stored ID that can be used for look
     /// up if no properties are indexed.
+    ///
+    /// Note: `indexed` fields also have a uniqueness constraint.
+    /// A `searchable` property will be available in the future, for
+    /// a non-unique index.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub indexed: Option<bool>,
-    /// Used for models and content to ensure that no duplicate
-    /// items/objects can be created with the same value for a given field.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub unique: Option<bool>,
     /// Used for integrations, so that a property on the external
     /// resource's response can be renamed.
     #[serde(skip_serializing_if = "Option::is_none")]

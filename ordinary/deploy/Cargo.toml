@@ -39,6 +39,7 @@ configinator.workspace = true
 base64 = "0.22.1"
 qrcodegen = "1.8.0"
 serde_json.workspace = true
+totp-rs = "5.7.0"
 
 [[bin]]
 name = "ordinary"

@@ -37,7 +37,7 @@ fields = [{ idx = 0, name = "image", kind = "Blob" }]
 [[models]]
 name = "user"
 fields = [
-    { idx = 0, name = "username", kind = "String", indexed = true, unique = true },
+    { idx = 0, name = "username", kind = "String", indexed = true },
 
     { idx = 1, name = "display_name", kind = "String" },
     { idx = 2, name = "public_email", kind = "String" },

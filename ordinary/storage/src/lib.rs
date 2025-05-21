@@ -73,6 +73,8 @@ pub struct Storage {
     ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
     item_db: Arc<Database<'static>>,
     /// for field indexes
+    ///
+    /// key([model_idx][field_idx][indexed_value]) -> value([parent_uuid][kind][child_uuid])
     index_db: Arc<Database<'static>>,
 
     /// stores static assets to be served by web server
@@ -107,9 +109,10 @@ impl Storage {
         let index_db = Arc::new(Database::open(
             env.clone(),
             Some("index"),
-            // maybe: lmdb::db::Flags::DUPSORT | lmdb::db::Flags::DUPFIXED | lmdb::db::Flags::CREATE,
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
+
+        // when search index is introduced: lmdb::db::Flags::DUPSORT | lmdb::db::Flags::DUPFIXED | lmdb::db::Flags::CREATE,
 
         let asset_db = Arc::new(Database::open(
             env.clone(),
@@ -213,6 +216,15 @@ impl Storage {
         txn.commit()?;
 
         Ok(())
+    }
+
+    pub fn get_content_object(
+        &self,
+        def_idx: u8,
+        field_idx: u8,
+        field_value: &[u8],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        Ok(Bytes::new())
     }
 
     pub fn put_artifact(
@@ -369,6 +381,24 @@ impl Storage {
         txn.commit()?;
 
         Ok(Bytes::new())
+    }
+
+    pub fn query_by_index(
+        &self,
+        kind: u8,
+        field_idx: u8,
+        value: &[u8],
+    ) -> Result<QueryResult, Box<dyn std::error::Error>> {
+        let txn = ReadTransaction::new(self.env.clone())?;
+
+        let mut index_lookup = vec![kind, field_idx];
+        index_lookup.extend_from_slice(value);
+
+        let access = txn.access();
+        let key = access.get::<[u8], [u8]>(&self.index_db, &index_lookup)?;
+
+        // StorageClient::query_req(vec![()])
+        self.query(Bytes::new())
     }
 
     pub fn query(&self, payload: Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
