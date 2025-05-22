@@ -397,7 +397,7 @@ impl Storage {
         let access = txn.access();
         let key = access.get::<[u8], [u8]>(&self.index_db, &index_lookup)?;
 
-        // ?? eventually this will need to return all of the child objects
+        // ?? eventually this will need to return all of the linked items
         // ?? if it has any links. this may be a situation where we accept
         // ?? a follow-up query is necessary for nested objects? or we just
         // ?? nest them under into a flexbuffer vector.
@@ -410,7 +410,6 @@ impl Storage {
         let len = payload.len();
         let mut query_cursor = 0;
 
-        // todo: switch to using flexbuffer builder
         let mut parents = vec![];
 
         let txn = ReadTransaction::new(self.env.clone())?;

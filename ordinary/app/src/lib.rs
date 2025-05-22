@@ -485,7 +485,7 @@ impl App {
         let mut router = Router::new();
 
         router = router
-            // bare-bones template field queries
+            // bare-bones template data queries
             .route("/query/{idx}/{*path}", get(ops::templates::query))
             // action calls
             .route("/invoke", put(ops::invoke))

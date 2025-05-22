@@ -1,9 +1,10 @@
 use axum::http::HeaderMap;
 use bytes::Bytes;
 use configinator::{
-    ContentDefinition, ModelConfig, TemplateAuthHeader, TemplateConfig, TemplateRefFieldBind,
+    ContentDefinition, ModelConfig, TemplateAuthHeader, TemplateConfig, TemplateRef,
+    TemplateRefField, TemplateRefFieldBind,
 };
-use notatype::{ActionOp, ActionRes};
+use notatype::{ActionOp, ActionRes, Field, Kind};
 use std::sync::Arc;
 use std::{collections::BTreeMap, error::Error};
 use stewball::{ArtifactKind, Storage};
@@ -78,6 +79,90 @@ enum Include {
 }
 
 impl Include {
+    fn build_for_field(
+        field: &Field,
+        ref_field: &TemplateRefField,
+    ) -> Result<Self, Box<dyn Error>> {
+        let field_idx = field.idx;
+
+        match &ref_field.fields {
+            Some(nested_ref_fields) => {
+                let mut nested = vec![];
+
+                let mut nested_field_map = BTreeMap::new();
+
+                match &field.kind {
+                    Kind::List { kind } => {
+                        // todo: handle lists of objects
+                    }
+                    Kind::Object { name, fields } => {
+                        for nested_field in fields {
+                            nested_field_map.insert(nested_field.name.clone(), nested_field);
+                        }
+                    }
+                    _ => return Err("cannot have nested fields on non object".into()),
+                }
+
+                for nested_ref_field in nested_ref_fields {
+                    if let Some(nested_field) = nested_field_map.get(&nested_ref_field.name) {
+                        nested.push(Self::build_for_field(nested_field, nested_ref_field)?);
+                    }
+                }
+
+                Ok(Include::Fields(field_idx, nested))
+            }
+            None => Ok(Include::Field(field_idx)),
+        }
+    }
+
+    fn build_for_content(
+        content_def: &ContentDefinition,
+        template_ref: &TemplateRef,
+    ) -> Result<Vec<Self>, Box<dyn Error>> {
+        let mut include_fields = vec![];
+
+        let mut fields_clone = template_ref.fields.clone();
+        fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
+
+        let mut content_def_field_map = BTreeMap::new();
+        for field in &content_def.fields {
+            content_def_field_map.insert(field.name.clone(), field);
+        }
+
+        for field in fields_clone {
+            if let Some(def_field) = content_def_field_map.get(&field.name) {
+                let include = Self::build_for_field(def_field, &field)?;
+                include_fields.push(include);
+            }
+        }
+
+        Ok(include_fields)
+    }
+
+    fn build_for_model(
+        model_config: &ModelConfig,
+        template_ref: &TemplateRef,
+    ) -> Result<Vec<Self>, Box<dyn Error>> {
+        let mut include_fields = vec![];
+
+        let mut fields_clone = template_ref.fields.clone();
+        fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
+
+        let mut model_config_field_map = BTreeMap::new();
+        for field in &model_config.fields {
+            model_config_field_map.insert(field.name.clone(), field);
+        }
+
+        for field in fields_clone {
+            if let Some(def_field) = model_config_field_map.get(&field.name) {
+                let include = Self::build_for_field(def_field, &field)?;
+                include_fields.push(include);
+            }
+        }
+
+        Ok(include_fields)
+    }
+
     fn marry(
         &self,
         builder: &mut flexbuffers::VectorBuilder,
@@ -104,7 +189,7 @@ impl Include {
 
 #[derive(Clone)]
 enum QueryKind {
-    /// sanitized path position.
+    /// path position.
     Segment(usize),
     /// param name
     Param(String),
@@ -115,9 +200,9 @@ enum QueryKind {
 #[derive(Clone)]
 enum Query {
     /// model kind, field idx
-    Model(u8, u8, Include),
+    Model(u8, u8),
     /// def idx, field idx
-    Content(u8, u8, Include),
+    Content(u8, u8),
 }
 
 #[derive(Clone)]
@@ -132,8 +217,7 @@ pub struct Template {
     action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 
-    /// ref idx, model/def idx, model/def field idx
-    queries: Option<Vec<(u8, Query, QueryKind)>>,
+    queries: Option<Vec<(Query, QueryKind, Vec<Include>)>>,
 }
 
 impl Template {
@@ -156,33 +240,42 @@ impl Template {
             Arc::new(RwLock::new(None))
         };
 
-        // todo: define path sanitization mapping
-        // config.route
-
         let mut queries = vec![];
 
         if let Some(content_refs) = &config.content {
             for content_ref in content_refs {
                 if let Some(content_def) = content_map.get(&content_ref.name) {
-                    // content_ref
-                    // content_def
-
                     let mut def_fields_map = BTreeMap::new();
 
                     for field in &content_def.fields {
                         def_fields_map.insert(field.name.clone(), field);
                     }
 
+                    let include_fields = Include::build_for_content(&content_def, &content_ref)?;
+
                     for ref_field in &content_ref.fields {
                         if let Some(def_field) = def_fields_map.get(&ref_field.name) {
-                            // ref_field
-                            // def_field
-
                             if let Some(binding) = &ref_field.bind {
                                 match binding {
                                     TemplateRefFieldBind::Segment { name } => {
+                                        let mut path_pos = None;
 
-                                        // set the path index for this content ref
+                                        for (i, segment) in config.route.split("/").enumerate() {
+                                            if segment == &format!("{{{}}}", name) {
+                                                path_pos = Some(i);
+                                            }
+                                        }
+
+                                        if let Some(path_pos) = path_pos {
+                                            queries.push((
+                                                ref_field.idx,
+                                                Query::Content(content_def.idx, def_field.idx),
+                                                QueryKind::Segment(path_pos),
+                                                include_fields.clone(),
+                                            ));
+                                        } else {
+                                            return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                        }
                                     }
                                     TemplateRefFieldBind::Param { name } => {
                                         // set the param check for this content ref
@@ -200,17 +293,46 @@ impl Template {
 
         if let Some(model_refs) = &config.models {
             for model_ref in model_refs {
-                for field in &model_ref.fields {
-                    if let Some(binding) = &field.bind {
-                        match binding {
-                            TemplateRefFieldBind::Segment { name } => {
-                                // set the path index for this model ref
-                            }
-                            TemplateRefFieldBind::Param { name } => {
-                                // set the param check for this model ref
-                            }
-                            TemplateRefFieldBind::Token { field } => {
-                                // set the token field for this model ref
+                if let Some(model_config) = model_map.get(&model_ref.name) {
+                    let mut model_config_fields_map = BTreeMap::new();
+
+                    for field in &model_config.fields {
+                        model_config_fields_map.insert(field.name.clone(), field);
+                    }
+
+                    let include_fields = Include::build_for_model(&model_config, &model_ref)?;
+
+                    for ref_field in &model_ref.fields {
+                        if let Some(config_field) = model_config_fields_map.get(&ref_field.name) {
+                            if let Some(binding) = &ref_field.bind {
+                                match binding {
+                                    TemplateRefFieldBind::Segment { name } => {
+                                        let mut path_pos = None;
+
+                                        for (i, segment) in config.route.split("/").enumerate() {
+                                            if segment == &format!("{{{}}}", name) {
+                                                path_pos = Some(i);
+                                            }
+                                        }
+
+                                        if let Some(path_pos) = path_pos {
+                                            queries.push((
+                                                ref_field.idx,
+                                                Query::Content(model_config.idx, config_field.idx),
+                                                QueryKind::Segment(path_pos),
+                                                include_fields.clone(),
+                                            ));
+                                        } else {
+                                            return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                        }
+                                    }
+                                    TemplateRefFieldBind::Param { name } => {
+                                        // set the param check for this model ref
+                                    }
+                                    TemplateRefFieldBind::Token { field } => {
+                                        // set the token field for this model ref
+                                    }
+                                }
                             }
                         }
                     }
@@ -228,10 +350,13 @@ impl Template {
             integration_tx,
 
             queries: if queries.len() > 0 {
-                queries.sort_by(|a: &(u8, Query, QueryKind), b: &(u8, Query, QueryKind)| {
-                    (&a.0).cmp(&b.0)
-                });
-                Some(queries)
+                queries.sort_by(|a, b| (&a.0).cmp(&b.0));
+                Some(
+                    queries
+                        .iter()
+                        .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
+                        .collect::<Vec<_>>(),
+                )
             } else {
                 None
             },
@@ -271,31 +396,53 @@ impl Template {
             let mut builder = flexbuffers::Builder::default();
             let mut vec_builder = builder.start_vector();
 
-            for (ref_idx, query, query_kind) in queries {
-                match query {
-                    Query::Model(model_kind, field_idx, include) => {
-                        // todo: use the real indexed value retrieved from the query
-                        let indexed_val = [0u8];
+            let segments: Vec<&str> = path.split("/").collect();
 
-                        let model_item =
-                            self.storage
-                                .query_by_index(model_kind, field_idx, &indexed_val[..])?;
-
-                        let root = flexbuffers::Reader::get_root(&model_item[..])?;
-
-                        include.marry(&mut vec_builder, &root.as_vector());
+            for (query, query_kind, includes) in queries {
+                let indexed_val = match query_kind {
+                    QueryKind::Segment(pos) => {
+                        if pos <= &segments.len() {
+                            segments[*pos].to_string()
+                        } else {
+                            return Err("impossible!".into());
+                        }
                     }
-                    Query::Content(def_idx, field_idx, include) => {
-                        // todo: use the real field value retrieved from the query
-                        let field_val = [0u8];
+                    QueryKind::Param(_name) => {
+                        // todo: handle params
+                        String::new()
+                    }
+                    QueryKind::Token(_field) => {
+                        // todo: handle token fields
+                        String::new()
+                    }
+                };
 
-                        let content_obj =
-                            self.storage
-                                .get_content_object(def_idx, field_idx, &field_val[..])?;
+                match query {
+                    Query::Content(def_idx, field_idx) => {
+                        let content_obj = self.storage.get_content_object(
+                            def_idx,
+                            field_idx,
+                            indexed_val.as_bytes(),
+                        )?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
-                        include.marry(&mut vec_builder, &root.as_vector());
+                        for include in includes {
+                            include.marry(&mut vec_builder, &root.as_vector());
+                        }
+                    }
+                    Query::Model(model_kind, field_idx) => {
+                        let model_item = self.storage.query_by_index(
+                            model_kind,
+                            field_idx,
+                            indexed_val.as_bytes(),
+                        )?;
+
+                        let root = flexbuffers::Reader::get_root(&model_item[..])?;
+
+                        for include in includes {
+                            include.marry(&mut vec_builder, &root.as_vector());
+                        }
                     }
                 }
             }
@@ -314,7 +461,6 @@ impl Template {
         headers: HeaderMap,
         params: Option<String>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
-        // todo: sanitize the path down to just the useful information
         let result = self.query(path, headers, params).await?;
 
         let rendered = self.wasm(&result.to_vec())?;
