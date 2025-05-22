@@ -452,6 +452,7 @@ impl App {
                     idx,
                     src,
                     config,
+                    self.state.auth.clone(),
                     &model_map,
                     &content_map,
                     engine.clone(),

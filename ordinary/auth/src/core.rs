@@ -21,7 +21,7 @@ use totp_rs::{Algorithm, Secret, TOTP};
 pub struct Auth {
     domain: String,
 
-    config: AuthConfig,
+    pub config: AuthConfig,
 
     token_hmac_key: &'static [u8],
     storage_encryption_key: [u8; 32],

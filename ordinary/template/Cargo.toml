@@ -26,3 +26,4 @@ configinator.workspace = true
 base64 = "0.22.1"
 axum = "0.8.4"
 flexbuffers.workspace = true
+cbwaw.workspace = true

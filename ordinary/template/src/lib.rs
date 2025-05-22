@@ -1,5 +1,6 @@
 use axum::http::HeaderMap;
 use bytes::Bytes;
+use cbwaw::Auth;
 use configinator::{
     ContentDefinition, ModelConfig, TemplateAuthHeader, TemplateConfig, TemplateRef,
     TemplateRefField, TemplateRefFieldBind,
@@ -71,11 +72,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 #[derive(Clone)]
 enum Include {
     Field(u8),
-    Fields(
-        u8,
-        // must be sorted
-        Vec<Include>,
-    ),
+    Fields(u8, Vec<Include>),
 }
 
 impl Include {
@@ -216,6 +213,7 @@ pub struct Template {
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
 
+    auth: Arc<Auth>,
     storage: Arc<Storage>,
     action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
@@ -229,6 +227,7 @@ impl Template {
         src: Option<Bytes>,
 
         config: TemplateConfig,
+        auth: Arc<Auth>,
         model_map: &BTreeMap<String, &ModelConfig>,
         content_map: &BTreeMap<String, &ContentDefinition>,
 
@@ -244,6 +243,8 @@ impl Template {
         };
 
         let mut queries = vec![];
+
+        // todo: disallow conflicting bindings
 
         if let Some(content_refs) = &config.content {
             for content_ref in content_refs {
@@ -281,10 +282,35 @@ impl Template {
                                         }
                                     }
                                     TemplateRefFieldBind::Param { name } => {
-                                        // set the param check for this content ref
+                                        queries.push((
+                                            ref_field.idx,
+                                            Query::Content(content_def.idx, def_field.idx),
+                                            QueryKind::Param(name.clone()),
+                                            include_fields.clone(),
+                                        ));
                                     }
                                     TemplateRefFieldBind::Token { field } => {
-                                        // set the token field for this content ref
+                                        let mut auth_field_idx = None;
+
+                                        for auth_field in &auth.config.access_token.fields {
+                                            if &auth_field.name == field {
+                                                auth_field_idx = Some(auth_field.idx);
+                                            }
+                                        }
+
+                                        if let Some(idx) = auth_field_idx {
+                                            queries.push((
+                                                ref_field.idx,
+                                                Query::Content(content_def.idx, def_field.idx),
+                                                QueryKind::Token(idx),
+                                                include_fields.clone(),
+                                            ));
+                                        } else {
+                                            return Err(format!(
+                                                "auth field {field} does not exist"
+                                            )
+                                            .into());
+                                        }
                                     }
                                 }
                             }
@@ -321,7 +347,7 @@ impl Template {
                                         if let Some(path_pos) = path_pos {
                                             queries.push((
                                                 ref_field.idx,
-                                                Query::Content(model_config.idx, config_field.idx),
+                                                Query::Model(model_config.idx, config_field.idx),
                                                 QueryKind::Segment(path_pos),
                                                 include_fields.clone(),
                                             ));
@@ -330,10 +356,35 @@ impl Template {
                                         }
                                     }
                                     TemplateRefFieldBind::Param { name } => {
-                                        // set the param check for this model ref
+                                        queries.push((
+                                            ref_field.idx,
+                                            Query::Model(model_config.idx, config_field.idx),
+                                            QueryKind::Param(name.clone()),
+                                            include_fields.clone(),
+                                        ));
                                     }
                                     TemplateRefFieldBind::Token { field } => {
-                                        // set the token field for this model ref
+                                        let mut auth_field_idx = None;
+
+                                        for auth_field in &auth.config.access_token.fields {
+                                            if &auth_field.name == field {
+                                                auth_field_idx = Some(auth_field.idx);
+                                            }
+                                        }
+
+                                        if let Some(idx) = auth_field_idx {
+                                            queries.push((
+                                                ref_field.idx,
+                                                Query::Model(model_config.idx, config_field.idx),
+                                                QueryKind::Token(idx),
+                                                include_fields.clone(),
+                                            ));
+                                        } else {
+                                            return Err(format!(
+                                                "auth field {field} does not exist"
+                                            )
+                                            .into());
+                                        }
                                     }
                                 }
                             }
@@ -348,6 +399,7 @@ impl Template {
             config,
             engine,
             module,
+            auth,
             storage,
             action_tx,
             integration_tx,
@@ -410,11 +462,11 @@ impl Template {
                             return Err("impossible!".into());
                         }
                     }
-                    QueryKind::Param(_name) => {
+                    QueryKind::Param(name) => {
                         // todo: handle params
                         String::new()
                     }
-                    QueryKind::Token(_field) => {
+                    QueryKind::Token(field) => {
                         // todo: handle token fields
                         String::new()
                     }
