@@ -486,7 +486,7 @@ impl App {
 
         router = router
             // bare-bones template field queries
-            .route("/query/{idx}/{*path}", put(ops::templates::query))
+            .route("/query/{idx}/{*path}", get(ops::templates::query))
             // action calls
             .route("/invoke", put(ops::invoke))
             // token
