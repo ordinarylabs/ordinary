@@ -1,1 +1,53 @@
-[]
+[
+    {
+        "instance_of": "post",
+        "fields": [
+            {
+                "name": "slug",
+                "value": "post-1"
+            },
+            {
+                "name": "title",
+                "value": "Post 1"
+            },
+            {
+                "name": "body",
+                "value": "Hello from post 1!"
+            }
+        ]
+    },
+    {
+        "instance_of": "post",
+        "fields": [
+            {
+                "name": "slug",
+                "value": "post-2"
+            },
+            {
+                "name": "title",
+                "value": "Post 2"
+            },
+            {
+                "name": "body",
+                "value": "Hello from post 2!"
+            }
+        ]
+    },
+    {
+        "instance_of": "post",
+        "fields": [
+            {
+                "name": "slug",
+                "value": "post-3"
+            },
+            {
+                "name": "title",
+                "value": "Post 3"
+            },
+            {
+                "name": "body",
+                "value": "Hello from post 3!"
+            }
+        ]
+    }
+]

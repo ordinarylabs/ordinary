@@ -1,19 +1,5 @@
 {
     "domain": "simple.blog",
-    "models": [
-        {
-            "idx": 0,
-            "name": "user",
-            "fields": [
-                {
-                    "idx": 0,
-                    "name": "username",
-                    "kind": "String",
-                    "indexed": true
-                }
-            ]
-        }
-    ],
     "content": {
         "file_path": "./content.json",
         "definitions": [
@@ -36,31 +22,6 @@
                         "idx": 2,
                         "name": "body",
                         "kind": "String"
-                    },
-                    {
-                        "idx": 3,
-                        "name": "images",
-                        "kind": {
-                            "List": {
-                                "kind": "String"
-                            }
-                        }
-                    },
-                    {
-                        "idx": 4,
-                        "name": "user",
-                        "kind": {
-                            "Object": {
-                                "name": "User",
-                                "fields": [
-                                    {
-                                        "idx": 0,
-                                        "name": "username",
-                                        "kind": "String"
-                                    }
-                                ]
-                            }
-                        }
                     }
                 ]
             }
@@ -69,6 +30,31 @@
     "templates": [
         {
             "idx": 0,
+            "name": "home",
+            "path": "./templates/index.html",
+            "mime": "text/html",
+            "route": "/",
+            "cache": "Static",
+            "content": [
+                {
+                    "idx": 0,
+                    "name": "post",
+                    "list": "posts",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "slug"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "title"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "idx": 1,
             "name": "post",
             "path": "./templates/post.html",
             "mime": "text/html",
@@ -95,32 +81,6 @@
                         {
                             "idx": 2,
                             "name": "body"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "images"
-                        },
-                        {
-                            "idx": 4,
-                            "name": "user",
-                            "fields": [
-                                {
-                                    "idx": 0,
-                                    "name": "username"
-                                }
-                            ]
-                        }
-                    ]
-                }
-            ],
-            "models": [
-                {
-                    "idx": 1,
-                    "name": "user",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "username"
                         }
                     ]
                 }

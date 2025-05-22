@@ -120,6 +120,10 @@ pub struct TemplateRef {
     pub name: String,
     /// Which fields to include.
     pub fields: Vec<TemplateRefField>,
+    /// for requesting multiple top-level items
+    ///
+    /// note: only supported for content. models use relationships.
+    pub list: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
