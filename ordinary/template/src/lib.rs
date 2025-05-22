@@ -68,6 +68,59 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 }
 
 #[derive(Clone)]
+enum Include {
+    Field(u8),
+    Fields(
+        u8,
+        // must be sorted
+        Vec<Include>,
+    ),
+}
+
+impl Include {
+    fn marry(
+        &self,
+        builder: &mut flexbuffers::VectorBuilder,
+        reader: &flexbuffers::VectorReader<&[u8]>,
+    ) {
+        match self {
+            Include::Field(idx) => {
+                let val = reader.idx(*idx as usize).buffer();
+                builder.push(val);
+            }
+            Include::Fields(idx, fields) => {
+                let mut nested = builder.start_vector();
+                let reader = reader.idx(*idx as usize).as_vector();
+
+                for field in fields {
+                    field.marry(&mut nested, &reader);
+                }
+
+                nested.end_vector();
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+enum QueryKind {
+    /// sanitized path position.
+    Segment(usize),
+    /// param name
+    Param(String),
+    /// token field idx
+    Token(u8),
+}
+
+#[derive(Clone)]
+enum Query {
+    /// model kind, field idx
+    Model(u8, u8, Include),
+    /// def idx, field idx
+    Content(u8, u8, Include),
+}
+
+#[derive(Clone)]
 pub struct Template {
     pub idx: u8,
     pub config: TemplateConfig,
@@ -80,56 +133,7 @@ pub struct Template {
     integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 
     /// ref idx, model/def idx, model/def field idx
-    queries: Option<Vec<(u8, u8, u8, ModelOrContent, QueryKind)>>,
-}
-
-#[derive(Clone)]
-enum QueryKind {
-    /// path position,
-    Segment(usize),
-    /// param name
-    Param(String),
-    /// token field idx
-    Token(u8),
-}
-
-#[derive(Clone)]
-enum Include {
-    Field(u8),
-    Fields(
-        u8,
-        // must be sorted
-        Vec<Include>,
-    ),
-}
-
-fn process_include(
-    include: &Include,
-    builder: &mut flexbuffers::VectorBuilder,
-    reader: &flexbuffers::VectorReader<&[u8]>,
-) {
-    match include {
-        Include::Field(idx) => {
-            let val = reader.idx(*idx as usize).buffer();
-            builder.push(val);
-        }
-        Include::Fields(idx, fields) => {
-            let mut nested = builder.start_vector();
-            let reader = reader.idx(*idx as usize).as_vector();
-
-            for field in fields {
-                process_include(field, &mut nested, &reader);
-            }
-
-            nested.end_vector();
-        }
-    }
-}
-
-#[derive(Clone)]
-enum ModelOrContent {
-    Model(Include),
-    Content(Include),
+    queries: Option<Vec<(u8, Query, QueryKind)>>,
 }
 
 impl Template {
@@ -152,7 +156,8 @@ impl Template {
             Arc::new(RwLock::new(None))
         };
 
-        // todo: pre-build queries based on bindings
+        // todo: define path sanitization mapping
+        // config.route
 
         let mut queries = vec![];
 
@@ -223,7 +228,9 @@ impl Template {
             integration_tx,
 
             queries: if queries.len() > 0 {
-                // todo: sort based on ref_idx
+                queries.sort_by(|a: &(u8, Query, QueryKind), b: &(u8, Query, QueryKind)| {
+                    (&a.0).cmp(&b.0)
+                });
                 Some(queries)
             } else {
                 None
@@ -232,69 +239,12 @@ impl Template {
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff
-    pub async fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        if self.config.auth.is_some() {
-            // todo: check token
-        }
-
-        if let Some(queries) = &self.queries {
-            let mut builder = flexbuffers::Builder::default();
-            let mut vec_builder = builder.start_vector();
-
-            // ?? already sorted by ref idx
-            for (ref_idx, mod_def_idx, field_idx, mod_or_con, _) in queries {
-                match mod_or_con {
-                    ModelOrContent::Model(include) => {
-                        // todo: use the real indexed value retrieved from the query
-                        let indexed_val = [0u8];
-
-                        let model_item = self.storage.query_by_index(
-                            *mod_def_idx,
-                            *field_idx,
-                            &indexed_val[..],
-                        )?;
-
-                        let root = flexbuffers::Reader::get_root(&model_item[..])?;
-
-                        process_include(include, &mut vec_builder, &root.as_vector());
-                    }
-                    ModelOrContent::Content(include) => {
-                        // todo: use the real field value retrieved from the query
-                        let field_val = [0u8];
-
-                        let content_obj = self.storage.get_content_object(
-                            *mod_def_idx,
-                            *field_idx,
-                            &field_val[..],
-                        )?;
-
-                        let root = flexbuffers::Reader::get_root(&content_obj[..])?;
-
-                        process_include(include, &mut vec_builder, &root.as_vector());
-                    }
-                }
-            }
-
-            vec_builder.end_vector();
-
-            return Ok(Bytes::copy_from_slice(builder.view()));
-        }
-        // loop through all the content requests
-        // loop through all the model requests
-
-        // get all the async services stuff
-        // produces the data as flexbuffer
-        Ok(Bytes::new())
-    }
-
-    pub async fn render(
+    pub async fn query(
         &self,
         path: String,
         headers: HeaderMap,
         params: Option<String>,
-    ) -> Result<(String, Bytes), Box<dyn Error>> {
-        // todo: get bound arguments out of path params
-
+    ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(auth) = &self.config.auth {
             match auth {
                 TemplateAuthHeader::Cookie => {}
@@ -317,17 +267,55 @@ impl Template {
             }
         }
 
-        // if self.config.route
+        if let Some(queries) = &self.queries {
+            let mut builder = flexbuffers::Builder::default();
+            let mut vec_builder = builder.start_vector();
 
-        // todo: shift this up to a map
-        // for field in self.config.fields {
-        //     if field.
-        // }
+            for (ref_idx, query, query_kind) in queries {
+                match query {
+                    Query::Model(model_kind, field_idx, include) => {
+                        // todo: use the real indexed value retrieved from the query
+                        let indexed_val = [0u8];
 
-        // let decoded_token = b64.decode(&token);
+                        let model_item =
+                            self.storage
+                                .query_by_index(model_kind, field_idx, &indexed_val[..])?;
 
-        // translate into query payload
-        let result = self.query(Bytes::new()).await?;
+                        let root = flexbuffers::Reader::get_root(&model_item[..])?;
+
+                        include.marry(&mut vec_builder, &root.as_vector());
+                    }
+                    Query::Content(def_idx, field_idx, include) => {
+                        // todo: use the real field value retrieved from the query
+                        let field_val = [0u8];
+
+                        let content_obj =
+                            self.storage
+                                .get_content_object(def_idx, field_idx, &field_val[..])?;
+
+                        let root = flexbuffers::Reader::get_root(&content_obj[..])?;
+
+                        include.marry(&mut vec_builder, &root.as_vector());
+                    }
+                }
+            }
+
+            vec_builder.end_vector();
+
+            return Ok(Bytes::copy_from_slice(builder.view()));
+        }
+
+        Ok(Bytes::new())
+    }
+
+    pub async fn render(
+        &self,
+        path: String,
+        headers: HeaderMap,
+        params: Option<String>,
+    ) -> Result<(String, Bytes), Box<dyn Error>> {
+        // todo: sanitize the path down to just the useful information
+        let result = self.query(path, headers, params).await?;
 
         let rendered = self.wasm(&result.to_vec())?;
 

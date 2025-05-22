@@ -68,6 +68,7 @@
     },
     "templates": [
         {
+            "idx": 0,
             "name": "post",
             "path": "./templates/post.html",
             "mime": "text/html",

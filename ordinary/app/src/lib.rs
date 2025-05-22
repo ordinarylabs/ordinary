@@ -32,7 +32,8 @@ use stewball::saferlmdb::{self, EnvBuilder};
 
 pub(crate) enum TemplateOp {
     Set(u8, Bytes),
-    Query(u8, Bytes),
+    /// template_idx, path, header map, params
+    Query(u8, String, HeaderMap, Option<String>),
     /// matched_path, path, header map, params
     Render(String, String, HeaderMap, Option<String>),
 }
@@ -40,7 +41,7 @@ pub(crate) enum TemplateOp {
 pub(crate) enum TemplateRes {
     Set,
     Query(Bytes),
-    /// matched_path, path, token, params
+    /// mime and body
     Render(String, Bytes),
 }
 
@@ -325,9 +326,9 @@ impl App {
 
             tokio::spawn(async move {
                 let res = match opt {
-                    TemplateOp::Render(matched_path, path, token, params) => {
+                    TemplateOp::Render(matched_path, path, header_map, params) => {
                         if let Some(template) = templates_by_route.get(&matched_path) {
-                            match template.render(path, token, params).await {
+                            match template.render(path, header_map, params).await {
                                 Ok((mime, res)) => Ok(TemplateRes::Render(mime, res)),
                                 Err(err) => Err(err),
                             }
@@ -335,13 +336,13 @@ impl App {
                             Err("template does not exist for route".into())
                         }
                     }
-                    TemplateOp::Query(idx, payload) => {
+                    TemplateOp::Query(idx, path, header_map, params) => {
                         if idx > max_idx {
                             Err("out of range for templates".into())
                         } else {
                             let template = &templates[idx as usize];
 
-                            match template.query(payload).await {
+                            match template.query(path, header_map, params).await {
                                 Ok(res) => Ok(TemplateRes::Query(res)),
                                 Err(err) => Err(err),
                             }
@@ -485,7 +486,7 @@ impl App {
 
         router = router
             // bare-bones template field queries
-            .route("/query", put(ops::templates::query))
+            .route("/query/{idx}/{*path}", put(ops::templates::query))
             // action calls
             .route("/invoke", put(ops::invoke))
             // token

@@ -220,8 +220,8 @@ impl Storage {
 
     pub fn get_content_object(
         &self,
-        def_idx: u8,
-        field_idx: u8,
+        def_idx: &u8,
+        field_idx: &u8,
         field_value: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         Ok(Bytes::new())
@@ -385,13 +385,13 @@ impl Storage {
 
     pub fn query_by_index(
         &self,
-        kind: u8,
-        field_idx: u8,
+        kind: &u8,
+        field_idx: &u8,
         value: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
-        let mut index_lookup = vec![kind, field_idx];
+        let mut index_lookup = vec![*kind, *field_idx];
         index_lookup.extend_from_slice(value);
 
         let access = txn.access();

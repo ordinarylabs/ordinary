@@ -139,6 +139,8 @@ pub enum TemplateAuthHeader {
 /// Template configuration for Ordinary Applications.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateConfig {
+    /// Unique index for template.
+    pub idx: u8,
     /// Template's name.
     pub name: String,
     // todo: switch this to an enum of mime types

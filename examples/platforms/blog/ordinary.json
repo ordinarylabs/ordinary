@@ -302,6 +302,7 @@
     },
     "templates": [
         {
+            "idx": 0,
             "name": "home",
             "path": "./templates/index.html",
             "mime": "text/html",
@@ -320,6 +321,7 @@
             ]
         },
         {
+            "idx": 0,
             "name": "signup",
             "path": "./templates/signup.html",
             "mime": "text/html",
@@ -338,6 +340,7 @@
             ]
         },
         {
+            "idx": 0,
             "name": "account",
             "path": "./templates/account.html",
             "mime": "text/html",

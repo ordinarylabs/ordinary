@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{MatchedPath, Request, State};
+use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::IntoResponse;
 use reqwest::header::CONTENT_TYPE;
@@ -73,13 +73,20 @@ pub async fn render(
 }
 
 #[axum::debug_handler]
-pub async fn query(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
-    let idx = body[0];
+pub async fn query(
+    State(state): State<Arc<crate::AppState>>,
+    Path((idx, path)): Path<(u8, String)>,
+    req: Request,
+) -> impl IntoResponse {
+    let params = match req.uri().query() {
+        Some(p) => Some(p.to_string()),
+        None => None,
+    };
 
     let (tx, rx) = oneshot::channel();
 
     if let Err(err) = state.templates_tx.send((
-        TemplateOp::Query(idx, bytes::Bytes::copy_from_slice(&body[..])),
+        TemplateOp::Query(idx, path, req.headers().clone(), params),
         tx,
     )) {
         println!("{err}");
