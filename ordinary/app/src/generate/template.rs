@@ -140,12 +140,12 @@ fn build_content_struct_for_ref(
 
     let (struct_def_fields, struct_instance_fields, additional_struct_defs) =
         match &template_ref.list {
-            Some(name) => build_ref_fields(
+            Some(_) => build_ref_fields(
                 &struct_name,
                 &template_ref.fields,
                 &content_def.fields,
                 idx_chain,
-                &format!("{name}.as_vector()"),
+                &format!("{}.as_vector()", &template_ref.name),
             ),
             None => build_ref_fields(
                 &struct_name,
@@ -168,10 +168,11 @@ fn build_content_struct_for_ref(
 
     let struct_instantiation = match &template_ref.list {
         Some(name) => format!(
-            r#" {}: {}.iter().map(|{name}| {} {{{}
+            r#" {}: {}.iter().map(|{}| {} {{{}
 }}).collect(),"#,
             name,
             base_access,
+            &template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields
         ),

@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use configinator::{ContentDefinition, ModelConfig};
-use notatype::{ContentObject, Kind};
+use notatype::{ContentObject, Kind, json_to_flexbuffer_vec};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
     put,
@@ -176,12 +176,16 @@ impl Storage {
                 let mut keys = vec![];
                 let mut real_fields_map = BTreeMap::new();
 
-                for field in object.fields {
-                    real_fields_map.insert(field.name.clone(), field.value);
+                for field in &object.fields {
+                    real_fields_map.insert(field.name.clone(), &field.value);
                 }
+
+                let mut field_name_map = BTreeMap::new();
 
                 if let Some(content_def) = self.content_defs.get(&object.instance_of) {
                     for field in &content_def.fields {
+                        field_name_map.insert(&field.name, (field.idx, field.kind.clone()));
+
                         if field.indexed.is_some() && field.indexed.unwrap() == true {
                             if let Some(real_field_value) = real_fields_map.get(&field.name) {
                                 match field.kind {
@@ -204,11 +208,38 @@ impl Storage {
                     }
                 }
 
-                // todo: convert object to flexbuffer
-                let content: Vec<u8> = vec![];
+                let mut sorted_fields = object.fields.clone();
+
+                sorted_fields.sort_by(|a, b| {
+                    if let Some((idx1, _)) = field_name_map.get(&a.name) {
+                        if let Some((idx2, _)) = field_name_map.get(&b.name) {
+                            idx1.cmp(&idx2)
+                        } else {
+                            0.cmp(&0)
+                        }
+                    } else {
+                        0.cmp(&0)
+                    }
+                });
+
+                let mut object_builder = flexbuffers::Builder::default();
+                let mut object_vector = object_builder.start_vector();
+
+                for field in sorted_fields {
+                    if let Some((_, kind)) = field_name_map.get(&field.name) {
+                        json_to_flexbuffer_vec(kind, &field.value, &mut object_vector)?;
+                    }
+                }
+
+                object_vector.end_vector();
 
                 for key in keys {
-                    access.put(&self.content_db, &key, &content[..], put::Flags::empty())?;
+                    access.put(
+                        &self.content_db,
+                        &key,
+                        object_builder.view(),
+                        put::Flags::empty(),
+                    )?;
                 }
             }
         }
@@ -224,6 +255,10 @@ impl Storage {
         field_idx: &u8,
         field_value: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        Ok(Bytes::new())
+    }
+
+    pub fn get_content_objects(&self, def_idx: &u8) -> Result<Bytes, Box<dyn std::error::Error>> {
         Ok(Bytes::new())
     }
 

@@ -463,18 +463,36 @@ impl Template {
 
             let segments: Vec<&str> = path.split("/").collect();
 
+            let params_map = match params {
+                Some(params) => {
+                    let mut params_map: BTreeMap<String, String> = BTreeMap::new();
+                    // todo: update params map
+                    Some(params_map)
+                }
+                None => None,
+            };
+
             for (query, query_kind, includes) in queries {
                 let indexed_val = match query_kind {
                     QueryKind::Segment(pos) => {
                         if pos <= &segments.len() {
                             segments[*pos].to_string()
                         } else {
-                            return Err("impossible!".into());
+                            return Err("position out of bounds for route".into());
                         }
                     }
                     QueryKind::Param(name) => {
-                        // todo: handle params
-                        String::new()
+                        if let Some(map) = &params_map {
+                            if let Some(val) = map.get(name) {
+                                val.clone()
+                            } else {
+                                return Err(
+                                    format!("param {name} isn't included in request").into()
+                                );
+                            }
+                        } else {
+                            return Err(format!("param {name} isn't included in request").into());
+                        }
                     }
                     QueryKind::Token(field) => {
                         // todo: handle token fields
@@ -485,7 +503,21 @@ impl Template {
                 match query {
                     Query::Content(def_idx, field_idx, is_list) => {
                         if *is_list {
-                            // todo: handle is list (get list of objects instead)
+                            let content_objs = self.storage.get_content_objects(def_idx)?;
+
+                            let root = flexbuffers::Reader::get_root(&content_objs[..])?;
+
+                            let objects = root.as_vector().iter();
+
+                            let mut object_vector = vec_builder.start_vector();
+
+                            for object in objects {
+                                for include in includes {
+                                    include.marry(&mut object_vector, &object.as_vector());
+                                }
+                            }
+
+                            object_vector.end_vector();
                         } else {
                             let content_obj = self.storage.get_content_object(
                                 def_idx,
