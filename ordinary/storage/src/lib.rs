@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use configinator::{ContentDefinition, ModelConfig};
 use notatype::{ContentObject, Kind, json_to_flexbuffer_vec};
@@ -173,7 +176,7 @@ impl Storage {
             let mut access = txn.access();
 
             for object in objects {
-                let mut keys = vec![];
+                let mut keys = BTreeSet::new();
                 let mut real_fields_map = BTreeMap::new();
 
                 for field in &object.fields {
@@ -194,7 +197,11 @@ impl Storage {
                                             let key = vec![content_def.idx, field.idx]
                                                 .extend_from_slice(value.as_bytes());
 
-                                            keys.push(key);
+                                            if keys.get(&key).is_some() {
+                                                return Err(format!("duplicate index value '{}' for definition '{}' on field '{}'", value, content_def.name, field.name).into());
+                                            }
+
+                                            keys.insert(key);
                                         }
                                     }
                                     _ => {
@@ -203,8 +210,6 @@ impl Storage {
                                 }
                             }
                         }
-
-                        // todo: validate uniqueness as well
                     }
                 }
 
@@ -255,11 +260,51 @@ impl Storage {
         field_idx: &u8,
         field_value: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        Ok(Bytes::new())
+        let mut key = vec![*def_idx, *field_idx];
+        key.extend_from_slice(field_value);
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+
+        let access = txn.access();
+        let result = access.get(&self.content_db, &key)?;
+
+        Ok(Bytes::copy_from_slice(result))
     }
 
     pub fn get_content_objects(&self, def_idx: &u8) -> Result<Bytes, Box<dyn std::error::Error>> {
-        Ok(Bytes::new())
+        let mut objects_builder = flexbuffers::Builder::default();
+        let mut objects_vector = objects_builder.start_vector();
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        let mut object_cursor = txn.cursor(self.content_db.clone())?;
+
+        let (_, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[*def_idx])?;
+
+        let val = flexbuffers::Reader::get_root(v)?;
+        let obj = val.buffer();
+
+        objects_vector.push(obj);
+
+        loop {
+            if let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
+                if &k[0] == def_idx {
+                    let val = flexbuffers::Reader::get_root(v)?;
+                    let obj = val.buffer();
+
+                    objects_vector.push(obj);
+                } else {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+
+        objects_vector.end_vector();
+
+        Ok(Bytes::copy_from_slice(objects_builder.view()))
     }
 
     pub fn put_artifact(
