@@ -103,9 +103,12 @@ impl Include {
                     _ => return Err("cannot have nested fields on non object".into()),
                 }
 
-                for nested_ref_field in nested_ref_fields {
+                let mut fields_clone = nested_ref_fields.clone();
+                fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
+
+                for nested_ref_field in fields_clone {
                     if let Some(nested_field) = nested_field_map.get(&nested_ref_field.name) {
-                        nested.push(Self::build_for_field(nested_field, nested_ref_field)?);
+                        nested.push(Self::build_for_field(nested_field, &nested_ref_field)?);
                     }
                 }
 
