@@ -388,7 +388,7 @@ impl Storage {
         kind: u8,
         field_idx: u8,
         value: &[u8],
-    ) -> Result<QueryResult, Box<dyn std::error::Error>> {
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let mut index_lookup = vec![kind, field_idx];
@@ -397,8 +397,13 @@ impl Storage {
         let access = txn.access();
         let key = access.get::<[u8], [u8]>(&self.index_db, &index_lookup)?;
 
-        // StorageClient::query_req(vec![()])
-        self.query(Bytes::new())
+        // ?? eventually this will need to return all of the child objects
+        // ?? if it has any links. this may be a situation where we accept
+        // ?? a follow-up query is necessary for nested objects? or we just
+        // ?? nest them under into a flexbuffer vector.
+        let item = access.get::<[u8], [u8]>(&self.item_db, key)?;
+
+        Ok(Bytes::copy_from_slice(item))
     }
 
     pub fn query(&self, payload: Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {

@@ -78,14 +78,58 @@ pub struct Template {
     storage: Arc<Storage>,
     action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+
+    /// ref idx, model/def idx, model/def field idx
+    queries: Option<Vec<(u8, u8, u8, ModelOrContent, QueryKind)>>,
 }
 
-/// Values get plugged in at runtime.
-enum BindingQuery {
-    /// model_idx, field_idx
-    Model(u8, u8),
-    /// def_idx, field_idx
-    Content(u8, u8),
+#[derive(Clone)]
+enum QueryKind {
+    /// path position,
+    Segment(usize),
+    /// param name
+    Param(String),
+    /// token field idx
+    Token(u8),
+}
+
+#[derive(Clone)]
+enum Include {
+    Field(u8),
+    Fields(
+        u8,
+        // must be sorted
+        Vec<Include>,
+    ),
+}
+
+fn process_include(
+    include: &Include,
+    builder: &mut flexbuffers::VectorBuilder,
+    reader: &flexbuffers::VectorReader<&[u8]>,
+) {
+    match include {
+        Include::Field(idx) => {
+            let val = reader.idx(*idx as usize).buffer();
+            builder.push(val);
+        }
+        Include::Fields(idx, fields) => {
+            let mut nested = builder.start_vector();
+            let reader = reader.idx(*idx as usize).as_vector();
+
+            for field in fields {
+                process_include(field, &mut nested, &reader);
+            }
+
+            nested.end_vector();
+        }
+    }
+}
+
+#[derive(Clone)]
+enum ModelOrContent {
+    Model(Include),
+    Content(Include),
 }
 
 impl Template {
@@ -110,12 +154,7 @@ impl Template {
 
         // todo: pre-build queries based on bindings
 
-        // path_position, ref_idx, query
-        let segment_queries: Vec<(usize, u8, BindingQuery)> = vec![];
-        // param_name, ref_idx, query
-        let param_queries: Vec<(String, u8, BindingQuery)> = vec![];
-        // token_field_idx, ref_idx, query
-        let token_queries: Vec<(u8, u8, BindingQuery)> = vec![];
+        let mut queries = vec![];
 
         if let Some(content_refs) = &config.content {
             for content_ref in content_refs {
@@ -182,11 +221,64 @@ impl Template {
             storage,
             action_tx,
             integration_tx,
+
+            queries: if queries.len() > 0 {
+                // todo: sort based on ref_idx
+                Some(queries)
+            } else {
+                None
+            },
         })
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff
     pub async fn query(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        if self.config.auth.is_some() {
+            // todo: check token
+        }
+
+        if let Some(queries) = &self.queries {
+            let mut builder = flexbuffers::Builder::default();
+            let mut vec_builder = builder.start_vector();
+
+            // ?? already sorted by ref idx
+            for (ref_idx, mod_def_idx, field_idx, mod_or_con, _) in queries {
+                match mod_or_con {
+                    ModelOrContent::Model(include) => {
+                        // todo: use the real indexed value retrieved from the query
+                        let indexed_val = [0u8];
+
+                        let model_item = self.storage.query_by_index(
+                            *mod_def_idx,
+                            *field_idx,
+                            &indexed_val[..],
+                        )?;
+
+                        let root = flexbuffers::Reader::get_root(&model_item[..])?;
+
+                        process_include(include, &mut vec_builder, &root.as_vector());
+                    }
+                    ModelOrContent::Content(include) => {
+                        // todo: use the real field value retrieved from the query
+                        let field_val = [0u8];
+
+                        let content_obj = self.storage.get_content_object(
+                            *mod_def_idx,
+                            *field_idx,
+                            &field_val[..],
+                        )?;
+
+                        let root = flexbuffers::Reader::get_root(&content_obj[..])?;
+
+                        process_include(include, &mut vec_builder, &root.as_vector());
+                    }
+                }
+            }
+
+            vec_builder.end_vector();
+
+            return Ok(Bytes::copy_from_slice(builder.view()));
+        }
         // loop through all the content requests
         // loop through all the model requests
 
