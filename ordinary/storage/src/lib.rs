@@ -145,7 +145,6 @@ impl Storage {
         let mut content_def_map = BTreeMap::new();
 
         for def in content_defs {
-            println!("{:?}", def);
             content_def_map.insert(def.name.clone(), def);
         }
 
@@ -174,9 +173,6 @@ impl Storage {
         &self,
         objects: Vec<ContentObject>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        println!("{:?}", objects);
-        println!("{:?}", self.content_defs);
-
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -198,8 +194,6 @@ impl Storage {
 
                         if field.indexed.is_some() && field.indexed.unwrap() == true {
                             if let Some(real_field_value) = real_fields_map.get(&field.name) {
-                                println!("real val {real_field_value}");
-
                                 match field.kind {
                                     Kind::String => {
                                         if let Some(value) = real_field_value.as_str() {

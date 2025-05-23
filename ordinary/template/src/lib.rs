@@ -172,7 +172,6 @@ impl Include {
             Include::Field(idx, kind) => match kind {
                 Kind::String => {
                     let val = reader.idx(*idx as usize).as_str();
-                    println!("good up to here: {val}");
                     builder.push(val);
                 }
                 _ => {}
@@ -266,7 +265,7 @@ impl Template {
 
                     let include_fields = Include::build_for_content(&content_def, &content_ref)?;
 
-                    if content_ref.list.is_some() {
+                    if content_ref.all.is_some() {
                         queries.push((
                             content_ref.idx,
                             Query::ContentMulti(content_def.idx),
@@ -508,8 +507,6 @@ impl Template {
                     }
                     QueryKind::None => "none".into(),
                 };
-
-                println!("indexed_val: {indexed_val}");
 
                 match query {
                     Query::Content(def_idx, field_idx) => {

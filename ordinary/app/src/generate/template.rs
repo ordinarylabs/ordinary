@@ -139,7 +139,7 @@ fn build_content_struct_for_ref(
     );
 
     let (struct_def_fields, struct_instance_fields, additional_struct_defs) =
-        match &template_ref.list {
+        match &template_ref.all {
             Some(_) => build_ref_fields(
                 &struct_name,
                 &template_ref.fields,
@@ -166,7 +166,7 @@ fn build_content_struct_for_ref(
         struct_name, struct_def_fields,
     );
 
-    let struct_instantiation = match &template_ref.list {
+    let struct_instantiation = match &template_ref.all {
         Some(name) => format!(
             r#" {}: {}.iter().map(|{}| {} {{{}
 }}).collect(),"#,
@@ -277,7 +277,7 @@ pub fn generate_template_renderers(
             let idx_chain = vec![];
             let base_access = format!("root.as_vector().idx({}).as_vector()", content_ref.idx);
 
-            if let Some(name) = &content_ref.list {
+            if let Some(name) = &content_ref.all {
                 // todo: handle content_ref list and you'll need to fix the way you do index chain
             }
 
@@ -294,7 +294,7 @@ pub fn generate_template_renderers(
                 content_ref_instantiations =
                     format!("{}\n{}", content_ref_instantiations, struct_instantiation);
 
-                if let Some(name) = &content_ref.list {
+                if let Some(name) = &content_ref.all {
                     base_struct_def =
                         format!("{}\n {}: Vec<{}<'a>>", base_struct_def, name, struct_name);
                 } else {

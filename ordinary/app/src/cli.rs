@@ -29,7 +29,14 @@ enum Commands {
         project: String,
     },
     /// run a standalone app
-    Run {
+    Preview {
+        /// project path
+        project: String,
+    },
+    /// generate static files for a project
+    ///
+    /// note: must be run while the preview server is running
+    Generate {
         /// project path
         project: String,
     },
@@ -42,7 +49,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match &cli.command {
         Commands::New { name, domain } => cmd::new(name, domain)?,
         Commands::Build { project } => cmd::build(project)?,
-        Commands::Run { project } => cmd::run(project).await?,
+        Commands::Preview { project } => cmd::preview(project).await?,
+        Commands::Generate { project } => cmd::generate(project).await?,
     };
 
     Ok(())

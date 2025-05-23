@@ -27,7 +27,14 @@ enum Commands {
         project: String,
     },
     /// run a standalone app
-    Run {
+    Preview {
+        /// project path
+        project: String,
+    },
+    /// generate the static template files
+    ///
+    /// note: preview server must also be running
+    Generate {
         /// project path
         project: String,
     },
@@ -207,7 +214,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // commands for creating and running projects locally
         Commands::New { name, domain } => skyhook::cmd::new(name, domain)?,
         Commands::Build { project } => skyhook::cmd::build(project)?,
-        Commands::Run { project } => skyhook::cmd::run(project).await?,
+        Commands::Preview { project } => skyhook::cmd::preview(project).await?,
+        Commands::Generate { project } => skyhook::cmd::generate(project).await?,
 
         // operations for setting up a deployment server
         Commands::Init {

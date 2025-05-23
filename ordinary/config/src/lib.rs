@@ -123,7 +123,7 @@ pub struct TemplateRef {
     /// for requesting multiple top-level items
     ///
     /// note: only supported for content. models use relationships.
-    pub list: Option<String>,
+    pub all: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]

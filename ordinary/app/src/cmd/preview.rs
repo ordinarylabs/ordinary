@@ -1,13 +1,12 @@
-use std::{path::Path, sync::Arc};
+use std::{fs::read_to_string, path::Path, sync::Arc};
 
 use crate::{App, AppConfig};
 use tokio::net::TcpListener;
 
-pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
-    std::env::set_current_dir(path)?;
 
-    let config_str = std::fs::read_to_string("./ordinary.json")?;
+    let config_str = std::fs::read_to_string(path.join("./ordinary.json"))?;
 
     let config: AppConfig = serde_json::from_str(&config_str).unwrap();
     let name = config.domain.clone();
@@ -15,6 +14,15 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let app = Arc::new(App::new(config.clone())?);
 
     let app_clone = app.clone();
+
+    if let Some(content) = config.content {
+        let content_path = Path::new(&content.file_path);
+        let objects_json = read_to_string(path.join(content_path))?;
+
+        let objects: Vec<notatype::ContentObject> = serde_json::from_str(&objects_json)?;
+
+        app.update_content(objects)?;
+    }
 
     if let Some(assets) = config.assets {
         let parent_path = Path::new(&assets.dir_path);
@@ -34,8 +42,8 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         })?;
     }
 
-    let client_js = std::fs::read("./.ordinary/gen/client/wasm/client.js")?;
-    let client_wasm = std::fs::read("./.ordinary/gen/client/wasm/client_bg.wasm")?;
+    let client_js = std::fs::read(path.join("./.ordinary/gen/client/wasm/client.js"))?;
+    let client_wasm = std::fs::read(path.join("./.ordinary/gen/client/wasm/client_bg.wasm"))?;
 
     app_clone.put_asset("wasm/client.js", &client_js)?;
     app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
@@ -44,8 +52,9 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         // todo: this should be based on an idx property
         for (i, config) in actions.iter().enumerate() {
             if i <= 255 {
-                let path =
-                    Path::new(&config.dir_path).join("target/wasm32-wasip1/release/action.wasm");
+                let path = path
+                    .join(&config.dir_path)
+                    .join("target/wasm32-wasip1/release/action.wasm");
                 let action_bytes = std::fs::read(path)?;
 
                 app_clone.put_artifact(i as u8, stewball::ArtifactKind::Action, &action_bytes)?;
@@ -57,7 +66,8 @@ pub async fn run(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         // todo: this should be based on an idx property
         for (i, config) in templates.iter().enumerate() {
             if i <= 255 {
-                let path = Path::new(&format!("./.ordinary/gen/server/{}", &config.name))
+                let path = path
+                    .join(&format!("./.ordinary/gen/server/{}", &config.name))
                     .join("target/wasm32-wasip1/release/template.wasm");
                 let template_bytes = std::fs::read(path)?;
 

@@ -39,7 +39,7 @@
                 {
                     "idx": 0,
                     "name": "post",
-                    "list": "posts",
+                    "all": "posts",
                     "fields": [
                         {
                             "idx": 0,
@@ -58,7 +58,7 @@
             "name": "post",
             "path": "./templates/post.html",
             "mime": "text/html",
-            "route": "/{slug}",
+            "route": "/posts/{slug}",
             "cache": "Static",
             "content": [
                 {

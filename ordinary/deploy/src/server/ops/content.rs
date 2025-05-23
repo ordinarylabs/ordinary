@@ -3,7 +3,6 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use axum::Json;
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use notatype::ContentObject;
 
