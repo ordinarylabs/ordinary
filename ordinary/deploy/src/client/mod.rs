@@ -158,14 +158,14 @@ impl AdminClient {
         proj_path: &str,
         asset_path: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        println!("starting 'write'...");
-
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(assets) = config.assets {
+            println!("starting 'write'...");
+
             let path = Path::new(proj_path).join(assets.dir_path).join(asset_path);
 
             let content = std::fs::read(path)?;
@@ -197,8 +197,6 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        println!("starting 'write_all'...");
-
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -207,6 +205,8 @@ impl AdminClient {
         let paths: Arc<Mutex<Vec<(String, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
         if let Some(assets) = config.assets {
+            println!("starting 'write_all'...");
+
             println!("gathering asset paths from {}...", assets.dir_path);
 
             let parent_path = Path::new(proj_path).join(assets.dir_path);
@@ -300,14 +300,14 @@ impl AdminClient {
         proj_path: &str,
         template_name: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        println!("starting 'upload'...");
-
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
+            println!("starting 'upload'...");
+
             let access_token = Self::get_access(domain).await?;
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
@@ -349,14 +349,14 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        println!("starting 'upload_all'...");
-
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
+            println!("starting 'upload_all'...");
+
             let access_token = Self::get_access(domain).await?;
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
@@ -398,14 +398,14 @@ impl AdminClient {
         proj_path: &str,
         action_name: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        println!("starting 'install'...");
-
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
+            println!("starting 'install'...");
+
             let access_token = Self::get_access(domain).await?;
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
@@ -450,14 +450,14 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        println!("starting 'install_all'...");
-
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
+            println!("starting 'install_all'...");
+
             let access_token = Self::get_access(domain).await?;
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
@@ -488,6 +488,39 @@ impl AdminClient {
 
             println!("all actions successfully installed.");
         }
+
+        Ok(())
+    }
+
+    pub async fn update(domain: &str, proj_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+        println!("starting 'update'...");
+
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
+
+        let config: AppConfig = serde_json::from_str(&config_json)?;
+
+        if let Some(content) = config.content {
+            let content_path = Path::new(proj_path).join(content.file_path);
+            let content_json = read_to_string(content_path)?;
+
+            // todo: do validations down here too, to limit the work the server has to do
+
+            let access_token = Self::get_access(domain).await?;
+            let client = reqwest::Client::new();
+
+            println!("updating content on deployment server...");
+            client
+                .put(format!("{domain}/content_update/{}", config.domain))
+                .body(content_json)
+                .header("authorization", b64.encode(&access_token))
+                .send()
+                .await?
+                .bytes()
+                .await?;
+        }
+
+        println!("content updated.");
 
         Ok(())
     }

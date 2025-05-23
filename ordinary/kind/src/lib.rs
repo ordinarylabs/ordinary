@@ -15,7 +15,7 @@ pub enum ActionRes {
 }
 
 /// Struct representation of a field in the `content.json`
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentField {
     /// field name
     pub name: String,
@@ -25,7 +25,7 @@ pub struct ContentField {
 }
 
 /// Struct representation of an object in the `content.json`
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentObject {
     /// specifies which content definition the object should
     /// be validated against.

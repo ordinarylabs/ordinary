@@ -116,8 +116,6 @@ impl Auth {
 
         let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
-        println!("in auth {:?}", totp_mfa_secret);
-
         let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
@@ -238,8 +236,6 @@ impl Auth {
                 std::str::from_utf8(&username)?.to_string(),
             )?
             .get_url();
-
-            println!("in auth {}", url);
 
             let mfa_code = TOTP::new(
                 // !! choosing to be fine with SHA1 for now

@@ -123,6 +123,17 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
     Ok(())
 }
 
+// content
+#[tauri::command]
+async fn update(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::update("http://localhost:8080", proj_path).await {
+        Ok(_) => {}
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
+}
+
 #[tauri::command]
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
@@ -210,6 +221,7 @@ pub fn run() {
             upload_all,
             install,
             install_all,
+            update,
             get_config,
             get_assets_paths,
             get_file_as_string,

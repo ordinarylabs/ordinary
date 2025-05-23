@@ -71,7 +71,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 
 #[derive(Clone)]
 enum Include {
-    Field(u8),
+    Field(u8, Kind),
     Fields(u8, Vec<Include>),
 }
 
@@ -111,7 +111,7 @@ impl Include {
 
                 Ok(Include::Fields(field_idx, nested))
             }
-            None => Ok(Include::Field(field_idx)),
+            None => Ok(Include::Field(field_idx, field.kind.clone())),
         }
     }
 
@@ -169,10 +169,14 @@ impl Include {
         reader: &flexbuffers::VectorReader<&[u8]>,
     ) {
         match self {
-            Include::Field(idx) => {
-                let val = reader.idx(*idx as usize).buffer();
-                builder.push(val);
-            }
+            Include::Field(idx, kind) => match kind {
+                Kind::String => {
+                    let val = reader.idx(*idx as usize).as_str();
+                    println!("good up to here: {val}");
+                    builder.push(val);
+                }
+                _ => {}
+            },
             Include::Fields(idx, fields) => {
                 let mut nested = builder.start_vector();
                 let reader = reader.idx(*idx as usize).as_vector();
@@ -500,6 +504,8 @@ impl Template {
                     }
                 };
 
+                println!("indexed_val: {indexed_val}");
+
                 match query {
                     Query::Content(def_idx, field_idx, is_list) => {
                         if *is_list {
@@ -512,9 +518,13 @@ impl Template {
                             let mut object_vector = vec_builder.start_vector();
 
                             for object in objects {
+                                let mut fields_builder = object_vector.start_vector();
+
                                 for include in includes {
-                                    include.marry(&mut object_vector, &object.as_vector());
+                                    include.marry(&mut fields_builder, &object.as_vector());
                                 }
+
+                                fields_builder.end_vector();
                             }
 
                             object_vector.end_vector();
@@ -527,9 +537,13 @@ impl Template {
 
                             let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
+                            let mut fields_builder = vec_builder.start_vector();
+
                             for include in includes {
-                                include.marry(&mut vec_builder, &root.as_vector());
+                                include.marry(&mut fields_builder, &root.as_vector());
                             }
+
+                            fields_builder.end_vector();
                         }
                     }
                     Query::Model(model_kind, field_idx) => {
@@ -541,9 +555,13 @@ impl Template {
 
                         let root = flexbuffers::Reader::get_root(&model_item[..])?;
 
+                        let mut fields_builder = vec_builder.start_vector();
+
                         for include in includes {
-                            include.marry(&mut vec_builder, &root.as_vector());
+                            include.marry(&mut fields_builder, &root.as_vector());
                         }
+
+                        fields_builder.end_vector();
                     }
                 }
             }

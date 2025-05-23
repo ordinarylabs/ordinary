@@ -1,7 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog';
 
 import { getSetProjPath, getSetView } from './state';
-import { build, deploy, getConfig, installAll, login, uploadAll, writeAll } from './bridge';
+import { build, deploy, getConfig, installAll, login, update, uploadAll, writeAll } from './bridge';
 
 import { initTemplates, initActions, initAssets, initModels } from './views';
 import { initContent } from './views/content';
@@ -79,6 +79,7 @@ async function selectProject(projPath: string) {
   domainEl.textContent = config.domain;
 
   const port = await deploy(projPath);
+  await update(projPath);
 
   // initialize editor pages
   await initAssets(config);

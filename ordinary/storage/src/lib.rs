@@ -103,6 +103,9 @@ impl Storage {
         encryption_key: [u8; 32],
         env: Arc<Environment>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        // ?? should probably have an "item_db" and a "child_db"
+        // !! item_db has 16 byte UUID keys, child_db has 33 byte
+        // !! (parent_uuid + rel_idx + self_uuid) key
         let item_db = Arc::new(Database::open(
             env.clone(),
             Some("item"),
@@ -142,6 +145,7 @@ impl Storage {
         let mut content_def_map = BTreeMap::new();
 
         for def in content_defs {
+            println!("{:?}", def);
             content_def_map.insert(def.name.clone(), def);
         }
 
@@ -170,6 +174,9 @@ impl Storage {
         &self,
         objects: Vec<ContentObject>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        println!("{:?}", objects);
+        println!("{:?}", self.content_defs);
+
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -191,11 +198,13 @@ impl Storage {
 
                         if field.indexed.is_some() && field.indexed.unwrap() == true {
                             if let Some(real_field_value) = real_fields_map.get(&field.name) {
+                                println!("real val {real_field_value}");
+
                                 match field.kind {
                                     Kind::String => {
                                         if let Some(value) = real_field_value.as_str() {
-                                            let key = vec![content_def.idx, field.idx]
-                                                .extend_from_slice(value.as_bytes());
+                                            let mut key = vec![content_def.idx, field.idx];
+                                            key.extend_from_slice(value.as_bytes());
 
                                             if keys.get(&key).is_some() {
                                                 return Err(format!("duplicate index value '{}' for definition '{}' on field '{}'", value, content_def.name, field.name).into());

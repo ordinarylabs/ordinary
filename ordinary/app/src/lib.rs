@@ -17,6 +17,7 @@ use bytes::Bytes;
 use cbwaw::Auth;
 use cbwaw::{DefaultCipherSuite, OsRng, ServerSetup};
 use gobetween::Integration;
+use ops::assets::get_asset_to_res;
 use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
@@ -121,8 +122,16 @@ impl App {
         };
 
         let storage = Arc::new(stewball::Storage::new(
-            vec![],
-            vec![],
+            if let Some(models) = &config.models {
+                models.clone()
+            } else {
+                vec![]
+            },
+            if let Some(content) = &config.content {
+                content.definitions.clone()
+            } else {
+                vec![]
+            },
             [0u8; 32], // todo: replace
             env.clone(),
         )?);
@@ -486,6 +495,12 @@ impl App {
         let mut router = Router::new();
 
         router = router
+            .route(
+                "/favicon.ico",
+                get(|State(state): State<Arc<AppState>>| async {
+                    get_asset_to_res(state, "favicon.ico".into())
+                }),
+            )
             // bare-bones template data queries
             .route("/query/{idx}/{*path}", get(ops::templates::query))
             // action calls

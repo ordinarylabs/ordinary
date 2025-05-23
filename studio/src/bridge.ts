@@ -42,6 +42,10 @@ export async function installAll(projPath: string): Promise<void> {
     await invoke('install_all', { projPath });
 }
 
+export async function update(projPath: string): Promise<void> {
+    await invoke('update', { projPath });
+}
+
 export async function getAssetPaths(projPath: string, assetsDirPath: string): Promise<string> {
     return await invoke('get_assets_paths', { projPath, assetsDirPath });
 }

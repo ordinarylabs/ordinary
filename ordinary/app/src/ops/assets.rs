@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use std::sync::Arc;
 
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
@@ -10,15 +10,11 @@ use axum::response::IntoResponse;
 pub async fn get(
     State(state): State<Arc<crate::AppState>>,
     Path(path): Path<String>,
-    req: Request,
 ) -> impl IntoResponse {
-    let headers = req.headers();
-    // do stuff with headers?
+    get_asset_to_res(state, path)
+}
 
-    if let Some(query) = req.uri().query() {
-        // do stuff with query?
-    }
-
+pub fn get_asset_to_res(state: Arc<crate::AppState>, path: String) -> impl IntoResponse {
     if let Ok(asset) = state.storage.get_asset(&path) {
         if let Ok(reader) = flexbuffers::Reader::get_root(&asset[..]) {
             if let Ok(crate::Asset(mime, content)) = crate::Asset::deserialize(reader) {

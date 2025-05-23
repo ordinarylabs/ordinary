@@ -93,22 +93,38 @@ enum Commands {
     Install {
         domain: String,
 
+        /// App path
         app: String,
+        /// action name
         action: String,
     },
     /// upload a template to an app
     Upload {
+        /// deployment server
         domain: String,
 
+        /// App path
         app: String,
+        /// template name
         template: String,
     },
     /// write an asset to an app
     Write {
+        /// deployment server
         domain: String,
 
+        /// App path
         app: String,
+        /// Asset path relative to app
         asset: String,
+    },
+    /// update the content
+    Update {
+        /// deployment server
+        domain: String,
+
+        /// App path
+        app: String,
     },
 }
 
@@ -276,6 +292,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Write { domain, app, asset } => {
             AdminClient::write(domain, app, asset).await?;
+        }
+        Commands::Update { domain, app } => {
+            AdminClient::update(domain, app).await?;
         }
     };
 

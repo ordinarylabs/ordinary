@@ -14,21 +14,30 @@ pub async fn update(
     State(state): State<Arc<crate::server::ServerState>>,
     Path(domain): Path<String>,
     headers: HeaderMap,
-    body: Json<Vec<ContentObject>>,
+    body: String,
 ) -> impl IntoResponse {
+    println!("{body}");
+
     if let Some(access_token) = headers.get("authorization") {
         if let Ok(access_token) = b64.decode(access_token) {
             println!("{:?}", access_token);
         }
     }
 
-    let apps = state.apps.lock();
+    match serde_json::from_str::<Vec<ContentObject>>(&body) {
+        Ok(objects) => {
+            let apps = state.apps.lock();
 
-    if let Some((_, _, app)) = apps.get(&domain) {
-        if let Err(err) = app.update_content(body.0) {
+            if let Some((_, _, app)) = apps.get(&domain) {
+                if let Err(err) = app.update_content(objects) {
+                    println!("{err}");
+                } else {
+                    return (StatusCode::OK, Bytes::new());
+                }
+            }
+        }
+        Err(err) => {
             println!("{err}");
-        } else {
-            return (StatusCode::OK, Bytes::new());
         }
     }
 
