@@ -291,18 +291,12 @@ impl Storage {
 
         let (_, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[*def_idx])?;
 
-        let val = flexbuffers::Reader::get_root(v)?;
-        let obj = val.buffer();
-
-        objects_vector.push(obj);
+        objects_vector.push(v);
 
         loop {
             if let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
                 if &k[0] == def_idx {
-                    let val = flexbuffers::Reader::get_root(v)?;
-                    let obj = val.buffer();
-
-                    objects_vector.push(obj);
+                    objects_vector.push(v);
                 } else {
                     break;
                 }

@@ -199,6 +199,8 @@ enum QueryKind {
     Param(String),
     /// token field idx
     Token(u8),
+    ///
+    None,
 }
 
 #[derive(Clone)]
@@ -206,7 +208,10 @@ enum Query {
     /// model kind, field idx
     Model(u8, u8),
     /// def idx, field idx, is multi
-    Content(u8, u8, bool),
+    Content(u8, u8),
+
+    /// def idx
+    ContentMulti(u8),
 }
 
 #[derive(Clone)]
@@ -261,7 +266,14 @@ impl Template {
 
                     let include_fields = Include::build_for_content(&content_def, &content_ref)?;
 
-                    let is_list = content_ref.list.is_some();
+                    if content_ref.list.is_some() {
+                        queries.push((
+                            content_ref.idx,
+                            Query::ContentMulti(content_def.idx),
+                            QueryKind::None,
+                            include_fields.clone(),
+                        ));
+                    }
 
                     for ref_field in &content_ref.fields {
                         if let Some(def_field) = def_fields_map.get(&ref_field.name) {
@@ -278,12 +290,8 @@ impl Template {
 
                                         if let Some(path_pos) = path_pos {
                                             queries.push((
-                                                ref_field.idx,
-                                                Query::Content(
-                                                    content_def.idx,
-                                                    def_field.idx,
-                                                    is_list,
-                                                ),
+                                                content_ref.idx,
+                                                Query::Content(content_def.idx, def_field.idx),
                                                 QueryKind::Segment(path_pos),
                                                 include_fields.clone(),
                                             ));
@@ -293,8 +301,8 @@ impl Template {
                                     }
                                     TemplateRefFieldBind::Param { name } => {
                                         queries.push((
-                                            ref_field.idx,
-                                            Query::Content(content_def.idx, def_field.idx, is_list),
+                                            content_ref.idx,
+                                            Query::Content(content_def.idx, def_field.idx),
                                             QueryKind::Param(name.clone()),
                                             include_fields.clone(),
                                         ));
@@ -310,12 +318,8 @@ impl Template {
 
                                         if let Some(idx) = auth_field_idx {
                                             queries.push((
-                                                ref_field.idx,
-                                                Query::Content(
-                                                    content_def.idx,
-                                                    def_field.idx,
-                                                    is_list,
-                                                ),
+                                                content_ref.idx,
+                                                Query::Content(content_def.idx, def_field.idx),
                                                 QueryKind::Token(idx),
                                                 include_fields.clone(),
                                             ));
@@ -360,7 +364,7 @@ impl Template {
 
                                         if let Some(path_pos) = path_pos {
                                             queries.push((
-                                                ref_field.idx,
+                                                model_ref.idx,
                                                 Query::Model(model_config.idx, config_field.idx),
                                                 QueryKind::Segment(path_pos),
                                                 include_fields.clone(),
@@ -371,7 +375,7 @@ impl Template {
                                     }
                                     TemplateRefFieldBind::Param { name } => {
                                         queries.push((
-                                            ref_field.idx,
+                                            model_ref.idx,
                                             Query::Model(model_config.idx, config_field.idx),
                                             QueryKind::Param(name.clone()),
                                             include_fields.clone(),
@@ -388,7 +392,7 @@ impl Template {
 
                                         if let Some(idx) = auth_field_idx {
                                             queries.push((
-                                                ref_field.idx,
+                                                model_ref.idx,
                                                 Query::Model(model_config.idx, config_field.idx),
                                                 QueryKind::Token(idx),
                                                 include_fields.clone(),
@@ -502,49 +506,57 @@ impl Template {
                         // todo: handle token fields
                         String::new()
                     }
+                    QueryKind::None => "none".into(),
                 };
 
                 println!("indexed_val: {indexed_val}");
 
                 match query {
-                    Query::Content(def_idx, field_idx, is_list) => {
-                        if *is_list {
-                            let content_objs = self.storage.get_content_objects(def_idx)?;
+                    Query::Content(def_idx, field_idx) => {
+                        let content_obj = self.storage.get_content_object(
+                            def_idx,
+                            field_idx,
+                            indexed_val.as_bytes(),
+                        )?;
 
-                            let root = flexbuffers::Reader::get_root(&content_objs[..])?;
+                        let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
-                            let objects = root.as_vector().iter();
+                        let mut fields_builder = vec_builder.start_vector();
 
-                            let mut object_vector = vec_builder.start_vector();
+                        for include in includes {
+                            include.marry(&mut fields_builder, &root.as_vector());
+                        }
 
-                            for object in objects {
-                                let mut fields_builder = object_vector.start_vector();
+                        fields_builder.end_vector();
+                    }
+                    Query::ContentMulti(def_idx) => {
+                        let content_objs = self.storage.get_content_objects(def_idx)?;
 
-                                for include in includes {
-                                    include.marry(&mut fields_builder, &object.as_vector());
-                                }
+                        let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 
-                                fields_builder.end_vector();
-                            }
+                        let objects = root.as_vector().iter();
 
-                            object_vector.end_vector();
-                        } else {
-                            let content_obj = self.storage.get_content_object(
-                                def_idx,
-                                field_idx,
-                                indexed_val.as_bytes(),
-                            )?;
+                        let mut object_vector = vec_builder.start_vector();
 
-                            let root = flexbuffers::Reader::get_root(&content_obj[..])?;
+                        for object in objects {
+                            let obj_bytes = object
+                                .as_vector()
+                                .iter()
+                                .map(|v| v.as_u8())
+                                .collect::<Vec<u8>>();
 
-                            let mut fields_builder = vec_builder.start_vector();
+                            let object = flexbuffers::Reader::get_root(&obj_bytes[..])?;
+
+                            let mut fields_builder = object_vector.start_vector();
 
                             for include in includes {
-                                include.marry(&mut fields_builder, &root.as_vector());
+                                include.marry(&mut fields_builder, &object.as_vector());
                             }
 
                             fields_builder.end_vector();
                         }
+
+                        object_vector.end_vector();
                     }
                     Query::Model(model_kind, field_idx) => {
                         let model_item = self.storage.query_by_index(
