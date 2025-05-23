@@ -707,7 +707,7 @@ dependencies = [
 
 [[package]]
 name = "cbwaw"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "blake2",
@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "configinator"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "notatype",
  "serde",
@@ -2213,7 +2213,7 @@ checksum = "a8d1add55171497b4705a648c6b583acafb01d58050a51727785f0b2c8e0a2b2"
 
 [[package]]
 name = "gobetween"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "configinator",
@@ -3278,7 +3278,7 @@ checksum = "72ef4a56884ca558e5ddb05a1d1e7e1bfd9a68d9ed024c21704cc98872dae1bb"
 
 [[package]]
 name = "notatype"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "bytes",
  "flexbuffers",
@@ -3684,7 +3684,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4966,7 +4966,7 @@ checksum = "56199f7ddabf13fe5074ce809e7d3f42b42ae711800501b5b16ea82ad029c39d"
 
 [[package]]
 name = "skyhook"
-version = "0.0.4"
+version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
@@ -5093,7 +5093,7 @@ checksum = "a8f112729512f8e442d81f95a8a7ddf2b7c6b8a1a6f509a95864142b30cab2d3"
 
 [[package]]
 name = "startmeup"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "bytes",
  "configinator",
@@ -5118,7 +5118,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stencilr"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5138,7 +5138,7 @@ dependencies = [
 
 [[package]]
 name = "stewball"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "cbwaw",

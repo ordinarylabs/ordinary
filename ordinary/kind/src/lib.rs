@@ -131,16 +131,19 @@ pub enum Kind {
     /// universal unique identifiers. 16 bytes
     /// or 36 characters.
     Uuid,
+    // todo: Date,
     /// array of bytes.
     Blob,
     /// text/string/characters.
     String,
+    // todo: Json,
+    // todo: Markdown,
     /// array of values.
     List {
         /// the type for the values stored in the list.
         kind: Box<Kind>,
     },
-    // Enum { name: String, opts: Vec<String> },
+    // todo: Enum { name: String, opts: Vec<String> },
     /// complex kind with its own name and subfields.
     Object {
         /// the object definition's name.

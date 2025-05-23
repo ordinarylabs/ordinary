@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+<channel>
+    <title>{{ globals.site_name }}</title>
+    <description>This is a mundane destination, where I update stuff about stuff.</description>
+    <image>
+        <url>https://{{ globals.domain }}/assets/numbers.png</url>
+        <title>Lots of numbers.</title>
+        <link>https://{{ globals.domain }}</link>
+    </image>
+    <link>https://{{ globals.domain }}/index.html</link>
+    <copyright>{{ globals.year }} {{ globals.owner_name }} All rights reserved</copyright>
+
+    <lastBuildDate>TODO</lastBuildDate>
+    <pubDate>TODO</pubDate>
+    
+    <managingEditor>{{ globals.owner_name }}</managingEditor>
+
+    {% for post in content.posts %}
+        <item>
+            <title>{{ post.title }}</title>
+            <author>{{ globals.owner_email }}</author>
+            {% for category in post.categories %}
+                <category>{{ category }}}</category>
+            {% endfor %}
+            <description>{{ post.description }}</description>
+            <link>https://{{ globals.domain }}/posts/{{ post.slug }}</link>
+            <pubDate>{{ post.date }}</pubDate>
+        </item>
+    {% endfor %}
+</channel>
+</rss>

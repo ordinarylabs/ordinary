@@ -1,5 +1,35 @@
 {
     "domain": "simple.blog",
+    "assets": {
+        "dir_path": "./assets"
+    },
+    "globals": [
+        {
+            "name": "domain",
+            "kind": "String",
+            "value": "simple.blog"
+        },
+        {
+            "name": "year",
+            "kind": "String",
+            "value": "2025"
+        },
+        {
+            "name": "site_name",
+            "kind": "String",
+            "value": "Simple Blog"
+        },
+        {
+            "name": "owner_name",
+            "kind": "String",
+            "value": "Alice Bob"
+        },
+        {
+            "name": "owner_email",
+            "kind": "String",
+            "value": "alice.bob@example.com"
+        }
+    ],
     "content": {
         "file_path": "./content.json",
         "definitions": [
@@ -21,6 +51,25 @@
                     {
                         "idx": 2,
                         "name": "body",
+                        "kind": "String"
+                    },
+                    {
+                        "idx": 3,
+                        "name": "categories",
+                        "kind": {
+                            "List": {
+                                "kind": "String"
+                            }
+                        }
+                    },
+                    {
+                        "idx": 4,
+                        "name": "date",
+                        "kind": "U64"
+                    },
+                    {
+                        "idx": 5,
+                        "name": "description",
                         "kind": "String"
                     }
                 ]
@@ -81,6 +130,50 @@
                         {
                             "idx": 2,
                             "name": "body"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "idx": 2,
+            "name": "feed",
+            "path": "./templates/rss.xml",
+            "mime": "text/xml",
+            "route": "/feed",
+            "cache": "Static",
+            "globals": [
+                "domain",
+                "year",
+                "site_name",
+                "owner_name",
+                "owner_email"
+            ],
+            "content": [
+                {
+                    "idx": 0,
+                    "name": "post",
+                    "all": "posts",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "slug"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "title"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "description"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "categories"
+                        },
+                        {
+                            "idx": 4,
+                            "name": "date"
                         }
                     ]
                 }

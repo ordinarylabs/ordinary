@@ -13,6 +13,20 @@
             {
                 "name": "body",
                 "value": "Hello from post 1!"
+            },
+            {
+                "name": "categories",
+                "value": [
+                    "thing"
+                ]
+            },
+            {
+                "name": "date",
+                "value": 123
+            },
+            {
+                "name": "description",
+                "value": "Hello from post 1!"
             }
         ]
     },
@@ -30,6 +44,20 @@
             {
                 "name": "body",
                 "value": "Hello from post 2!"
+            },
+            {
+                "name": "categories",
+                "value": [
+                    "another thing"
+                ]
+            },
+            {
+                "name": "date",
+                "value": 123
+            },
+            {
+                "name": "description",
+                "value": "Hello from post 2!"
             }
         ]
     },
@@ -46,6 +74,20 @@
             },
             {
                 "name": "body",
+                "value": "Hello from post 3!"
+            },
+            {
+                "name": "categories",
+                "value": [
+                    "something else"
+                ]
+            },
+            {
+                "name": "date",
+                "value": 123
+            },
+            {
+                "name": "description",
                 "value": "Hello from post 3!"
             }
         ]

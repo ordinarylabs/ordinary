@@ -25,7 +25,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if let Some(assets) = config.assets {
-        let parent_path = Path::new(&assets.dir_path);
+        let parent_path = &path.join(&assets.dir_path);
 
         crate::utils::traverse(&parent_path, &|entry| {
             let path = entry.path();

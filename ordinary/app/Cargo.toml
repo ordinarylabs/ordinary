@@ -1,6 +1,6 @@
 [package]
 name = "skyhook"
-version = "0.0.4"
+version = "0.1.0"
 edition = "2024"
 authors = ["sean watters <sean@ordinarylabs.io>"]
 
