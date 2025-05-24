@@ -1,5 +1,7 @@
+use std::str::FromStr;
+
 use bytes::Bytes;
-use flexbuffers::{MapBuilder, VectorBuilder};
+use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -131,7 +133,7 @@ pub enum Kind {
     /// universal unique identifiers. 16 bytes
     /// or 36 characters.
     Uuid,
-    // todo: Date,
+    // todo: Date { format: String },
     /// array of bytes.
     Blob,
     /// text/string/characters.
@@ -154,6 +156,85 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub fn copy_to(&self, src: flexbuffers::Reader<&[u8]>, dest: &mut flexbuffers::VectorBuilder) {
+        match self {
+            Self::Void => (),
+            Self::Bool => {
+                let val = src.as_bool();
+                dest.push(val);
+            }
+            Self::I8 => {
+                let val = src.as_i8();
+                dest.push(val);
+            }
+            Self::U8 => {
+                let val = src.as_u8();
+                dest.push(val);
+            }
+            Self::I16 => {
+                let val = src.as_i16();
+                dest.push(val);
+            }
+            Self::U16 => {
+                let val = src.as_u16();
+                dest.push(val);
+            }
+            Self::I32 => {
+                let val = src.as_i32();
+                dest.push(val);
+            }
+            Self::U32 => {
+                let val = src.as_u32();
+                dest.push(val);
+            }
+            Self::I64 => {
+                let val = src.as_i64();
+                dest.push(val);
+            }
+            Self::U64 => {
+                let val = src.as_u64();
+                dest.push(val);
+            }
+            Self::F32 => {
+                let val = src.as_f32();
+                dest.push(val);
+            }
+            Self::F64 => {
+                let val = src.as_f64();
+                dest.push(val);
+            }
+            Self::Uuid => {
+                let mut uuid_bytes = [0u8; 16];
+                for (i, byte) in src.as_vector().iter().enumerate() {
+                    if i < 16 {
+                        uuid_bytes[i] = byte.as_u8();
+                    }
+                }
+
+                dest.push(&uuid_bytes[..]);
+            }
+            Self::Blob => {
+                let val = src.as_blob();
+                dest.push(val);
+            }
+            Self::String => {
+                let val = src.as_str();
+                dest.push(val);
+            }
+            Self::List { kind } => {
+                let mut list = dest.start_vector();
+
+                for item in src.as_vector().iter() {
+                    kind.copy_to(item, &mut list);
+                }
+
+                list.end_vector();
+            }
+            // Kind::Object { name, fields } => {}
+            _ => {}
+        }
+    }
+
     pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<Field>)>) {
         match self {
             Self::Void => ("()".to_string(), None),
@@ -175,10 +256,6 @@ impl Kind {
                 let (kind, fields) = kind.to_stringified_type(prefix);
                 (format!("Vec<{}>", kind), fields)
             }
-            // Self::Enum { name, opts } => {
-            //     let enum_name = format!("{}{}", prefix, name.to_pascal_case());
-
-            // }
             Self::Object { name, fields } => {
                 let struct_name = format!("{}{}", prefix, name.to_pascal_case());
                 (struct_name.clone(), Some((struct_name, fields.clone())))
@@ -211,10 +288,6 @@ impl Kind {
                 let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime);
                 (format!("Vec<{}>", kind), fields)
             }
-            // Self::Enum { name, opts } => {
-            //     let enum_name = format!("{}{}", prefix, name.to_pascal_case());
-
-            // }
             Self::Object { name, fields } => {
                 let struct_name = format!("{}{}", prefix, name.to_pascal_case());
                 (struct_name.clone(), Some((struct_name, fields.clone())))
@@ -241,7 +314,6 @@ impl Kind {
             Self::Blob => Some(".as_blob()"),
             Self::String => Some(".as_str()"),
             Self::List { kind } => None,
-            // Self::Enum { name, opts } => None,
             Self::Object { name, fields } => None,
         }
     }
@@ -359,7 +431,10 @@ pub fn json_to_flexbuffer_vec(
             Kind::String => {
                 vec.push(v.as_str());
             }
-            Kind::Uuid => {}
+            Kind::Uuid => {
+                let uuid = uuid::Uuid::from_str(v.as_str())?;
+                vec.push(&uuid.as_bytes()[..]);
+            }
             _ => return Err("not string type".into()),
         },
         serde_json::Value::Array(v) => match kind {
@@ -372,177 +447,55 @@ pub fn json_to_flexbuffer_vec(
 
                 vec.end_vector();
             }
-            Kind::Blob => {}
-            Kind::Uuid => {}
-            _ => return Err("not array type".into()),
-        },
-        serde_json::Value::Object(v) => {
-            if let Kind::Object { name: _, fields } = &kind {
-                // todo: don't use maps, just use indexes on fields
-                let mut map = vec.start_map();
-
-                for field in fields {
-                    let name = match &field.mapping {
-                        Some(mapping) => mapping,
-                        None => &field.name,
-                    };
-
-                    json_to_flexbuffer_map(field, &v[&field.name], &mut map, name)?;
-                }
-
-                map.end_map();
-            }
-        }
-    }
-
-    Ok(())
-}
-
-// todo: don't use maps, just use indexes on fields to push to a vec
-/// Validates, converts and inserts a JSON Value into a FlexBuffer map.
-pub fn json_to_flexbuffer_map(
-    field: &Field,
-    value: &serde_json::Value,
-    map: &mut MapBuilder<'_>,
-    name: &String,
-) -> Result<(), Box<dyn std::error::Error>> {
-    match &value {
-        serde_json::Value::Null => {
-            if let Kind::Void = field.kind {
-                map.push(name, ());
-            } else {
-                return Err("should not be null".into());
-            }
-        }
-        serde_json::Value::Bool(v) => {
-            if let Kind::Bool = field.kind {
-                map.push(name, *v);
-            } else {
-                return Err("got back invalid type for...".into());
-            }
-        }
-        serde_json::Value::Number(v) => match field.kind {
-            Kind::I8 => {
-                if let Some(number) = v.as_i64() {
-                    if number <= i8::MAX.into() && number >= i8::MIN.into() {
-                        map.push(name, number as i8);
-                    }
-                } else {
-                    return Err("not a i8".into());
-                }
-            }
-            Kind::U8 => {
-                if let Some(number) = v.as_u64() {
-                    if number <= u8::MAX.into() {
-                        map.push(name, number as u8);
-                    }
-                } else {
-                    return Err("not a u8".into());
-                }
-            }
-            Kind::I16 => {
-                if let Some(number) = v.as_i64() {
-                    if number <= i16::MAX.into() && number >= i16::MIN.into() {
-                        map.push(name, number as i16);
-                    }
-                } else {
-                    return Err("not a i16".into());
-                }
-            }
-            Kind::U16 => {
-                if let Some(number) = v.as_u64() {
-                    if number <= u16::MAX.into() {
-                        map.push(name, number as u16);
-                    }
-                } else {
-                    return Err("not a u16".into());
-                }
-            }
-            Kind::I32 => {
-                if let Some(number) = v.as_i64() {
-                    if number <= i32::MAX.into() && number >= i32::MIN.into() {
-                        map.push(name, number as i32);
-                    }
-                } else {
-                    return Err("not a i32".into());
-                }
-            }
-            Kind::U32 => {
-                if let Some(number) = v.as_u64() {
-                    if number <= u32::MAX.into() {
-                        map.push(name, number as u32);
-                    }
-                } else {
-                    return Err("not a u32".into());
-                }
-            }
-            Kind::I64 => {
-                if let Some(number) = v.as_i64() {
-                    map.push(name, number);
-                } else {
-                    return Err("not a i64".into());
-                }
-            }
-            Kind::U64 => {
-                if let Some(number) = v.as_u64() {
-                    map.push(name, number);
-                } else {
-                    return Err("not a u64".into());
-                }
-            }
-            Kind::F32 => {
-                if let Some(number) = v.as_f64() {
-                    if number <= f32::MAX.into() && number >= f32::MIN.into() {
-                        map.push(name, number as f32);
-                    }
-                } else {
-                    return Err("not a f32".into());
-                }
-            }
-            Kind::F64 => {
-                if let Some(number) = v.as_f64() {
-                    map.push(name, number);
-                } else {
-                    return Err("not a f64".into());
-                }
-            }
-            _ => return Err("not supposed to be a number".into()),
-        },
-        serde_json::Value::String(v) => match field.kind {
-            Kind::String => {
-                map.push(name, v.as_str());
-            }
-            Kind::Uuid => {}
-            _ => return Err("not string type".into()),
-        },
-        serde_json::Value::Array(v) => match &field.kind {
-            Kind::List { kind } => {
-                let mut vec = map.start_vector(name);
+            Kind::Blob => {
+                // todo: switch to use bytes crate
+                let mut blob = vec![];
 
                 for value in v {
-                    json_to_flexbuffer_vec(&kind, value, &mut vec)?;
+                    if let Some(val) = value.as_u64() {
+                        let byte = val as u8;
+                        blob.push(byte);
+                    }
                 }
 
-                vec.end_vector();
+                vec.push(&blob);
             }
-            Kind::Blob => {}
-            Kind::Uuid => {}
+            Kind::Uuid => {
+                let mut uuid_bytes = [0u8; 16];
+
+                for (i, value) in v.iter().enumerate() {
+                    if i < 16 {
+                        if let Some(val) = value.as_u64() {
+                            let byte = val as u8;
+                            uuid_bytes[i] = byte;
+                        }
+                    }
+                }
+
+                vec.push(&uuid_bytes[..]);
+            }
             _ => return Err("not array type".into()),
         },
         serde_json::Value::Object(v) => {
-            if let Kind::Object { name: _, fields } = &field.kind {
-                let mut map = map.start_map(name);
+            if let Kind::Object { name, fields } = &kind {
+                let mut sorted_fields = fields.clone();
+                sorted_fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+                let mut object = vec.start_vector();
 
                 for field in fields {
-                    let name = match &field.mapping {
-                        Some(mapping) => mapping,
-                        None => &field.name,
-                    };
-
-                    json_to_flexbuffer_map(field, &v[&field.name], &mut map, name)?;
+                    if let Some(val) = v.get(&field.name) {
+                        json_to_flexbuffer_vec(&field.kind, val, &mut object)?;
+                    } else {
+                        return Err(format!(
+                            "field '{}' doesn't exist on JSON for object '{}'",
+                            field.name, name
+                        )
+                        .into());
+                    }
                 }
 
-                map.end_map();
+                object.end_vector();
             }
         }
     }

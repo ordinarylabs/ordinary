@@ -169,13 +169,9 @@ impl Include {
         reader: &flexbuffers::VectorReader<&[u8]>,
     ) {
         match self {
-            Include::Field(idx, kind) => match kind {
-                Kind::String => {
-                    let val = reader.idx(*idx as usize).as_str();
-                    builder.push(val);
-                }
-                _ => {}
-            },
+            Include::Field(idx, kind) => {
+                kind.copy_to(reader.idx(*idx as usize), builder);
+            }
             Include::Fields(idx, fields) => {
                 let mut nested = builder.start_vector();
                 let reader = reader.idx(*idx as usize).as_vector();

@@ -76,6 +76,11 @@
                         "idx": 5,
                         "name": "description",
                         "kind": "String"
+                    },
+                    {
+                        "idx": 6,
+                        "name": "priority",
+                        "kind": "F32"
                     }
                 ]
             }
@@ -195,6 +200,38 @@
                         {
                             "idx": 4,
                             "name": "date"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "idx": 2,
+            "name": "sitemap",
+            "path": "./templates/sitemap.xml",
+            "mime": "text/xml",
+            "route": "/sitemap",
+            "cache": "Static",
+            "globals": [
+                "domain"
+            ],
+            "content": [
+                {
+                    "idx": 0,
+                    "name": "post",
+                    "all": "posts",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "slug"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "date"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "priority"
                         }
                     ]
                 }

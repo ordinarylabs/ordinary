@@ -21,7 +21,7 @@
             <title>{{ post.title }}</title>
             <author>{{ globals.owner_email }}</author>
             {% for category in post.categories %}
-                <category>{{ category }}}</category>
+                <category>{{ category }}</category>
             {% endfor %}
             <description>{{ post.description }}</description>
             <link>https://{{ globals.domain }}/posts/{{ post.slug }}</link>
