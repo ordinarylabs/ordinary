@@ -1,10 +1,11 @@
 /// generated
 use askama::Template;
+use serde::Serialize;
 use std::error::Error;
 
 // todo: should be able to configure which filters a template uses, to decrease wasm size
 mod filters {
-    pub fn markdown(s: &str) -> askama::Result<String> {
+    pub fn markdown(s: &str, _: &dyn askama::Values) -> askama::Result<String> {
         Ok(markdown::to_html(s))
     }
 }

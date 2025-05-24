@@ -55,7 +55,8 @@ fn build_ref_fields(
                         }
 
                         let struct_def = format!(
-                            r#"struct {}<'a> {{{}
+                            r#"#[derive(Serialize)]
+struct {}<'a> {{{}
 }}"#,
                             struct_name, sub_def_fields
                         );
@@ -163,7 +164,8 @@ fn build_content_struct_for_ref(
     }
 
     let struct_def = format!(
-        r#"struct {}<'a> {{{}
+        r#"#[derive(Serialize)]
+struct {}<'a> {{{}
 }}"#,
         struct_name, struct_def_fields,
     );
@@ -239,7 +241,8 @@ fn build_model_struct_for_ref(
     }
 
     let struct_def = format!(
-        r#"struct {}<'a> {{{}{}
+        r#"#[derive(Serialize)]
+struct {}<'a> {{{}{}
 }}"#,
         struct_name, struct_def_fields, link_def_fields
     );
@@ -271,7 +274,11 @@ pub fn generate_template_renderers(
 
     if let Some(content_refs) = template_config.content {
         let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
-        let mut base_struct_def = format!("struct {}<'a> {{", struct_name);
+        let mut base_struct_def = format!(
+            r#"#[derive(Serialize)]
+struct {}<'a> {{"#,
+            struct_name
+        );
 
         let mut content_ref_instantiations = String::new();
 
@@ -325,7 +332,11 @@ pub fn generate_template_renderers(
 
     if let Some(model_refs) = template_config.models {
         let struct_name = format!("{}TemplateModels", template_config.name.to_pascal_case());
-        let mut base_struct_def = format!("struct {}<'a> {{", struct_name);
+        let mut base_struct_def = format!(
+            r#"#[derive(Serialize)]
+struct {}<'a> {{"#,
+            struct_name
+        );
 
         let mut model_ref_instantiations = String::new();
 
@@ -374,7 +385,11 @@ pub fn generate_template_renderers(
 
         top_level_fields.push(("globals".to_string(), prefix.clone()));
 
-        let mut str_struct_def = format!("struct {} {{", &prefix);
+        let mut str_struct_def = format!(
+            r#"#[derive(Serialize)]
+struct {} {{"#,
+            &prefix
+        );
         let mut str_struct_fill = format!("let globals = {} {{", &prefix);
 
         for global in globals {
@@ -398,7 +413,11 @@ pub fn generate_template_renderers(
 
         top_level_fields.push(("template".to_string(), prefix.clone()));
 
-        let mut str_struct_def = format!("struct {} {{", &prefix);
+        let mut str_struct_def = format!(
+            r#"#[derive(Serialize)]
+struct {} {{"#,
+            &prefix
+        );
         let mut str_struct_fill = format!("let template = {} {{", &prefix);
 
         for field in fields {

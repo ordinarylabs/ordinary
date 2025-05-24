@@ -6,7 +6,8 @@ name = "template"
 edition = "2024"
 
 [dependencies]
-askama = "0.13.1"
+serde = { version = "1.0.215", features = ["derive"] }
+askama = { version = "0.14.0", features = ["serde_json"] }
 flexbuffers = "25.2.10"
 markdown = "1.0.0"
 
