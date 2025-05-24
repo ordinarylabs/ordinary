@@ -1,5 +1,7 @@
 # Studio
 
+Ordinary project editor.
+
 ## Develop
 
 ```sh

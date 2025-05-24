@@ -7,9 +7,9 @@ edition = "2021"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 
-description = "build something ordinary."
+description = "Ordinary project editor."
 license = "AGPL-3.0-only"
-readme = "README.md"
+readme = "../README.md"
 categories = []
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

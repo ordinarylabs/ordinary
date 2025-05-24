@@ -1,3 +1,3 @@
 # Server
 
-Ordinary application server.
+Application server for the Ordinary ecosystem.

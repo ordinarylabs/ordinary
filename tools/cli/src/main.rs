@@ -7,13 +7,13 @@ mod cmd;
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
-struct Cli {
+pub struct Cli {
     #[command(subcommand)]
     command: Commands,
 }
 
 #[derive(Subcommand)]
-enum Commands {
+pub enum Commands {
     /// create a new project
     New {
         /// project name
@@ -137,7 +137,7 @@ enum Commands {
 
 /// permission for app operations on the deployment server
 #[derive(Clone)]
-enum Permission {
+pub enum Permission {
     Admin,
     Write,
     Upload,
@@ -180,7 +180,7 @@ impl clap::ValueEnum for Permission {
 }
 
 #[derive(Subcommand)]
-enum UserSubcommands {
+pub enum UserSubcommands {
     List,
     /// create a user
     Create {

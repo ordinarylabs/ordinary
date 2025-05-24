@@ -1,3 +1,3 @@
 # Build
 
-Codgen tool for Ordinary projects.
+Build & codgen tool for Ordinary projects.
