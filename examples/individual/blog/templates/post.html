@@ -5,15 +5,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ content.post.title }}</title>
+    <title>{{ globals.site_name }} | {{ content.post.title }}</title>
+    <meta name="description" content="{{ content.post.description }}">
+
+    <meta property="og:title" content="{{ content.post.title }}" />
+    <meta property="og:description" content="{{ content.post.description }}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="/assets/numbers.png" />
+    <meta property="og:url" content="/posts/{{ content.post.slug }}" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
 </head>
 
 <body>
     <header>
-        <a href="/">home</a>
+        <a href="/">{{ globals.site_name }}</a>
     </header>
     <h1>{{ content.post.title }}</h1>
     <main>
         {{ content.post.body }}
     </main>
+    <footer>© {{ globals.year }} {{ globals.owner_name }} | <a href="/feed">RSS</a></footer>
 </body>

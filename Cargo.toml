@@ -3,12 +3,12 @@ members = ["ordinary/*", "studio/src-tauri"]
 resolver = "3"
 
 [workspace.dependencies]
-skyhook = { path = "./ordinary/app", version = "0.1.0" }
+skyhook = { path = "./ordinary/app", version = "0.1.1" }
 cbwaw = { path = "./ordinary/auth", version = "0.4.0" }
 stewball = { path = "./ordinary/storage", version = "0.2.0" }
 startmeup = { path = "./ordinary/action", version = "0.0.3" }
 stencilr = { path = "./ordinary/template", version = "0.1.0" }
-ordinary = { path = "./ordinary/deploy", version = "0.1.0" }
+ordinary = { path = "./ordinary/deploy", version = "0.1.1" }
 notatype = { path = "./ordinary/kind", version = "0.1.0" }
 configinator = { path = "./ordinary/config", version = "0.1.0" }
 insightful = { path = "./ordinary/monitor", version = "0.0.1" }

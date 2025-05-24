@@ -28,6 +28,11 @@
             "name": "owner_email",
             "kind": "String",
             "value": "alice.bob@example.com"
+        },
+        {
+            "name": "description",
+            "kind": "String",
+            "value": "This is a mundane destination, where I update stuff about stuff."
         }
     ],
     "content": {
@@ -84,6 +89,12 @@
             "mime": "text/html",
             "route": "/",
             "cache": "Static",
+            "globals": [
+                "year",
+                "site_name",
+                "description",
+                "owner_name"
+            ],
             "content": [
                 {
                     "idx": 0,
@@ -109,6 +120,11 @@
             "mime": "text/html",
             "route": "/posts/{slug}",
             "cache": "Static",
+            "globals": [
+                "year",
+                "site_name",
+                "owner_name"
+            ],
             "content": [
                 {
                     "idx": 0,
@@ -130,6 +146,10 @@
                         {
                             "idx": 2,
                             "name": "body"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "description"
                         }
                     ]
                 }
@@ -147,7 +167,8 @@
                 "year",
                 "site_name",
                 "owner_name",
-                "owner_email"
+                "owner_email",
+                "description"
             ],
             "content": [
                 {

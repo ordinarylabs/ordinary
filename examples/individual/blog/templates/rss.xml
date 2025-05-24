@@ -2,7 +2,7 @@
 <rss version="2.0">
 <channel>
     <title>{{ globals.site_name }}</title>
-    <description>This is a mundane destination, where I update stuff about stuff.</description>
+    <description>{{ globals.description }}</description>
     <image>
         <url>https://{{ globals.domain }}/assets/numbers.png</url>
         <title>Lots of numbers.</title>

@@ -4,11 +4,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ globals.site_name }}</title>
+    <meta name="description" content="{{ globals.description }}">
+
+    <meta property="og:title" content="{{ globals.site_name }}" />
+    <meta property="og:description" content="{{ globals.description }}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/numbers.png" />
+    <meta property="og:url" content="/" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
 </head>
 
 <body>
     <header>
-        <a href="/">home</a>
+        <a href="/">{{ globals.site_name }}</a>
     </header>
     <h1>Home</h1>
     <main>
@@ -20,5 +30,5 @@
             {% endfor %}
         </ul>
     </main>
-    <footer></footer>
+    <footer>© {{ globals.year }} {{ globals.owner_name }} | <a href="/feed">RSS</a></footer>
 </body>
