@@ -6,8 +6,19 @@ mod generate;
 
 use configinator::AppConfig;
 
-const BASE_CLIENT: &'static str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/client.rs"));
+const BASE_CLIENT: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/client_template.rs"
+));
+
+const BASE_SERVER_TOML: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/ServerTemplate.toml"
+));
+const BASE_CLIENT_TOML: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/ClientTemplate.toml"
+));
 
 pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     let start_dir = std::env::current_dir()?;
@@ -76,13 +87,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let mut client_file = format!(
-        r#"/// generated
-use askama::Template;
-{}
-"#,
-        BASE_CLIENT
-    );
+    let mut client_file = BASE_CLIENT.to_string();
 
     if let Some(templates) = config.templates {
         for template_config in templates {
@@ -142,33 +147,7 @@ use askama::Template;
                     .join(&template_config.name)
                     .join("Cargo.toml");
                 let mut server_cargo_file = File::create(server_cargo)?;
-                server_cargo_file.write_all(
-                    format!(
-                        r#"# generated
-    [workspace]
-    
-    [package]
-    name = "{}"
-    edition = "2024"
-    
-    [dependencies]
-    askama = "0.13.1"
-    flexbuffers = "25.2.10"
-    
-    [profile.release]
-    strip = true
-    lto = true
-    opt-level = 'z'
-    codegen-units = 1
-    
-    [[bin]]
-    path = "src/main.rs"
-    name = "template"
-                        "#,
-                        template_config.name
-                    )
-                    .as_bytes(),
-                )?;
+                server_cargo_file.write_all(BASE_SERVER_TOML.as_bytes())?;
 
                 let server_askama = server_dir_path
                     .join(&template_config.name)
@@ -210,45 +189,7 @@ use askama::Template;
 
     let client_cargo = client_dir_path.join("Cargo.toml");
     let mut client_cargo_file = File::create(client_cargo)?;
-    client_cargo_file.write_all(
-        format!(
-            r#"# generated
-[workspace]
-
-[package]
-name = "client"
-version = "0.0.0"
-edition = "2024"
-
-[dependencies]
-wasm-bindgen = "0.2.100"
-askama = "0.13.1"
-cbwaw = {{ version = "0.3.3", default-features = false, features = ["client"] }}
-bytes = "1.7.2"
-flexbuffers = "25.2.10"
-
-[dependencies.getrandom02] 
-package = "getrandom"
-version = "0.2.15"
-features = ["js"]
-
-[dependencies.getrandom03]
-package = "getrandom"
-version = "0.3.2"
-features = ["wasm_js"]
-
-[profile.release]
-strip = true
-lto = true
-opt-level = 'z'
-codegen-units = 1
-
-[lib]
-crate-type = ["cdylib", "rlib"]
-                    "#
-        )
-        .as_bytes(),
-    )?;
+    client_cargo_file.write_all(BASE_CLIENT_TOML.as_bytes())?;
 
     let client_askama = client_dir_path.join("askama.toml");
     let mut client_askama_file = File::create(client_askama)?;

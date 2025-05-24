@@ -20,9 +20,8 @@
     <header>
         <a href="/">{{ globals.site_name }}</a>
     </header>
-    <h1>{{ content.post.title }}</h1>
     <main>
-        {{ content.post.body }}
+        {{ content.post.body | markdown | safe }}
     </main>
     <footer>© {{ globals.year }} {{ globals.owner_name }} | <a href="/feed">RSS</a></footer>
 </body>

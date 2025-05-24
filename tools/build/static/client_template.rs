@@ -1,6 +1,15 @@
+/// generated
+use askama::Template;
 use bytes::Bytes;
 use cbwaw::AuthClient;
 use wasm_bindgen::prelude::*;
+
+// todo: should be able to configure which filters a template uses, to decrease wasm size
+mod filters {
+    pub fn markdown(s: &str) -> askama::Result<String> {
+        Ok(markdown::to_html(s))
+    }
+}
 
 use std::panic;
 

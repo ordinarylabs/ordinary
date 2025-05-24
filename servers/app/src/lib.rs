@@ -81,7 +81,7 @@ impl App {
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(10485760).unwrap();
+            env_builder.set_mapsize(10485760 * 2).unwrap();
             env_builder.set_maxdbs(8).unwrap();
             env_builder
                 .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
@@ -132,6 +132,8 @@ impl App {
             [0u8; 32], // todo: replace
             env.clone(),
         )?);
+
+        // println!("db_stat: {:#?}", storage.stat()?);
 
         let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);
 

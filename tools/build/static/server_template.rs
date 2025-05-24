@@ -2,6 +2,13 @@
 use askama::Template;
 use std::error::Error;
 
+// todo: should be able to configure which filters a template uses, to decrease wasm size
+mod filters {
+    pub fn markdown(s: &str) -> askama::Result<String> {
+        Ok(markdown::to_html(s))
+    }
+}
+
 unsafe extern "C" {
     fn host_get_input() -> i64;
     fn host_set_output(ptr: i32, len: i32) -> i32;

@@ -4,8 +4,10 @@ use configinator::{ContentDefinition, ModelConfig, TemplateConfig, TemplateRef, 
 use heck::ToPascalCase;
 use notatype::{Field, Kind};
 
-const BASE_SERVER: &'static str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/server.rs"));
+const BASE_SERVER: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/server_template.rs"
+));
 
 /// returns (struct_def_internals, instantiation/runtime parse, additional_structs)
 fn build_ref_fields(
@@ -478,15 +480,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
 
 #[derive(Template)]
 #[template(path = "{}")]
-struct {}Template {{{}}}
+struct {}Template<'a> {{{}}}
 
 #[wasm_bindgen]
-pub fn render_{}(args: Option<Vec<u8>>) -> String {{
-    {}
+pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
+    let root = match args {{
+        Some(args) => args,
+        None => {{
+            let root = flexbuffers::Builder::default();
+            root.view().to_vec()
+        }}
+    }};
 
-    {}Template {{
-{}
-    }}.render().unwrap()
+    match flexbuffers::Reader::get_root(&root[..]) {{
+        Ok(root) => {{
+            {}
+
+            match ({}Template {{
+                {}
+            }}).render() {{
+                Ok(res) => Ok(res),
+                Err(err) => Err(err.to_string())
+            }}
+        }}
+        Err(err) => Err(err.to_string())
+    }}
 }}
 "#,
         str_structs,

@@ -12,7 +12,7 @@
             },
             {
                 "name": "body",
-                "value": "Hello from post 1!"
+                "value": "# Hello from post 1!\nThis post is using [markdown](https://crates.io/crates/markdown)."
             },
             {
                 "name": "categories",

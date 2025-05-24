@@ -1,0 +1,34 @@
+# generated
+[workspace]
+
+[package]
+name = "client"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+cbwaw = { version = "0.4.0", default-features = false, features = ["client"] }
+wasm-bindgen = "0.2.100"
+askama = "0.13.1"
+bytes = "1.7.2"
+flexbuffers = "25.2.10"
+markdown = "1.0.0"
+
+[dependencies.getrandom02]
+package = "getrandom"
+version = "0.2.15"
+features = ["js"]
+
+[dependencies.getrandom03]
+package = "getrandom"
+version = "0.3.2"
+features = ["wasm_js"]
+
+[profile.release]
+strip = true
+lto = true
+opt-level = 'z'
+codegen-units = 1
+
+[lib]
+crate-type = ["cdylib", "rlib"]
