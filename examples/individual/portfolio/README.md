@@ -11,19 +11,19 @@ cargo install ordinary
 ## Build
 
 ```sh
-ordinary build ./examples/individual/blog
+ordinary build ./examples/individual/portfolio
 ```
 
 ## Preview
 
 ```sh
-ordinary preview ./examples/individual/blog
+ordinary preview ./examples/individual/portfolio
 ```
 
-## Generate Static Files
+## Download Static Files
 
 With the `preview` running:
 
 ```sh
-ordinary generate ./examples/individual/blog
+ordinary download ./examples/individual/portfolio http://localhost:8081 ./out
 ```

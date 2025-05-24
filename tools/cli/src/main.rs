@@ -31,12 +31,14 @@ pub enum Commands {
         /// project path
         project: String,
     },
-    /// generate the static template files
-    ///
-    /// note: preview server must also be running
-    Generate {
+    /// download the static template files
+    Download {
         /// project path
         project: String,
+        /// url for the application server
+        url: String,
+        /// destination for downloaded files
+        dest: String,
     },
 
     /// initialize a deployment environment
@@ -215,7 +217,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::New { name, domain } => cmd::new::new(name, domain)?,
         Commands::Build { project } => hammertime::build(project)?,
         Commands::Preview { project } => cmd::preview::preview(project).await?,
-        Commands::Generate { project } => cmd::generate::generate(project).await?,
+        Commands::Download { project, url, dest } => {
+            cmd::download::download(project, url, dest).await?
+        }
 
         // operations for setting up a deployment server
         Commands::Init {

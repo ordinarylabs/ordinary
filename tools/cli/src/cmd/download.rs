@@ -8,7 +8,11 @@ use std::{
 use configinator::AppConfig;
 use serde_json::Value;
 
-pub async fn generate(path: &String) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn download(
+    path: &String,
+    url: &String,
+    dest: &String,
+) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
 
     let config_str = std::fs::read_to_string(path.join("./ordinary.json"))?;
@@ -114,13 +118,13 @@ pub async fn generate(path: &String) -> Result<(), Box<dyn std::error::Error>> {
                 println!("route: \"{}\"", request_route);
 
                 let res = client
-                    .get(format!("http://localhost:8081{}", request_route))
+                    .get(format!("{}{}", url.clone(), request_route))
                     .send()
                     .await?
                     .bytes()
                     .await?;
 
-                let path = path.join(format!(".ordinary/static{}", request_route));
+                let path = path.join(format!("{dest}{}", request_route));
 
                 if request_route.ends_with("/") {
                     std::fs::create_dir_all(&path)?;
