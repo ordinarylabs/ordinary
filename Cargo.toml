@@ -10,7 +10,7 @@ members = [
 resolver = "3"
 
 [workspace.dependencies]
-notatype = { path = "./packages/kind", version = "0.1.0" }
+notatype = { path = "./packages/types", version = "0.1.0" }
 configinator = { path = "./packages/config", version = "0.1.0" }
 
 skyhook = { path = "./servers/app", version = "0.1.1" }
