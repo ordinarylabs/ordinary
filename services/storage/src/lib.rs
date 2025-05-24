@@ -174,10 +174,27 @@ impl Storage {
         objects: Vec<ContentObject>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
-
+        
         {
             let mut access = txn.access();
+            let mut object_cursor = txn.cursor(self.content_db.clone())?;
+            
+            let mut del_keys = vec![];
+            
+            loop {
+                if let Ok((k, _)) = object_cursor.get_current::<[u8], [u8]>(&access) {
+                    del_keys.push(k.to_vec());
+                }
 
+                if object_cursor.next::<[u8], [u8]>(&access).is_err() {
+                    break;
+                }
+            }
+            
+            for del_key in del_keys {
+                access.del_key(&self.content_db, &del_key)?;
+            }
+            
             for object in objects {
                 let mut keys = BTreeSet::new();
                 let mut real_fields_map = BTreeMap::new();
@@ -201,7 +218,12 @@ impl Storage {
                                             key.extend_from_slice(value.as_bytes());
 
                                             if keys.get(&key).is_some() {
-                                                return Err(format!("duplicate index value '{}' for definition '{}' on field '{}'", value, content_def.name, field.name).into());
+                                                return Err(format!(
+                                                    "duplicate index value '{}' for definition '{}' on field '{}'", 
+                                                    value, 
+                                                    content_def.name, 
+                                                    field.name
+                                                ).into());
                                             }
 
                                             keys.insert(key);
