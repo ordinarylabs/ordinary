@@ -19,11 +19,3 @@ ordinary build ./examples/individual/blog
 ```sh
 ordinary preview ./examples/individual/blog
 ```
-
-## Generate Static Files
-
-With the `preview` running:
-
-```sh
-ordinary generate ./examples/individual/blog
-```

@@ -1,0 +1,3 @@
+# Server
+
+Ordinary application server.

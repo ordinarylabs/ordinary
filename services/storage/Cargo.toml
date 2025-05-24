@@ -1,0 +1,27 @@
+[package]
+name = "stewball"
+version = "0.2.0"
+edition = "2024"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "Storage engine for Ordinary Framework."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = []
+
+[dependencies]
+bytes = { workspace = true }
+cbwaw = { workspace = true }
+flexbuffers = "25.2.10"
+heck.workspace = true
+notatype.workspace = true
+opaque-ke = { workspace = true }
+parking_lot = { workspace = true }
+saferlmdb = { workspace = true }
+serde.workspace = true
+serde_json = "1.0.140"
+uuid = { workspace = true }
+configinator.workspace = true

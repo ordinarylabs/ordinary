@@ -1,0 +1,28 @@
+[package]
+name = "ordinary"
+version = "0.1.2"
+edition = "2024"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "build something ordinary."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = []
+
+[dependencies]
+godfather.workspace = true
+tokio.workspace = true
+hammertime.workspace = true
+configinator.workspace = true
+serde_json.workspace = true
+stewball.workspace = true
+notatype.workspace = true
+skyhook.workspace = true
+reqwest.workspace = true
+
+## todo: evaluate https://crates.io/crates/dialoguer
+clap = { version = "4.5.35", features = ["derive"] }
+qrcodegen = "1.8.0"
