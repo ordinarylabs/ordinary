@@ -133,24 +133,28 @@ struct {}<'a> {{{}
                         let mut access = base_access.clone();
 
                         for (i, idx) in idx_chain.iter().enumerate() {
-                            if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
-                                access = format!("{}.idx({}){}", access, idx, accessor);
-                            } else {
-                                if let Kind::List { kind } = &field.kind {
-                                    if let Some(accessor) = kind.to_flexbuffer_accessor() {
-                                        access = format!(
-                                            "{}.idx({}).as_vector().iter().map(|v| v{}).collect()",
-                                            access, idx, accessor
-                                        );
+                            if i == idx_chain.len() - 1 {
+                                if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
+                                    access = format!("{}.idx({}){}", access, idx, accessor);
+                                } else {
+                                    if let Kind::List { kind } = &field.kind {
+                                        if let Some(accessor) = kind.to_flexbuffer_accessor() {
+                                            access = format!(
+                                                "{}.idx({}).as_vector().iter().map(|v| v{}).collect()",
+                                                access, idx, accessor
+                                            );
+                                        } else {
+                                            // ?? lists of lists not allowed for now, and list of objects
+                                            // ?? handled above.
+                                            // todo: error
+                                        }
                                     } else {
-                                        // ?? lists of lists not allowed for now, and list of objects
-                                        // ?? handled above.
+                                        // ?? shouldn't be reachable
                                         // todo: error
                                     }
-                                } else {
-                                    // ?? shouldn't be reachable
-                                    // todo: error
                                 }
+                            } else {
+                                access = format!("{}.idx({}).as_vector()", access, idx);
                             }
                         }
 
@@ -315,7 +319,7 @@ pub fn generate_template_renderers(
     let mut top_level_fields = vec![];
     let mut filled_structs = vec![];
 
-    if let Some(content_refs) = template_config.content {
+    if let Some(content_refs) = &template_config.content {
         let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
             r#"#[derive(Serialize)]
@@ -369,7 +373,7 @@ struct {}<'a> {{"#,
         top_level_fields.push(("content".into(), format!("{}<'a>", struct_name)));
     }
 
-    if let Some(model_refs) = template_config.models {
+    if let Some(model_refs) = &template_config.models {
         let struct_name = format!("{}TemplateModels", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
             r#"#[derive(Serialize)]
@@ -504,15 +508,7 @@ struct {}Template<'a> {{{}}}
 fn main() -> Result<(), Box<dyn std::error::Error>> {{
     let args: Option<Vec<u8>> = recv_in()?;
 
-    let root = match args {{
-        Some(args) => args,
-        None => {{
-            let root = flexbuffers::Builder::default();
-            root.view().to_vec()
-        }}
-    }};
-
-    let root = flexbuffers::Reader::get_root(&root[..])?;
+    {}
 
     {}
 
@@ -528,6 +524,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
         file_name,
         &template_config.name.to_pascal_case(),
         &top_level_interior,
+        if template_config.models.is_some() || template_config.content.is_some() {
+            "let root = match args {
+        Some(args) => args,
+        None => {
+            let root = flexbuffers::Builder::default();
+            root.view().to_vec()
+        }
+    };
+
+    let root = flexbuffers::Reader::get_root(&root[..])?;"
+        } else {
+            ""
+        },
         &str_filled_structs,
         &template_config.name.to_pascal_case(),
         &guts,

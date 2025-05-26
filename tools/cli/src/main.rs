@@ -230,7 +230,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (mfa_url, _) = Admin::init(environment, port, password)?;
 
             // taken from QR code demo on qrcodegen repo https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L196
-            let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium).unwrap();
+            let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
             let border: i32 = 4;
             for y in -border..qr.size() + border {
                 for x in -border..qr.size() + border {

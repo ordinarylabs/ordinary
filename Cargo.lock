@@ -725,6 +725,7 @@ dependencies = [
  "oneshot",
  "opaque-ke",
  "parking_lot",
+ "qrcodegen",
  "rand 0.8.5",
  "saferlmdb",
  "serde",
@@ -2993,6 +2994,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "krystalship"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "configinator",
+ "godfather",
+ "serde",
+ "serde_json",
+ "skyhook",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "totp-rs",
+]
+
+[[package]]
 name = "kuchikiki"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3750,23 +3768,6 @@ dependencies = [
  "skyhook",
  "stewball",
  "tokio",
-]
-
-[[package]]
-name = "ordinary-studio"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "configinator",
- "godfather",
- "serde",
- "serde_json",
- "skyhook",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "totp-rs",
 ]
 
 [[package]]

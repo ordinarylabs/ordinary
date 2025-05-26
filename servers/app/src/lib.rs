@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{get, put};
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
 
 use bytes::Bytes;
 use cbwaw::Auth;
@@ -32,7 +32,7 @@ use stewball::saferlmdb::{self, EnvBuilder};
 struct Asset(String, Vec<u8>);
 
 pub struct App {
-    pub config: AppConfig,
+    pub config: Arc<AppConfig>,
     state: Arc<AppState>,
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     actions_rx: flume::Receiver<(ActionOp, oneshot::Sender<ActionRes>)>,
@@ -40,6 +40,7 @@ pub struct App {
 
 struct AppState {
     reflection: String,
+    config: Arc<AppConfig>,
 
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
@@ -180,9 +181,12 @@ impl App {
             }
         }
 
+        let config = Arc::new(config);
+
         Ok(App {
-            config,
+            config: config.clone(),
             state: Arc::new(AppState {
+                config,
                 reflection,
                 auth,
                 monitor,
@@ -419,6 +423,7 @@ impl App {
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))
+            .route("/registration_form", post(ops::registration::form))
             .route("/login_start", put(ops::login::start))
             .route("/login_finish", put(ops::login::finish))
             // display the config of the service

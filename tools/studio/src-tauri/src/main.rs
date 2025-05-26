@@ -35,5 +35,5 @@ fn main() {
         }
     });
 
-    ordinary_studio_lib::run()
+    krystalship_lib::run()
 }

@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Form, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use cbwaw::AuthClient;
+use serde::Deserialize;
 
 #[axum::debug_handler]
 pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
@@ -25,4 +27,59 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
+}
+
+#[derive(Deserialize, Debug)]
+pub struct RegisterForm {
+    username: String,
+    password: String,
+}
+
+/// for <noscript> users
+#[axum::debug_handler]
+pub async fn form(
+    State(state): State<Arc<crate::AppState>>,
+    Form(register_form): Form<RegisterForm>,
+) -> impl IntoResponse {
+    let username = register_form.username.as_bytes();
+    let password = register_form.password.as_bytes();
+
+    match cbwaw::AuthClient::registration_start_req(username, password) {
+        Ok((client_state, req)) => match state.auth.registration_start(req) {
+            Ok(server_message) => match cbwaw::AuthClient::registration_finish_req(
+                username,
+                password,
+                &client_state,
+                &server_message[..],
+            ) {
+                Ok((private_key, req)) => match state.auth.registration_finish(req) {
+                    Ok(res) => {
+                        match AuthClient::decrypt_totp_mfa_qr(
+                            res,
+                            private_key,
+                            state.config.domain.clone(),
+                            register_form.username,
+                        ) {
+                            Ok(qr_code) => {
+                                // todo: need to return something that confirms the QR code and
+                                // todo: has them log in.
+                                return (StatusCode::OK, [("content-type", "text/html")], qr_code);
+                            }
+                            Err(err) => println!("{err}"),
+                        }
+                    }
+                    Err(err) => println!("{err}"),
+                },
+                Err(err) => println!("{err}"),
+            },
+            Err(err) => println!("{err}"),
+        },
+        Err(err) => println!("{err}"),
+    }
+
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        [("content-type", "text/plain")],
+        String::from("error!"),
+    )
 }

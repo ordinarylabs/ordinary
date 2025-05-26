@@ -3,6 +3,7 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit},
 };
+use qrcodegen::QrCode;
 use x25519_dalek::{PublicKey, StaticSecret};
 
 pub use rand::rngs::OsRng;
@@ -116,8 +117,11 @@ impl AuthClient {
         username: String,
     ) -> Result<String, Box<dyn std::error::Error>> {
         let totp = Self::decrypt_totp_mfa(response, private_key, app_name, username)?;
-        let code = totp.get_qr_base64()?;
-        Ok(code)
+        let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
+
+        let svg = to_svg_string(&qr, 4);
+
+        Ok(svg)
     }
 
     /// username_len.username.client_start
@@ -180,4 +184,35 @@ impl AuthClient {
     pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
         Bytes::copy_from_slice(refresh_token)
     }
+}
+
+// copied from qrcodegen examples https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L169
+fn to_svg_string(qr: &QrCode, border: i32) -> String {
+    assert!(border >= 0, "Border must be non-negative");
+    let mut result = String::new();
+    // result += "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    // result += "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n";
+    let dimension = qr
+        .size()
+        .checked_add(border.checked_mul(2).unwrap())
+        .unwrap();
+    result += &format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {0} {0}\" stroke=\"none\">\n",
+        dimension
+    );
+    result += "\t<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
+    result += "\t<path d=\"";
+    for y in 0..qr.size() {
+        for x in 0..qr.size() {
+            if qr.get_module(x, y) {
+                if x != 0 || y != 0 {
+                    result += " ";
+                }
+                result += &format!("M{},{}h1v1h-1z", x + border, y + border);
+            }
+        }
+    }
+    result += "\" fill=\"#000000\"/>\n";
+    result += "</svg>\n";
+    result
 }

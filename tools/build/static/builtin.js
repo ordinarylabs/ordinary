@@ -27,7 +27,6 @@ export async function login(
     return refresh_token;
 }
 
-/// todo: convert this into a web component
 export function setupLoginForm(onLoginComplete) {
     const loginForm = document.getElementById('login-form');
 
@@ -83,10 +82,9 @@ export async function confirm_mfa(
     await login(username, password, mfa_code);
 }
 
-/// todo: convert this into a web component
 export function setupRegisterForm(app_name, onRegComplete, onMFAConfirm) {
     const registrationForm = document.getElementById('register-form');
-    const qrCodeImg = document.getElementById('register-qr-code');
+    const qrCodeElement = document.getElementById('register-qr-code');
     const mfaConfirmForm = document.getElementById('register-mfa-confirm-form');
 
     registrationForm.addEventListener('submit', async (e) => {
@@ -96,7 +94,7 @@ export function setupRegisterForm(app_name, onRegComplete, onMFAConfirm) {
         const password = registrationForm.elements['register-password'].value;
 
         try {
-            qrCodeImg.src = `data:image/png;base64, ${await register(username, password, app_name)}`;
+            qrCodeElement.innerHTML = await register(username, password, app_name);
             onRegComplete();
         } catch (err) {
             console.error(err);

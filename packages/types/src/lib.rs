@@ -91,11 +91,17 @@ pub struct Field {
     /// up if no properties are indexed.
     ///
     /// Note: `indexed` fields also have a uniqueness constraint.
-    /// A `searchable` property will be available in the future, for
-    /// a non-unique index.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub indexed: Option<bool>,
+    /// Specifies whether field can be queried via BeginsWith, Gte, Lte and Eq.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub queryable: Option<bool>,
+    /// Specifies whether the field can be searched by any value of the same kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub searchable: Option<bool>,
     /// Used for integrations, so that a property on the external
     /// resource's response can be renamed.
     #[serde(skip_serializing_if = "Option::is_none")]
