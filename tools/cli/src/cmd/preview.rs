@@ -68,20 +68,17 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if let Some(templates) = config.templates {
-        // todo: this should be based on an idx property
-        for (i, config) in templates.iter().enumerate() {
-            if i <= 255 {
-                let path = path
-                    .join(&format!("./.ordinary/gen/server/{}", &config.name))
-                    .join("target/wasm32-wasip1/release/template.wasm");
-                let template_bytes = std::fs::read(path)?;
+        for config in templates {
+            let path = path
+                .join(&format!("./.ordinary/gen/server/{}", &config.name))
+                .join("target/wasm32-wasip1/release/template.wasm");
+            let template_bytes = std::fs::read(path)?;
 
-                app_clone.put_artifact(
-                    i as u8,
-                    stewball::ArtifactKind::Template,
-                    &template_bytes,
-                )?;
-            }
+            app_clone.put_artifact(
+                config.idx,
+                stewball::ArtifactKind::Template,
+                &template_bytes,
+            )?;
         }
     }
 

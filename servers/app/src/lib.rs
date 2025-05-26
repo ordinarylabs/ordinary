@@ -28,21 +28,6 @@ use stewball::Storage;
 
 use stewball::saferlmdb::{self, EnvBuilder};
 
-pub(crate) enum TemplateOp {
-    Set(u8, Bytes),
-    /// template_idx, path, header map, params
-    Query(u8, String, HeaderMap, Option<String>),
-    /// matched_path, path, header map, params
-    Render(String, String, HeaderMap, Option<String>),
-}
-
-pub(crate) enum TemplateRes {
-    Set,
-    Query(Bytes),
-    /// mime and body
-    Render(String, Bytes),
-}
-
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
 
@@ -51,7 +36,6 @@ pub struct App {
     state: Arc<AppState>,
     integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
     actions_rx: flume::Receiver<(ActionOp, oneshot::Sender<ActionRes>)>,
-    templates_rx: flume::Receiver<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
 struct AppState {
@@ -60,9 +44,10 @@ struct AppState {
     auth: Arc<Auth>,
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
+    templates: Vec<Template>,
+    route_map: BTreeMap<String, usize>,
     integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     actions_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
-    templates_tx: flume::Sender<(TemplateOp, oneshot::Sender<TemplateRes>)>,
 }
 
 impl App {
@@ -72,7 +57,6 @@ impl App {
 
         let (integrations_tx, integrations_rx) = flume::unbounded();
         let (actions_tx, actions_rx) = flume::unbounded();
-        let (templates_tx, templates_rx) = flume::unbounded();
 
         let store_path = format!("./.ordinary/{}", config.domain);
 
@@ -139,6 +123,63 @@ impl App {
 
         let reflection = serde_json::to_string(&config)?;
 
+        let engine = Engine::default();
+        let mut templates = vec![];
+        let mut route_map = BTreeMap::new();
+
+        let mut model_map = BTreeMap::new();
+        let mut content_map = BTreeMap::new();
+
+        if let Some(models) = &config.models {
+            for model in models {
+                model_map.insert(model.name.clone(), model);
+            }
+        }
+
+        if let Some(content) = &config.content {
+            for content_def in &content.definitions {
+                content_map.insert(content_def.name.clone(), content_def);
+            }
+        }
+
+        if let Some(mut template_configs) = config.templates.clone() {
+            template_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+            for (i, config) in template_configs.iter().enumerate() {
+                if i != config.idx as usize {
+                    println!("gap in template indexes");
+                }
+
+                route_map.insert(config.route.clone(), config.idx as usize);
+
+                let src = match storage.get_artifact(config.idx, ArtifactKind::Template) {
+                    Ok(val) => Some(val),
+                    Err(err) => {
+                        println!("template '{}' not stored - {err}", config.name);
+                        None
+                    }
+                };
+
+                match Template::new(
+                    config.idx,
+                    src,
+                    config.clone(),
+                    auth.clone(),
+                    &model_map,
+                    &content_map,
+                    engine.clone(),
+                    storage.clone(),
+                    actions_tx.clone(),
+                    integrations_tx.clone(),
+                ) {
+                    Ok(template) => {
+                        templates.push(template);
+                    }
+                    Err(err) => println!("{err}"),
+                }
+            }
+        }
+
         Ok(App {
             config,
             state: Arc::new(AppState {
@@ -146,13 +187,13 @@ impl App {
                 auth,
                 monitor,
                 storage,
+                templates,
+                route_map,
                 integrations_tx,
                 actions_tx,
-                templates_tx,
             }),
             integrations_rx,
             actions_rx,
-            templates_rx,
         })
     }
 
@@ -213,13 +254,7 @@ impl App {
     }
 
     pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
-        let (tx, rx) = oneshot::channel();
-
-        self.state
-            .templates_tx
-            .send((TemplateOp::Set(pos, Bytes::copy_from_slice(bin)), tx))?;
-
-        rx.recv()?;
+        self.state.templates[pos as usize].set_wasm(bin)?;
 
         Ok(())
     }
@@ -312,95 +347,9 @@ impl App {
         }
     }
 
-    async fn templates_task(
-        templates: Vec<Template>,
-        rx: flume::Receiver<(TemplateOp, oneshot::Sender<TemplateRes>)>,
-    ) {
-        let mut templates_by_route = BTreeMap::new();
-
-        for template in templates.clone() {
-            let template = Arc::new(template);
-            templates_by_route.insert(template.config.route.clone(), template);
-        }
-
-        let templates = Arc::new(templates);
-        let templates_by_route = Arc::new(templates_by_route);
-
-        let max_idx = templates.len() as u8;
-
-        while let Ok((opt, send_back)) = rx.recv_async().await {
-            let templates = templates.clone();
-            let templates_by_route = templates_by_route.clone();
-
-            tokio::spawn(async move {
-                let res = match opt {
-                    TemplateOp::Render(matched_path, path, header_map, params) => {
-                        if let Some(template) = templates_by_route.get(&matched_path) {
-                            match template.render(path, header_map, params).await {
-                                Ok((mime, res)) => Ok(TemplateRes::Render(mime, res)),
-                                Err(err) => Err(err),
-                            }
-                        } else {
-                            Err("template does not exist for route".into())
-                        }
-                    }
-                    TemplateOp::Query(idx, path, header_map, params) => {
-                        if idx > max_idx {
-                            Err("out of range for templates".into())
-                        } else {
-                            let template = &templates[idx as usize];
-
-                            match template.query(path, header_map, params).await {
-                                Ok(res) => Ok(TemplateRes::Query(res)),
-                                Err(err) => Err(err),
-                            }
-                        }
-                    }
-                    TemplateOp::Set(idx, bin) => {
-                        if idx > max_idx {
-                            Err("out of range for templates".into())
-                        } else {
-                            let template = &templates[idx as usize];
-
-                            match template.set_wasm(&bin[..]) {
-                                Ok(_) => Ok(TemplateRes::Set),
-                                Err(err) => Err(err),
-                            }
-                        }
-                    }
-                };
-
-                match res {
-                    Ok(res) => {
-                        if let Err(err) = send_back.send(res) {
-                            println!("{err}");
-                        }
-                    }
-                    Err(err) => println!("{err}"),
-                }
-            });
-        }
-    }
-
     pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn std::error::Error>> {
-        let mut model_map = BTreeMap::new();
-        let mut content_map = BTreeMap::new();
-
-        if let Some(models) = &self.config.models {
-            for model in models {
-                model_map.insert(model.name.clone(), model);
-            }
-        }
-
-        if let Some(content) = &self.config.content {
-            for content_def in &content.definitions {
-                content_map.insert(content_def.name.clone(), content_def);
-            }
-        }
-
         let mut integrations = vec![];
         let mut actions = vec![];
-        let mut templates = vec![];
 
         if let Some(integration_configs) = self.config.integrations.clone() {
             for config in integration_configs {
@@ -442,45 +391,8 @@ impl App {
             }
         }
 
-        if let Some(template_configs) = self.config.templates.clone() {
-            let mut idx = 0;
-
-            for config in template_configs {
-                let storage = self.state.storage.clone();
-
-                let src = match storage.get_artifact(idx, ArtifactKind::Template) {
-                    Ok(val) => Some(val),
-                    Err(err) => {
-                        println!("{err}");
-                        None
-                    }
-                };
-
-                match Template::new(
-                    idx,
-                    src,
-                    config,
-                    self.state.auth.clone(),
-                    &model_map,
-                    &content_map,
-                    engine.clone(),
-                    storage,
-                    self.state.actions_tx.clone(),
-                    self.state.integrations_tx.clone(),
-                ) {
-                    Ok(template) => {
-                        templates.push(template);
-                    }
-                    Err(err) => println!("{err}"),
-                }
-
-                idx += 1
-            }
-        }
-
         let integrations_rx = self.integrations_rx.clone();
         let actions_rx = self.actions_rx.clone();
-        let templates_rx = self.templates_rx.clone();
 
         let integrations_task =
             tokio::spawn(
@@ -488,8 +400,6 @@ impl App {
             );
         let actions_task =
             tokio::spawn(async move { Self::actions_task(actions, actions_rx).await });
-        let templates_task =
-            tokio::spawn(async move { Self::templates_task(templates, templates_rx).await });
 
         let mut router = Router::new();
 
@@ -552,7 +462,6 @@ impl App {
 
         integrations_task.await?;
         actions_task.await?;
-        templates_task.await?;
 
         Ok(())
     }
