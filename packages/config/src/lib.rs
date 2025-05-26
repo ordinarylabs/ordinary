@@ -352,6 +352,8 @@ pub enum IntegrationProtocol {
     Postgres { statement: String },
     /// When integrating an external OpenSearch database.
     OpenSearch,
+    /// For integrating with SMTP mail server
+    Smtp,
 }
 
 /// The mechanism for reverse proxying and calling

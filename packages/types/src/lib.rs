@@ -134,6 +134,7 @@ pub enum Kind {
     /// or 36 characters.
     Uuid,
     // todo: Date { format: String },
+    // todo: Url
     /// array of bytes.
     Blob,
     /// text/string/characters.
@@ -230,8 +231,14 @@ impl Kind {
 
                 list.end_vector();
             }
-            // Kind::Object { name, fields } => {}
-            _ => {}
+            Kind::Object { name: _, fields } => {
+                let mut obj = dest.start_vector();
+
+                for field in fields {
+                    let item = src.as_vector().idx(field.idx as usize);
+                    field.kind.copy_to(item, &mut obj);
+                }
+            }
         }
     }
 

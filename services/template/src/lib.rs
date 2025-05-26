@@ -72,7 +72,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 #[derive(Clone)]
 enum Include {
     Field(u8, Kind),
-    Fields(u8, Vec<Include>),
+    Fields(u8, Vec<Include>, bool),
 }
 
 impl Include {
@@ -85,14 +85,23 @@ impl Include {
         match &ref_field.fields {
             Some(nested_ref_fields) => {
                 let mut nested = vec![];
+                let mut is_list = false;
 
                 let mut nested_field_map = BTreeMap::new();
 
                 match &field.kind {
                     Kind::List { kind } => {
-                        // todo: handle lists of objects
+                        if let Kind::Object { name: _, fields } = &**kind {
+                            for nested_field in fields {
+                                nested_field_map.insert(nested_field.name.clone(), nested_field);
+                            }
+
+                            is_list = true;
+                        } else {
+                            return Err("cannot have nested fields on non object".into());
+                        }
                     }
-                    Kind::Object { name, fields } => {
+                    Kind::Object { name: _, fields } => {
                         for nested_field in fields {
                             nested_field_map.insert(nested_field.name.clone(), nested_field);
                         }
@@ -109,7 +118,7 @@ impl Include {
                     }
                 }
 
-                Ok(Include::Fields(field_idx, nested))
+                Ok(Include::Fields(field_idx, nested, is_list))
             }
             None => Ok(Include::Field(field_idx, field.kind.clone())),
         }
@@ -172,12 +181,24 @@ impl Include {
             Include::Field(idx, kind) => {
                 kind.copy_to(reader.idx(*idx as usize), builder);
             }
-            Include::Fields(idx, fields) => {
+            Include::Fields(idx, fields, is_list) => {
                 let mut nested = builder.start_vector();
                 let reader = reader.idx(*idx as usize).as_vector();
 
-                for field in fields {
-                    field.marry(&mut nested, &reader);
+                if *is_list {
+                    for list_reader in reader.iter() {
+                        let mut builder = nested.start_vector();
+
+                        for field in fields {
+                            field.marry(&mut builder, &list_reader.as_vector());
+                        }
+
+                        builder.end_vector();
+                    }
+                } else {
+                    for field in fields {
+                        field.marry(&mut nested, &reader);
+                    }
                 }
 
                 nested.end_vector();

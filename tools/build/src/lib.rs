@@ -54,7 +54,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 "action '{}', lang: {:?}, size: {}",
                 config.name,
                 config.lang,
-                action_bytes.len()
+                bytesize::ByteSize(action_bytes.len() as u64)
             );
 
             std::env::set_current_dir(&project_dir)?;
@@ -94,13 +94,6 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(template_path) = &template_config.path {
                 let path = project_dir.join(template_path);
                 let template_str = std::fs::read_to_string(&path)?;
-
-                println!(
-                    "template '{}', mime: {}, size: {}",
-                    &template_config.name,
-                    &template_config.mime,
-                    template_str.len()
-                );
 
                 let file_name = match path.extension() {
                     Some(ext) => match ext.to_str() {
@@ -171,9 +164,11 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 let template_bytes = std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
 
                 println!(
-                    "server template bin '{}', size: {}",
+                    "template '{}', mime: {}, source size: {}, bin size: {}",
                     template_config.name,
-                    template_bytes.len()
+                    template_config.mime,
+                    bytesize::ByteSize(template_str.len() as u64),
+                    bytesize::ByteSize(template_bytes.len() as u64),
                 );
             }
 

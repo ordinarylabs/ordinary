@@ -208,6 +208,9 @@ impl Auth {
         }
 
         let username = bytes[1..(username_len as usize) + 1].to_vec();
+        // ?? may want to send the MFA code encrypted with the session key, on a follow up request, instead.
+        // ?? probably not the end of the world because already TLS, but if TLS is XiTM in some way
+        // ?? the Opaque KE isn't, then encrypting with session key could add a layer over the weak SHA1 TOTP.
         let mfa_code_bytes = &bytes[(username_len as usize) + 1..(username_len as usize) + 7];
         let client_finish = bytes[username_len as usize + 7..].to_vec();
 
@@ -222,20 +225,6 @@ impl Auth {
 
             let nonce = XNonce::from_slice(&user_record[36..60]);
             let mfa_secret = cipher.decrypt(nonce, &user_record[0..36]).unwrap();
-
-            let url = TOTP::new(
-                // !! choosing to be fine with SHA1 for now
-                // !! because many of the major MFA authenticator
-                // !! apps don't support SHA256 or SHA512
-                Algorithm::SHA1,
-                6,
-                1,
-                30,
-                Secret::Raw(mfa_secret.clone()).to_bytes().unwrap(),
-                Some(self.domain.clone()),
-                std::str::from_utf8(&username)?.to_string(),
-            )?
-            .get_url();
 
             let mfa_code = TOTP::new(
                 // !! choosing to be fine with SHA1 for now

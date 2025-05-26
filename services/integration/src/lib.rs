@@ -28,6 +28,7 @@ impl Integration {
             IntegrationProtocol::GraphQL => Ok("".into()),
             IntegrationProtocol::Postgres { statement } => Ok("".into()),
             IntegrationProtocol::OpenSearch => Ok("".into()),
+            IntegrationProtocol::Smtp => Ok("".into()),
         }
     }
 
@@ -53,6 +54,7 @@ impl Integration {
             IntegrationProtocol::GraphQL => Ok(Bytes::new()),
             IntegrationProtocol::Postgres { statement } => Ok(Bytes::new()),
             IntegrationProtocol::OpenSearch => Ok(Bytes::new()),
+            IntegrationProtocol::Smtp => Ok(Bytes::new()),
         }
     }
 

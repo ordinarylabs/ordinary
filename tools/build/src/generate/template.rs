@@ -36,7 +36,50 @@ fn build_ref_fields(
             if let Some(sub_fields) = &ref_field.fields {
                 match &field.kind {
                     Kind::List { kind } => {
-                        // todo: handle list of objects
+                        if let Kind::Object { name, fields } = &**kind {
+                            let struct_name = format!("{}{}", base_name, name).to_pascal_case();
+
+                            let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
+                                build_ref_fields(
+                                    &struct_name,
+                                    &sub_fields,
+                                    &fields,
+                                    vec![],
+                                    &format!("{}.as_vector()", &name),
+                                );
+
+                            for additional_struct in sub_additional_structs {
+                                additional_structs.push(additional_struct);
+                            }
+
+                            let struct_def = format!(
+                                r#"#[derive(Serialize)]
+    struct {}<'a> {{{}
+    }}"#,
+                                struct_name, sub_def_fields
+                            );
+
+                            additional_structs.push(struct_def);
+                            def_fields = format!(
+                                "{}\n  {}: Vec<{}<'a>>,",
+                                def_fields, field.name, struct_name
+                            );
+
+                            instance_fields = format!(
+                                r#"{}
+        {}: {}.idx({}).as_vector().iter().map(|{}| {} {{{}
+    }}).collect(),"#,
+                                instance_fields,
+                                field.name,
+                                base_access,
+                                field.idx,
+                                name,
+                                struct_name,
+                                sub_instance_fields,
+                            );
+                        } else {
+                            // todo: error
+                        }
                     }
                     Kind::Object { name, fields } => {
                         let struct_name = format!("{}{}", base_name, name).to_pascal_case();
@@ -68,7 +111,7 @@ struct {}<'a> {{{}
                         instance_fields = format!(
                             r#"{}
     {}: {} {{{}
-}}"#,
+}},"#,
                             instance_fields, field.name, struct_name, sub_instance_fields,
                         );
                     }
@@ -286,10 +329,6 @@ struct {}<'a> {{"#,
             let idx_chain = vec![];
             let base_access = format!("root.as_vector().idx({}).as_vector()", content_ref.idx);
 
-            if let Some(name) = &content_ref.all {
-                // todo: handle content_ref list and you'll need to fix the way you do index chain
-            }
-
             if let Some(content_def) = content_def_map.get(&content_ref.name) {
                 let (struct_name, str_struct_defs, struct_instantiation) =
                     build_content_struct_for_ref(
@@ -383,17 +422,17 @@ struct {}<'a> {{"#,
     if let Some(globals) = template_config.globals {
         let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
 
-        top_level_fields.push(("globals".to_string(), prefix.clone()));
+        top_level_fields.push(("globals".to_string(), format!("{}<'a>", prefix)));
 
         let mut str_struct_def = format!(
             r#"#[derive(Serialize)]
-struct {} {{"#,
+struct {}<'a> {{"#,
             &prefix
         );
         let mut str_struct_fill = format!("let globals = {} {{", &prefix);
 
         for global in globals {
-            str_struct_def = format!("{}\n   {}: &'static str,", str_struct_def, global);
+            str_struct_def = format!("{}\n   {}: &'a str,", str_struct_def, global);
 
             if let Some(value) = global_vars.get(&global) {
                 str_struct_fill =
@@ -411,17 +450,17 @@ struct {} {{"#,
     if let Some(fields) = template_config.fields {
         let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
 
-        top_level_fields.push(("template".to_string(), prefix.clone()));
+        top_level_fields.push(("template".to_string(), format!("{}<'a>", prefix)));
 
         let mut str_struct_def = format!(
             r#"#[derive(Serialize)]
-struct {} {{"#,
+struct {}<'a> {{"#,
             &prefix
         );
         let mut str_struct_fill = format!("let template = {} {{", &prefix);
 
         for field in fields {
-            str_struct_def = format!("{}\n   {}: &'static str,", str_struct_def, field.name);
+            str_struct_def = format!("{}\n   {}: &'a str,", str_struct_def, field.name);
             str_struct_fill = format!(
                 "{}\n      {}: r#\"{}\"#,",
                 str_struct_fill, field.name, field.value
