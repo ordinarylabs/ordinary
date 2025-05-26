@@ -31,6 +31,7 @@ bytes.workspace = true
 reqwest.workspace = true
 
 axum = { version = "0.8.4", features = ["macros", "ws"] }
+axum-extra = { version = "0.10.1", features = ["cookie"] }
 log = "0.4.22"
 
 tokio.workspace = true
@@ -40,3 +41,4 @@ mime = "0.3.17"
 heck.workspace = true
 notatype.workspace = true
 configinator.workspace = true
+base64 = "0.22.1"

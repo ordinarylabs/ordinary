@@ -27,7 +27,9 @@ export async function login(
     return refresh_token;
 }
 
-export function setupLoginForm(onLoginComplete) {
+export function setupLoginForm({
+    onLogin,
+}) {
     const loginForm = document.getElementById('login-form');
 
     loginForm.addEventListener('submit', async (e) => {
@@ -39,7 +41,7 @@ export function setupLoginForm(onLoginComplete) {
 
         try {
             await login(username, password, mfa_code);
-            onLoginComplete();
+            onLogin();
         } catch (err) {
             console.error(err);
         }
@@ -82,7 +84,11 @@ export async function confirm_mfa(
     await login(username, password, mfa_code);
 }
 
-export function setupRegisterForm(app_name, onRegComplete, onMFAConfirm) {
+export function setupRegisterForm({
+    app_name,
+    onRegister,
+    onConfirm
+}) {
     const registrationForm = document.getElementById('register-form');
     const qrCodeElement = document.getElementById('register-qr-code');
     const mfaConfirmForm = document.getElementById('register-mfa-confirm-form');
@@ -95,7 +101,7 @@ export function setupRegisterForm(app_name, onRegComplete, onMFAConfirm) {
 
         try {
             qrCodeElement.innerHTML = await register(username, password, app_name);
-            onRegComplete();
+            onRegister();
         } catch (err) {
             console.error(err);
         }
@@ -110,7 +116,7 @@ export function setupRegisterForm(app_name, onRegComplete, onMFAConfirm) {
 
         try {
             await confirm_mfa(username, password, mfa_code);
-            onMFAConfirm();
+            onConfirm();
         } catch (err) {
             console.error(err);
         }

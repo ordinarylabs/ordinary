@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ globals.site_name }} | Log in!</title>
+    <meta name="description" content="{{ template.description }}">
+
+    <meta property="og:title" content="{{ globals.site_name }}" />
+    <meta property="og:description" content="{{ template.description }}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/{{ template.image }}" />
+    <meta property="og:url" content="/login" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
+
+    <script type="module" defer>
+        import init, { setupLoginForm } from '/assets/wasm/client.js';
+
+        (async () => {
+            await init();
+
+            setupLoginForm({
+                onLogin: () => location.replace('/'),
+            });
+        })();
+    </script>
+</head>
+
+<body>
+    <header>
+        <a href="/">{{ globals.site_name }}</a>
+    </header>
+    <main>
+        <!-- action for noscript -->
+        <form action="/login" method="post" id="login-form">
+            <label for="login-username">username:</label>
+            <input id="login-username" type="text">
+            <label for="login-password">password:</label>
+            <input id="login-password" type="password">
+            <label for="login-mfa-code">MFA code:</label>
+            <input id="login-mfa-code" type="text">
+            <button type="submit">submit</button>
+        </form>
+
+        <div>
+            don't have an account? <a href="/register">register</a>, instead!
+        </div>
+    </main>
+    <footer></footer>
+</body>

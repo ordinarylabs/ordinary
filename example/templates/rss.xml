@@ -4,22 +4,23 @@
     <title>{{ globals.site_name }}</title>
     <description>{{ globals.description }}</description>
     <image>
-        <url>https://{{ globals.domain }}/assets/numbers.png</url>
+        <url>https://{{ globals.domain }}{{ globals.image }}</url>
         <title>Lots of numbers.</title>
         <link>https://{{ globals.domain }}</link>
     </image>
-    <link>https://{{ globals.domain }}/index.html</link>
-    <copyright>{{ globals.year }} {{ globals.owner_name }} All rights reserved</copyright>
+    <link>https://{{ globals.domain }}/</link>
+    <copyright>{{ globals.year }} {{ globals.creator_name }} All rights reserved</copyright>
 
     <lastBuildDate>TODO</lastBuildDate>
     <pubDate>TODO</pubDate>
     
-    <managingEditor>{{ globals.owner_name }}</managingEditor>
+    <managingEditor>{{ globals.creator_name }}</managingEditor>
 
     {% for post in content.posts %}
         <item>
+        <!-- todo: add featured image -->
             <title>{{ post.title }}</title>
-            <author>{{ globals.owner_email }}</author>
+            <author>{{ globals.creator_email }}</author>
             {% for category in post.categories %}
                 <category>{{ category }}</category>
             {% endfor %}

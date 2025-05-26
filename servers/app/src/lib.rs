@@ -423,9 +423,11 @@ impl App {
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))
-            .route("/registration_form", post(ops::registration::form))
             .route("/login_start", put(ops::login::start))
             .route("/login_finish", put(ops::login::finish))
+            // for the noscript user
+            .route("/register", post(ops::registration::form))
+            .route("/login", post(ops::login::form))
             // display the config of the service
             .route(
                 "/reflection",

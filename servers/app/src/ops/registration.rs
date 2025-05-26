@@ -44,9 +44,9 @@ pub async fn form(
     let username = register_form.username.as_bytes();
     let password = register_form.password.as_bytes();
 
-    match cbwaw::AuthClient::registration_start_req(username, password) {
+    match AuthClient::registration_start_req(username, password) {
         Ok((client_state, req)) => match state.auth.registration_start(req) {
-            Ok(server_message) => match cbwaw::AuthClient::registration_finish_req(
+            Ok(server_message) => match AuthClient::registration_finish_req(
                 username,
                 password,
                 &client_state,

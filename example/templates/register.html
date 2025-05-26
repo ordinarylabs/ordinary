@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ globals.site_name }} | Register!</title>
+    <meta name="description" content="{{ template.description }}">
+
+    <meta property="og:title" content="{{ globals.site_name }}" />
+    <meta property="og:description" content="{{ template.description }}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/{{ template.image }}" />
+    <meta property="og:url" content="/register" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
+
+    <script type="module" defer>
+        import init, { setupRegisterForm } from '/assets/wasm/client.js';
+
+        const registerForm = document.getElementById('register-form');
+        const mfaConfirm = document.getElementById('mfa-confirm');
+
+        (async () => {
+            await init();
+
+            setupRegisterForm({
+                app_name: '{{ globals.site_name }}',
+                onRegister: () => {
+                    registerForm.classList.add('hidden');
+                    mfaConfirm.classList.remove('hidden');
+                },
+                onConfirm: () => location.replace('/'),
+            });
+        })();
+    </script>
+
+    <style>
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <a href="/">{{ globals.site_name }}</a>
+    </header>
+    <main>
+        <form action="/register" method="post" id="register-form">
+            <label for="register-username">username:</label>
+            <input id="register-username" name="username" type="text">
+            <label for="register-password">password:</label>
+            <input id="register-password" name="password" type="password">
+            <button type="submit">submit</button>
+        </form>
+
+        <div id="mfa-confirm" class="hidden">
+            <div id="register-qr-code"></div>
+
+            <form id="register-mfa-confirm-form">
+                <label for="register-mfa-code">MFA code:</label>
+                <input id="register-mfa-code" type="text">
+                <button type="submit">submit</button>
+            </form>
+        </div>
+
+        <div>
+            already have an account? <a href="/login">log in</a>, instead!
+        </div>
+    </main>
+    <footer></footer>
+</body>

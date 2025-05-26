@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ globals.site_name }} | Lists</title>
+    <meta name="description" content="{{ template.description }}">
+
+    <meta property="og:title" content="{{ globals.site_name }}" />
+    <meta property="og:description" content="{{ template.description }}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/{{ template.image }}" />
+    <meta property="og:url" content="/register" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
+</head>
+
+<body>
+    <header>
+        <a href="/">{{ globals.site_name }}</a>
+    </header>
+    <main>
+        <h1>Lists</h1>
+        <pre>{{ content.lists | json(4) | safe }}</pre>
+    </main>
+</body>

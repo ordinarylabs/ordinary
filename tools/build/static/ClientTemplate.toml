@@ -7,7 +7,7 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-cbwaw = { version = "0.4.0", default-features = false, features = ["client"] }
+cbwaw = { version = "0.4.1", default-features = false, features = ["client"] }
 wasm-bindgen = "0.2.100"
 serde = { version = "1.0.215", features = ["derive"] }
 askama = { version = "0.14.0", features = ["serde_json"] }

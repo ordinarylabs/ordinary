@@ -31,76 +31,69 @@
             {
                 "name": "priority",
                 "value": 0.5
+            },
+            {
+                "name": "featured",
+                "value": {
+                    "path": "/assets/numbers.png",
+                    "alt": "some numbers"
+                }
             }
         ]
     },
     {
-        "instance_of": "post",
+        "instance_of": "status",
         "fields": [
             {
-                "name": "slug",
-                "value": "post-2"
+                "name": "uuid",
+                "value": "TODO"
             },
             {
-                "name": "title",
-                "value": "Post 2"
+                "name": "subject",
+                "value": "mood"
             },
             {
                 "name": "body",
-                "value": "Hello from post 2!"
-            },
-            {
-                "name": "categories",
-                "value": [
-                    "another thing"
-                ]
-            },
-            {
-                "name": "date",
-                "value": 123
-            },
-            {
-                "name": "description",
-                "value": "Hello from post 2!"
-            },
-            {
-                "name": "priority",
-                "value": 0.6
+                "value": "good."
             }
         ]
     },
     {
-        "instance_of": "post",
+        "instance_of": "media",
         "fields": [
             {
-                "name": "slug",
-                "value": "post-3"
+                "name": "uuid",
+                "value": "TODO"
             },
             {
-                "name": "title",
-                "value": "Post 3"
+                "name": "path",
+                "value": "/assets/numbers.png"
             },
             {
-                "name": "body",
-                "value": "Hello from post 3!"
+                "name": "alt",
+                "value": "some numbers"
             },
             {
-                "name": "categories",
+                "name": "summary",
+                "value": "these are some numbers."
+            }
+        ]
+    },
+    {
+        "instance_of": "list",
+        "fields": [
+            {
+                "name": "category",
+                "value": "information"
+            },
+            {
+                "name": "items",
                 "value": [
-                    "something else"
+                    {
+                        "link": "https://en.wikipedia.org/wiki/Wikipedia",
+                        "reason": "...so you know you're getting the best information."
+                    }
                 ]
-            },
-            {
-                "name": "date",
-                "value": 123
-            },
-            {
-                "name": "description",
-                "value": "Hello from post 3!"
-            },
-            {
-                "name": "priority",
-                "value": 0.4
             }
         ]
     }
