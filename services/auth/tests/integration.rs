@@ -21,8 +21,6 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
-    let (tx, _) = flume::unbounded();
-
     let auth = Arc::new(Auth::new(
         "test.example.com".into(),
         AuthConfig {
@@ -31,14 +29,13 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
             },
             access_token: AccessTokenConfig {
                 lifetime: 60 * 60 * 24,
-                fields: vec![],
+                claims: vec![],
             },
         },
         b"test key",
         [0u8; 32],
         env.clone(),
         opaque,
-        tx,
     )?);
 
     // registration start
@@ -48,7 +45,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // registration finish
     let (private_key, req) =
         AuthClient::registration_finish_req(b"username", b"password", &state, &res)?;
-    let res = auth.registration_finish(req)?;
+    let (res, _) = auth.registration_finish(req)?;
 
     let mfa_code =
         AuthClient::decrypt_totp_mfa_code(res, private_key, "test".into(), "username".into())?;

@@ -2,10 +2,10 @@ use axum::http::HeaderMap;
 use bytes::Bytes;
 use cbwaw::Auth;
 use configinator::{
-    ContentDefinition, ModelConfig, TemplateAuthHeader, TemplateConfig, TemplateRef,
-    TemplateRefField, TemplateRefFieldBind,
+    ContentDefinition, ModelConfig, TemplateConfig, TemplateRef, TemplateRefField,
+    TemplateRefFieldBind,
 };
-use notatype::{ActionOp, ActionRes, Field, Kind};
+use notatype::{Field, Kind};
 use std::sync::Arc;
 use std::{collections::BTreeMap, error::Error};
 use stewball::{ArtifactKind, Storage};
@@ -240,15 +240,12 @@ pub struct Template {
 
     auth: Arc<Auth>,
     storage: Arc<Storage>,
-    action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
-    integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
 
     queries: Option<Vec<(Query, QueryKind, Vec<Include>)>>,
 }
 
 impl Template {
     pub fn new(
-        idx: u8,
         src: Option<Bytes>,
 
         config: TemplateConfig,
@@ -258,8 +255,6 @@ impl Template {
 
         engine: Engine,
         storage: Arc<Storage>,
-        action_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
-        integration_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
     ) -> Result<Template, Box<dyn Error>> {
         let module = if let Some(src) = src {
             Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
@@ -326,7 +321,7 @@ impl Template {
                                     TemplateRefFieldBind::Token { field } => {
                                         let mut auth_field_idx = None;
 
-                                        for auth_field in &auth.config.access_token.fields {
+                                        for auth_field in &auth.config.access_token.claims {
                                             if &auth_field.name == field {
                                                 auth_field_idx = Some(auth_field.idx);
                                             }
@@ -400,7 +395,7 @@ impl Template {
                                     TemplateRefFieldBind::Token { field } => {
                                         let mut auth_field_idx = None;
 
-                                        for auth_field in &auth.config.access_token.fields {
+                                        for auth_field in &auth.config.access_token.claims {
                                             if &auth_field.name == field {
                                                 auth_field_idx = Some(auth_field.idx);
                                             }
@@ -429,14 +424,12 @@ impl Template {
         }
 
         Ok(Template {
-            idx,
+            idx: config.idx,
             config,
             engine,
             module,
             auth,
             storage,
-            action_tx,
-            integration_tx,
 
             queries: if queries.len() > 0 {
                 queries.sort_by(|a, b| (&a.0).cmp(&b.0));
@@ -459,26 +452,22 @@ impl Template {
         headers: HeaderMap,
         params: Option<String>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(auth) = &self.config.auth {
-            match auth {
-                TemplateAuthHeader::Cookie => {}
-                TemplateAuthHeader::Authorization => {
-                    let token = match headers.get("authorization") {
-                        Some(hv) => match hv.to_str() {
-                            Ok(s) => {
-                                let token = b64.decode(&s)?;
-                                Some(token)
-                            }
-                            Err(err) => {
-                                println!("{err}");
-                                None
-                            }
-                        },
-                        None => None,
-                    };
-                }
-                TemplateAuthHeader::AuthorizationOrCookie => {}
-            }
+        if let Some(check) = &self.config.check {
+            // todo: always check cookies, then auth header
+
+            let token = match headers.get("authorization") {
+                Some(hv) => match hv.to_str() {
+                    Ok(s) => {
+                        let token = b64.decode(&s)?;
+                        Some(token)
+                    }
+                    Err(err) => {
+                        println!("{err}");
+                        None
+                    }
+                },
+                None => None,
+            };
         }
 
         if let Some(queries) = &self.queries {
@@ -627,7 +616,7 @@ impl Template {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
-        let wasi = WasiCtxBuilder::new().inherit_stdio().build();
+        let wasi = WasiCtxBuilder::new().build();
         let mut store = Store::new(&self.engine, wasi);
 
         let memory_ty = MemoryType::new(1, None);

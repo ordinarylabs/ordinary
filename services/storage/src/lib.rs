@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use configinator::{ContentDefinition, ModelConfig};
+use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use notatype::{ContentObject, Kind, json_to_flexbuffer_vec};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
@@ -92,7 +92,7 @@ pub struct Storage {
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
 
-    model_configs: BTreeMap<String, ModelConfig>,
+    model_configs: BTreeMap<u8, ModelConfig>,
     content_defs: BTreeMap<String, ContentDefinition>,
 }
 
@@ -139,7 +139,7 @@ impl Storage {
         let mut model_config_map = BTreeMap::new();
 
         for config in model_configs {
-            model_config_map.insert(config.name.clone(), config);
+            model_config_map.insert(config.idx, config);
         }
 
         let mut content_def_map = BTreeMap::new();
@@ -429,36 +429,89 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    pub fn insert(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let len = payload.len();
+    pub fn insert(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn std::error::Error>> {
+        if let Some(model) = self.model_configs.get(&model_idx) {
+            // todo: validate payload against model config
+            
+            let uuid = match &model.uuid {
+                Some(uuid_version) => {
+                    match  uuid_version {
+                        UuidVersion::V4 => {
+                            let uuid = Uuid::new_v4();
+                            *uuid.as_bytes()
+                        }
+                        UuidVersion::V7 => {
+                            let uuid = Uuid::now_v7();
+                            *uuid.as_bytes()
+                        }
+                    }
+                }
+                None => {
+                    let uuid = Uuid::new_v4();
+                    *uuid.as_bytes()
+                }
+            };
 
-        if len < 17 {
-            return Err("does not include parent and kind".into());
+
+            let txn = WriteTransaction::new(self.env.clone())?;
+
+            {
+                let mut access = txn.access();
+                access.put(&self.item_db, &uuid, payload, put::Flags::empty())?;
+            }
+
+            txn.commit()?;
+
+            Ok(uuid)
+        } else {
+            Err("no model at that index".into())
         }
+    }
 
-        let parent_uuid: [u8; 16] = payload[0..16].try_into()?;
+    pub fn insert_child(&self, model_idx: u8, parent_uuid: &[u8], payload: &[u8]) -> Result<[u8; 16], Box<dyn std::error::Error>> {
+        if let Some(model) = self.model_configs.get(&model_idx) {
+            // todo: validate payload against model config
 
-        let kind = payload[16];
+            let uuid = match &model.uuid {
+                Some(uuid_version) => {
+                    match  uuid_version {
+                        UuidVersion::V4 => {
+                            let uuid = Uuid::new_v4();
+                            *uuid.as_bytes()
+                        }
+                        UuidVersion::V7 => {
+                            let uuid = Uuid::now_v7();
+                            *uuid.as_bytes()
+                        }
+                    }
+                }
+                None => {
+                    let uuid = Uuid::new_v4();
+                    *uuid.as_bytes()
+                }
+            };
 
-        let uuid = Uuid::now_v7();
-        let item_uuid = *uuid.as_bytes();
+            let mut key = [0u8; 33];
 
-        let mut key = [0u8; 33];
+            key[0..16].copy_from_slice(parent_uuid);
+            key[16] = model_idx;
+            key[17..33].copy_from_slice(&uuid[..]);
 
-        key[0..16].copy_from_slice(&parent_uuid[..]);
-        key[16] = kind;
-        key[17..33].copy_from_slice(&item_uuid[..]);
 
-        let txn = WriteTransaction::new(self.env.clone())?;
 
-        {
-            let mut access = txn.access();
-            access.put(&self.item_db, &key, &payload[17..], put::Flags::empty())?;
+            let txn = WriteTransaction::new(self.env.clone())?;
+
+            {
+                let mut access = txn.access();
+                access.put(&self.item_db, &key, payload, put::Flags::empty())?;
+            }
+
+            txn.commit()?;
+
+            Ok(uuid)
+        } else {
+            Err("no model at that index".into())
         }
-
-        txn.commit()?;
-
-        Ok(Bytes::copy_from_slice(&item_uuid[..]))
     }
 
     pub fn update(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {

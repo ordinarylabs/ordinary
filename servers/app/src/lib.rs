@@ -18,9 +18,9 @@ use ops::assets::get_asset_to_res;
 use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
-use configinator::{AccessTokenConfig, AppConfig, AuthConfig, RefreshTokenConfig};
+use configinator::{AccessTokenConfig, ActionTrigger, AppConfig, AuthConfig, RefreshTokenConfig};
 use insightful::{Monitor, MonitorConfig};
-use notatype::{ActionOp, ActionRes, ContentObject};
+use notatype::ContentObject;
 use serde::{Deserialize, Serialize};
 use startmeup::{Action, Engine};
 use stencilr::Template;
@@ -34,8 +34,6 @@ struct Asset(String, Vec<u8>);
 pub struct App {
     pub config: Arc<AppConfig>,
     state: Arc<AppState>,
-    integrations_rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    actions_rx: flume::Receiver<(ActionOp, oneshot::Sender<ActionRes>)>,
 }
 
 struct AppState {
@@ -46,18 +44,15 @@ struct AppState {
     monitor: Arc<Monitor>,
     storage: Arc<Storage>,
     templates: Vec<Template>,
+    actions: Arc<Vec<Action>>,
     route_map: BTreeMap<String, usize>,
-    integrations_tx: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    actions_tx: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
+    registration_actions: Vec<u8>,
 }
 
 impl App {
     pub fn new(config: AppConfig) -> Result<App, Box<dyn std::error::Error>> {
         let mut rng = OsRng;
         let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-
-        let (integrations_tx, integrations_rx) = flume::unbounded();
-        let (actions_tx, actions_rx) = flume::unbounded();
 
         let store_path = format!("./.ordinary/{}", config.domain);
 
@@ -73,6 +68,8 @@ impl App {
                 .unwrap()
         });
 
+        let mut registration_actions = vec![];
+
         let auth = if let Some(auth) = config.auth.clone() {
             Arc::new(Auth::new(
                 config.domain.clone(),
@@ -81,7 +78,6 @@ impl App {
                 [0u8; 32], // todo: replace
                 env.clone(),
                 opaque,
-                actions_tx.clone(),
             )?)
         } else {
             Arc::new(Auth::new(
@@ -92,14 +88,13 @@ impl App {
                     },
                     access_token: AccessTokenConfig {
                         lifetime: 60 * 60 * 24,
-                        fields: vec![],
+                        claims: vec![],
                     },
                 },
                 b"TODO: replace",
                 [0u8; 32], // todo: replace
                 env.clone(),
                 opaque,
-                actions_tx.clone(),
             )?)
         };
 
@@ -118,13 +113,31 @@ impl App {
             env.clone(),
         )?);
 
-        // println!("db_stat: {:#?}", storage.stat()?);
-
         let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);
 
         let reflection = serde_json::to_string(&config)?;
 
+        let mut integrations = vec![];
+
+        if let Some(mut integration_configs) = config.integrations.clone() {
+            integration_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+            for (i, config) in integration_configs.iter().enumerate() {
+                if i != config.idx as usize {
+                    println!("gap in action indexes");
+                }
+
+                if let Ok(integration) = Integration::new(config.clone()) {
+                    integrations.push(integration);
+                }
+            }
+        }
+
+        let integrations = Arc::new(integrations);
+
         let engine = Engine::default();
+
+        let mut actions = vec![];
         let mut templates = vec![];
         let mut route_map = BTreeMap::new();
 
@@ -140,6 +153,42 @@ impl App {
         if let Some(content) = &config.content {
             for content_def in &content.definitions {
                 content_map.insert(content_def.name.clone(), content_def);
+            }
+        }
+
+        if let Some(mut action_configs) = config.actions.clone() {
+            action_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+            for (i, config) in action_configs.iter().enumerate() {
+                if i != config.idx as usize {
+                    println!("gap in action indexes");
+                }
+
+                for trigger in &config.triggered_by {
+                    if let ActionTrigger::Registration = trigger {
+                        registration_actions.push(config.idx);
+                        break;
+                    }
+                }
+
+                let src = match storage.get_artifact(config.idx, ArtifactKind::Action) {
+                    Ok(val) => Some(val),
+                    Err(err) => {
+                        println!("{err}");
+                        None
+                    }
+                };
+
+                if let Ok(action) = Action::new(
+                    src,
+                    engine.clone(),
+                    config.clone(),
+                    auth.clone(),
+                    storage.clone(),
+                    integrations.clone(),
+                ) {
+                    actions.push(action);
+                }
             }
         }
 
@@ -162,7 +211,6 @@ impl App {
                 };
 
                 match Template::new(
-                    config.idx,
                     src,
                     config.clone(),
                     auth.clone(),
@@ -170,8 +218,6 @@ impl App {
                     &content_map,
                     engine.clone(),
                     storage.clone(),
-                    actions_tx.clone(),
-                    integrations_tx.clone(),
                 ) {
                     Ok(template) => {
                         templates.push(template);
@@ -193,11 +239,9 @@ impl App {
                 storage,
                 templates,
                 route_map,
-                integrations_tx,
-                actions_tx,
+                registration_actions,
+                actions: Arc::new(actions),
             }),
-            integrations_rx,
-            actions_rx,
         })
     }
 
@@ -258,153 +302,22 @@ impl App {
     }
 
     pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
-        self.state.templates[pos as usize].set_wasm(bin)?;
+        if let Some(template) = self.state.templates.get(pos as usize) {
+            template.set_wasm(bin)?;
+        }
 
         Ok(())
     }
 
     pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
-        let (tx, rx) = oneshot::channel();
-
-        self.state
-            .actions_tx
-            .send((ActionOp::Set(pos, Bytes::copy_from_slice(bin)), tx))?;
-
-        rx.recv()?;
+        if let Some(action) = self.state.actions.get(pos as usize) {
+            action.set_wasm(bin)?;
+        }
 
         Ok(())
     }
 
-    async fn integrations_task(
-        integrations: Vec<Integration>,
-        rx: flume::Receiver<(u8, Bytes, oneshot::Sender<Bytes>)>,
-    ) {
-        let integrations = Arc::new(integrations);
-        let max_idx = integrations.len() as u8;
-
-        while let Ok((idx, payload, send_back)) = rx.recv_async().await {
-            if idx > max_idx {
-                println!("out of range for integrations");
-            } else {
-                let integrations = integrations.clone();
-
-                tokio::spawn(async move {
-                    let integration = &integrations[idx as usize];
-
-                    if let Ok(result) = integration.flexbuffer(&payload).await {
-                        if let Err(err) = send_back.send(result) {
-                            println!("{err}");
-                        }
-                    }
-                });
-            }
-        }
-    }
-
-    async fn actions_task(
-        actions: Vec<Action>,
-        rx: flume::Receiver<(ActionOp, oneshot::Sender<ActionRes>)>,
-    ) {
-        let actions = Arc::new(actions);
-        let max_idx = actions.len() as u8;
-
-        while let Ok((op, send_back)) = rx.recv_async().await {
-            let actions = actions.clone();
-
-            tokio::spawn(async move {
-                let res = match op {
-                    ActionOp::Call(idx, payload) => {
-                        if idx > max_idx {
-                            Err("out of range for actions".into())
-                        } else {
-                            let action = &actions[idx as usize];
-
-                            match action.execute(&payload.into()) {
-                                Ok(result) => Ok(ActionRes::Call(result)),
-                                Err(err) => Err(err),
-                            }
-                        }
-                    }
-                    ActionOp::Set(idx, bin) => {
-                        if idx > max_idx {
-                            Err("out of range for action".into())
-                        } else {
-                            let action = &actions[idx as usize];
-
-                            match action.set_wasm(&bin[..]) {
-                                Ok(_) => Ok(ActionRes::Set),
-                                Err(err) => Err(err),
-                            }
-                        }
-                    }
-                };
-
-                match res {
-                    Ok(res) => {
-                        if let Err(err) = send_back.send(res) {
-                            println!("{err}")
-                        }
-                    }
-                    Err(err) => println!("{err}"),
-                }
-            });
-        }
-    }
-
     pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn std::error::Error>> {
-        let mut integrations = vec![];
-        let mut actions = vec![];
-
-        if let Some(integration_configs) = self.config.integrations.clone() {
-            for config in integration_configs {
-                if let Ok(integration) = Integration::new(config) {
-                    integrations.push(integration);
-                }
-            }
-        }
-
-        let engine = Engine::default();
-
-        if let Some(action_configs) = self.config.actions.clone() {
-            let mut idx = 0;
-
-            for config in action_configs {
-                let storage = self.state.storage.clone();
-
-                let src = match storage.get_artifact(idx, ArtifactKind::Action) {
-                    Ok(val) => Some(val),
-                    Err(err) => {
-                        println!("{err}");
-                        None
-                    }
-                };
-
-                if let Ok(action) = Action::new(
-                    idx,
-                    src,
-                    engine.clone(),
-                    config,
-                    storage,
-                    self.state.actions_tx.clone(),
-                    self.state.integrations_tx.clone(),
-                ) {
-                    actions.push(action);
-                }
-
-                idx += 1;
-            }
-        }
-
-        let integrations_rx = self.integrations_rx.clone();
-        let actions_rx = self.actions_rx.clone();
-
-        let integrations_task =
-            tokio::spawn(
-                async move { Self::integrations_task(integrations, integrations_rx).await },
-            );
-        let actions_task =
-            tokio::spawn(async move { Self::actions_task(actions, actions_rx).await });
-
         let mut router = Router::new();
 
         router = router
@@ -464,11 +377,7 @@ impl App {
         router = router.route("/assets/{*path}", get(ops::assets::get));
 
         let service = router.with_state(self.state.clone());
-
         axum::serve(listener, service).await?;
-
-        integrations_task.await?;
-        actions_task.await?;
 
         Ok(())
     }

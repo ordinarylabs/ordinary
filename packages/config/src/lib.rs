@@ -19,8 +19,8 @@ pub struct RefreshTokenConfig {
 pub struct AccessTokenConfig {
     /// How long a token should be valid for.
     pub lifetime: u64,
-    /// Token fields/claims definition.
-    pub fields: Vec<Field>,
+    /// Token claims structuring.
+    pub claims: Vec<Field>,
 }
 
 /// Auth configuration.
@@ -126,19 +126,6 @@ pub struct TemplateRef {
     pub all: Option<String>,
 }
 
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum TemplateAuthHeader {
-    /// Used for `fetch` requests from JavaScript
-    Authorization,
-    /// Used for <img src="...">, CSS, HTML and JavaScript.
-    /// (HttpOnly, with an origin check to protect
-    /// against CSRF).
-    Cookie,
-    /// Will first check the `Authorization` header,
-    /// if not present will then check for cookie.
-    AuthorizationOrCookie,
-}
-
 // ?? templates should probably be called "views"
 /// Template configuration for Ordinary Applications.
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -175,14 +162,7 @@ pub struct TemplateConfig {
     /// }
     /// ```
     pub route: String,
-    /// Specifies the kind of authentication needed to access this template.
-    /// If left blank, template will be publicly accessible (though if any downstream
-    /// resources require authentication, they may fail to be retrieved, causing odd
-    /// rendering behavior).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub auth: Option<TemplateAuthHeader>,
-    /// What to check the token fields against
+    /// What to check the token fields against. If left blank, route is considered public.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub check: Option<Check>,
@@ -316,6 +296,12 @@ pub struct ModelLink {
     pub limit: usize,
 }
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum UuidVersion {
+    V4,
+    V7,
+}
+
 /// Defines a model in the Ordinary Database.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelConfig {
@@ -326,6 +312,12 @@ pub struct ModelConfig {
     pub name: String,
     /// Fields on the model.
     pub fields: Vec<Field>,
+    /// Every model is generated with a UUID key. If this value
+    /// is blank, it will default to V4. If you'd like records to
+    /// be ordered by time, V7 is recommended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub uuid: Option<UuidVersion>,
     /// Links to other models.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -360,6 +352,8 @@ pub enum IntegrationProtocol {
 /// out to external APIs.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct IntegrationConfig {
+    /// Unique index for integration
+    pub idx: u8,
     /// Name of the integration.
     pub name: String,
     /// Protocol used for communicating with the external service.
@@ -465,43 +459,22 @@ pub enum ActionTrigger {
     Job { expression: String },
 }
 
-/// Options for action auth. Specifies where token is stored.
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum ActionAuthHeader {
-    /// Used for API calls via JavaScript `fetch` or other
-    /// language HTTP clients.
-    ///
-    /// (Stores token in LocalStorage for web clients).
-    Authorization,
-    /// Used for form submissions and other HTML only action
-    /// triggers (can also be used with JavaScript fetch).
-    ///
-    /// (Uses HttpOnly, and validates origin to protect against CSRF).
-    Cookie,
-    /// First checks for `Authorization` header, if present will ignore
-    /// any cookie headers; if not present, then checks for cookies.
-    AuthorizationOrCookie,
-}
-
 /// Configuration parameters for Ordinary Actions.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ActionConfig {
+    /// Unique index value for action.
+    pub idx: u8,
     /// Action name. Must be unique.
     pub name: String,
     /// The source language the action is written in.
     pub lang: ActionLang,
     /// Relative path to the source directory for the action.
     pub dir_path: String,
-    /// Specify the type of authentication for your action. If left
-    /// blank, action is public and will execute without authenticating
-    /// the caller (any downstream resources that depend on a token).
+    /// What to check the token fields against. If blank
+    /// action is public.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub auth: Option<ActionAuthHeader>,
-    /// What to check the token fields against
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub check: Option<Check>,
+    pub protected: Option<Check>,
     /// Which Ordinary Application resources the action has access to.
     pub access: Vec<ActionAccessPermission>,
     /// Input definition for the action.
@@ -510,7 +483,7 @@ pub struct ActionConfig {
     pub returns: Kind,
     /// How this action is called (i.e side effect from DB/Auth,
     /// http API call, browser form submission, etc.)
-    pub triggers: Vec<ActionTrigger>,
+    pub triggered_by: Vec<ActionTrigger>,
 }
 
 /// Config definition for an Ordinary Application

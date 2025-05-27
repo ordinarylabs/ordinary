@@ -5,6 +5,7 @@ use notatype::Kind;
 #[tokio::test]
 async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let integration = Integration::new(IntegrationConfig {
+        idx: 0,
         name: "test".into(),
         protocol: IntegrationProtocol::Rest {
             method: "GET".into(),

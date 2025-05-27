@@ -2,7 +2,8 @@ use std::error::Error;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use notatype::{ActionOp, ActionRes};
+use cbwaw::Auth;
+use gobetween::Integration;
 use parking_lot::{Mutex, RwLock};
 
 use configinator::ActionConfig;
@@ -73,20 +74,19 @@ pub struct Action {
     module: Arc<RwLock<Option<Module>>>,
     engine: Engine,
 
+    auth: Arc<Auth>,
     storage: Arc<Storage>,
-    actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
-    integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+    integrations: Arc<Vec<Integration>>,
 }
 
 impl Action {
     pub fn new(
-        idx: u8,
         src: Option<Bytes>,
         engine: Engine,
         config: ActionConfig,
+        auth: Arc<Auth>,
         storage: Arc<Storage>,
-        actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
-        integrations_caller: flume::Sender<(u8, Bytes, oneshot::Sender<Bytes>)>,
+        integrations: Arc<Vec<Integration>>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = if let Some(src) = src {
             Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
@@ -95,16 +95,15 @@ impl Action {
         };
 
         Ok(Self {
-            idx,
+            idx: config.idx,
             config,
 
             module,
             engine,
 
+            auth,
             storage,
-
-            actions_caller,
-            integrations_caller,
+            integrations,
         })
     }
 
@@ -118,10 +117,23 @@ impl Action {
         Ok(())
     }
 
-    pub fn execute(&self, args: &Vec<u8>) -> Result<Bytes, Box<dyn Error>> {
+    pub fn invoke(&self, args: Bytes, actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
+        let root = flexbuffers::Reader::get_root(&args[..])?;
+
+        // todo: verify the payload against config
+
+        self.wasm(&args.to_vec(), actions)
+    }
+
+    pub fn wasm(
+        &self,
+        args: &Vec<u8>,
+        actions: &Arc<Vec<Action>>,
+    ) -> Result<Bytes, Box<dyn Error>> {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
+        // todo: remove `inherit_stdio`
         let wasi = WasiCtxBuilder::new().inherit_stdio().build();
 
         let mut store = Store::new(&self.engine, wasi);
@@ -162,30 +174,48 @@ impl Action {
             },
         )?;
 
-        let storage = self.storage.clone();
+        // todo: check config, only include if has access
+        let auth = self.auth.clone();
 
-        // if has write access {
         linker.func_wrap(
             "env",
-            "storage_create",
+            "auth_set_token_fields",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    match storage.insert(payload.into()) {
-                        Ok(val) => {
-                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                return res;
-                            }
-                        }
-                        Err(err) => {
-                            return 0;
-                        }
-                    }
+                    // flexbuffer?
+                    // auth.set_token_fields(username, fields);
                 }
 
                 0
             },
         )?;
 
+        // todo: check config, only include if has access
+        let storage = self.storage.clone();
+
+        linker.func_wrap(
+            "env",
+            "storage_insert",
+            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    // todo: check insert operation against allowed model indexes
+                    // match storage.insert(payload.into()) {
+                    //     Ok(val) => {
+                    //         if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                    //             return res;
+                    //         }
+                    //     }
+                    //     Err(err) => {
+                    //         return 0;
+                    //     }
+                    // }
+                }
+
+                0
+            },
+        )?;
+
+        // todo: check config, only include if has access
         let storage = self.storage.clone();
 
         linker.func_wrap(
@@ -217,6 +247,7 @@ impl Action {
             },
         )?;
 
+        // todo: check config, only include if has access
         let storage = self.storage.clone();
 
         linker.func_wrap(
@@ -236,7 +267,8 @@ impl Action {
             },
         )?;
 
-        let integration_caller = self.integrations_caller.clone();
+        // todo: check config, only include if has access
+        let integrations = self.integrations.clone();
 
         linker.func_wrap(
             "env",
@@ -246,23 +278,14 @@ impl Action {
                     let idx = payload[0];
                     // todo: check access to this integration
 
-                    let payload = Bytes::copy_from_slice(&payload[1..]);
+                    if let Some(integration) = integrations.get(idx as usize) {
+                        let payload = Bytes::copy_from_slice(&payload[1..]);
 
-                    let (tx, rx) = oneshot::channel();
-
-                    if let Err(err) = integration_caller.send((idx, payload, tx)) {
-                        return 0;
-                    }
-
-                    match rx.recv() {
-                        Ok(val) => {
-                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                return res;
-                            }
-                        }
-                        Err(err) => {
-                            return 0;
-                        }
+                        // if let Ok(val) = integration.flexbuffer(&payload) {
+                        //     if let Some(res) = write_wasm_mem(&mut caller, &val[..]) {
+                        //         return res;
+                        //     }
+                        // }
                     }
                 }
 
@@ -270,7 +293,8 @@ impl Action {
             },
         )?;
 
-        let actions_caller = self.actions_caller.clone();
+        // todo: check config, only include if has access
+        let actions = actions.clone();
 
         linker.func_wrap(
             "env",
@@ -280,24 +304,12 @@ impl Action {
                     let idx = payload[0];
                     // todo: check access to this action
 
-                    let payload = Bytes::copy_from_slice(&payload[1..]);
-
-                    let (tx, rx) = oneshot::channel();
-
-                    if let Err(err) = actions_caller.send((ActionOp::Call(idx, payload), tx)) {
-                        return 0;
-                    }
-
-                    match rx.recv() {
-                        Ok(val) => {
-                            if let ActionRes::Call(val) = val {
-                                if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                    return res;
-                                }
+                    if let Some(action) = actions.get(idx as usize) {
+                        let args = Bytes::copy_from_slice(&payload[1..]);
+                        if let Ok(val) = action.invoke(args, &actions) {
+                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                return res;
                             }
-                        }
-                        Err(err) => {
-                            return 0;
                         }
                     }
                 }

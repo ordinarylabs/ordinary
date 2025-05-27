@@ -1,20 +1,9 @@
 use std::str::FromStr;
 
-use bytes::Bytes;
 use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-pub enum ActionOp {
-    Set(u8, Bytes),
-    Call(u8, Bytes),
-}
-
-pub enum ActionRes {
-    Set,
-    Call(Bytes),
-}
 
 /// Struct representation of a field in the `content.json`
 #[derive(Deserialize, Serialize, Debug, Clone)]

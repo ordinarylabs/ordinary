@@ -6,7 +6,6 @@ use chacha20poly1305::{
     aead::{Aead, AeadCore, KeyInit},
 };
 use configinator::AuthConfig;
-use notatype::{ActionOp, ActionRes};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
@@ -38,8 +37,6 @@ pub struct Auth {
     auth_db: Arc<Database<'static>>,
 
     opaque: ServerSetup<crate::DefaultCipherSuite>,
-
-    actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
 }
 
 impl Auth {
@@ -52,8 +49,6 @@ impl Auth {
 
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
-
-        actions_caller: flume::Sender<(ActionOp, oneshot::Sender<ActionRes>)>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let user_db = Arc::new(Database::open(
             env.clone(),
@@ -78,8 +73,6 @@ impl Auth {
             opaque,
             auth_db,
             user_db,
-
-            actions_caller,
         })
     }
 
@@ -100,7 +93,10 @@ impl Auth {
     }
 
     /// (username, public_key, client_finish)
-    pub fn registration_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn registration_finish(
+        &self,
+        payload: Bytes,
+    ) -> Result<(Bytes, Vec<u8>), Box<dyn std::error::Error>> {
         let username_len = payload[0];
         if username_len > payload.len() as u8 - 2 {
             return Err("invalid format".into());
@@ -156,14 +152,14 @@ impl Auth {
         let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
 
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-        // ?? because shared secret is ephemeral, a null nonce might be worth considering
+        // todo: because shared secret is ephemeral, a null nonce might be worth considering
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
         let mut encrypted_secret = cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
         encrypted_secret.extend_from_slice(&nonce);
         encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
 
-        Ok(Bytes::from(encrypted_secret))
+        Ok((Bytes::from(encrypted_secret), username.to_vec()))
     }
 
     /// (username, client_start)

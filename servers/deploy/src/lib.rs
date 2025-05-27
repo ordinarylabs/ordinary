@@ -73,7 +73,7 @@ impl Admin {
             &state,
             &reg_start_res,
         )?;
-        let reg_finish_res = admin.auth.registration_finish(reg_finish_req)?;
+        let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req)?;
 
         let totp = AuthClient::decrypt_totp_mfa(
             reg_finish_res,
@@ -111,8 +111,6 @@ impl Admin {
                 .unwrap()
         });
 
-        let (tx, _) = flume::unbounded();
-
         let auth = Arc::new(Auth::new(
             "admin".into(),
             AuthConfig {
@@ -121,14 +119,13 @@ impl Admin {
                 },
                 access_token: AccessTokenConfig {
                     lifetime: 60 * 60 * 24,
-                    fields: vec![],
+                    claims: vec![],
                 },
             },
             b"TODO: replace",
             [0u8; 32], // TODO: replace
             env.clone(),
             opaque,
-            tx,
         )?);
 
         Ok(Admin { config, auth, env })

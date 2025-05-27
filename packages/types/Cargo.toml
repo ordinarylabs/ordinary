@@ -13,7 +13,6 @@ readme = "README.md"
 categories = []
 
 [dependencies]
-bytes.workspace = true
 flexbuffers = "25.2.10"
 heck.workspace = true
 serde.workspace = true

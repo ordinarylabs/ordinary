@@ -37,3 +37,4 @@ x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
 notatype.workspace = true
 configinator.workspace = true
 qrcodegen = "1.8.0"
+flexbuffers.workspace = true

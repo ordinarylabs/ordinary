@@ -21,7 +21,24 @@ pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
 #[axum::debug_handler]
 pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
     match state.auth.registration_finish(body) {
-        Ok(v) => (StatusCode::OK, v),
+        Ok((v, username_bytes)) => {
+            if let Ok(username) = std::str::from_utf8(&username_bytes) {
+                let mut builder = flexbuffers::Builder::default();
+                builder.build_singleton(username);
+
+                for action in &state.registration_actions {
+                    if let Some(action) = state.actions.get(*action as usize) {
+                        if let Err(err) =
+                            action.invoke(Bytes::copy_from_slice(builder.view()), &state.actions)
+                        {
+                            println!("{err}");
+                        }
+                    }
+                }
+            }
+
+            (StatusCode::OK, v)
+        }
         Err(e) => {
             println!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
@@ -53,7 +70,23 @@ pub async fn form(
                 &server_message[..],
             ) {
                 Ok((private_key, req)) => match state.auth.registration_finish(req) {
-                    Ok(res) => {
+                    Ok((res, username_bytes)) => {
+                        if let Ok(username) = std::str::from_utf8(&username_bytes) {
+                            let mut builder = flexbuffers::Builder::default();
+                            builder.build_singleton(username);
+
+                            for action in &state.registration_actions {
+                                if let Some(action) = state.actions.get(*action as usize) {
+                                    if let Err(err) = action.invoke(
+                                        Bytes::copy_from_slice(builder.view()),
+                                        &state.actions,
+                                    ) {
+                                        println!("{err}");
+                                    }
+                                }
+                            }
+                        }
+
                         match AuthClient::decrypt_totp_mfa_qr(
                             res,
                             private_key,

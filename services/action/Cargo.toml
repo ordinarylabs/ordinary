@@ -27,3 +27,5 @@ flume = "0.11.1"
 oneshot = "0.1.11"
 notatype.workspace = true
 configinator.workspace = true
+flexbuffers.workspace = true
+cbwaw.workspace = true

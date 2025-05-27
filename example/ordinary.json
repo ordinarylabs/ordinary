@@ -203,6 +203,21 @@
             }
         ]
     },
+    "auth": {
+        "refresh_token": {
+            "lifetime": 86400
+        },
+        "access_token": {
+            "lifetime": 86400,
+            "claims": [
+                {
+                    "idx": 0,
+                    "name": "user",
+                    "kind": "Uuid"
+                }
+            ]
+        }
+    },
     "models": [
         {
             "idx": 0,
@@ -219,6 +234,7 @@
         {
             "idx": 1,
             "name": "comment",
+            "uuid": "V7",
             "fields": [
                 {
                     "idx": 0,
@@ -230,6 +246,7 @@
         {
             "idx": 2,
             "name": "message",
+            "uuid": "V7",
             "fields": [
                 {
                     "idx": 0,
@@ -262,6 +279,36 @@
                     "kind": "String"
                 }
             ]
+        }
+    ],
+    "actions": [
+        {
+            "idx": 0,
+            "name": "create_user",
+            "lang": "Rust",
+            "dir_path": "./actions/create_user",
+            "access": [
+                {
+                    "Auth": {
+                        "ops": [
+                            "SetTokenFields"
+                        ]
+                    }
+                },
+                {
+                    "Model": {
+                        "name": "user",
+                        "ops": [
+                            "Create"
+                        ]
+                    }
+                }
+            ],
+            "triggered_by": [
+                "Registration"
+            ],
+            "accepts": "String",
+            "returns": "Void"
         }
     ],
     "templates": [

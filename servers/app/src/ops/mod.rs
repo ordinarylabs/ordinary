@@ -5,8 +5,6 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
-use crate::{ActionOp, ActionRes};
-
 pub mod assets;
 pub mod login;
 pub mod registration;
@@ -28,29 +26,19 @@ pub async fn access_get(
 
 #[axum::debug_handler]
 pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
-    let idx = body[0];
-
-    let (tx, rx) = oneshot::channel();
-
-    if let Err(err) = state.actions_tx.send((
-        ActionOp::Call(idx, bytes::Bytes::copy_from_slice(&body[1..])),
-        tx,
-    )) {
-        println!("{err}");
-        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
-    }
-
-    match rx.await {
-        Ok(v) => {
-            if let ActionRes::Call(v) = v {
-                (StatusCode::OK, v)
-            } else {
-                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    if let Some(idx) = body.get(0) {
+        if let Some(action) = state.actions.get(*idx as usize) {
+            if let Ok(res) = action.invoke(
+                if body.len() > 1 {
+                    Bytes::copy_from_slice(&body[1..])
+                } else {
+                    Bytes::new()
+                },
+                &state.actions,
+            ) {
+                return (StatusCode::OK, res);
             }
         }
-        Err(err) => {
-            println!("{err}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
     }
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
