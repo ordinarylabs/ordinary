@@ -159,19 +159,19 @@ impl App {
         if let Some(mut action_configs) = config.actions.clone() {
             action_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
 
-            for (i, config) in action_configs.iter().enumerate() {
-                if i != config.idx as usize {
+            for (i, action_config) in action_configs.iter().enumerate() {
+                if i != action_config.idx as usize {
                     println!("gap in action indexes");
                 }
 
-                for trigger in &config.triggered_by {
+                for trigger in &action_config.triggered_by {
                     if let ActionTrigger::Registration = trigger {
-                        registration_actions.push(config.idx);
+                        registration_actions.push(action_config.idx);
                         break;
                     }
                 }
 
-                let src = match storage.get_artifact(config.idx, ArtifactKind::Action) {
+                let src = match storage.get_artifact(action_config.idx, ArtifactKind::Action) {
                     Ok(val) => Some(val),
                     Err(err) => {
                         println!("{err}");
@@ -182,10 +182,12 @@ impl App {
                 if let Ok(action) = Action::new(
                     src,
                     engine.clone(),
-                    config.clone(),
+                    action_config.clone(),
                     auth.clone(),
                     storage.clone(),
                     integrations.clone(),
+                    &model_map,
+                    &config.actions,
                 ) {
                     actions.push(action);
                 }

@@ -299,7 +299,7 @@
                     "Model": {
                         "name": "user",
                         "ops": [
-                            "Create"
+                            "Insert"
                         ]
                     }
                 }

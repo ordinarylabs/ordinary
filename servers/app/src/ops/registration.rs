@@ -24,7 +24,13 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
         Ok((v, username_bytes)) => {
             if let Ok(username) = std::str::from_utf8(&username_bytes) {
                 let mut builder = flexbuffers::Builder::default();
-                builder.build_singleton(username);
+                let mut vec_builder = builder.start_vector();
+                vec_builder.push(username);
+
+                // empty claims
+                vec_builder.push(());
+
+                vec_builder.end_vector();
 
                 for action in &state.registration_actions {
                     if let Some(action) = state.actions.get(*action as usize) {
@@ -73,7 +79,13 @@ pub async fn form(
                     Ok((res, username_bytes)) => {
                         if let Ok(username) = std::str::from_utf8(&username_bytes) {
                             let mut builder = flexbuffers::Builder::default();
-                            builder.build_singleton(username);
+                            let mut vec_builder = builder.start_vector();
+                            vec_builder.push(username);
+
+                            // empty claims
+                            vec_builder.push(());
+
+                            vec_builder.end_vector();
 
                             for action in &state.registration_actions {
                                 if let Some(action) = state.actions.get(*action as usize) {

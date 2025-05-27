@@ -432,7 +432,7 @@ impl Storage {
     pub fn insert(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn std::error::Error>> {
         if let Some(model) = self.model_configs.get(&model_idx) {
             // todo: validate payload against model config
-            
+
             let uuid = match &model.uuid {
                 Some(uuid_version) => {
                     match  uuid_version {
@@ -468,8 +468,8 @@ impl Storage {
         }
     }
 
-    pub fn insert_child(&self, model_idx: u8, parent_uuid: &[u8], payload: &[u8]) -> Result<[u8; 16], Box<dyn std::error::Error>> {
-        if let Some(model) = self.model_configs.get(&model_idx) {
+    pub fn insert_child(&self, parent_idx: u8, parent_uuid: &[u8], child_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn std::error::Error>> {
+        if let Some(model) = self.model_configs.get(&parent_idx) {
             // todo: validate payload against model config
 
             let uuid = match &model.uuid {
@@ -493,9 +493,10 @@ impl Storage {
 
             let mut key = [0u8; 33];
 
-            key[0..16].copy_from_slice(parent_uuid);
-            key[16] = model_idx;
-            key[17..33].copy_from_slice(&uuid[..]);
+            key[0] = parent_idx;
+            key[1..17].copy_from_slice(parent_uuid);
+            key[17] = child_idx;
+            key[18..34].copy_from_slice(&uuid[..]);
 
 
 

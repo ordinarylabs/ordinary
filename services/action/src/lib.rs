@@ -1,12 +1,16 @@
-use std::error::Error;
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::vec;
+use std::{collections::BTreeSet, error::Error};
 
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
 use parking_lot::{Mutex, RwLock};
 
-use configinator::ActionConfig;
+use configinator::{
+    ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ModelConfig,
+};
 
 use stewball::{ArtifactKind, Storage};
 use wasi_common::{
@@ -77,6 +81,23 @@ pub struct Action {
     auth: Arc<Auth>,
     storage: Arc<Storage>,
     integrations: Arc<Vec<Integration>>,
+
+    has_integrations: bool,
+    allowed_integrations: Arc<BTreeSet<u8>>,
+    has_actions: bool,
+    allowed_actions: Arc<BTreeSet<u8>>,
+
+    allowed_model_ops: Arc<BTreeMap<u8, Vec<ActionAccessModelOps>>>,
+
+    can_auth_set_token_fields: bool,
+
+    can_storage_insert: bool,
+    can_storage_update: bool,
+    can_storage_delete: bool,
+
+    can_storage_get: bool,
+    can_storage_query: bool,
+    can_storage_search: bool,
 }
 
 impl Action {
@@ -87,12 +108,85 @@ impl Action {
         auth: Arc<Auth>,
         storage: Arc<Storage>,
         integrations: Arc<Vec<Integration>>,
+        model_map: &BTreeMap<String, &ModelConfig>,
+        action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = if let Some(src) = src {
             Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
         } else {
             Arc::new(RwLock::new(None))
         };
+
+        let mut has_integrations = false;
+        let mut allowed_integrations = BTreeSet::new();
+
+        let mut has_actions = false;
+        let mut allowed_actions = BTreeSet::new();
+
+        let mut allowed_model_ops = BTreeMap::new();
+
+        let mut can_auth_set_token_fields = false;
+
+        let mut can_storage_insert = false;
+        let mut can_storage_update = false;
+        let mut can_storage_delete = false;
+
+        let mut can_storage_get = false;
+        let mut can_storage_query = false;
+        let mut can_storage_search = false;
+
+        for access in &config.access {
+            match access {
+                ActionAccessPermission::Auth { ops } => {
+                    for op in ops {
+                        match op {
+                            ActionAccessAuthOps::SetTokenFields => {
+                                can_auth_set_token_fields = true;
+                            }
+                        }
+                    }
+                }
+                ActionAccessPermission::Integration { name } => {
+                    has_integrations = true;
+
+                    for integration in integrations.iter() {
+                        if integration.config.name == *name {
+                            allowed_integrations.insert(integration.config.idx);
+                        }
+                    }
+                }
+                ActionAccessPermission::Model { name, ops } => {
+                    if let Some(model_config) = model_map.get(name) {
+                        if model_config.name == *name {
+                            for op in ops {
+                                match op {
+                                    ActionAccessModelOps::Insert => can_storage_insert = true,
+                                    ActionAccessModelOps::Update => can_storage_update = true,
+                                    ActionAccessModelOps::Delete => can_storage_delete = true,
+
+                                    ActionAccessModelOps::Get => can_storage_get = true,
+                                    ActionAccessModelOps::Query => can_storage_query = true,
+                                    ActionAccessModelOps::Search => can_storage_search = true,
+                                }
+                            }
+
+                            allowed_model_ops.insert(model_config.idx, ops.to_vec());
+                        }
+                    }
+                }
+                ActionAccessPermission::Action { name } => {
+                    has_actions = true;
+
+                    if let Some(action_configs) = &action_configs {
+                        for action in action_configs {
+                            if action.name == *name {
+                                allowed_actions.insert(action.idx);
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         Ok(Self {
             idx: config.idx,
@@ -104,6 +198,24 @@ impl Action {
             auth,
             storage,
             integrations,
+
+            has_actions,
+            allowed_actions: Arc::new(allowed_actions),
+
+            has_integrations,
+            allowed_integrations: Arc::new(allowed_integrations),
+
+            allowed_model_ops: Arc::new(allowed_model_ops),
+
+            can_auth_set_token_fields,
+
+            can_storage_insert,
+            can_storage_update,
+            can_storage_delete,
+
+            can_storage_get,
+            can_storage_query,
+            can_storage_search,
         })
     }
 
@@ -118,18 +230,28 @@ impl Action {
     }
 
     pub fn invoke(&self, args: Bytes, actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
-        let root = flexbuffers::Reader::get_root(&args[..])?;
+        let mut builder = flexbuffers::Builder::default();
+        let mut vec_builder = builder.start_vector();
 
-        // todo: verify the payload against config
+        let args_root = flexbuffers::Reader::get_root(&args[..])?;
 
-        self.wasm(&args.to_vec(), actions)
+        for a in args_root.as_vector().iter() {
+            println!("asdf: {}", a.as_str());
+        }
+
+        self.config
+            .accepts
+            .copy_to(args_root.as_vector().idx(0), &mut vec_builder);
+
+        // todo: push claims to vec too
+        // AUTH TOKEN FIELDS .copy_to(args_root.as_vector().idx(1), &mut vec_builder);
+
+        vec_builder.end_vector();
+
+        self.wasm(builder.view(), actions)
     }
 
-    pub fn wasm(
-        &self,
-        args: &Vec<u8>,
-        actions: &Arc<Vec<Action>>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    pub fn wasm(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
@@ -141,7 +263,7 @@ impl Action {
         let memory_ty = MemoryType::new(1, None);
         Memory::new(&mut store, memory_ty)?;
 
-        let args = args.clone();
+        let args = args.to_vec();
 
         linker.func_wrap(
             "env",
@@ -174,149 +296,342 @@ impl Action {
             },
         )?;
 
-        // todo: check config, only include if has access
-        let auth = self.auth.clone();
+        if self.can_auth_set_token_fields {
+            let auth = self.auth.clone();
 
-        linker.func_wrap(
-            "env",
-            "auth_set_token_fields",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    // flexbuffer?
-                    // auth.set_token_fields(username, fields);
-                }
+            linker.func_wrap(
+                "env",
+                "host_auth_set_token_claims",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        // flexbuffer?
+                        // auth.set_token_fields(username, fields);
+                    }
 
-                0
-            },
-        )?;
+                    0
+                },
+            )?;
+        }
 
-        // todo: check config, only include if has access
-        let storage = self.storage.clone();
+        if self.can_storage_insert {
+            let storage = self.storage.clone();
+            let allowed_model_ops = self.allowed_model_ops.clone();
 
-        linker.func_wrap(
-            "env",
-            "storage_insert",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    // todo: check insert operation against allowed model indexes
-                    // match storage.insert(payload.into()) {
-                    //     Ok(val) => {
-                    //         if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                    //             return res;
-                    //         }
-                    //     }
-                    //     Err(err) => {
-                    //         return 0;
-                    //     }
-                    // }
-                }
+            linker.func_wrap(
+                "env",
+                "host_storage_insert",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let model_idx = root.as_vector().idx(0).as_u8();
 
-                0
-            },
-        )?;
+                            if let Some(ops) = allowed_model_ops.get(&model_idx) {
+                                for op in ops {
+                                    if let ActionAccessModelOps::Insert = op {
+                                        let payload: Vec<u8> = root
+                                            .as_vector()
+                                            .idx(1)
+                                            .as_vector()
+                                            .iter()
+                                            .map(|v| v.as_u8())
+                                            .collect();
 
-        // todo: check config, only include if has access
-        let storage = self.storage.clone();
-
-        linker.func_wrap(
-            "env",
-            "storage_query",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    match storage.query(payload.into()) {
-                        // ?? this is the flexbuffer version
-                        // ?? the JSON style will need to be supported
-                        // ?? when languages other than Rust/C++ are used
-                        Ok(val) => match val.flexbuffer() {
-                            Ok(val) => {
-                                if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                    return res;
+                                        match storage.insert(model_idx, &payload[..]) {
+                                            Ok(val) => {
+                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
+                                                {
+                                                    return res;
+                                                }
+                                            }
+                                            Err(err) => {
+                                                println!("{err}");
+                                                return 0;
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                        }
+                    }
+
+                    0
+                },
+            )?;
+
+            let storage = self.storage.clone();
+            let allowed_model_ops = self.allowed_model_ops.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_storage_insert_child",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let parent_idx = root.as_vector().idx(0).as_u8();
+
+                            if let Some(ops) = allowed_model_ops.get(&parent_idx) {
+                                for op in ops {
+                                    if let ActionAccessModelOps::Insert = op {
+                                        let child_idx = root.as_vector().idx(2).as_u8();
+
+                                        if let Some(ops) = allowed_model_ops.get(&child_idx) {
+                                            for op in ops {
+                                                if let ActionAccessModelOps::Insert = op {
+                                                    let mut parent_key = [0u8; 16];
+
+                                                    for (i, byte) in root
+                                                        .as_vector()
+                                                        .idx(1)
+                                                        .as_vector()
+                                                        .iter()
+                                                        .enumerate()
+                                                    {
+                                                        if i < 16 {
+                                                            parent_key[i] = byte.as_u8();
+                                                        }
+                                                    }
+
+                                                    let payload: Vec<u8> = root
+                                                        .as_vector()
+                                                        .idx(3)
+                                                        .as_vector()
+                                                        .iter()
+                                                        .map(|v| v.as_u8())
+                                                        .collect();
+
+                                                    match storage.insert_child(
+                                                        parent_idx,
+                                                        &parent_key,
+                                                        child_idx,
+                                                        &payload[..],
+                                                    ) {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => {
+                                                            println!("{err}");
+                                                            return 0;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    0
+                },
+            )?;
+        }
+
+        if self.can_storage_update {
+            let storage = self.storage.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_storage_update",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        // todo: verify against model ops
+                        match storage.update(payload.into()) {
+                            Ok(_) => return 1,
                             Err(err) => {
                                 return 0;
                             }
-                        },
-                        Err(err) => {
-                            return 0;
                         }
                     }
-                }
 
-                0
-            },
-        )?;
+                    0
+                },
+            )?;
+        }
 
-        // todo: check config, only include if has access
-        let storage = self.storage.clone();
+        if self.can_storage_delete {
+            let storage = self.storage.clone();
 
-        linker.func_wrap(
-            "env",
-            "storage_delete",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    match storage.delete(payload.into()) {
-                        Ok(_) => return 1,
-                        Err(err) => {
-                            return 0;
-                        }
-                    }
-                }
-
-                0
-            },
-        )?;
-
-        // todo: check config, only include if has access
-        let integrations = self.integrations.clone();
-
-        linker.func_wrap(
-            "env",
-            "integration",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    let idx = payload[0];
-                    // todo: check access to this integration
-
-                    if let Some(integration) = integrations.get(idx as usize) {
-                        let payload = Bytes::copy_from_slice(&payload[1..]);
-
-                        // if let Ok(val) = integration.flexbuffer(&payload) {
-                        //     if let Some(res) = write_wasm_mem(&mut caller, &val[..]) {
-                        //         return res;
-                        //     }
-                        // }
-                    }
-                }
-
-                0
-            },
-        )?;
-
-        // todo: check config, only include if has access
-        let actions = actions.clone();
-
-        linker.func_wrap(
-            "env",
-            "action",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    let idx = payload[0];
-                    // todo: check access to this action
-
-                    if let Some(action) = actions.get(idx as usize) {
-                        let args = Bytes::copy_from_slice(&payload[1..]);
-                        if let Ok(val) = action.invoke(args, &actions) {
-                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                return res;
+            linker.func_wrap(
+                "env",
+                "host_storage_delete",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        // todo: verify against model ops
+                        match storage.delete(payload.into()) {
+                            Ok(_) => return 1,
+                            Err(err) => {
+                                return 0;
                             }
                         }
                     }
-                }
 
-                0
-            },
-        )?;
+                    0
+                },
+            )?;
+        }
+
+        if self.can_storage_get {
+            let storage = self.storage.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_storage_get",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        // todo: verify against model ops
+                        match storage.query(payload.into()) {
+                            Ok(val) => match val.flexbuffer() {
+                                Ok(val) => {
+                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        return res;
+                                    }
+                                }
+                                Err(err) => {
+                                    return 0;
+                                }
+                            },
+                            Err(err) => {
+                                return 0;
+                            }
+                        }
+                    }
+
+                    0
+                },
+            )?;
+        }
+
+        if self.can_storage_query {
+            let storage = self.storage.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_storage_query",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        // todo: verify against model ops
+                        match storage.query(payload.into()) {
+                            Ok(val) => match val.flexbuffer() {
+                                Ok(val) => {
+                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        return res;
+                                    }
+                                }
+                                Err(err) => {
+                                    return 0;
+                                }
+                            },
+                            Err(err) => {
+                                return 0;
+                            }
+                        }
+                    }
+
+                    0
+                },
+            )?;
+        }
+
+        if self.can_storage_search {
+            let storage = self.storage.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_storage_search",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        // todo: verify against model ops
+                        match storage.query(payload.into()) {
+                            Ok(val) => match val.flexbuffer() {
+                                Ok(val) => {
+                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        return res;
+                                    }
+                                }
+                                Err(err) => {
+                                    return 0;
+                                }
+                            },
+                            Err(err) => {
+                                return 0;
+                            }
+                        }
+                    }
+
+                    0
+                },
+            )?;
+        }
+
+        if self.has_integrations {
+            let integrations = self.integrations.clone();
+            let allowed_integrations = self.allowed_integrations.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_integration",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        let idx = payload[0];
+
+                        if allowed_integrations.contains(&idx) {
+                            if let Some(integration) = integrations.get(idx as usize) {
+                                let payload = Bytes::copy_from_slice(&payload[1..]);
+
+                                // if let Ok(val) = integration.flexbuffer(&payload) {
+                                //     if let Some(res) = write_wasm_mem(&mut caller, &val[..]) {
+                                //         return res;
+                                //     }
+                                // }
+                            } else {
+                                println!("no integration at index {}", idx);
+                            }
+                        } else {
+                            println!("attempted to access integration not in perms.");
+                        }
+                    }
+
+                    0
+                },
+            )?;
+        }
+
+        if self.has_actions {
+            let actions = actions.clone();
+            let allowed_actions = self.allowed_actions.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_action",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        let idx = payload[0];
+
+                        if allowed_actions.contains(&idx) {
+                            if let Some(action) = actions.get(idx as usize) {
+                                let args = Bytes::copy_from_slice(&payload[1..]);
+                                if let Ok(val) = action.invoke(args, &actions) {
+                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        return res;
+                                    }
+                                }
+                            } else {
+                                println!("action does not exist at index {}", &idx);
+                            }
+                        } else {
+                            println!("attempted to access action not in perms");
+                        }
+                    }
+
+                    0
+                },
+            )?;
+        }
 
         if let Some(module) = &*self.module.read() {
             linker.module(&mut store, "", &module)?;

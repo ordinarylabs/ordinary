@@ -377,17 +377,21 @@ pub struct IntegrationConfig {
 pub enum ActionLang {
     /// Action is written in the Rust programming language.
     Rust,
-    /// Action is written in JavaScript.
-    JavaScript,
+    /// Action is written in AssemblyScript.
+    AssemblyScript,
 }
 
 /// Model operations that an action is allowed to make.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionAccessModelOps {
     /// Can create an item for this model.
-    Create,
-    /// Can read an item for this model.
-    Read,
+    Insert,
+    /// Can get an item for this model by UUID or Index.
+    Get,
+    /// Can query an item for this model by queryable field.
+    Query,
+    /// Can search an item for this model by searchable field.
+    Search,
     /// Can update an item for this model.
     Update,
     /// Can delete an item for this model.
