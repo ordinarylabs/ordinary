@@ -96,5 +96,24 @@
                 ]
             }
         ]
+    },
+    {
+        "instance_of": "user_agent",
+        "fields": [
+            {
+                "name": "name",
+                "value": "*"
+            },
+            {
+                "name": "allow",
+                "value": [
+                    "/"
+                ]
+            },
+            {
+                "name": "disallow",
+                "value": []
+            }
+        ]
     }
 ]

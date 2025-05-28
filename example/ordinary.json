@@ -200,6 +200,36 @@
                         }
                     }
                 ]
+            },
+            {
+                "idx": 4,
+                "name": "user_agent",
+                "fields": [
+                    {
+                        "idx": 0,
+                        "name": "name",
+                        "kind": "String",
+                        "indexed": true
+                    },
+                    {
+                        "idx": 1,
+                        "name": "allow",
+                        "kind": {
+                            "List": {
+                                "kind": "String"
+                            }
+                        }
+                    },
+                    {
+                        "idx": 2,
+                        "name": "disallow",
+                        "kind": {
+                            "List": {
+                                "kind": "String"
+                            }
+                        }
+                    }
+                ]
             }
         ]
     },
@@ -470,7 +500,7 @@
             "name": "sitemap",
             "path": "./templates/sitemap.xml",
             "mime": "text/xml",
-            "route": "/sitemap",
+            "route": "/sitemap.xml",
             "cache": "Static",
             "globals": [
                 "domain"
@@ -591,6 +621,38 @@
                         }
                     ]
                 }
+            ]
+        },
+        {
+            "idx": 7,
+            "name": "robots",
+            "path": "./templates/robots.txt",
+            "mime": "text/plain",
+            "route": "/robots.txt",
+            "cache": "Static",
+            "content": [
+                {
+                    "idx": 0,
+                    "name": "user_agent",
+                    "all": "user_agents",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "name"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "allow"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "disallow"
+                        }
+                    ]
+                }
+            ],
+            "globals": [
+                "domain"
             ]
         }
     ]

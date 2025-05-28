@@ -92,7 +92,9 @@ pub async fn download(
                                         }
                                     }
                                 }
-                                configinator::TemplateRefFieldBind::Param { name } => {}
+                                configinator::TemplateRefFieldBind::Param { name } => {
+                                    // todo
+                                }
                                 _ => {
                                     println!(
                                         "cannot generate for templates whose content binds to token fields"
@@ -124,20 +126,19 @@ pub async fn download(
                     .bytes()
                     .await?;
 
-                let path = path.join(format!("{dest}{}", request_route));
+                let mut path = path.join(format!("{dest}{}", request_route));
 
-                if request_route.ends_with("/") {
+                path.set_extension("");
+
+                let file_path = if request_route.ends_with("/") {
                     std::fs::create_dir_all(&path)?;
 
                     match template_config.mime.as_str() {
-                        "text/html" => {
-                            let file_path = path.join("index.html");
-                            println!("output: {:?}", file_path);
-
-                            let mut file = File::create(file_path)?;
-                            file.write_all(&res)?;
-                        }
-                        _ => {}
+                        "text/html" => path.join("index.html"),
+                        "text/xml" => path.join("index.xml"),
+                        "application/rss+xml" => path.join("feed.xml"),
+                        "text/plain" => path.join("index.txt"),
+                        _ => path.join("unknown"),
                     }
                 } else {
                     let file_name = path.file_name().unwrap().to_str().unwrap();
@@ -146,16 +147,18 @@ pub async fn download(
                     std::fs::create_dir_all(path)?;
 
                     match template_config.mime.as_str() {
-                        "text/html" => {
-                            let file_path = path.join(format!("{}.html", file_name));
-                            println!("output: {:?}", file_path);
-
-                            let mut file = File::create(file_path)?;
-                            file.write_all(&res)?;
-                        }
-                        _ => {}
+                        "text/html" => path.join(format!("{}.html", file_name)),
+                        "text/xml" => path.join(format!("{}.xml", file_name)),
+                        "application/rss+xml" => path.join(format!("{}.xml", file_name)),
+                        "text/plain" => path.join(format!("{}.txt", file_name)),
+                        _ => path.join(file_name),
                     }
-                }
+                };
+
+                println!("output: {:?}", file_path);
+
+                let mut file = File::create(file_path)?;
+                file.write_all(&res)?;
             }
         }
     }
