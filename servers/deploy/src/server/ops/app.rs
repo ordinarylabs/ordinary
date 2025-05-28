@@ -1,3 +1,4 @@
+use cbwaw::{DefaultCipherSuite, OsRng, ServerSetup};
 use configinator::AppConfig;
 use skyhook::App;
 use tokio::net::TcpListener;
@@ -26,17 +27,34 @@ pub async fn deploy(
     let config: AppConfig = serde_json::from_str(&body).unwrap();
     let domain = config.domain.clone();
 
-    if let Ok(app) = App::new(config) {
+    let mut apps = state.apps.lock();
+
+    if let Some((port, _, _)) = apps.get(&domain) {
+        return (
+            StatusCode::CONFLICT,
+            Bytes::copy_from_slice(&port.to_be_bytes()),
+        );
+    }
+
+    // todo: check for existing opaque for this domain
+    let mut rng = OsRng;
+    let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
+    let serialized_opaque = opaque.serialize();
+
+    // todo: check for existing keys
+    let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
+    let verifying_key = signing_key.verifying_key();
+
+    // todo: use real hmac and encryption keys
+    if let Ok(app) = App::new(
+        config,
+        &serialized_opaque,
+        [0u8; 32],
+        signing_key.to_bytes(),
+        verifying_key.to_bytes(),
+        [0u8; 32],
+    ) {
         let app = Arc::new(app);
-
-        let mut apps = state.apps.lock();
-
-        if let Some((port, _, _)) = apps.get(&domain) {
-            return (
-                StatusCode::CONFLICT,
-                Bytes::copy_from_slice(&port.to_be_bytes()),
-            );
-        }
 
         let app_clone = app.clone();
 

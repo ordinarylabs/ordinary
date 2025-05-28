@@ -12,7 +12,7 @@ use axum::routing::{get, post, put};
 
 use bytes::Bytes;
 use cbwaw::Auth;
-use cbwaw::{DefaultCipherSuite, OsRng, ServerSetup};
+use cbwaw::{DefaultCipherSuite, ServerSetup};
 use gobetween::Integration;
 use ops::assets::get_asset_to_res;
 use stewball::ArtifactKind;
@@ -50,9 +50,18 @@ struct AppState {
 }
 
 impl App {
-    pub fn new(config: AppConfig) -> Result<App, Box<dyn std::error::Error>> {
-        let mut rng = OsRng;
-        let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
+    pub fn new(
+        config: AppConfig,
+        opaque: &[u8],
+        token_hmac_key: [u8; 32],
+        token_signing_key: [u8; 32],
+        token_verifying_key: [u8; 32],
+        storage_encryption_key: [u8; 32],
+    ) -> Result<App, Box<dyn std::error::Error>> {
+        let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&opaque) {
+            Ok(o) => o,
+            Err(e) => return Err(e.to_string().into()),
+        };
 
         let store_path = format!("./.ordinary/{}", config.domain);
 
@@ -74,8 +83,10 @@ impl App {
             Arc::new(Auth::new(
                 config.domain.clone(),
                 auth,
-                b"TODO: replace",
-                [0u8; 32], // todo: replace
+                token_hmac_key,
+                token_signing_key,
+                token_verifying_key,
+                storage_encryption_key,
                 env.clone(),
                 opaque,
             )?)
@@ -91,8 +102,10 @@ impl App {
                         claims: vec![],
                     },
                 },
-                b"TODO: replace",
-                [0u8; 32], // todo: replace
+                token_hmac_key,
+                token_signing_key,
+                token_verifying_key,
+                storage_encryption_key,
                 env.clone(),
                 opaque,
             )?)
@@ -323,6 +336,7 @@ impl App {
         let mut router = Router::new();
 
         router = router
+            .route("/.well-known/jwks.json", get(ops::openid::jwks))
             .route(
                 "/favicon.ico",
                 get(|State(state): State<Arc<AppState>>| async {

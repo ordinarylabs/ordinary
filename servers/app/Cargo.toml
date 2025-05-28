@@ -42,3 +42,4 @@ heck.workspace = true
 notatype.workspace = true
 configinator.workspace = true
 base64 = "0.22.1"
+ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }

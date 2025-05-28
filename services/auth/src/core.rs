@@ -18,12 +18,22 @@ pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
+// Authorization tokens (refresh tokens) should switch to using EdDSA and access tokens
+// stay using HMAC. This way someone can log in on node A, get their refresh token, and
+// for any of the other nodes, they'll just look at the public verifying key for node A,
+// and issue node-specific access token for that session.
+// (also enables things like "log in with github", and opting into the JWT/oauth/OIDC workflows).
+
 pub struct Auth {
     domain: String,
 
     pub config: AuthConfig,
 
-    token_hmac_key: &'static [u8],
+    token_hmac_key: [u8; 32],
+
+    token_signing_key: [u8; 32],
+    token_verifying_key: [u8; 32],
+
     storage_encryption_key: [u8; 32],
 
     /// DB env
@@ -44,7 +54,11 @@ impl Auth {
         domain: String,
         config: AuthConfig,
 
-        token_hmac_key: &'static [u8],
+        token_hmac_key: [u8; 32],
+
+        token_signing_key: [u8; 32],
+        token_verifying_key: [u8; 32],
+
         storage_encryption_key: [u8; 32],
 
         env: Arc<Environment>,
@@ -67,6 +81,10 @@ impl Auth {
             config,
 
             token_hmac_key,
+
+            token_signing_key,
+            token_verifying_key,
+
             storage_encryption_key,
 
             env,
@@ -317,7 +335,7 @@ impl Auth {
     }
 
     fn generate_access_token(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
-        crate::token::generate(
+        crate::token::generate_hmac(
             payload,
             self.config.access_token.lifetime,
             self.token_hmac_key,
@@ -326,21 +344,21 @@ impl Auth {
 
     /// returns payload as bytes
     pub fn verify_access_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
-        let payload: &'a [u8] = crate::token::verify(token, self.token_hmac_key)?;
+        let payload: &'a [u8] = crate::token::verify_hmac(token, self.token_hmac_key)?;
         Ok(payload)
     }
 
     fn generate_refresh_token(&self, username: &[u8]) -> Result<Bytes, Box<dyn Error>> {
-        crate::token::generate(
+        crate::token::generate_signed(
             username,
             self.config.refresh_token.lifetime,
-            self.token_hmac_key,
+            self.token_signing_key,
         )
     }
 
     /// returns username as bytes
     pub fn verify_refresh_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
-        let username: &'a [u8] = crate::token::verify(token, self.token_hmac_key)?;
+        let username: &'a [u8] = crate::token::verify_signed(token, self.token_verifying_key)?;
         Ok(username)
     }
 }

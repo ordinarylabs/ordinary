@@ -11,6 +11,9 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     std::fs::create_dir_all("./.ordinary/store")?;
 
+    let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
+    let verifying_key = signing_key.verifying_key();
+
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new().unwrap();
         env_builder.set_maxreaders(126).unwrap();
@@ -32,7 +35,9 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
                 claims: vec![],
             },
         },
-        b"test key",
+        [0u8; 32],
+        verifying_key.to_bytes(),
+        signing_key.to_bytes(),
         [0u8; 32],
         env.clone(),
         opaque,

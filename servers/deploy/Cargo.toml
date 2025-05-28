@@ -39,3 +39,4 @@ hammertime.workspace = true
 base64 = "0.22.1"
 serde_json.workspace = true
 totp-rs = "5.7.0"
+ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }

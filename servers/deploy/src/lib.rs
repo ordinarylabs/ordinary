@@ -111,6 +111,11 @@ impl Admin {
                 .unwrap()
         });
 
+        // todo: check for existing keys
+        let mut rng = OsRng;
+        let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
+        let verifying_key = signing_key.verifying_key();
+
         let auth = Arc::new(Auth::new(
             "admin".into(),
             AuthConfig {
@@ -122,7 +127,9 @@ impl Admin {
                     claims: vec![],
                 },
             },
-            b"TODO: replace",
+            [0u8; 32], // TODO: replace
+            signing_key.to_bytes(),
+            verifying_key.to_bytes(),
             [0u8; 32], // TODO: replace
             env.clone(),
             opaque,
