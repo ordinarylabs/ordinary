@@ -293,7 +293,9 @@ pub struct ModelLink {
     /// Limit on number of records that can be
     /// stored for this reference. If set to 0
     /// no limit is placed.
-    pub limit: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub limit: Option<usize>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]

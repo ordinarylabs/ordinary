@@ -6,6 +6,7 @@ use chacha20poly1305::{
     aead::{Aead, AeadCore, KeyInit},
 };
 use configinator::AuthConfig;
+use std::error::Error;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
@@ -28,9 +29,8 @@ pub struct Auth {
     /// DB env
     env: Arc<Environment>,
 
-    /// username -> encrypted_mfa_secret.password_file.token_fields
+    /// username -> encrypted_mfa_secret.password_file.token_claims
     /// [u8..255] -> [u8; 20][u8; 16][u8; 24],[u8; 192],[u8; ..]
-    /// 252..
     user_db: Arc<Database<'static>>,
 
     /// username -> state
@@ -49,7 +49,7 @@ impl Auth {
 
         env: Arc<Environment>,
         opaque: ServerSetup<crate::DefaultCipherSuite>,
-    ) -> Result<Self, Box<dyn std::error::Error>> {
+    ) -> Result<Self, Box<dyn Error>> {
         let user_db = Arc::new(Database::open(
             env.clone(),
             Some("user"),
@@ -77,26 +77,28 @@ impl Auth {
     }
 
     /// (username, client_start)
-    pub fn registration_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn registration_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let username_len = payload[0];
         if username_len > payload.len() as u8 - 2 {
             return Err("invalid format".into());
         }
 
-        let username = payload[1..(username_len as usize) + 1].to_vec();
+        let username = &payload[1..(username_len as usize) + 1];
 
-        // TODO: check to see if username already exists
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
 
-        let client_start = payload[username_len as usize + 1..].to_vec();
+        if let Ok(_) = access.get::<[u8], [u8]>(&self.user_db, username) {
+            return Err("username has already been registered.".into());
+        }
 
-        crate::registration::server_start(&self.opaque, &username, &client_start)
+        let client_start = &payload[username_len as usize + 1..];
+
+        crate::registration::server_start(&self.opaque, username, client_start)
     }
 
     /// (username, public_key, client_finish)
-    pub fn registration_finish(
-        &self,
-        payload: Bytes,
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn std::error::Error>> {
+    pub fn registration_finish(&self, payload: Bytes) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
         let username_len = payload[0];
         if username_len > payload.len() as u8 - 2 {
             return Err("invalid format".into());
@@ -119,7 +121,7 @@ impl Auth {
         let access = txn.access();
 
         if access.get::<[u8], [u8]>(&self.user_db, username).is_ok() {
-            return Err("username already registered".into());
+            return Err("username has already been registered".into());
         }
 
         drop(access);
@@ -163,7 +165,7 @@ impl Auth {
     }
 
     /// (username, client_start)
-    pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let username_len = payload[0];
         if username_len > payload.len() as u8 - 2 {
             return Err("invalid format".into());
@@ -197,7 +199,7 @@ impl Auth {
     }
 
     /// (username, client_finish)
-    pub fn login_finish(&self, bytes: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn login_finish(&self, bytes: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let username_len = bytes[0];
         if username_len > bytes.len() as u8 - 2 {
             return Err("invalid format".into());
@@ -264,11 +266,46 @@ impl Auth {
         // todo
     }
 
-    pub fn set_token_fields(&self, username: &[u8], fields: &[u8]) {
-        // todo
+    pub fn set_token_claims(&self, username: &[u8], claims: &[u8]) -> Result<(), Box<dyn Error>> {
+        let claims_root = flexbuffers::Reader::get_root(claims)?;
+        let mut claims_builder = flexbuffers::Builder::default();
+        let mut dest = claims_builder.start_vector();
+
+        for claim in &self.config.access_token.claims {
+            let src = claims_root.as_vector().idx(claim.idx as usize);
+
+            claim.kind.copy_to(src, &mut dest);
+        }
+
+        dest.end_vector();
+
+        // use the username to write this to the claims
+        let txn = WriteTransaction::new(self.env.clone())?;
+        {
+            claims_builder.view();
+
+            let mut access = txn.access();
+            let user_record: &[u8] = access.get(&self.user_db.clone(), &username[..])?;
+            let mut user_record = user_record.to_vec();
+
+            if user_record.len() > 252 {
+                user_record.truncate(252);
+            }
+
+            user_record.extend_from_slice(claims_builder.view());
+
+            access.put(
+                &self.user_db,
+                &username[..],
+                &user_record[..],
+                put::Flags::empty(),
+            )?;
+        }
+
+        Ok(())
     }
 
-    pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let username = self.verify_refresh_token(&refresh_token[..])?;
 
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -279,7 +316,7 @@ impl Auth {
         self.generate_access_token(&user_record[252..])
     }
 
-    fn generate_access_token(&self, payload: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
+    fn generate_access_token(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
         crate::token::generate(
             payload,
             self.config.access_token.lifetime,
@@ -288,15 +325,12 @@ impl Auth {
     }
 
     /// returns payload as bytes
-    pub fn verify_access_token<'a>(
-        &self,
-        token: &'a [u8],
-    ) -> Result<&'a [u8], Box<dyn std::error::Error>> {
+    pub fn verify_access_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
         let payload: &'a [u8] = crate::token::verify(token, self.token_hmac_key)?;
         Ok(payload)
     }
 
-    fn generate_refresh_token(&self, username: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
+    fn generate_refresh_token(&self, username: &[u8]) -> Result<Bytes, Box<dyn Error>> {
         crate::token::generate(
             username,
             self.config.refresh_token.lifetime,
@@ -305,10 +339,7 @@ impl Auth {
     }
 
     /// returns username as bytes
-    pub fn verify_refresh_token<'a>(
-        &self,
-        token: &'a [u8],
-    ) -> Result<&'a [u8], Box<dyn std::error::Error>> {
+    pub fn verify_refresh_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
         let username: &'a [u8] = crate::token::verify(token, self.token_hmac_key)?;
         Ok(username)
     }

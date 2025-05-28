@@ -229,6 +229,13 @@
                     "kind": "String",
                     "indexed": true
                 }
+            ],
+            "links": [
+                {
+                    "name": "comments",
+                    "rel": "Owns",
+                    "model": "comment"
+                }
             ]
         },
         {
@@ -240,6 +247,14 @@
                     "idx": 0,
                     "name": "body",
                     "kind": "String"
+                }
+            ],
+            "links": [
+                {
+                    "name": "user",
+                    "rel": "OwnedBy",
+                    "model": "user",
+                    "limit": 1
                 }
             ]
         },
@@ -408,7 +423,7 @@
             "idx": 2,
             "name": "feed",
             "path": "./templates/rss.xml",
-            "mime": "text/xml",
+            "mime": "application/rss+xml",
             "route": "/feed",
             "cache": "Static",
             "globals": [

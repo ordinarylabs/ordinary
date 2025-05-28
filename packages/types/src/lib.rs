@@ -128,8 +128,14 @@ pub enum Kind {
     /// universal unique identifiers. 16 bytes
     /// or 36 characters.
     Uuid,
+    // todo: IpV4,
+    // todo: IpV6,
+    // todo: Email,
+    // todo: Url,
     // todo: Date { format: String },
-    // todo: Url
+    // todo: DateTime { format: String },
+    // todo: Timestamp,
+    // todo: Duration,
     /// array of bytes.
     Blob,
     /// text/string/characters.
@@ -233,6 +239,8 @@ impl Kind {
                     let item = src.as_vector().idx(field.idx as usize);
                     field.kind.copy_to(item, &mut obj);
                 }
+
+                obj.end_vector();
             }
         }
     }

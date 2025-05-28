@@ -304,8 +304,21 @@ impl Action {
                 "host_auth_set_token_claims",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        // flexbuffer?
-                        // auth.set_token_fields(username, fields);
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let username = root.as_vector().idx(0).as_str().as_bytes();
+                            let claims: Vec<u8> = root
+                                .as_vector()
+                                .idx(1)
+                                .as_vector()
+                                .iter()
+                                .map(|v| v.as_u8())
+                                .collect();
+
+                            match auth.set_token_claims(username, &claims[..]) {
+                                Ok(_) => return 1,
+                                Err(err) => println!("{err}"),
+                            }
+                        }
                     }
 
                     0

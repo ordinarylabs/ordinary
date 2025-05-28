@@ -171,7 +171,21 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         let username = root.as_vector().idx(0).as_str();
 
-        println!("inside {}", username)
+        let mut user = flexbuffers::Builder::default();
+        let mut user_vec = user.start_vector();
+
+        user_vec.push(username);
+        user_vec.end_vector();
+
+        let uuid = storage_insert(0, user.view())?;
+
+        let mut claims = flexbuffers::Builder::default();
+        let mut claims_vec = claims.start_vector();
+
+        claims_vec.push(&uuid[..]);
+        claims_vec.end_vector();
+
+        auth_set_token_claims(username, claims.view())?;
     }
 
     let mut builder = flexbuffers::Builder::default();
