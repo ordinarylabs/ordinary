@@ -10,16 +10,20 @@ mod filters {
     }
 
     pub fn timestamp_s_to_rfc_2822(
-        timestamp_s: &u64,
+        timestamp_s: &i64,
         _: &dyn askama::Values,
     ) -> askama::Result<String> {
-        if let Some(date_time) = chrono::DateTime::from_timestamp(*timestamp_s as i64, 0) {
+        if let Some(date_time) = chrono::DateTime::from_timestamp(*timestamp_s, 0) {
             Ok(date_time.to_rfc2822())
         } else {
             Err(askama::Error::Custom(
                 "failed to get timestamp".to_string().into(),
             ))
         }
+    }
+
+    pub fn uuid_str(bytes: &[u8; 16], _: &dyn askama::Values) -> askama::Result<String> {
+        Ok(uuid::Uuid::from_bytes(*bytes).to_string())
     }
 }
 

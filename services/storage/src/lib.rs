@@ -1,6 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
+    collections::{BTreeMap, BTreeSet}, str::FromStr, sync::Arc
 };
 
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
@@ -229,8 +228,28 @@ impl Storage {
                                             keys.insert(key);
                                         }
                                     }
+                                    Kind::Uuid => {
+                                        if let Some(value) = real_field_value.as_str() {
+                                            let uuid = uuid::Uuid::from_str(value)?;
+
+                                            let mut key = vec![content_def.idx, field.idx];
+                                            key.extend_from_slice(uuid.as_bytes());
+
+                                            if keys.get(&key).is_some() {
+                                                return Err(format!(
+                                                    "duplicate index value '{}' for definition '{}' on field '{}'", 
+                                                    value, 
+                                                    content_def.name, 
+                                                    field.name
+                                                ).into());
+                                            }
+
+
+                                            keys.insert(key);
+                                        }
+                                    }
                                     _ => {
-                                        return Err("cannot index on type non string type".into());
+                                        return Err("cannot index on type non-uuid/string types".into());
                                     }
                                 }
                             }

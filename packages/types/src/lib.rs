@@ -212,7 +212,7 @@ impl Kind {
             }
             Self::Timestamp { unit } => match unit {
                 TimeUnit::Seconds => {
-                    let val = src.as_u64();
+                    let val = src.as_i64();
                     dest.push(val);
                 }
             },
@@ -271,7 +271,7 @@ impl Kind {
             Self::F32 => ("f32".to_string(), None),
             Self::F64 => ("f64".to_string(), None),
             Self::Timestamp { unit } => match unit {
-                TimeUnit::Seconds => ("u64".to_string(), None),
+                TimeUnit::Seconds => ("i64".to_string(), None),
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => ("Vec<u8>".to_string(), None),
@@ -306,7 +306,7 @@ impl Kind {
             Self::F32 => ("f32".to_string(), None),
             Self::F64 => ("f64".to_string(), None),
             Self::Timestamp { unit } => match unit {
-                TimeUnit::Seconds => ("u64".to_string(), None),
+                TimeUnit::Seconds => ("i64".to_string(), None),
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => (format!("&'{} [u8]", lifetime), None),
@@ -338,9 +338,25 @@ impl Kind {
             Self::F32 => Some(".as_f32()"),
             Self::F64 => Some(".as_f64()"),
             Self::Timestamp { unit } => match unit {
-                TimeUnit::Seconds => Some(".as_u64()"),
+                TimeUnit::Seconds => Some(".as_i64()"),
             },
-            Self::Uuid => Some(".as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>()"),
+            Self::Uuid => Some(
+                ".as_vector().iter().fold(
+                        [0u8; 16],
+                        |mut acc, v| {
+                            let pos = acc[15];
+
+                            if pos != 15 {
+                                acc[pos as usize] = v.as_u8();
+                                acc[15] += 1
+                            } else {
+                                acc[15] = v.as_u8();
+                            }
+
+                            acc
+                        },
+                    )",
+            ),
             Self::Blob => Some(".as_blob()"),
             Self::String => Some(".as_str()"),
             Self::List { kind } => None,
@@ -457,10 +473,10 @@ pub fn json_to_flexbuffer_vec(
             }
             Kind::Timestamp { unit } => match unit {
                 TimeUnit::Seconds => {
-                    if let Some(number) = v.as_u64() {
+                    if let Some(number) = v.as_i64() {
                         vec.push(number);
                     } else {
-                        return Err("not a u64".into());
+                        return Err("not a i64".into());
                     }
                 }
             },

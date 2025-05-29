@@ -30,7 +30,7 @@
         <description>{{ post.description }}</description>
         <link>https://{{ globals.domain }}/posts/{{ post.slug }}</link>
         <pubDate>{{ post.date | timestamp_s_to_rfc_2822 }}</pubDate>
-        <guid isPermaLink="false" >{{ post.uuid }}</guid>
+        <guid isPermaLink="false">{{ post.uuid | uuid_str }}</guid>
     </item>
     {% endfor -%}
 </channel>
