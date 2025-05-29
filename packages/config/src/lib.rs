@@ -420,6 +420,11 @@ pub enum ActionAccessPermission {
         /// can take on the model.
         ops: Vec<ActionAccessModelOps>,
     },
+    /// Provides the action access to a given content def.
+    Content {
+        /// Content definition name.
+        name: String,
+    },
     /// Provides the action access to a given integration.
     Integration {
         /// Name of the integration the action can access.

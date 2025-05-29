@@ -192,6 +192,7 @@ impl App {
                     storage.clone(),
                     integrations.clone(),
                     &model_map,
+                    &content_map,
                     &config.actions,
                 ) {
                     actions.push(action);

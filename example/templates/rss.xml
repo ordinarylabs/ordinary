@@ -2,32 +2,36 @@
 <rss version="2.0">
 <channel>
     <title>{{ globals.site_name }}</title>
+    <link>https://{{ globals.domain }}/</link>
     <description>{{ globals.description }}</description>
+    <generator>Ordinary</generator>
     <image>
         <url>https://{{ globals.domain }}{{ globals.image }}</url>
         <title>Lots of numbers.</title>
         <link>https://{{ globals.domain }}</link>
     </image>
-    <link>https://{{ globals.domain }}/</link>
     <copyright>{{ globals.year }} {{ globals.creator_name }} All rights reserved</copyright>
-
-    <lastBuildDate>TODO</lastBuildDate>
-    <pubDate>TODO</pubDate>
-    
     <managingEditor>{{ globals.creator_name }}</managingEditor>
+    {% match content.posts.get(0) -%}
+        {% when Some(post) -%} 
+    <lastBuildDate>{{ post.date | timestamp_s_to_rfc_2822 }}</lastBuildDate>
+    <pubDate>{{ post.date | timestamp_s_to_rfc_2822 }}</pubDate>        
+        {% when None -%}
+    {% endmatch %}
 
-    {% for post in content.posts %}
-        <item>
-        <!-- todo: add featured image -->
-            <title>{{ post.title }}</title>
-            <author>{{ globals.creator_email }}</author>
-            {% for category in post.categories %}
-                <category>{{ category }}</category>
-            {% endfor %}
-            <description>{{ post.description }}</description>
-            <link>https://{{ globals.domain }}/posts/{{ post.slug }}</link>
-            <pubDate>{{ post.date }}</pubDate>
-        </item>
-    {% endfor %}
+    {% for post in content.posts -%}
+    <item>
+        <enclosure url="https://{{ globals.domain }}{{ post.featured.path }}" length="{{ post.featured.len }}" type="{{ post.featured.mime_type }}" />
+        <title>{{ post.title }}</title>
+        <author>{{ globals.creator_email }}</author>
+        {% for category in post.categories -%}
+        <category>{{ category }}</category>
+        {% endfor -%}
+        <description>{{ post.description }}</description>
+        <link>https://{{ globals.domain }}/posts/{{ post.slug }}</link>
+        <pubDate>{{ post.date | timestamp_s_to_rfc_2822 }}</pubDate>
+        <guid isPermaLink="false" >{{ post.uuid }}</guid>
+    </item>
+    {% endfor -%}
 </channel>
 </rss>

@@ -1,5 +1,20 @@
 {
     "domain": "ordinary.so",
+    "auth": {
+        "refresh_token": {
+            "lifetime": 86400
+        },
+        "access_token": {
+            "lifetime": 86400,
+            "claims": [
+                {
+                    "idx": 0,
+                    "name": "user",
+                    "kind": "Uuid"
+                }
+            ]
+        }
+    },
     "assets": {
         "dir_path": "./assets"
     },
@@ -80,7 +95,11 @@
                     {
                         "idx": 4,
                         "name": "date",
-                        "kind": "U64"
+                        "kind": {
+                            "Timestamp": {
+                                "unit": "Seconds"
+                            }
+                        }
                     },
                     {
                         "idx": 5,
@@ -108,10 +127,25 @@
                                         "idx": 1,
                                         "name": "alt",
                                         "kind": "String"
+                                    },
+                                    {
+                                        "idx": 2,
+                                        "name": "len",
+                                        "kind": "U32"
+                                    },
+                                    {
+                                        "idx": 3,
+                                        "name": "mime_type",
+                                        "kind": "String"
                                     }
                                 ]
                             }
                         }
+                    },
+                    {
+                        "idx": 8,
+                        "name": "uuid",
+                        "kind": "String"
                     }
                 ]
             },
@@ -134,6 +168,15 @@
                         "idx": 2,
                         "name": "body",
                         "kind": "String"
+                    },
+                    {
+                        "idx": 3,
+                        "name": "timestamp",
+                        "kind": {
+                            "Timestamp": {
+                                "unit": "Seconds"
+                            }
+                        }
                     }
                 ]
             },
@@ -161,6 +204,15 @@
                         "idx": 3,
                         "name": "summary",
                         "kind": "String"
+                    },
+                    {
+                        "idx": 4,
+                        "name": "created_at",
+                        "kind": {
+                            "Timestamp": {
+                                "unit": "Seconds"
+                            }
+                        }
                     }
                 ]
             },
@@ -232,21 +284,6 @@
                 ]
             }
         ]
-    },
-    "auth": {
-        "refresh_token": {
-            "lifetime": 86400
-        },
-        "access_token": {
-            "lifetime": 86400,
-            "claims": [
-                {
-                    "idx": 0,
-                    "name": "user",
-                    "kind": "Uuid"
-                }
-            ]
-        }
     },
     "models": [
         {
@@ -354,6 +391,53 @@
             ],
             "accepts": "String",
             "returns": "Void"
+        },
+        {
+            "idx": 1,
+            "name": "make_comment",
+            "lang": "Rust",
+            "dir_path": "./actions/make_comment",
+            "access": [
+                {
+                    "Model": {
+                        "name": "comment",
+                        "ops": [
+                            "Insert"
+                        ]
+                    }
+                },
+                {
+                    "Content": {
+                        "name": "post"
+                    }
+                },
+                {
+                    "Content": {
+                        "name": "status"
+                    }
+                }
+            ],
+            "triggered_by": [
+                "Form"
+            ],
+            "accepts": {
+                "Object": {
+                    "name": "params",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "uuid",
+                            "kind": "Uuid"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "body",
+                            "kind": "String"
+                        }
+                    ]
+                }
+            },
+            "returns": "Uuid"
         }
     ],
     "templates": [
@@ -444,6 +528,10 @@
                                     "name": "alt"
                                 }
                             ]
+                        },
+                        {
+                            "idx": 5,
+                            "name": "date"
                         }
                     ]
                 }
@@ -490,6 +578,28 @@
                         {
                             "idx": 4,
                             "name": "date"
+                        },
+                        {
+                            "idx": 5,
+                            "name": "uuid"
+                        },
+                        {
+                            "idx": 6,
+                            "name": "featured",
+                            "fields": [
+                                {
+                                    "idx": 0,
+                                    "name": "path"
+                                },
+                                {
+                                    "idx": 1,
+                                    "name": "len"
+                                },
+                                {
+                                    "idx": 2,
+                                    "name": "mime_type"
+                                }
+                            ]
                         }
                     ]
                 }

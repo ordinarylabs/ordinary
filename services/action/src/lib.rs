@@ -9,7 +9,8 @@ use gobetween::Integration;
 use parking_lot::{Mutex, RwLock};
 
 use configinator::{
-    ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ModelConfig,
+    ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig,
+    ContentDefinition, ModelConfig,
 };
 
 use stewball::{ArtifactKind, Storage};
@@ -87,6 +88,9 @@ pub struct Action {
     has_actions: bool,
     allowed_actions: Arc<BTreeSet<u8>>,
 
+    has_content_defs: bool,
+    allowed_content_defs: Arc<BTreeSet<u8>>,
+
     allowed_model_ops: Arc<BTreeMap<u8, Vec<ActionAccessModelOps>>>,
 
     can_auth_set_token_fields: bool,
@@ -109,6 +113,7 @@ impl Action {
         storage: Arc<Storage>,
         integrations: Arc<Vec<Integration>>,
         model_map: &BTreeMap<String, &ModelConfig>,
+        content_map: &BTreeMap<String, &ContentDefinition>,
         action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = if let Some(src) = src {
@@ -122,6 +127,9 @@ impl Action {
 
         let mut has_actions = false;
         let mut allowed_actions = BTreeSet::new();
+
+        let mut has_content_defs = false;
+        let mut allowed_content_defs = BTreeSet::new();
 
         let mut allowed_model_ops = BTreeMap::new();
 
@@ -174,6 +182,13 @@ impl Action {
                         }
                     }
                 }
+                ActionAccessPermission::Content { name } => {
+                    has_content_defs = true;
+
+                    if let Some(def) = content_map.get(name) {
+                        allowed_content_defs.insert(def.idx);
+                    }
+                }
                 ActionAccessPermission::Action { name } => {
                     has_actions = true;
 
@@ -204,6 +219,9 @@ impl Action {
 
             has_integrations,
             allowed_integrations: Arc::new(allowed_integrations),
+
+            has_content_defs,
+            allowed_content_defs: Arc::new(allowed_content_defs),
 
             allowed_model_ops: Arc::new(allowed_model_ops),
 

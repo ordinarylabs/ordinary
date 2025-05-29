@@ -98,6 +98,11 @@ pub struct Field {
     pub mapping: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum TimeUnit {
+    Seconds,
+}
+
 /// Defines the types recognized by this framework.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Kind {
@@ -132,9 +137,9 @@ pub enum Kind {
     // todo: IpV6,
     // todo: Email,
     // todo: Url,
-    // todo: Date { format: String },
-    // todo: DateTime { format: String },
-    // todo: Timestamp,
+    Timestamp {
+        unit: TimeUnit,
+    },
     // todo: Duration,
     /// array of bytes.
     Blob,
@@ -205,6 +210,12 @@ impl Kind {
                 let val = src.as_f64();
                 dest.push(val);
             }
+            Self::Timestamp { unit } => match unit {
+                TimeUnit::Seconds => {
+                    let val = src.as_u64();
+                    dest.push(val);
+                }
+            },
             Self::Uuid => {
                 let mut uuid_bytes = [0u8; 16];
                 for (i, byte) in src.as_vector().iter().enumerate() {
@@ -259,6 +270,9 @@ impl Kind {
             Self::U64 => ("u64".to_string(), None),
             Self::F32 => ("f32".to_string(), None),
             Self::F64 => ("f64".to_string(), None),
+            Self::Timestamp { unit } => match unit {
+                TimeUnit::Seconds => ("u64".to_string(), None),
+            },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => ("Vec<u8>".to_string(), None),
             Self::String => ("String".to_string(), None),
@@ -291,6 +305,9 @@ impl Kind {
             Self::U64 => ("u64".to_string(), None),
             Self::F32 => ("f32".to_string(), None),
             Self::F64 => ("f64".to_string(), None),
+            Self::Timestamp { unit } => match unit {
+                TimeUnit::Seconds => ("u64".to_string(), None),
+            },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => (format!("&'{} [u8]", lifetime), None),
             Self::String => (format!("&'{} str", lifetime), None),
@@ -320,7 +337,10 @@ impl Kind {
             Self::U64 => Some(".as_u64()"),
             Self::F32 => Some(".as_f32()"),
             Self::F64 => Some(".as_f64()"),
-            Self::Uuid => Some(".as_blob()"),
+            Self::Timestamp { unit } => match unit {
+                TimeUnit::Seconds => Some(".as_u64()"),
+            },
+            Self::Uuid => Some(".as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>()"),
             Self::Blob => Some(".as_blob()"),
             Self::String => Some(".as_str()"),
             Self::List { kind } => None,
@@ -435,6 +455,15 @@ pub fn json_to_flexbuffer_vec(
                     return Err("not a f64".into());
                 }
             }
+            Kind::Timestamp { unit } => match unit {
+                TimeUnit::Seconds => {
+                    if let Some(number) = v.as_u64() {
+                        vec.push(number);
+                    } else {
+                        return Err("not a u64".into());
+                    }
+                }
+            },
             _ => return Err("not supposed to be a number".into()),
         },
         serde_json::Value::String(v) => match kind {
