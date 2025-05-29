@@ -18,7 +18,6 @@ cbwaw = { workspace = true }
 flexbuffers = "25.2.10"
 heck.workspace = true
 notatype.workspace = true
-opaque-ke = { workspace = true }
 parking_lot = { workspace = true }
 saferlmdb = { workspace = true }
 serde.workspace = true

@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use tokio::net::TcpListener;
 
-use cbwaw::{AuthClient, DefaultCipherSuite, OsRng, ServerSetup};
+use cbwaw::{AuthClient, OsRng};
 
 use configinator::AppConfig;
 use skyhook::{self, App};
@@ -12,8 +12,6 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let addr = listener.local_addr()?;
 
     let mut rng = OsRng;
-    let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-    let serialized_opaque = opaque.serialize();
 
     let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
     let verifying_key = signing_key.verifying_key();
@@ -31,7 +29,6 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
             content: None,
             flags: None,
         },
-        &serialized_opaque[..],
         [0u8; 32],
         signing_key.to_bytes(),
         verifying_key.to_bytes(),

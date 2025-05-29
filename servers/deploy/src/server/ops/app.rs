@@ -36,10 +36,7 @@ pub async fn deploy(
         );
     }
 
-    // todo: check for existing opaque for this domain
     let mut rng = OsRng;
-    let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-    let serialized_opaque = opaque.serialize();
 
     // todo: check for existing keys
     let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
@@ -48,7 +45,6 @@ pub async fn deploy(
     // todo: use real hmac and encryption keys
     if let Ok(app) = App::new(
         config,
-        &serialized_opaque,
         [0u8; 32],
         signing_key.to_bytes(),
         verifying_key.to_bytes(),

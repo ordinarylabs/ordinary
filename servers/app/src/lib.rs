@@ -52,17 +52,11 @@ struct AppState {
 impl App {
     pub fn new(
         config: AppConfig,
-        opaque: &[u8],
         token_hmac_key: [u8; 32],
         token_signing_key: [u8; 32],
         token_verifying_key: [u8; 32],
         storage_encryption_key: [u8; 32],
     ) -> Result<App, Box<dyn std::error::Error>> {
-        let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&opaque) {
-            Ok(o) => o,
-            Err(e) => return Err(e.to_string().into()),
-        };
-
         let store_path = format!("./.ordinary/{}", config.domain);
 
         std::fs::create_dir_all(&store_path)?;
@@ -88,7 +82,6 @@ impl App {
                 token_verifying_key,
                 storage_encryption_key,
                 env.clone(),
-                opaque,
             )?)
         } else {
             Arc::new(Auth::new(
@@ -107,7 +100,6 @@ impl App {
                 token_verifying_key,
                 storage_encryption_key,
                 env.clone(),
-                opaque,
             )?)
         };
 
@@ -336,7 +328,16 @@ impl App {
         let mut router = Router::new();
 
         router = router
+            // ?? consider adding more well-knowns https://en.wikipedia.org/wiki/Well-known_URI
+            .route(
+                "/.well-known/openid-configuration",
+                get(ops::openid::configuration),
+            )
             .route("/.well-known/jwks.json", get(ops::openid::jwks))
+            .route(
+                "/.well-known/oauth-authorization-server",
+                get(ops::openid::oauth_authorization),
+            )
             .route(
                 "/favicon.ico",
                 get(|State(state): State<Arc<AppState>>| async {

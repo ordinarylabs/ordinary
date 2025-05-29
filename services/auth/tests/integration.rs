@@ -1,15 +1,14 @@
 use std::sync::Arc;
 
-use cbwaw::{Auth, AuthClient, DefaultCipherSuite, OsRng, ServerSetup};
+use cbwaw::{Auth, AuthClient, OsRng};
 use configinator::{AccessTokenConfig, AuthConfig, RefreshTokenConfig};
 use saferlmdb::EnvBuilder;
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
-    let mut rng = OsRng;
-    let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-
     std::fs::create_dir_all("./.ordinary/store")?;
+
+    let mut rng = OsRng;
 
     let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
     let verifying_key = signing_key.verifying_key();
@@ -40,7 +39,6 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         signing_key.to_bytes(),
         [0u8; 32],
         env.clone(),
-        opaque,
     )?);
 
     // registration start

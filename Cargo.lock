@@ -5274,7 +5274,6 @@ dependencies = [
  "flexbuffers",
  "heck 0.5.0",
  "notatype",
- "opaque-ke",
  "parking_lot",
  "saferlmdb",
  "serde",

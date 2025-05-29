@@ -40,10 +40,6 @@ impl Admin {
         };
         let config_file = serde_json::to_string(&config)?;
 
-        let mut rng = OsRng;
-        let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-        let serialized = opaque.serialize();
-
         let str_path = format!("./.ordinary/environments/{}/data", env_name);
         let path = Path::new(&str_path);
 
@@ -55,10 +51,6 @@ impl Admin {
         fs::write(
             format!("./.ordinary/environments/{}/config.json", env_name),
             config_file,
-        )?;
-        fs::write(
-            format!("./.ordinary/environments/{}/opaque", env_name),
-            serialized,
         )?;
 
         let admin = Admin::new(&env_name)?;
@@ -90,12 +82,6 @@ impl Admin {
             "./.ordinary/environments/{}/config.json",
             name
         ))?)?;
-
-        let serialized = fs::read(format!("./.ordinary/environments/{}/opaque", config.name))?;
-        let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized) {
-            Ok(o) => o,
-            Err(e) => return Err(e.to_string().into()),
-        };
 
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
@@ -132,7 +118,6 @@ impl Admin {
             verifying_key.to_bytes(),
             [0u8; 32], // TODO: replace
             env.clone(),
-            opaque,
         )?);
 
         Ok(Admin { config, auth, env })

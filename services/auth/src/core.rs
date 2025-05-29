@@ -18,6 +18,8 @@ pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
+use crate::DefaultCipherSuite;
+
 // Authorization tokens (refresh tokens) should switch to using EdDSA and access tokens
 // stay using HMAC. This way someone can log in on node A, get their refresh token, and
 // for any of the other nodes, they'll just look at the public verifying key for node A,
@@ -32,21 +34,19 @@ pub struct Auth {
     token_hmac_key: [u8; 32],
 
     token_signing_key: [u8; 32],
-    token_verifying_key: [u8; 32],
+    pub token_verifying_key: [u8; 32],
 
     storage_encryption_key: [u8; 32],
 
     /// DB env
     env: Arc<Environment>,
 
-    /// username -> encrypted_mfa_secret.password_file.token_claims
-    /// [u8..255] -> [u8; 20][u8; 16][u8; 24],[u8; 192],[u8; ..]
+    /// username -> encrypted_opaque.encrypted_mfa_secret.password_file.token_claims
+    /// [u8..255] -> [u8; 128][u8; 16][u8; 24],[u8; 20][u8; 16][u8; 24],[u8; 192],[u8; ..]
     user_db: Arc<Database<'static>>,
 
-    /// username -> state
+    /// username -> state | opaque
     auth_db: Arc<Database<'static>>,
-
-    opaque: ServerSetup<crate::DefaultCipherSuite>,
 }
 
 impl Auth {
@@ -62,7 +62,6 @@ impl Auth {
         storage_encryption_key: [u8; 32],
 
         env: Arc<Environment>,
-        opaque: ServerSetup<crate::DefaultCipherSuite>,
     ) -> Result<Self, Box<dyn Error>> {
         let user_db = Arc::new(Database::open(
             env.clone(),
@@ -88,7 +87,6 @@ impl Auth {
             storage_encryption_key,
 
             env,
-            opaque,
             auth_db,
             user_db,
         })
@@ -103,16 +101,41 @@ impl Auth {
 
         let username = &payload[1..(username_len as usize) + 1];
 
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
+        let txn = WriteTransaction::new(self.env.clone())?;
 
-        if let Ok(_) = access.get::<[u8], [u8]>(&self.user_db, username) {
-            return Err("username has already been registered.".into());
-        }
+        let out = {
+            let mut access = txn.access();
 
-        let client_start = &payload[username_len as usize + 1..];
+            if let Ok(_) = access.get::<[u8], [u8]>(&self.user_db, username) {
+                return Err("username has already been registered.".into());
+            }
 
-        crate::registration::server_start(&self.opaque, username, client_start)
+            if let Ok(_) = access.get::<[u8], [u8]>(&self.auth_db, username) {
+                return Err("username has already been registered.".into());
+            }
+
+            let client_start = &payload[username_len as usize + 1..];
+
+            let mut rng = OsRng;
+            let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
+
+            let out = crate::registration::server_start(&opaque, username, client_start)?;
+
+            let serialized_opaque = opaque.serialize();
+
+            access.put(
+                &self.auth_db,
+                &username[..],
+                &serialized_opaque[..],
+                put::Flags::empty(),
+            )?;
+
+            out
+        };
+
+        txn.commit()?;
+
+        Ok(out)
     }
 
     /// (username, public_key, client_finish)
@@ -133,27 +156,35 @@ impl Auth {
         let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
         let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
-
-        if access.get::<[u8], [u8]>(&self.user_db, username).is_ok() {
-            return Err("username has already been registered".into());
-        }
-
-        drop(access);
-
-        let mut encrypted_totp_mfa_secret =
-            cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
-        encrypted_totp_mfa_secret.extend_from_slice(&nonce);
-
-        password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
+        let totp_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let opaque_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
+
+            if access.get::<[u8], [u8]>(&self.user_db, username).is_ok() {
+                return Err("username has already been registered".into());
+            }
+
+            let mut encrypted_totp_mfa_secret =
+                match cipher.encrypt(&totp_nonce, totp_mfa_secret.as_ref()) {
+                    Ok(v) => v,
+                    Err(err) => return Err(err.to_string().into()),
+                };
+            encrypted_totp_mfa_secret.extend_from_slice(&totp_nonce);
+
+            password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
+
+            let serialized_opaque = access.get::<[u8], [u8]>(&self.auth_db, &username[..])?;
+            let mut encrypted_opaque = match cipher.encrypt(&opaque_nonce, serialized_opaque) {
+                Ok(v) => v,
+                Err(err) => return Err(err.to_string().into()),
+            };
+            encrypted_opaque.extend_from_slice(&opaque_nonce);
+
+            password_file.splice(0..0, encrypted_opaque.iter().cloned());
 
             access.put(
                 &self.user_db,
@@ -161,6 +192,8 @@ impl Auth {
                 &password_file,
                 put::Flags::empty(),
             )?;
+
+            access.del_key(&self.auth_db, &username[..])?;
         }
 
         txn.commit()?;
@@ -172,7 +205,7 @@ impl Auth {
         let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
 
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-        // todo: because shared secret is ephemeral, a null nonce might be worth considering
+        // ?? because shared secret is ephemeral, a null nonce might be worth considering
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
         let mut encrypted_secret = cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
@@ -199,10 +232,23 @@ impl Auth {
 
             let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
 
+            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+
+            let nonce = XNonce::from_slice(&user_record[144..168]);
+            let serialized_opaque = match cipher.decrypt(nonce, &user_record[0..144]) {
+                Ok(v) => v,
+                Err(err) => return Err(err.to_string().into()),
+            };
+
+            let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized_opaque) {
+                Ok(o) => o,
+                Err(e) => return Err(e.to_string().into()),
+            };
+
             let (state, message) = crate::login::server_start(
-                &self.opaque,
+                &opaque,
                 &username,
-                &user_record[60..],
+                &user_record[228..420],
                 &client_start,
             )?;
 
@@ -218,6 +264,7 @@ impl Auth {
 
     /// (username, client_finish)
     pub fn login_finish(&self, bytes: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        // todo: use gets instead of bracket index
         let username_len = bytes[0];
         if username_len > bytes.len() as u8 - 2 {
             return Err("invalid format".into());
@@ -239,8 +286,11 @@ impl Auth {
 
             let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
 
-            let nonce = XNonce::from_slice(&user_record[36..60]);
-            let mfa_secret = cipher.decrypt(nonce, &user_record[0..36]).unwrap();
+            let nonce = XNonce::from_slice(&user_record[204..228]);
+            let mfa_secret = match cipher.decrypt(nonce, &user_record[168..204]) {
+                Ok(v) => v,
+                Err(err) => return Err(err.to_string().into()),
+            };
 
             let mfa_code = TOTP::new(
                 // !! choosing to be fine with SHA1 for now
@@ -306,8 +356,8 @@ impl Auth {
             let user_record: &[u8] = access.get(&self.user_db.clone(), &username[..])?;
             let mut user_record = user_record.to_vec();
 
-            if user_record.len() > 252 {
-                user_record.truncate(252);
+            if user_record.len() > 420 {
+                user_record.truncate(420);
             }
 
             user_record.extend_from_slice(claims_builder.view());
@@ -331,7 +381,7 @@ impl Auth {
 
         let user_record: &[u8] = access.get(&self.user_db.clone(), &username[..])?;
 
-        self.generate_access_token(&user_record[252..])
+        self.generate_access_token(&user_record[420..])
     }
 
     fn generate_access_token(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
