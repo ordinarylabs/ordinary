@@ -253,10 +253,6 @@ impl Action {
 
         let args_root = flexbuffers::Reader::get_root(&args[..])?;
 
-        for a in args_root.as_vector().iter() {
-            println!("asdf: {}", a.as_str());
-        }
-
         self.config
             .accepts
             .copy_to(args_root.as_vector().idx(0), &mut vec_builder);

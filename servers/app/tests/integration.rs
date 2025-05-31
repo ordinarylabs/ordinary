@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use tokio::net::TcpListener;
 
-use cbwaw::{AuthClient, OsRng};
+use cbwaw::AuthClient;
 
 use configinator::AppConfig;
 use skyhook::{self, App};
@@ -11,14 +11,11 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
-    let mut rng = OsRng;
-
-    let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
-    let verifying_key = signing_key.verifying_key();
-
     let app = App::new(
         AppConfig {
             domain: "test.example.com".into(),
+            version: "0.1.0".into(),
+            port: 8080,
             auth: None,
             globals: None,
             models: None,
@@ -29,9 +26,6 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
             content: None,
             flags: None,
         },
-        [0u8; 32],
-        signing_key.to_bytes(),
-        verifying_key.to_bytes(),
         [0u8; 32],
     )?;
 

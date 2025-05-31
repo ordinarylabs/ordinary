@@ -15,14 +15,50 @@
     <meta property="og:image:alt" content="{{ content.post.featured.alt }}" />
     <meta property="og:url" content="/posts/{{ content.post.slug }}" />
     <meta property="og:site_name" content="{{ globals.site_name }}" />
+
+    <script type="module" defer>
+        import init, { getAccess } from '/assets/wasm/client.js';
+
+        (async () => {
+            await init();
+
+            const commentForm = document.getElementById('comment-form');
+
+            commentForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+
+                const accessToken = await getAccessB64();
+
+                const res = await fetch('/make_comment', {
+                    method: 'PUT',
+                    body: JSON.stringify({}),
+                    headers: {
+                        'Authorization': `Ordinary ${accessToken}`,
+                    },
+                });
+
+                const obj = await res.json();
+                console.log(obj);
+            });
+        })();
+    </script>
 </head>
+
 
 <body>
     <header>
         <a href="/">{{ globals.site_name }}</a>
     </header>
     <main>
-        {{ content.post.body | markdown | safe }}
+        <article>
+            {{ content.post.body | markdown | safe }}
+        </article>
+        <!-- todo: target an iframe with the comment response -->
+        <form action="/make_comment" method="post" id="comment-form">
+            <input hidden type="text" name="uuid" value="{{ content.post.uuid | uuid_str }}">
+            <textarea form="comment-form" name="body" placeholder="Comment..."></textarea>
+            <input type="submit" value="Submit">
+        </form>
     </main>
     <footer>© {{ globals.year }} {{ globals.creator_name }} | <a href="/feed">RSS</a></footer>
 </body>

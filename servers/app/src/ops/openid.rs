@@ -7,6 +7,8 @@ use axum::response::IntoResponse;
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use serde::Serialize;
 
+// todo: https://docs.rs/openidconnect/latest/openidconnect/#openid-connect-provider-server-interface
+
 #[axum::debug_handler]
 pub async fn configuration(State(state): State<Arc<crate::AppState>>) -> impl IntoResponse {
     (StatusCode::OK, ())

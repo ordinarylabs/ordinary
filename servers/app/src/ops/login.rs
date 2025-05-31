@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
@@ -10,6 +11,7 @@ use cbwaw::AuthClient;
 use serde::Deserialize;
 
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use sha2::{Digest, Sha256};
 
 #[axum::debug_handler]
 pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
@@ -51,6 +53,19 @@ pub async fn form(
     let password = login_form.password.as_bytes();
     let mfa_code = login_form.mfa_code;
 
+    let app_name = state.config.domain.as_bytes();
+
+    let mut input = app_name.to_vec();
+    input.extend_from_slice(username);
+    input.extend_from_slice(password);
+
+    // todo: make hash algo configurable
+    let mut hasher = Sha256::new();
+
+    hasher.update(&input);
+
+    let password = &hasher.finalize()[..];
+
     match AuthClient::login_start_req(username, password) {
         Ok((client_state, req)) => match state.auth.login_start(req) {
             Ok(server_message) => match AuthClient::login_finish_req(
@@ -87,4 +102,49 @@ pub async fn form(
     }
 
     Err(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+#[derive(Deserialize, Debug)]
+pub struct LoginJson {
+    username: String,
+    password: Vec<u8>,
+    mfa_code: String,
+}
+
+/// for javascript-only users
+#[axum::debug_handler]
+pub async fn json(
+    State(state): State<Arc<crate::AppState>>,
+    Json(login_form): Json<LoginJson>,
+) -> impl IntoResponse {
+    let username = login_form.username.as_bytes();
+    let password = &login_form.password;
+    let mfa_code = login_form.mfa_code;
+
+    match AuthClient::login_start_req(username, password) {
+        Ok((client_state, req)) => match state.auth.login_start(req) {
+            Ok(server_message) => match AuthClient::login_finish_req(
+                username,
+                password,
+                mfa_code,
+                &client_state,
+                &server_message[..],
+            ) {
+                Ok((req, session_key)) => match state.auth.login_finish(req) {
+                    Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
+                        Ok(token) => {
+                            return (StatusCode::OK, b64.encode(token));
+                        }
+                        Err(err) => println!("{err}"),
+                    },
+                    Err(err) => println!("{err}"),
+                },
+                Err(err) => println!("{err}"),
+            },
+            Err(err) => println!("{err}"),
+        },
+        Err(err) => println!("{err}"),
+    }
+
+    (StatusCode::INTERNAL_SERVER_ERROR, String::new())
 }

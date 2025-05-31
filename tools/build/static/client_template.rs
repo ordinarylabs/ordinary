@@ -52,9 +52,9 @@ impl RegistrationStartReq {
 #[wasm_bindgen]
 pub fn registration_start_req(
     username: String,
-    password: String,
+    password: Vec<u8>,
 ) -> Result<RegistrationStartReq, String> {
-    match AuthClient::registration_start_req(username.as_bytes(), password.as_bytes()) {
+    match AuthClient::registration_start_req(username.as_bytes(), &password) {
         Ok((client_state, request)) => Ok(RegistrationStartReq {
             client_state,
             request: request.to_vec(),
@@ -84,13 +84,13 @@ impl RegistrationFinishReq {
 #[wasm_bindgen]
 pub fn registration_finish_req(
     username: String,
-    password: String,
+    password: Vec<u8>,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
 ) -> Result<RegistrationFinishReq, String> {
     match AuthClient::registration_finish_req(
         username.as_bytes(),
-        password.as_bytes(),
+        &password,
         &client_state,
         &server_message,
     ) {
@@ -139,8 +139,8 @@ impl LoginStartReq {
 }
 
 #[wasm_bindgen]
-pub fn login_start_req(username: String, password: String) -> Result<LoginStartReq, String> {
-    match AuthClient::login_start_req(username.as_bytes(), password.as_bytes()) {
+pub fn login_start_req(username: String, password: Vec<u8>) -> Result<LoginStartReq, String> {
+    match AuthClient::login_start_req(username.as_bytes(), &password) {
         Ok((client_state, request)) => Ok(LoginStartReq {
             client_state,
             request: request.to_vec(),
@@ -170,14 +170,14 @@ impl LoginFinishReq {
 #[wasm_bindgen]
 pub fn login_finish_req(
     username: String,
-    password: String,
+    password: Vec<u8>,
     mfa_code: String,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
 ) -> Result<LoginFinishReq, String> {
     match AuthClient::login_finish_req(
         username.as_bytes(),
-        password.as_bytes(),
+        &password,
         mfa_code,
         &client_state,
         &server_message,

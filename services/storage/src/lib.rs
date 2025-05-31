@@ -149,6 +149,12 @@ impl Storage {
 
         Ok(Self {
             env: env.clone(),
+
+            // todo: KDF the encryption key for storage use,
+            // todo: and for each model (this way if a hostile
+            // todo: action was somehow able to determine the key
+            // todo: for a given model it has access to, it could not for
+            // todo: all other models).
             encryption_key,
 
             item_db,
@@ -555,19 +561,24 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    pub fn query_by_index(
+    pub fn get(
         &self,
         kind: &u8,
-        field_idx: &u8,
-        value: &[u8],
+        field_idx: Option<&u8>,
+        key_or_idx_value: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
-
-        let mut index_lookup = vec![*kind, *field_idx];
-        index_lookup.extend_from_slice(value);
-
         let access = txn.access();
-        let key = access.get::<[u8], [u8]>(&self.index_db, &index_lookup)?;
+
+        let key = if let Some(field_idx) = field_idx {
+            // todo: use a ByteMut
+            let mut index_lookup = vec![*kind, *field_idx];
+            index_lookup.extend_from_slice(key_or_idx_value);
+    
+            access.get::<[u8], [u8]>(&self.index_db, &index_lookup)?
+        } else {
+            key_or_idx_value
+        };
 
         // ?? eventually this will need to return all of the linked items
         // ?? if it has any links. this may be a situation where we accept

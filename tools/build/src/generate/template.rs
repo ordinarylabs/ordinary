@@ -268,10 +268,21 @@ fn build_model_struct_for_ref(
         model_config.name.to_pascal_case()
     );
 
+    let mut model_fields = model_config.fields.clone();
+    model_fields.push(Field {
+        idx: 0,
+        name: "uuid".into(),
+        kind: Kind::Uuid,
+        indexed: Some(true),
+        queryable: None,
+        searchable: None,
+        mapping: None,
+    });
+
     let (struct_def_fields, struct_instance_fields, additional_struct_defs) = build_ref_fields(
         &struct_name,
         &template_ref.fields,
-        &model_config.fields,
+        &model_fields,
         idx_chain,
         base_access,
     );
@@ -318,6 +329,79 @@ pub fn generate_template_renderers(
     let mut structs = vec![];
     let mut top_level_fields = vec![];
     let mut filled_structs = vec![];
+
+    // todo: check for duplicate idx
+
+    if let Some(params) = &template_config.params {
+        let struct_name = format!("{}TemplateParams", template_config.name.to_pascal_case());
+        let mut base_struct_def = format!(
+            r#"#[derive(Serialize)]
+struct {}<'a> {{"#,
+            struct_name
+        );
+
+        let mut ref_instantiations = String::new();
+
+        for param_ref in params {
+            // ?? params are always passed in as strings
+            let base_access = format!("root.as_vector().idx({}).as_str()", param_ref.idx);
+
+            base_struct_def = format!("{}\n{}: &'a str,", base_struct_def, param_ref.name);
+            ref_instantiations = format!(
+                "{}\n{}: {},",
+                ref_instantiations, param_ref.name, base_access
+            );
+        }
+
+        base_struct_def = format!("{}\n}}", base_struct_def);
+
+        structs.push(base_struct_def);
+
+        filled_structs.push(format!(
+            r#"let params = {} {{
+    {}
+}};"#,
+            struct_name, ref_instantiations
+        ));
+
+        top_level_fields.push(("params".into(), format!("{}<'a>", struct_name)));
+    }
+
+    if let Some(flags) = &template_config.flags {
+        let struct_name = format!("{}TemplateFlags", template_config.name.to_pascal_case());
+        let mut base_struct_def = format!(
+            r#"#[derive(Serialize)]
+struct {}<'a> {{"#,
+            struct_name
+        );
+
+        let mut ref_instantiations = String::new();
+
+        for flag_ref in flags {
+            // ?? flags are always passed in as strings
+            let base_access = format!("root.as_vector().idx({}).as_str()", flag_ref.idx);
+
+            // todo: need flag map to check that feature exists
+            base_struct_def = format!("{}\n{}: &'a str,", base_struct_def, flag_ref.name);
+            ref_instantiations = format!(
+                "{}\n{}: {},",
+                ref_instantiations, flag_ref.name, base_access
+            );
+        }
+
+        base_struct_def = format!("{}\n}}", base_struct_def);
+
+        structs.push(base_struct_def);
+
+        filled_structs.push(format!(
+            r#"let flags = {} {{
+    {}
+}};"#,
+            struct_name, ref_instantiations
+        ));
+
+        top_level_fields.push(("flags".into(), format!("{}<'a>", struct_name)));
+    }
 
     if let Some(content_refs) = &template_config.content {
         let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
@@ -489,6 +573,7 @@ struct {}<'a> {{"#,
         str_filled_structs = format!("  {}{}\n", str_filled_structs, str_filled_struct);
     }
 
+    // todo: domain and version should be in here
     let mut top_level_interior = "\n".to_string();
     let mut guts = String::new();
 

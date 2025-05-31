@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use cbwaw::AuthClient;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 #[axum::debug_handler]
 pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
@@ -67,6 +69,19 @@ pub async fn form(
     let username = register_form.username.as_bytes();
     let password = register_form.password.as_bytes();
 
+    let app_name = state.config.domain.as_bytes();
+
+    let mut input = app_name.to_vec();
+    input.extend_from_slice(username);
+    input.extend_from_slice(password);
+
+    // todo: make hash algo configurable
+    let mut hasher = Sha256::new();
+
+    hasher.update(&input);
+
+    let password = &hasher.finalize()[..];
+
     match AuthClient::registration_start_req(username, password) {
         Ok((client_state, req)) => match state.auth.registration_start(req) {
             Ok(server_message) => match AuthClient::registration_finish_req(
@@ -108,6 +123,81 @@ pub async fn form(
                             Ok(qr_code) => {
                                 // todo: need to return something that confirms the QR code and
                                 // todo: has them log in.
+                                return (StatusCode::OK, [("content-type", "text/html")], qr_code);
+                            }
+                            Err(err) => println!("{err}"),
+                        }
+                    }
+                    Err(err) => println!("{err}"),
+                },
+                Err(err) => println!("{err}"),
+            },
+            Err(err) => println!("{err}"),
+        },
+        Err(err) => println!("{err}"),
+    }
+
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        [("content-type", "text/plain")],
+        String::from("error!"),
+    )
+}
+
+#[derive(Deserialize)]
+pub struct RegisterJson {
+    username: String,
+    password: Vec<u8>,
+}
+
+/// for javascript-only users
+#[axum::debug_handler]
+pub async fn json(
+    State(state): State<Arc<crate::AppState>>,
+    Json(register_form): Json<RegisterJson>,
+) -> impl IntoResponse {
+    let username = register_form.username.as_bytes();
+    let password = &register_form.password;
+
+    match AuthClient::registration_start_req(username, password) {
+        Ok((client_state, req)) => match state.auth.registration_start(req) {
+            Ok(server_message) => match AuthClient::registration_finish_req(
+                username,
+                password,
+                &client_state,
+                &server_message[..],
+            ) {
+                Ok((private_key, req)) => match state.auth.registration_finish(req) {
+                    Ok((res, username_bytes)) => {
+                        if let Ok(username) = std::str::from_utf8(&username_bytes) {
+                            let mut builder = flexbuffers::Builder::default();
+                            let mut vec_builder = builder.start_vector();
+                            vec_builder.push(username);
+
+                            // empty claims
+                            vec_builder.push(());
+
+                            vec_builder.end_vector();
+
+                            for action in &state.registration_actions {
+                                if let Some(action) = state.actions.get(*action as usize) {
+                                    if let Err(err) = action.invoke(
+                                        Bytes::copy_from_slice(builder.view()),
+                                        &state.actions,
+                                    ) {
+                                        println!("{err}");
+                                    }
+                                }
+                            }
+                        }
+
+                        match AuthClient::decrypt_totp_mfa_qr(
+                            res,
+                            private_key,
+                            state.config.domain.clone(),
+                            register_form.username,
+                        ) {
+                            Ok(qr_code) => {
                                 return (StatusCode::OK, [("content-type", "text/html")], qr_code);
                             }
                             Err(err) => println!("{err}"),

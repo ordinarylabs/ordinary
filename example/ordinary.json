@@ -1,11 +1,21 @@
 {
     "domain": "ordinary.so",
+    "version": "0.1.0",
+    "port": 8080,
     "auth": {
+        "password": {
+            "protocol": "Opaque",
+            "client_hash": "Sha256"
+        },
         "refresh_token": {
-            "lifetime": 86400
+            "algorithm": "DsaEd25519",
+            "lifetime": 86400,
+            "rotation": 604800
         },
         "access_token": {
+            "algorithm": "HmacBlake2b256",
             "lifetime": 86400,
+            "rotation": 604800,
             "claims": [
                 {
                     "idx": 0,
@@ -18,6 +28,29 @@
     "assets": {
         "dir_path": "./assets"
     },
+    "flags": [
+        {
+            "idx": 0,
+            "name": "flavor",
+            "options": [
+                {
+                    "idx": 0,
+                    "name": "wasm",
+                    "percentage": 35
+                },
+                {
+                    "idx": 1,
+                    "name": "javascript",
+                    "percentage": 35
+                },
+                {
+                    "idx": 2,
+                    "name": "noscript",
+                    "percentage": 30
+                }
+            ]
+        }
+    ],
     "globals": [
         {
             "name": "domain",
@@ -291,7 +324,7 @@
             "name": "user",
             "fields": [
                 {
-                    "idx": 0,
+                    "idx": 1,
                     "name": "username",
                     "kind": "String",
                     "indexed": true
@@ -311,7 +344,7 @@
             "uuid": "V7",
             "fields": [
                 {
-                    "idx": 0,
+                    "idx": 1,
                     "name": "body",
                     "kind": "String"
                 }
@@ -331,12 +364,12 @@
             "uuid": "V7",
             "fields": [
                 {
-                    "idx": 0,
+                    "idx": 1,
                     "name": "body",
                     "kind": "String"
                 },
                 {
-                    "idx": 1,
+                    "idx": 2,
                     "name": "attachments",
                     "kind": {
                         "List": {
@@ -351,12 +384,12 @@
             "name": "file",
             "fields": [
                 {
-                    "idx": 0,
+                    "idx": 1,
                     "name": "bin",
                     "kind": "Blob"
                 },
                 {
-                    "idx": 1,
+                    "idx": 2,
                     "name": "description",
                     "kind": "String"
                 }
@@ -418,7 +451,19 @@
                 }
             ],
             "triggered_by": [
-                "Form"
+                {
+                    "Form": {
+                        "route": "/make_comment",
+                        "method": "POST",
+                        "redirect": "/comments/{returns}"
+                    }
+                },
+                {
+                    "Rest": {
+                        "route": "/make_comment",
+                        "method": "PUT"
+                    }
+                }
             ],
             "accepts": {
                 "Object": {
@@ -491,7 +536,7 @@
             ],
             "content": [
                 {
-                    "idx": 0,
+                    "idx": 1,
                     "name": "post",
                     "fields": [
                         {
@@ -532,6 +577,10 @@
                         {
                             "idx": 5,
                             "name": "date"
+                        },
+                        {
+                            "idx": 6,
+                            "name": "uuid"
                         }
                     ]
                 }
@@ -763,6 +812,41 @@
             ],
             "globals": [
                 "domain"
+            ]
+        },
+        {
+            "idx": 8,
+            "name": "comment",
+            "path": "./templates/comment.html",
+            "mime": "text/html",
+            "route": "/comments/{uuid}",
+            "cache": "Never",
+            "flags": [
+                {
+                    "idx": 0,
+                    "name": "flavor"
+                }
+            ],
+            "models": [
+                {
+                    "idx": 1,
+                    "name": "comment",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "uuid",
+                            "bind": {
+                                "Segment": {
+                                    "name": "uuid"
+                                }
+                            }
+                        },
+                        {
+                            "idx": 1,
+                            "name": "body"
+                        }
+                    ]
+                }
             ]
         }
     ]

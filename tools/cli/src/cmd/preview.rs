@@ -4,7 +4,6 @@ use std::{
     sync::Arc,
 };
 
-use cbwaw::OsRng;
 use configinator::AppConfig;
 use skyhook::App;
 use tokio::net::TcpListener;
@@ -17,17 +16,8 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let config: AppConfig = serde_json::from_str(&config_str).unwrap();
     let name = config.domain.clone();
 
-    let mut rng = OsRng;
-
-    // todo: check for existing for the domain
-    let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
-    let verifying_key = signing_key.verifying_key();
-
     let app = Arc::new(App::new(
         config.clone(),
-        [0u8; 32], // todo: replace
-        signing_key.to_bytes(),
-        verifying_key.to_bytes(),
         [0u8; 32], // todo: replace
     )?);
 

@@ -1,4 +1,3 @@
-use cbwaw::{DefaultCipherSuite, OsRng, ServerSetup};
 use configinator::AppConfig;
 use skyhook::App;
 use tokio::net::TcpListener;
@@ -36,20 +35,8 @@ pub async fn deploy(
         );
     }
 
-    let mut rng = OsRng;
-
-    // todo: check for existing keys
-    let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
-    let verifying_key = signing_key.verifying_key();
-
-    // todo: use real hmac and encryption keys
-    if let Ok(app) = App::new(
-        config,
-        [0u8; 32],
-        signing_key.to_bytes(),
-        verifying_key.to_bytes(),
-        [0u8; 32],
-    ) {
+    // todo: use real encryption key
+    if let Ok(app) = App::new(config, [0u8; 32]) {
         let app = Arc::new(app);
 
         let app_clone = app.clone();

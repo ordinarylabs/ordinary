@@ -1,17 +1,11 @@
 use std::sync::Arc;
 
-use cbwaw::{Auth, AuthClient, OsRng};
-use configinator::{AccessTokenConfig, AuthConfig, RefreshTokenConfig};
+use cbwaw::{Auth, AuthClient};
 use saferlmdb::EnvBuilder;
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all("./.ordinary/store")?;
-
-    let mut rng = OsRng;
-
-    let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
-    let verifying_key = signing_key.verifying_key();
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new().unwrap();
@@ -25,18 +19,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     let auth = Arc::new(Auth::new(
         "test.example.com".into(),
-        AuthConfig {
-            refresh_token: RefreshTokenConfig {
-                lifetime: 60 * 60 * 24,
-            },
-            access_token: AccessTokenConfig {
-                lifetime: 60 * 60 * 24,
-                claims: vec![],
-            },
-        },
-        [0u8; 32],
-        verifying_key.to_bytes(),
-        signing_key.to_bytes(),
+        None,
         [0u8; 32],
         env.clone(),
     )?);

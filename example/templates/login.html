@@ -16,15 +16,25 @@
     <meta property="og:site_name" content="{{ globals.site_name }}" />
 
     <script type="module" defer>
-        import init, { setupLoginForm } from '/assets/wasm/client.js';
+        import init, { login } from '/assets/wasm/client.js';
+        await init();
 
-        (async () => {
-            await init();
+        const loginForm = document.getElementById('login-form');
 
-            setupLoginForm({
-                onLogin: () => location.replace('/'),
-            });
-        })();
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const username = loginForm.elements['login-username'].value;
+            const password = loginForm.elements['login-password'].value;
+            const mfa_code = loginForm.elements['login-mfa-code'].value;
+
+            try {
+                await login(username, password, mfa_code, '{{ globals.site_name }}');
+                location.replace('/');
+            } catch (err) {
+                console.error(err);
+            }
+        });
     </script>
 </head>
 
@@ -36,10 +46,10 @@
         <!-- action for noscript -->
         <form action="/login" method="post" id="login-form">
             <label for="login-username">username:</label>
-            <input id="login-username" type="text">
+            <input id="login-username" name="username" type="text">
             <label for="login-password">password:</label>
-            <input id="login-password" type="password">
-            <label for="login-mfa-code">MFA code:</label>
+            <input id="login-password" name="password" type="password">
+            <label for="login-mfa-code" name="mfa_code">MFA code:</label>
             <input id="login-mfa-code" type="text">
             <button type="submit">submit</button>
         </form>

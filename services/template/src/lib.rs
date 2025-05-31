@@ -211,8 +211,6 @@ impl Include {
 enum QueryKind {
     /// path position.
     Segment(usize),
-    /// param name
-    Param(String),
     /// token field idx
     Token(u8),
     ///
@@ -310,14 +308,6 @@ impl Template {
                                             return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
                                         }
                                     }
-                                    TemplateRefFieldBind::Param { name } => {
-                                        queries.push((
-                                            content_ref.idx,
-                                            Query::Content(content_def.idx, def_field.idx),
-                                            QueryKind::Param(name.clone()),
-                                            include_fields.clone(),
-                                        ));
-                                    }
                                     TemplateRefFieldBind::Token { field } => {
                                         let mut auth_field_idx = None;
 
@@ -383,14 +373,6 @@ impl Template {
                                         } else {
                                             return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
                                         }
-                                    }
-                                    TemplateRefFieldBind::Param { name } => {
-                                        queries.push((
-                                            model_ref.idx,
-                                            Query::Model(model_config.idx, config_field.idx),
-                                            QueryKind::Param(name.clone()),
-                                            include_fields.clone(),
-                                        ));
                                     }
                                     TemplateRefFieldBind::Token { field } => {
                                         let mut auth_field_idx = None;
@@ -494,19 +476,6 @@ impl Template {
                             return Err("position out of bounds for route".into());
                         }
                     }
-                    QueryKind::Param(name) => {
-                        if let Some(map) = &params_map {
-                            if let Some(val) = map.get(name) {
-                                val.clone()
-                            } else {
-                                return Err(
-                                    format!("param {name} isn't included in request").into()
-                                );
-                            }
-                        } else {
-                            return Err(format!("param {name} isn't included in request").into());
-                        }
-                    }
                     QueryKind::Token(field) => {
                         // todo: handle token fields
                         String::new()
@@ -562,9 +531,9 @@ impl Template {
                         object_vector.end_vector();
                     }
                     Query::Model(model_kind, field_idx) => {
-                        let model_item = self.storage.query_by_index(
+                        let model_item = self.storage.get(
                             model_kind,
-                            field_idx,
+                            Some(field_idx),
                             indexed_val.as_bytes(),
                         )?;
 

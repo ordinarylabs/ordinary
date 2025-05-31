@@ -5,7 +5,7 @@ use std::{
     path::Path,
 };
 
-use configinator::AppConfig;
+use configinator::{AppConfig, TemplateRefFieldBind};
 use serde_json::Value;
 
 pub async fn download(
@@ -75,7 +75,7 @@ pub async fn download(
                     for ref_field in content_ref.fields {
                         if let Some(binding) = ref_field.bind {
                             match binding {
-                                configinator::TemplateRefFieldBind::Segment { name } => {
+                                TemplateRefFieldBind::Segment { name } => {
                                     has_bindings = true;
 
                                     if let Some(vals) = indexed_vals.get(&content_ref.name) {
@@ -92,10 +92,7 @@ pub async fn download(
                                         }
                                     }
                                 }
-                                configinator::TemplateRefFieldBind::Param { name } => {
-                                    // todo
-                                }
-                                _ => {
+                                TemplateRefFieldBind::Token { field: _ } => {
                                     println!(
                                         "cannot generate for templates whose content binds to token fields"
                                     )

@@ -8,17 +8,16 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 
 use bytes::Bytes;
 use cbwaw::Auth;
-use cbwaw::{DefaultCipherSuite, ServerSetup};
 use gobetween::Integration;
 use ops::assets::get_asset_to_res;
 use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
-use configinator::{AccessTokenConfig, ActionTrigger, AppConfig, AuthConfig, RefreshTokenConfig};
+use configinator::{ActionTrigger, AppConfig, HttpMethod};
 use insightful::{Monitor, MonitorConfig};
 use notatype::ContentObject;
 use serde::{Deserialize, Serialize};
@@ -52,9 +51,6 @@ struct AppState {
 impl App {
     pub fn new(
         config: AppConfig,
-        token_hmac_key: [u8; 32],
-        token_signing_key: [u8; 32],
-        token_verifying_key: [u8; 32],
         storage_encryption_key: [u8; 32],
     ) -> Result<App, Box<dyn std::error::Error>> {
         let store_path = format!("./.ordinary/{}", config.domain);
@@ -73,35 +69,12 @@ impl App {
 
         let mut registration_actions = vec![];
 
-        let auth = if let Some(auth) = config.auth.clone() {
-            Arc::new(Auth::new(
-                config.domain.clone(),
-                auth,
-                token_hmac_key,
-                token_signing_key,
-                token_verifying_key,
-                storage_encryption_key,
-                env.clone(),
-            )?)
-        } else {
-            Arc::new(Auth::new(
-                config.domain.clone(),
-                AuthConfig {
-                    refresh_token: RefreshTokenConfig {
-                        lifetime: 60 * 60 * 24,
-                    },
-                    access_token: AccessTokenConfig {
-                        lifetime: 60 * 60 * 24,
-                        claims: vec![],
-                    },
-                },
-                token_hmac_key,
-                token_signing_key,
-                token_verifying_key,
-                storage_encryption_key,
-                env.clone(),
-            )?)
-        };
+        let auth = Arc::new(Auth::new(
+            config.domain.clone(),
+            config.auth.clone(),
+            storage_encryption_key,
+            env.clone(),
+        )?);
 
         let storage = Arc::new(stewball::Storage::new(
             if let Some(models) = &config.models {
@@ -348,9 +321,10 @@ impl App {
             // bare-bones template data queries
             .route("/query/{idx}/{*path}", get(ops::templates::query))
             // action calls
-            .route("/invoke", put(ops::invoke))
+            .route("/invoke", put(ops::actions::invoke))
             // token
-            .route("/access_get", put(ops::access_get))
+            .route("/access_get", put(ops::token::access_get))
+            .route("/access_get", post(ops::token::access_get_json))
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))
@@ -359,9 +333,12 @@ impl App {
             // for the noscript user
             .route("/register", post(ops::registration::form))
             .route("/login", post(ops::login::form))
+            // for javascript-only
+            .route("/register", put(ops::registration::json))
+            .route("/login", put(ops::login::json))
             // display the config of the service
             .route(
-                "/reflection",
+                "/.ordinary/reflection",
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
                         StatusCode::OK,
@@ -374,7 +351,7 @@ impl App {
             // todo: and test against endpoints.
             // ?? just returns reflection JSON for now
             .route(
-                "/playground",
+                "/.ordinary/playground",
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
                         StatusCode::OK,
@@ -384,7 +361,49 @@ impl App {
                 }),
             );
 
-        if let Some(template_configs) = self.config.templates.clone() {
+        if let Some(action_configs) = &self.config.actions {
+            for config in action_configs {
+                for trigger in &config.triggered_by {
+                    match trigger {
+                        ActionTrigger::Form {
+                            route,
+                            method,
+                            redirect: _,
+                        } => match method {
+                            HttpMethod::GET => {
+                                router = router.route(&route, get(ops::actions::form))
+                            }
+                            HttpMethod::PUT => {
+                                router = router.route(&route, put(ops::actions::form))
+                            }
+                            HttpMethod::POST => {
+                                router = router.route(&route, post(ops::actions::form))
+                            }
+                            HttpMethod::DELETE => {
+                                router = router.route(&route, delete(ops::actions::form))
+                            }
+                        },
+                        ActionTrigger::Rest { route, method } => match method {
+                            HttpMethod::GET => {
+                                router = router.route(&route, get(ops::actions::rest))
+                            }
+                            HttpMethod::PUT => {
+                                router = router.route(&route, put(ops::actions::rest))
+                            }
+                            HttpMethod::POST => {
+                                router = router.route(&route, post(ops::actions::rest))
+                            }
+                            HttpMethod::DELETE => {
+                                router = router.route(&route, delete(ops::actions::rest))
+                            }
+                        },
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        if let Some(template_configs) = &self.config.templates {
             for config in template_configs {
                 // templates
                 router = router.route(&config.route, get(ops::templates::render));

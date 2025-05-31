@@ -7,25 +7,79 @@ pub struct Check {
     // ?? i.e "token.fields.username is included in list of post.author.followers.usernames"
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum TokenAlgorithm {
+    DsaEd25519,
+    HmacBlake2b256,
+}
+
 /// Configuration for refresh tokens.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RefreshTokenConfig {
+    /// Algorithm used for verifying the token.
+    pub algorithm: TokenAlgorithm,
     /// How long a token should be valid for.
     pub lifetime: u64,
+    /// How frequently the key is rotated
+    pub rotation: u64,
 }
 
 /// Configuration for access tokens.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AccessTokenConfig {
+    /// Algorithm used for verifying the token.
+    pub algorithm: TokenAlgorithm,
     /// How long a token should be valid for.
     pub lifetime: u64,
+    /// How frequently the key is rotated
+    pub rotation: u64,
     /// Token claims structuring.
     pub claims: Vec<Field>,
+}
+
+/// Configuration for client password hashing.
+///
+/// When javascript or WASM modes are enabled, passwords are
+/// hashed with the application name, and username, before transit
+/// (or in the case of WASM prior to the Opaque client operations
+/// if Opaque is selected for the PasswordProtocol).
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ClientPasswordHash {
+    /// Limited by what browsers can support, SHA-256 is
+    /// a good option for a client-side hash to enable
+    /// slightly better password protection when in
+    /// javascript-only mode, without the WASM for Opaque.
+    Sha256,
+}
+
+/// Configuration for password protocol.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum PasswordProtocol {
+    /// When WASM is enabled, this will run the client portions
+    /// browser-side. When JavaScript-only, passwords will be hashed
+    /// and then sent to the server where the client portion will
+    /// be done on behalf of the user. In noscript mode, the password
+    /// is sent only protected by TLS, hashed and then the client operations
+    /// are done server side.
+    ///
+    /// If a user later decides to enable javascript or WASM, they'll be
+    /// able to opt in to the no-plain-password-sent modes without interruption.
+    Opaque,
+    // todo: SRP and Bcrypt?
+}
+
+/// Configuration for passwords.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct PasswordConfig {
+    pub protocol: PasswordProtocol,
+    pub client_hash: ClientPasswordHash,
 }
 
 /// Auth configuration.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AuthConfig {
+    /// Configuration for passwords.
+    pub password: PasswordConfig,
     /// Configuration for refresh tokens.
     pub refresh_token: RefreshTokenConfig,
     /// Configuration for access tokens.
@@ -80,11 +134,6 @@ pub enum TemplateRefFieldBind {
         /// Specifies the name of the route segment that this property is binding to.
         name: String,
     },
-    /// Bind this property to a querystring parameter (i.e /myroute?qwer=...)
-    Param {
-        /// name of the querystring parameter to bind to
-        name: String,
-    },
 }
 
 /// Declaration for which fields from a content definition
@@ -113,7 +162,7 @@ pub struct TemplateRefField {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateRef {
     /// Specifies the index position for the referenced
-    /// data. Index must be unique across data models and
+    /// data. Index must be unique across flags, prams, data models and
     /// content definitions.
     pub idx: u8,
     /// Name of the model or content definition.
@@ -126,7 +175,28 @@ pub struct TemplateRef {
     pub all: Option<String>,
 }
 
-// ?? templates should probably be called "views"
+/// Server flags can only be used in templates whose cache is
+/// set to "Never".
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct TemplateFlagRef {
+    /// Specifies the index position for the referenced
+    /// data. Index must be unique across flags, data models and
+    /// content definitions.
+    pub idx: u8,
+    /// Name of the flag.
+    pub name: String,
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct TemplateParamRef {
+    /// Specifies the index position for the referenced
+    /// data. Index must be unique across flags, data models, params, and
+    /// content definitions.
+    pub idx: u8,
+    /// Name of the param.
+    pub name: String,
+}
+
 /// Template configuration for Ordinary Applications.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateConfig {
@@ -185,6 +255,14 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub globals: Option<Vec<String>>,
+    /// List of flags to be referenced by the template.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub flags: Option<Vec<TemplateFlagRef>>,
+    /// List of params to be referenced by the template.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub params: Option<Vec<TemplateParamRef>>,
     /// List of models and what fields the template needs from the models.
     /// This is effectively a query definition.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,18 +296,33 @@ pub struct Global {
     // todo: pub value: serde_json::Value;
 }
 
-/// Feature flag definition.
-///
-/// Many more options will be available in the future.
+/// Option for the feature flag.
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct Flag {
-    /// Name of the feature flag.
+pub struct FlagOption {
+    /// Unique index for this flag option.
+    pub idx: u8,
+    /// Name of this feature flag option.
     pub name: String,
     /// Percentage of users that will have this
     /// flag turned on.
-    ///
-    /// Must be less than 100.
     pub percentage: u8,
+}
+
+/// Feature flag definition.
+///
+/// Note: Flags use cookies for non-logged in users,
+/// and use fields set on their token after they're logged in
+/// so that users have the ability to configure their preference
+/// if they have one.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct Flag {
+    /// Unique index for the feature flag.
+    pub idx: u8,
+    /// Name of the feature flag.
+    pub name: String,
+    /// Options for this flag. Percentage must
+    /// total 100.
+    pub options: Vec<FlagOption>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -308,7 +401,11 @@ pub enum UuidVersion {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelConfig {
     /// Index of the model. Used for its kind
-    /// for storage keys.
+    /// for storage keys. There can be no gaps in
+    /// index values.
+    ///
+    /// Note: the first (0) index is always skipped as it
+    /// is reserved for the item UUID.
     pub idx: u8,
     /// Name of the model.
     pub name: String,
@@ -442,6 +539,14 @@ pub enum ActionAccessPermission {
     },
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum HttpMethod {
+    PUT,
+    POST,
+    GET,
+    DELETE,
+}
+
 /// Action trigger options.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionTrigger {
@@ -450,9 +555,24 @@ pub enum ActionTrigger {
     /// gRPC formatted request
     Grpc,
     /// JSON API call
-    Rest,
+    Rest {
+        /// API rout
+        route: String,
+        /// HTTP method
+        method: HttpMethod,
+    },
     /// Web Form Submission
-    Form,
+    Form {
+        /// endpoint the form should point at
+        route: String,
+        /// method for the form to use
+        method: HttpMethod,
+        /// redirect for after submission.
+        ///
+        /// note: it is allowed to use return values in the route
+        /// via {return} or {return.some_field_name}
+        redirect: String,
+    },
     /// Login event from Auth
     Login,
     /// Registration event from Auth
@@ -503,6 +623,12 @@ pub struct AppConfig {
     /// Domain name for the application to be run from the
     /// deployment environment.
     pub domain: String,
+    /// Version of the site build.
+    pub version: String,
+    /// Port to be used for standalone "run" instances.
+    /// Behaves as the "preferred port" when running off a
+    /// deployment server, but is not a guaranteed assignment.
+    pub port: u16,
     /// Auth config for the Ordinary application.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

@@ -1,5 +1,4 @@
-use cbwaw::{Auth, AuthClient, DefaultCipherSuite, OsRng, ServerSetup};
-use configinator::{AccessTokenConfig, AuthConfig, RefreshTokenConfig};
+use cbwaw::{Auth, AuthClient, OsRng};
 use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
@@ -97,25 +96,9 @@ impl Admin {
                 .unwrap()
         });
 
-        // todo: check for existing keys
-        let mut rng = OsRng;
-        let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
-        let verifying_key = signing_key.verifying_key();
-
         let auth = Arc::new(Auth::new(
             "admin".into(),
-            AuthConfig {
-                refresh_token: RefreshTokenConfig {
-                    lifetime: 60 * 60 * 24,
-                },
-                access_token: AccessTokenConfig {
-                    lifetime: 60 * 60 * 24,
-                    claims: vec![],
-                },
-            },
-            [0u8; 32], // TODO: replace
-            signing_key.to_bytes(),
-            verifying_key.to_bytes(),
+            None,
             [0u8; 32], // TODO: replace
             env.clone(),
         )?);

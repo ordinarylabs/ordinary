@@ -16,23 +16,45 @@
     <meta property="og:site_name" content="{{ globals.site_name }}" />
 
     <script type="module" defer>
-        import init, { setupRegisterForm } from '/assets/wasm/client.js';
+        import init, { register, login } from '/assets/wasm/client.js';
+        await init();
 
-        const registerForm = document.getElementById('register-form');
         const mfaConfirm = document.getElementById('mfa-confirm');
 
-        (async () => {
-            await init();
+        const registerForm = document.getElementById('register-form');
+        const qrCodeElement = document.getElementById('confirm-qr-code');
+        const mfaConfirmForm = document.getElementById('mfa-confirm-form');
 
-            setupRegisterForm({
-                app_name: '{{ globals.site_name }}',
-                onRegister: () => {
-                    registerForm.classList.add('hidden');
-                    mfaConfirm.classList.remove('hidden');
-                },
-                onConfirm: () => location.replace('/'),
-            });
-        })();
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const username = registerForm.elements['register-username'].value;
+            const password = registerForm.elements['register-password'].value;
+
+            try {
+                qrCodeElement.innerHTML = await register(username, password, '{{ globals.site_name }}');
+
+                registerForm.classList.add('hidden');
+                mfaConfirm.classList.remove('hidden');
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        mfaConfirmForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const username = registerForm.elements['register-username'].value;
+            const password = registerForm.elements['register-password'].value;
+            const mfa_code = mfaConfirmForm.elements['register-mfa-code'].value;
+
+            try {
+                await login(username, password, mfa_code, '{{ globals.site_name }}');
+                location.replace('/');
+            } catch (err) {
+                console.error(err);
+            }
+        });
     </script>
 
     <style>
@@ -47,6 +69,7 @@
         <a href="/">{{ globals.site_name }}</a>
     </header>
     <main>
+        <!-- todo: set the form's target attr to an iframe for the MFA QR code -->
         <form action="/register" method="post" id="register-form">
             <label for="register-username">username:</label>
             <input id="register-username" name="username" type="text">
@@ -56,9 +79,9 @@
         </form>
 
         <div id="mfa-confirm" class="hidden">
-            <div id="register-qr-code"></div>
+            <div id="confirm-qr-code"></div>
 
-            <form id="register-mfa-confirm-form">
+            <form id="mfa-confirm-form">
                 <label for="register-mfa-code">MFA code:</label>
                 <input id="register-mfa-code" type="text">
                 <button type="submit">submit</button>

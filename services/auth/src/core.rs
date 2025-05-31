@@ -5,7 +5,10 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, KeyInit},
 };
-use configinator::AuthConfig;
+use configinator::{
+    AccessTokenConfig, AuthConfig, ClientPasswordHash, PasswordConfig, PasswordProtocol,
+    RefreshTokenConfig, TokenAlgorithm,
+};
 use std::error::Error;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
@@ -19,12 +22,6 @@ pub use rand::rngs::OsRng;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::DefaultCipherSuite;
-
-// Authorization tokens (refresh tokens) should switch to using EdDSA and access tokens
-// stay using HMAC. This way someone can log in on node A, get their refresh token, and
-// for any of the other nodes, they'll just look at the public verifying key for node A,
-// and issue node-specific access token for that session.
-// (also enables things like "log in with github", and opting into the JWT/oauth/OIDC workflows).
 
 pub struct Auth {
     domain: String,
@@ -52,12 +49,7 @@ pub struct Auth {
 impl Auth {
     pub fn new(
         domain: String,
-        config: AuthConfig,
-
-        token_hmac_key: [u8; 32],
-
-        token_signing_key: [u8; 32],
-        token_verifying_key: [u8; 32],
+        config: Option<AuthConfig>,
 
         storage_encryption_key: [u8; 32],
 
@@ -75,6 +67,45 @@ impl Auth {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        let config = match config {
+            Some(config) => config,
+            None => AuthConfig {
+                password: PasswordConfig {
+                    protocol: PasswordProtocol::Opaque,
+                    client_hash: ClientPasswordHash::Sha256,
+                },
+                refresh_token: RefreshTokenConfig {
+                    algorithm: TokenAlgorithm::DsaEd25519,
+                    lifetime: 60 * 60 * 24,
+                    rotation: 60 * 60 * 24 * 7,
+                },
+                access_token: AccessTokenConfig {
+                    algorithm: TokenAlgorithm::HmacBlake2b256,
+                    lifetime: 60 * 60 * 24,
+                    rotation: 60 * 60 * 24 * 7,
+                    claims: vec![],
+                },
+            },
+        };
+
+        // todo: add a key db
+        // ?? check the key db if no keys, create them
+        // !! keys should be stored per-algorithm, with their KID which is a UUIDv7
+        // !! which also serves as the timestamp used for rotation.
+
+        let mut rng = OsRng;
+
+        // todo: should generate random
+        let token_hmac_key = [0u8; 32];
+
+        let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
+        let verifying_key = signing_key.verifying_key();
+
+        let token_signing_key = signing_key.to_bytes();
+        let token_verifying_key = verifying_key.to_bytes();
+
+        // todo: manage key rotation
+
         Ok(Self {
             domain,
             config,
@@ -84,6 +115,7 @@ impl Auth {
             token_signing_key,
             token_verifying_key,
 
+            // todo: KDF the encryption key for auth usage
             storage_encryption_key,
 
             env,

@@ -120,7 +120,6 @@ impl AuthClient {
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
 
         let svg = to_svg_string(&qr, 4);
-
         Ok(svg)
     }
 

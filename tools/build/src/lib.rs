@@ -1,4 +1,11 @@
-use std::{collections::BTreeMap, env::set_current_dir, fs::File, io::Write, path::Path};
+use std::{
+    collections::BTreeMap,
+    env::set_current_dir,
+    fs::File,
+    io::Write,
+    path::Path,
+    process::{ExitStatus, Stdio},
+};
 
 // use serde::Serialize;
 
@@ -44,18 +51,26 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
             let path = project_dir.join(config.dir_path);
             std::env::set_current_dir(path)?;
 
-            std::process::Command::new("cargo")
+            let output = std::process::Command::new("cargo")
                 .args(["build", "--target", "wasm32-wasip1", "--release"])
                 .output()?;
 
-            let action_bytes = std::fs::read("target/wasm32-wasip1/release/action.wasm")?;
+            if !output.status.success() {
+                println!(
+                    "failed for action '{}'\n\n{}",
+                    config.name,
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            } else {
+                let action_bytes = std::fs::read("target/wasm32-wasip1/release/action.wasm")?;
 
-            println!(
-                "action '{}', lang: {:?}, size: {}",
-                config.name,
-                config.lang,
-                bytesize::ByteSize(action_bytes.len() as u64)
-            );
+                println!(
+                    "action '{}', lang: {:?}, size: {}",
+                    config.name,
+                    config.lang,
+                    bytesize::ByteSize(action_bytes.len() as u64)
+                );
+            }
 
             std::env::set_current_dir(&project_dir)?;
         }
@@ -157,19 +172,28 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 let path = server_dir_path.join(&template_config.name);
                 std::env::set_current_dir(path)?;
 
-                std::process::Command::new("cargo")
+                let output = std::process::Command::new("cargo")
                     .args(["build", "--target", "wasm32-wasip1", "--release"])
                     .output()?;
 
-                let template_bytes = std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
+                if !output.status.success() {
+                    println!(
+                        "failed for template '{}'\n\n{}",
+                        template_config.name,
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                } else {
+                    let template_bytes =
+                        std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
 
-                println!(
-                    "template '{}', mime: {}, source size: {}, bin size: {}",
-                    template_config.name,
-                    template_config.mime,
-                    bytesize::ByteSize(template_str.len() as u64),
-                    bytesize::ByteSize(template_bytes.len() as u64),
-                );
+                    println!(
+                        "template '{}', mime: {}, source size: {}, bin size: {}",
+                        template_config.name,
+                        template_config.mime,
+                        bytesize::ByteSize(template_str.len() as u64),
+                        bytesize::ByteSize(template_bytes.len() as u64),
+                    );
+                }
             }
 
             std::env::set_current_dir(&project_dir)?;
@@ -198,8 +222,7 @@ dirs = ["../templates"]
 
     std::env::set_current_dir(&"./.ordinary/gen/client")?;
 
-    // todo: print failed builds
-    std::process::Command::new("wasm-pack")
+    let output = std::process::Command::new("wasm-pack")
         .args([
             "build",
             "--target",
@@ -213,20 +236,29 @@ dirs = ["../templates"]
         .env("RUSTFLAGS", r#"--cfg getrandom_backend="wasm_js""#)
         .output()?;
 
-    std::env::set_current_dir(&project_dir)?;
-
-    let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
-
-    let append_js = if let Some(actions) = config.actions {
-        crate::generate::action::generate_action_callers(actions.clone())
+    if !output.status.success() {
+        println!(
+            "failed to build client\n\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     } else {
-        crate::generate::action::generate_action_callers(vec![])
-    };
+        std::env::set_current_dir(&project_dir)?;
 
-    let final_js = format!("{}\n{}", client_js, append_js);
+        let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
 
-    let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
-    client_js_file.write_all(final_js.as_bytes())?;
+        let append_js = if let Some(actions) = config.actions {
+            crate::generate::action::generate_action_callers(actions.clone())
+        } else {
+            crate::generate::action::generate_action_callers(vec![])
+        };
+
+        if !client_js.contains(&append_js) {
+            let final_js = format!("{}\n{}", client_js, append_js);
+
+            let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
+            client_js_file.write_all(final_js.as_bytes())?;
+        }
+    }
 
     set_current_dir(start_dir)?;
 
