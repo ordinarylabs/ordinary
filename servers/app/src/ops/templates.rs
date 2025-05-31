@@ -19,10 +19,13 @@ pub async fn render(
 
     if let Some(idx) = state.route_map.get(matched_path.as_str()) {
         if let Some(template) = state.templates.get(*idx) {
-            match template
-                .render(req.uri().path().into(), req.headers().clone(), params)
-                .await
-            {
+            match template.render(
+                req.uri().path().into(),
+                req.headers().clone(),
+                params.clone(),
+                None,
+                None,
+            ) {
                 Ok((mime, res)) => return (StatusCode::OK, [(CONTENT_TYPE, mime)], res),
                 Err(err) => println!("{err}"),
             }
@@ -31,10 +34,25 @@ pub async fn render(
         println!("no template for route '{:?}'", matched_path);
     }
 
+    if let Some(idx) = state.error_template_idx {
+        if let Some(err_template) = state.templates.get(idx as usize) {
+            match err_template.render(
+                "/error".into(),
+                req.headers().clone(),
+                params,
+                Some(("no template for this route".into(), 404)),
+                None,
+            ) {
+                Ok((mime, res)) => return (StatusCode::OK, [(CONTENT_TYPE, mime)], res),
+                Err(err) => println!("{err}"),
+            }
+        }
+    }
+
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        [(CONTENT_TYPE, "application/octet-stream".into())],
-        Bytes::new(),
+        [(CONTENT_TYPE, "text/plain".into())],
+        Bytes::copy_from_slice(b"no template for the specified route"),
     )
 }
 
@@ -49,8 +67,11 @@ pub async fn query(
         None => None,
     };
 
+    // !! verify token, then fire off the integrations as a first step out here,
+    // !! and join them after the query.
+
     if let Some(template) = state.templates.get(idx as usize) {
-        match template.query(path, req.headers().clone(), params).await {
+        match template.query(path, req.headers().clone(), params, None, None) {
             Ok(res) => return (StatusCode::OK, res),
             Err(err) => {
                 println!("{err}")

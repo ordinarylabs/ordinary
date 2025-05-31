@@ -6,8 +6,8 @@ use chacha20poly1305::{
     aead::{Aead, AeadCore, KeyInit},
 };
 use configinator::{
-    AccessTokenConfig, AuthConfig, ClientPasswordHash, PasswordConfig, PasswordProtocol,
-    RefreshTokenConfig, TokenAlgorithm,
+    AccessTokenConfig, AuthConfig, AuthMfa, AuthTotp, AuthTotpAlgorithm, ClientPasswordHash,
+    PasswordConfig, PasswordProtocol, RefreshTokenConfig, TokenAlgorithm,
 };
 use std::error::Error;
 use x25519_dalek::{EphemeralSecret, PublicKey};
@@ -73,6 +73,12 @@ impl Auth {
                 password: PasswordConfig {
                     protocol: PasswordProtocol::Opaque,
                     client_hash: ClientPasswordHash::Sha256,
+                },
+                mfa: AuthMfa {
+                    totp: AuthTotp {
+                        template: None,
+                        algorithm: AuthTotpAlgorithm::Sha1,
+                    },
                 },
                 refresh_token: RefreshTokenConfig {
                     algorithm: TokenAlgorithm::DsaEd25519,
@@ -325,9 +331,7 @@ impl Auth {
             };
 
             let mfa_code = TOTP::new(
-                // !! choosing to be fine with SHA1 for now
-                // !! because many of the major MFA authenticator
-                // !! apps don't support SHA256 or SHA512
+                // todo: base on config
                 Algorithm::SHA1,
                 6,
                 1,

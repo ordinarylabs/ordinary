@@ -105,21 +105,17 @@ pub async fn form(
 }
 
 #[derive(Deserialize, Debug)]
-pub struct LoginJson {
-    username: String,
-    password: Vec<u8>,
-    mfa_code: String,
-}
+pub struct LoginJson(String, Vec<u8>, String);
 
 /// for javascript-only users
 #[axum::debug_handler]
 pub async fn json(
     State(state): State<Arc<crate::AppState>>,
-    Json(login_form): Json<LoginJson>,
+    Json(login_json): Json<LoginJson>,
 ) -> impl IntoResponse {
-    let username = login_form.username.as_bytes();
-    let password = &login_form.password;
-    let mfa_code = login_form.mfa_code;
+    let username = login_json.0.as_bytes();
+    let password = &login_json.1;
+    let mfa_code = login_json.2;
 
     match AuthClient::login_start_req(username, password) {
         Ok((client_state, req)) => match state.auth.login_start(req) {

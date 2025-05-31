@@ -46,6 +46,9 @@ struct AppState {
     actions: Arc<Vec<Action>>,
     route_map: BTreeMap<String, usize>,
     registration_actions: Vec<u8>,
+
+    error_template_idx: Option<u8>,
+    mfa_totp_template_idx: Option<u8>,
 }
 
 impl App {
@@ -173,27 +176,30 @@ impl App {
             }
         }
 
+        let mut error_template_idx = None;
+        let mut mfa_totp_template_idx = None;
+
         if let Some(mut template_configs) = config.templates.clone() {
             template_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
 
-            for (i, config) in template_configs.iter().enumerate() {
-                if i != config.idx as usize {
+            for (i, template_config) in template_configs.iter().enumerate() {
+                if i != template_config.idx as usize {
                     println!("gap in template indexes");
                 }
 
-                route_map.insert(config.route.clone(), config.idx as usize);
+                route_map.insert(template_config.route.clone(), template_config.idx as usize);
 
-                let src = match storage.get_artifact(config.idx, ArtifactKind::Template) {
+                let src = match storage.get_artifact(template_config.idx, ArtifactKind::Template) {
                     Ok(val) => Some(val),
                     Err(err) => {
-                        println!("template '{}' not stored - {err}", config.name);
+                        println!("template '{}' not stored - {err}", template_config.name);
                         None
                     }
                 };
 
                 match Template::new(
                     src,
-                    config.clone(),
+                    template_config.clone(),
                     auth.clone(),
                     &model_map,
                     &content_map,
@@ -201,6 +207,20 @@ impl App {
                     storage.clone(),
                 ) {
                     Ok(template) => {
+                        if let Some(auth) = &config.auth {
+                            if let Some(totp_template) = &auth.mfa.totp.template {
+                                if &template.config.name == totp_template {
+                                    mfa_totp_template_idx = Some(template.idx);
+                                }
+                            }
+                        }
+
+                        if let Some(error) = &config.error {
+                            if template.config.name == error.template {
+                                error_template_idx = Some(template.idx);
+                            }
+                        }
+
                         templates.push(template);
                     }
                     Err(err) => println!("{err}"),
@@ -222,6 +242,8 @@ impl App {
                 route_map,
                 registration_actions,
                 actions: Arc::new(actions),
+                error_template_idx,
+                mfa_totp_template_idx,
             }),
         })
     }
@@ -271,17 +293,6 @@ impl App {
         Ok(())
     }
 
-    pub fn put_artifact(
-        &self,
-        pos: u8,
-        kind: ArtifactKind,
-        content: &[u8],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        self.state.storage.put_artifact(pos, kind, content)?;
-
-        Ok(())
-    }
-
     pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(template) = self.state.templates.get(pos as usize) {
             template.set_wasm(bin)?;
@@ -302,7 +313,6 @@ impl App {
         let mut router = Router::new();
 
         router = router
-            // ?? consider adding more well-knowns https://en.wikipedia.org/wiki/Well-known_URI
             .route(
                 "/.well-known/openid-configuration",
                 get(ops::openid::configuration),

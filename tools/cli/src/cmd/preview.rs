@@ -53,20 +53,17 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let client_js = std::fs::read(path.join("./.ordinary/gen/client/wasm/client.js"))?;
     let client_wasm = std::fs::read(path.join("./.ordinary/gen/client/wasm/client_bg.wasm"))?;
 
-    app_clone.put_asset("wasm/client.js", &client_js)?;
-    app_clone.put_asset("wasm/client_bg.wasm", &client_wasm)?;
+    app.put_asset("wasm/client.js", &client_js)?;
+    app.put_asset("wasm/client_bg.wasm", &client_wasm)?;
 
     if let Some(actions) = config.actions {
-        // todo: this should be based on an idx property
-        for (i, config) in actions.iter().enumerate() {
-            if i <= 255 {
-                let path = path
-                    .join(&config.dir_path)
-                    .join("target/wasm32-wasip1/release/action.wasm");
-                let action_bytes = std::fs::read(path)?;
+        for config in actions {
+            let path = path
+                .join(&config.dir_path)
+                .join("target/wasm32-wasip1/release/action.wasm");
+            let action_bytes = std::fs::read(path)?;
 
-                app_clone.put_artifact(i as u8, stewball::ArtifactKind::Action, &action_bytes)?;
-            }
+            app.set_action(config.idx, &action_bytes)?;
         }
     }
 
@@ -77,11 +74,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
                 .join("target/wasm32-wasip1/release/template.wasm");
             let template_bytes = std::fs::read(path)?;
 
-            app_clone.put_artifact(
-                config.idx,
-                stewball::ArtifactKind::Template,
-                &template_bytes,
-            )?;
+            app.set_template(config.idx, &template_bytes)?;
         }
     }
 

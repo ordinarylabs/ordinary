@@ -2,10 +2,19 @@
     "domain": "ordinary.so",
     "version": "0.1.0",
     "port": 8080,
+    "error": {
+        "template": "error"
+    },
     "auth": {
         "password": {
             "protocol": "Opaque",
             "client_hash": "Sha256"
+        },
+        "mfa": {
+            "totp": {
+                "algorithm": "Sha1",
+                "template": "confirm"
+            }
         },
         "refresh_token": {
             "algorithm": "DsaEd25519",
@@ -516,7 +525,17 @@
                         },
                         {
                             "idx": 2,
-                            "name": "featured"
+                            "name": "featured",
+                            "fields": [
+                                {
+                                    "idx": 0,
+                                    "name": "path"
+                                },
+                                {
+                                    "idx": 1,
+                                    "name": "alt"
+                                }
+                            ]
                         }
                     ]
                 }
@@ -848,6 +867,22 @@
                     ]
                 }
             ]
+        },
+        {
+            "idx": 9,
+            "name": "confirm",
+            "path": "./templates/confirm.html",
+            "mime": "text/html",
+            "route": "/confirm",
+            "cache": "Never"
+        },
+        {
+            "idx": 10,
+            "name": "error",
+            "path": "./templates/error.html",
+            "mime": "text/html",
+            "route": "/error",
+            "cache": "Never"
         }
     ]
 }

@@ -75,11 +75,36 @@ pub struct PasswordConfig {
     pub client_hash: ClientPasswordHash,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum AuthTotpAlgorithm {
+    /// only allowing SHA1 for now
+    /// because many of the major MFA authenticator
+    /// apps don't support SHA256 or SHA512, and fail silently.
+    Sha1,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct AuthTotp {
+    /// Used for response after registration form is submitted.
+    /// Will just return a QR code SVG if not set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub template: Option<String>,
+    pub algorithm: AuthTotpAlgorithm,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct AuthMfa {
+    pub totp: AuthTotp,
+}
+
 /// Auth configuration.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AuthConfig {
     /// Configuration for passwords.
     pub password: PasswordConfig,
+    /// MFA configuration for auth.
+    pub mfa: AuthMfa,
     /// Configuration for refresh tokens.
     pub refresh_token: RefreshTokenConfig,
     /// Configuration for access tokens.
@@ -87,6 +112,9 @@ pub struct AuthConfig {
 }
 
 /// Template caching policy.
+///
+/// todo: should probably just base on cache-control header
+/// ?? https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateCachePolicy {
     /// Set so that the template is always evaluated
@@ -617,6 +645,12 @@ pub struct ActionConfig {
     pub triggered_by: Vec<ActionTrigger>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ErrorConfig {
+    /// Refers to the error template by name.
+    pub template: String,
+}
+
 /// Config definition for an Ordinary Application
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AppConfig {
@@ -629,6 +663,13 @@ pub struct AppConfig {
     /// Behaves as the "preferred port" when running off a
     /// deployment server, but is not a guaranteed assignment.
     pub port: u16,
+    /// Configures error handling.
+    ///
+    /// Note: If not included just the error message will be
+    /// sent back as text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub error: Option<ErrorConfig>,
     /// Auth config for the Ordinary application.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

@@ -137,6 +137,8 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                     &content_def_map,
                     &model_config_map,
                     global_vars,
+                    &config.error,
+                    &config.auth,
                 );
 
                 client_file = format!("{}\n{}", client_file, client);

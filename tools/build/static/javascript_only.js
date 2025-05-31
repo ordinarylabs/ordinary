@@ -7,18 +7,19 @@ async function hash(
     username,
     password,
 ) {
-    const encoder = new TextEncoder();
+    const txt_encoder = new TextEncoder();
 
-    const encoded_app_name = encoder.encode(app_name);
-    const encoded_username = encoder.encode(username);
-    const encoded_password = encoder.encode(password);
+    const encoded_app_name = txt_encoder.encode(app_name);
+    const encoded_username = txt_encoder.encode(username);
+    const encoded_password = txt_encoder.encode(password);
 
     const all = new Uint8Array([...encoded_app_name, ...encoded_username, ...encoded_password]);
 
     // todo: make the hashing algo configurable
     const hash = await window.crypto.subtle.digest('SHA-256', all);
 
-    return new Uint8Array(hash)
+    // todo: base64 encode
+    return new Uint8Array(hash);
 }
 
 export async function register(
@@ -30,10 +31,7 @@ export async function register(
 
     const res = await fetch('/register', {
         method: 'PUT',
-        body: JSON.stringify({
-            username,
-            password: [...password_hash],
-        }),
+        body: JSON.stringify([username, [...password_hash]]),
     });
 
     // ?? this should be X25519 DH and AES-GCM'd in JS
@@ -52,11 +50,7 @@ export async function login(
 
     const res = await fetch('/login', {
         method: 'PUT',
-        body: JSON.stringify({
-            username,
-            password: [...password_hash],
-            mfa_code,
-        }),
+        body: JSON.stringify([username, [...password_hash], mfa_code]),
     });
 
     const refresh_token = await res.text();

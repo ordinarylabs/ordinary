@@ -1,6 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use configinator::{ContentDefinition, ModelConfig, TemplateConfig, TemplateRef, TemplateRefField};
+use configinator::{
+    AuthConfig, ContentDefinition, ErrorConfig, ModelConfig, TemplateConfig, TemplateRef,
+    TemplateRefField,
+};
 use heck::ToPascalCase;
 use notatype::{Field, Kind};
 
@@ -121,10 +124,8 @@ struct {}<'a> {{{}
                 }
             } else {
                 match &field.kind {
-                    Kind::Object { name, fields } => {
-                        // ?? if kind is object and no fields are included
-                        // ?? then the object returns nothing
-                        // todo: error
+                    Kind::Object { name, fields: _ } => {
+                        println!("template must list fields for object '{name}'.")
                     }
                     _ => {
                         let (t, _) = field.kind.to_stringified_type_w_lifetime(&base_name, "a");
@@ -325,12 +326,16 @@ pub fn generate_template_renderers(
     content_def_map: &BTreeMap<String, ContentDefinition>,
     model_config_map: &BTreeMap<String, ModelConfig>,
     global_vars: BTreeMap<String, String>,
+    error_config: &Option<ErrorConfig>,
+    auth_config: &Option<AuthConfig>,
 ) -> (String, String) {
     let mut structs = vec![];
     let mut top_level_fields = vec![];
     let mut filled_structs = vec![];
 
-    // todo: check for duplicate idx
+    let mut idx_set = BTreeSet::new();
+
+    let mut special_param_idx = 0;
 
     if let Some(params) = &template_config.params {
         let struct_name = format!("{}TemplateParams", template_config.name.to_pascal_case());
@@ -343,6 +348,16 @@ struct {}<'a> {{"#,
         let mut ref_instantiations = String::new();
 
         for param_ref in params {
+            special_param_idx += 1;
+
+            if idx_set.contains(&param_ref.idx) {
+                println!(
+                    "duplicate index '{}'. will cause errors at runtime",
+                    param_ref.idx
+                );
+            }
+            idx_set.insert(param_ref.idx);
+
             // ?? params are always passed in as strings
             let base_access = format!("root.as_vector().idx({}).as_str()", param_ref.idx);
 
@@ -378,6 +393,16 @@ struct {}<'a> {{"#,
         let mut ref_instantiations = String::new();
 
         for flag_ref in flags {
+            special_param_idx += 1;
+
+            if idx_set.contains(&flag_ref.idx) {
+                println!(
+                    "duplicate index '{}'. will cause errors at runtime",
+                    flag_ref.idx
+                );
+            }
+            idx_set.insert(flag_ref.idx);
+
             // ?? flags are always passed in as strings
             let base_access = format!("root.as_vector().idx({}).as_str()", flag_ref.idx);
 
@@ -414,6 +439,16 @@ struct {}<'a> {{"#,
         let mut content_ref_instantiations = String::new();
 
         for content_ref in content_refs {
+            special_param_idx += 1;
+
+            if idx_set.contains(&content_ref.idx) {
+                println!(
+                    "duplicate index '{}'. will cause errors at runtime",
+                    content_ref.idx
+                );
+            }
+            idx_set.insert(content_ref.idx);
+
             let idx_chain = vec![];
             let base_access = format!("root.as_vector().idx({}).as_vector()", content_ref.idx);
 
@@ -468,6 +503,16 @@ struct {}<'a> {{"#,
         let mut model_ref_instantiations = String::new();
 
         for model_ref in model_refs {
+            special_param_idx += 1;
+
+            if idx_set.contains(&model_ref.idx) {
+                println!(
+                    "duplicate index '{}'. will cause errors at runtime",
+                    model_ref.idx
+                );
+            }
+            idx_set.insert(model_ref.idx);
+
             let idx_chain = vec![];
             let base_access = format!("root.as_vector().idx({}).as_vector()", model_ref.idx);
 
@@ -562,6 +607,116 @@ struct {}<'a> {{"#,
         filled_structs.push(str_struct_fill);
     }
 
+    let mut is_error_template = false;
+
+    if let Some(error_config) = error_config {
+        if error_config.template == template_config.name {
+            let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
+            let mut base_struct_def = format!(
+                r#"#[derive(Serialize)]
+struct {}<'a> {{"#,
+                struct_name
+            );
+
+            if idx_set.contains(&special_param_idx) {
+                println!(
+                    "duplicate index '{}'. will cause errors at runtime",
+                    special_param_idx
+                );
+            }
+            idx_set.insert(special_param_idx);
+
+            is_error_template = true;
+
+            let mut ref_instantiations = String::new();
+
+            let base_access = format!("root.as_vector().idx({}).as_vector()", special_param_idx);
+
+            base_struct_def = format!("{}\nmessage: &'a str,", base_struct_def);
+            base_struct_def = format!("{}\ncode: u16,", base_struct_def);
+
+            ref_instantiations = format!(
+                "{}\nmessage: {}.idx(0).as_str(),",
+                ref_instantiations, base_access
+            );
+            ref_instantiations = format!(
+                "{}\ncode: {}.idx(0).as_u16(),",
+                ref_instantiations, base_access
+            );
+
+            base_struct_def = format!("{}\n}}", base_struct_def);
+
+            structs.push(base_struct_def);
+
+            filled_structs.push(format!(
+                r#"let error = {} {{
+    {}
+}};"#,
+                struct_name, ref_instantiations
+            ));
+
+            top_level_fields.push(("error".into(), format!("{}<'a>", struct_name)));
+
+            // ?? error always comes first if it exists
+            special_param_idx += 1;
+        }
+    }
+
+    let mut is_totp_template = false;
+
+    if let Some(auth_config) = auth_config {
+        if let Some(totp_template) = &auth_config.mfa.totp.template {
+            if totp_template == &template_config.name {
+                let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
+                let mut base_struct_def = format!(
+                    r#"#[derive(Serialize)]
+struct {}<'a> {{"#,
+                    struct_name
+                );
+
+                if idx_set.contains(&special_param_idx) {
+                    println!(
+                        "duplicate index '{}'. will cause errors at runtime",
+                        special_param_idx
+                    );
+                }
+                idx_set.insert(special_param_idx);
+
+                is_totp_template = true;
+
+                let mut ref_instantiations = String::new();
+
+                let base_access =
+                    format!("root.as_vector().idx({}).as_vector()", special_param_idx);
+
+                base_struct_def = format!("{}\nqr_code: &'a str,", base_struct_def);
+                base_struct_def = format!("{}\nusername: &'a str,", base_struct_def);
+
+                ref_instantiations = format!(
+                    "{}\nqr_code: {}.idx(0).as_str(),",
+                    ref_instantiations, base_access
+                );
+                ref_instantiations = format!(
+                    "{}\nusername: {}.idx(0).as_str(),",
+                    ref_instantiations, base_access
+                );
+
+                base_struct_def = format!("{}\n}}", base_struct_def);
+
+                structs.push(base_struct_def);
+
+                filled_structs.push(format!(
+                    r#"let totp = {} {{
+    {}
+}};"#,
+                    struct_name, ref_instantiations
+                ));
+
+                top_level_fields.push(("totp".into(), format!("{}<'a>", struct_name)));
+            }
+        }
+    }
+
     let mut str_structs = String::new();
     let mut str_filled_structs = String::new();
 
@@ -610,7 +765,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
         &template_config.name.to_pascal_case(),
         &top_level_interior,
         // ?? use crate features instead?
-        if template_config.models.is_some() || template_config.content.is_some() {
+        if template_config.models.is_some()
+            || template_config.content.is_some()
+            || is_error_template
+            || is_totp_template
+        {
             "let root = match args {
         Some(args) => args,
         None => {

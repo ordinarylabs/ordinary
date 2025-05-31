@@ -3,9 +3,10 @@ use std::sync::Arc;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use cbwaw::AuthClient;
+use reqwest::header::CONTENT_TYPE;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -114,6 +115,8 @@ pub async fn form(
                             }
                         }
 
+                        let headers = HeaderMap::new();
+
                         match AuthClient::decrypt_totp_mfa_qr(
                             res,
                             private_key,
@@ -121,9 +124,37 @@ pub async fn form(
                             register_form.username,
                         ) {
                             Ok(qr_code) => {
-                                // todo: need to return something that confirms the QR code and
-                                // todo: has them log in.
-                                return (StatusCode::OK, [("content-type", "text/html")], qr_code);
+                                if let Some(idx) = state.mfa_totp_template_idx {
+                                    if let Some(template) = state.templates.get(idx as usize) {
+                                        match std::str::from_utf8(&username_bytes) {
+                                            Ok(username) => {
+                                                match template.render(
+                                                    "/totp".into(),
+                                                    headers,
+                                                    None,
+                                                    None,
+                                                    Some((qr_code.clone(), username.to_string())),
+                                                ) {
+                                                    Ok((mime, res)) => {
+                                                        return (
+                                                            StatusCode::OK,
+                                                            [(CONTENT_TYPE, mime)],
+                                                            res,
+                                                        );
+                                                    }
+                                                    Err(err) => println!("{err}"),
+                                                }
+                                            }
+                                            Err(err) => println!("{err}"),
+                                        }
+                                    }
+                                }
+
+                                return (
+                                    StatusCode::OK,
+                                    [(CONTENT_TYPE, "text/html".to_string())],
+                                    Bytes::copy_from_slice(qr_code.as_bytes()),
+                                );
                             }
                             Err(err) => println!("{err}"),
                         }
@@ -139,30 +170,28 @@ pub async fn form(
 
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        [("content-type", "text/plain")],
-        String::from("error!"),
+        [(CONTENT_TYPE, "text/plain".to_string())],
+        Bytes::copy_from_slice(b"error!"),
     )
 }
 
 #[derive(Deserialize)]
-pub struct RegisterJson {
-    username: String,
-    password: Vec<u8>,
-}
+pub struct RegisterJson(String, Vec<u8>);
 
 /// for javascript-only users
 #[axum::debug_handler]
 pub async fn json(
     State(state): State<Arc<crate::AppState>>,
-    Json(register_form): Json<RegisterJson>,
+    Json(register_json): Json<RegisterJson>,
 ) -> impl IntoResponse {
-    let username = register_form.username.as_bytes();
-    let password = &register_form.password;
+    let username = register_json.0;
+    let username_bytes = username.as_bytes();
+    let password = &register_json.1;
 
-    match AuthClient::registration_start_req(username, password) {
+    match AuthClient::registration_start_req(username_bytes, password) {
         Ok((client_state, req)) => match state.auth.registration_start(req) {
             Ok(server_message) => match AuthClient::registration_finish_req(
-                username,
+                username_bytes,
                 password,
                 &client_state,
                 &server_message[..],
@@ -195,7 +224,7 @@ pub async fn json(
                             res,
                             private_key,
                             state.config.domain.clone(),
-                            register_form.username,
+                            username,
                         ) {
                             Ok(qr_code) => {
                                 return (StatusCode::OK, [("content-type", "text/html")], qr_code);

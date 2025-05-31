@@ -428,11 +428,15 @@ impl Template {
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff
-    pub async fn query(
+    pub fn query(
         &self,
         path: String,
         headers: HeaderMap,
         params: Option<String>,
+        // message and code
+        error: Option<(String, u16)>,
+        // svg qr_code and username
+        totp: Option<(String, String)>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(check) = &self.config.check {
             // todo: always check cookies, then auth header
@@ -466,6 +470,10 @@ impl Template {
                 }
                 None => None,
             };
+
+            // todo: push params into
+
+            // todo: push flags into
 
             for (query, query_kind, includes) in queries {
                 let indexed_val = match query_kind {
@@ -550,6 +558,24 @@ impl Template {
                 }
             }
 
+            if let Some(error) = error {
+                let mut error_builder = vec_builder.start_vector();
+
+                error_builder.push(error.0.as_str());
+                error_builder.push(error.1);
+
+                error_builder.end_vector();
+            }
+
+            if let Some(totp) = totp {
+                let mut totp_builder = vec_builder.start_vector();
+
+                totp_builder.push(totp.0.as_str());
+                totp_builder.push(totp.1.as_str());
+
+                totp_builder.end_vector();
+            }
+
             vec_builder.end_vector();
 
             return Ok(Bytes::copy_from_slice(builder.view()));
@@ -558,13 +584,17 @@ impl Template {
         Ok(Bytes::new())
     }
 
-    pub async fn render(
+    pub fn render(
         &self,
         path: String,
         headers: HeaderMap,
         params: Option<String>,
+        // message and code
+        error: Option<(String, u16)>,
+        // svg qr_code and username
+        totp: Option<(String, String)>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
-        let result = self.query(path, headers, params).await?;
+        let result = self.query(path, headers, params, error, totp)?;
 
         let rendered = self.wasm(&result.to_vec())?;
 
