@@ -69,7 +69,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
     Some(ptr64 | len64)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum Include {
     Field(u8, Kind),
     Fields(u8, Vec<Include>, bool),
@@ -207,7 +207,7 @@ impl Include {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum QueryKind {
     /// path position.
     Segment(usize),
@@ -217,7 +217,7 @@ enum QueryKind {
     None,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum Query {
     /// model kind, field idx
     Model(u8, u8),
@@ -558,23 +558,23 @@ impl Template {
                 }
             }
 
-            if let Some(error) = error {
-                let mut error_builder = vec_builder.start_vector();
+            // if let Some(error) = error {
+            //     let mut error_builder = vec_builder.start_vector();
 
-                error_builder.push(error.0.as_str());
-                error_builder.push(error.1);
+            //     error_builder.push(error.0.as_str());
+            //     error_builder.push(error.1);
 
-                error_builder.end_vector();
-            }
+            //     error_builder.end_vector();
+            // }
 
-            if let Some(totp) = totp {
-                let mut totp_builder = vec_builder.start_vector();
+            // if let Some(totp) = totp {
+            //     let mut totp_builder = vec_builder.start_vector();
 
-                totp_builder.push(totp.0.as_str());
-                totp_builder.push(totp.1.as_str());
+            //     totp_builder.push(totp.0.as_str());
+            //     totp_builder.push(totp.1.as_str());
 
-                totp_builder.end_vector();
-            }
+            //     totp_builder.end_vector();
+            // }
 
             vec_builder.end_vector();
 
