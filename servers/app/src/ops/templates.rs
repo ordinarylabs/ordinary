@@ -80,5 +80,5 @@ pub async fn query(
     } else {
         println!("no template for index '{idx}'");
     }
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    (StatusCode::NOT_FOUND, Bytes::copy_from_slice(b"not found"))
 }
