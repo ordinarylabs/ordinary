@@ -427,6 +427,8 @@ impl App {
             .fallback(|State(state): State<Arc<AppState>>| async move {
                 if let Some(idx) = state.error_template_idx {
                     if let Some(err_template) = &state.templates.get(idx as usize) {
+                        // todo: base this on accept header
+
                         match err_template.render(
                             "/404".into(),
                             HeaderMap::new(),

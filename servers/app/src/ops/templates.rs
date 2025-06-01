@@ -43,14 +43,14 @@ pub async fn render(
                 Some(("no template for this route".into(), 404)),
                 None,
             ) {
-                Ok((mime, res)) => return (StatusCode::OK, [(CONTENT_TYPE, mime)], res),
+                Ok((mime, res)) => return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res),
                 Err(err) => println!("{err}"),
             }
         }
     }
 
     (
-        StatusCode::INTERNAL_SERVER_ERROR,
+        StatusCode::NOT_FOUND,
         [(CONTENT_TYPE, "text/plain".into())],
         Bytes::copy_from_slice(b"no template for the specified route"),
     )
