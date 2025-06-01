@@ -30,6 +30,25 @@
                     "idx": 0,
                     "name": "user",
                     "kind": "Uuid"
+                },
+                {
+                    "idx": 1,
+                    "name": "role",
+                    "kind": {
+                        "Enum": {
+                            "name": "role",
+                            "opts": [
+                                {
+                                    "idx": 0,
+                                    "name": "admin"
+                                },
+                                {
+                                    "idx": 1,
+                                    "name": "user"
+                                }
+                            ]
+                        }
+                    }
                 }
             ]
         }

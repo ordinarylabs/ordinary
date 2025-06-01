@@ -103,6 +103,12 @@ pub enum TimeUnit {
     Seconds,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct EnumOpt {
+    idx: u8,
+    name: String,
+}
+
 /// Defines the types recognized by this framework.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Kind {
@@ -152,7 +158,11 @@ pub enum Kind {
         /// the type for the values stored in the list.
         kind: Box<Kind>,
     },
-    // todo: Enum { name: String, opts: Vec<String> },
+    /// Select from a list of options. Stored as its u8 index value.
+    Enum {
+        name: String,
+        opts: Vec<EnumOpt>,
+    },
     /// complex kind with its own name and subfields.
     Object {
         /// the object definition's name.
@@ -243,7 +253,17 @@ impl Kind {
 
                 list.end_vector();
             }
-            Kind::Object { name: _, fields } => {
+            Self::Enum { name: _, opts } => {
+                let val = src.as_u8();
+
+                for opt in opts {
+                    if val == opt.idx {
+                        dest.push(val);
+                        break;
+                    }
+                }
+            }
+            Self::Object { name: _, fields } => {
                 let mut obj = dest.start_vector();
 
                 for field in fields {
@@ -280,6 +300,7 @@ impl Kind {
                 let (kind, fields) = kind.to_stringified_type(prefix);
                 (format!("Vec<{}>", kind), fields)
             }
+            Self::Enum { name: _, opts: _ } => ("u8".to_string(), None),
             Self::Object { name, fields } => {
                 let struct_name = format!("{}{}", prefix, name.to_pascal_case());
                 (struct_name.clone(), Some((struct_name, fields.clone())))
@@ -311,6 +332,7 @@ impl Kind {
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => (format!("&'{} [u8]", lifetime), None),
             Self::String => (format!("&'{} str", lifetime), None),
+            Self::Enum { name: _, opts: _ } => ("u8".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime);
                 (format!("Vec<{}>", kind), fields)
@@ -359,6 +381,7 @@ impl Kind {
             ),
             Self::Blob => Some(".as_blob()"),
             Self::String => Some(".as_str()"),
+            Self::Enum { name: _, opts: _ } => Some(".as_u8()"),
             Self::List { kind } => None,
             Self::Object { name, fields } => None,
         }
@@ -480,6 +503,18 @@ pub fn json_to_flexbuffer_vec(
                     }
                 }
             },
+            Kind::Enum { name, opts } => {
+                if let Some(v) = v.as_i64() {
+                    for opt in opts {
+                        if v < 256 && v as u8 == opt.idx {
+                            vec.push(opt.idx);
+                            break;
+                        }
+                    }
+                } else {
+                    return Err(format!("not an i64 for {}", name).into());
+                }
+            }
             _ => return Err("not supposed to be a number".into()),
         },
         serde_json::Value::String(v) => match kind {
@@ -489,6 +524,14 @@ pub fn json_to_flexbuffer_vec(
             Kind::Uuid => {
                 let uuid = uuid::Uuid::from_str(v.as_str())?;
                 vec.push(&uuid.as_bytes()[..]);
+            }
+            Kind::Enum { name: _, opts } => {
+                for opt in opts {
+                    if v == &opt.name {
+                        vec.push(opt.idx);
+                        break;
+                    }
+                }
             }
             _ => return Err("not string type".into()),
         },

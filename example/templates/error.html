@@ -1,1 +1,15 @@
-<!-- !! special template for 400/500 errors -->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ error.code }}</title>
+    <meta name="description" content="{{ error.message }}">
+</head>
+
+<body>
+    <h1>{{ error.code }}</h1>
+    <p>{{ error.message }}</p>
+</body>

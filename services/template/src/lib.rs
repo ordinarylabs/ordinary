@@ -456,10 +456,10 @@ impl Template {
             };
         }
 
-        if let Some(queries) = &self.queries {
-            let mut builder = flexbuffers::Builder::default();
-            let mut vec_builder = builder.start_vector();
+        let mut builder = flexbuffers::Builder::default();
+        let mut vec_builder = builder.start_vector();
 
+        if let Some(queries) = &self.queries {
             let segments: Vec<&str> = path.split("/").collect();
 
             let params_map = match params {
@@ -557,31 +557,29 @@ impl Template {
                     }
                 }
             }
-
-            // if let Some(error) = error {
-            //     let mut error_builder = vec_builder.start_vector();
-
-            //     error_builder.push(error.0.as_str());
-            //     error_builder.push(error.1);
-
-            //     error_builder.end_vector();
-            // }
-
-            // if let Some(totp) = totp {
-            //     let mut totp_builder = vec_builder.start_vector();
-
-            //     totp_builder.push(totp.0.as_str());
-            //     totp_builder.push(totp.1.as_str());
-
-            //     totp_builder.end_vector();
-            // }
-
-            vec_builder.end_vector();
-
-            return Ok(Bytes::copy_from_slice(builder.view()));
         }
 
-        Ok(Bytes::new())
+        if let Some(error) = error {
+            let mut error_builder = vec_builder.start_vector();
+
+            error_builder.push(error.0.as_str());
+            error_builder.push(error.1);
+
+            error_builder.end_vector();
+        }
+
+        if let Some(totp) = totp {
+            let mut totp_builder = vec_builder.start_vector();
+
+            totp_builder.push(totp.0.as_str());
+            totp_builder.push(totp.1.as_str());
+
+            totp_builder.end_vector();
+        }
+
+        vec_builder.end_vector();
+
+        Ok(Bytes::copy_from_slice(builder.view()))
     }
 
     pub fn render(
@@ -595,7 +593,6 @@ impl Template {
         totp: Option<(String, String)>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
         let result = self.query(path, headers, params, error, totp)?;
-
         let rendered = self.wasm(&result.to_vec())?;
 
         Ok((self.config.mime.clone(), rendered))

@@ -5,6 +5,11 @@ export interface Field {
     indexed?: boolean,
 }
 
+export interface EnumOpt {
+    idx: 0,
+    name: string,
+}
+
 export type Kind =
     | 'Void'
     | 'Bool'
@@ -21,24 +26,124 @@ export type Kind =
     | 'Uuid'
     | 'Blob'
     | 'String'
-    | { List: { kind: Kind }, Object: null }
-    | { Object: { name: string, fields: Field[] }, List: null }
+    | { Enum: { name: string, opts: EnumOpt[] }, List: null, Object: null }
+    | { List: { kind: Kind }, Enum: null, Object: null }
+    | { Object: { name: string, fields: Field[] }, Enum: null, List: null }
+
+
+type PasswordProtocol = 'Opaque';
+type ClientPasswordHash = 'Sha256';
+
+export interface PasswordConfig {
+    protocol: PasswordProtocol,
+    client_hash: ClientPasswordHash,
+}
+
+export type TotpAlgorithm = 'Sha1';
+
+export interface TotpConfig {
+    template?: string,
+    algorithm: TotpAlgorithm,
+}
+
+export interface MfaConfig {
+    totp: TotpConfig,
+}
+
+type TokenAlgorithm = 'DsaEd25519' | 'HmacBlake2b256';
+
+export interface RefreshTokenConfig {
+    algorithm: TokenAlgorithm,
+    lifetime: number,
+    rotation: number,
+}
+
+export interface AccessTokenConfig {
+    algorithm: TokenAlgorithm,
+    lifetime: number,
+    rotation: number,
+    claims: Field[],
+}
+
+export interface AuthConfig {
+    password: PasswordConfig,
+    mfa: MfaConfig,
+    refresh_token: RefreshTokenConfig,
+    access_token: AccessTokenConfig,
+}
+
+export interface Check {
+    // todo
+}
 
 export interface AssetsConfig {
     dir_path: string,
 }
 
-export interface ModelConfig {
+type ModelRelationship = 'Ref' | 'Owns' | 'OwnedBy';
+
+export interface ModelLink {
     name: string,
+    model: string,
+    rel: ModelRelationship,
+    limit?: number,
+}
+
+
+export type UuidVersion = 'V4' | 'V7';
+
+export interface ModelConfig {
+    idx: number,
+    name: string,
+    uuid?: UuidVersion,
+    links?: ModelLink[],
     fields: Field[],
 }
 
+export type ActionLang = 'Rust';
+
+type AuthOp = 'SetTokenFields';
+
+type ModelOp =
+    | 'Insert'
+    | 'Get'
+    | 'Query'
+    | 'Search'
+    | 'Update'
+    | 'Delete';
+
+type ActionPermission =
+    | { Auth: { ops: AuthOp[] }, Model: null, Content: null, Integration: null, Action: null }
+    | { Model: { name: string, ops: ModelOp[] }, Auth: null, Content: null, Integration: null, Action: null }
+    | { Content: { name: string }, Auth: null, Model: null, Integration: null, Action: null }
+    | { Integration: { name: string }, Auth: null, Model: null, Content: null, Action: null }
+    | { Action: { name: string }, Auth: null, Model: null, Content: null, Integration: null }
+
+type HttpMethod = 'PUT' | 'POST' | 'GET' | 'DELETE';
+
+type ActionTrigger =
+    | 'Registration'
+    | { Rest: { route: string, method: HttpMethod }, Form: null }
+    | { Form: { route: string, method: HttpMethod, redirect?: string }, Rest: null };
+
 export interface ActionConfig {
+    idx: number,
     name: string,
+    lang: ActionLang,
     dir_path: string,
+
+    access: ActionPermission[]
+
+    protected?: Check,
+
+    accepts: Kind,
+    returns: Kind,
+
+    triggered_by: ActionTrigger[]
 }
 
 export interface TemplateField {
+    idx: number,
     name: string,
     value: string,
 }
@@ -97,13 +202,31 @@ interface Global {
     value: string,
 }
 
-interface Flag {
+interface FlagOption {
+    idx: number,
     name: string,
     percentage: number,
 }
 
+interface Flag {
+    idx: number,
+    name: string,
+    options: FlagOption[],
+}
+
+interface ErrorConfig {
+    template: string,
+}
+
 export interface AppConfig {
     domain: string,
+    version: string,
+    port: number,
+
+    error?: ErrorConfig,
+
+    auth?: AuthConfig,
+
     assets?: AssetsConfig,
     models?: ModelConfig[],
     actions?: ActionConfig[],

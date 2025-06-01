@@ -640,7 +640,7 @@ struct {}<'a> {{"#,
                 ref_instantiations, base_access
             );
             ref_instantiations = format!(
-                "{}\ncode: {}.idx(0).as_u16(),",
+                "{}\ncode: {}.idx(1).as_u16(),",
                 ref_instantiations, base_access
             );
 
@@ -697,7 +697,7 @@ struct {}<'a> {{"#,
                     ref_instantiations, base_access
                 );
                 ref_instantiations = format!(
-                    "{}\nusername: {}.idx(0).as_str(),",
+                    "{}\nusername: {}.idx(1).as_str(),",
                     ref_instantiations, base_access
                 );
 

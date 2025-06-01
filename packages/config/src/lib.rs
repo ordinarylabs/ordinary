@@ -504,8 +504,6 @@ pub struct IntegrationConfig {
 pub enum ActionLang {
     /// Action is written in the Rust programming language.
     Rust,
-    /// Action is written in AssemblyScript.
-    AssemblyScript,
 }
 
 /// Model operations that an action is allowed to make.
@@ -599,7 +597,9 @@ pub enum ActionTrigger {
         ///
         /// note: it is allowed to use return values in the route
         /// via {return} or {return.some_field_name}
-        redirect: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        redirect: Option<String>,
     },
     /// Login event from Auth
     Login,

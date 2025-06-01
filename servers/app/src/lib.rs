@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post, put};
 
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
 use ops::assets::get_asset_to_res;
+use reqwest::header::CONTENT_TYPE;
 use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
@@ -421,7 +422,32 @@ impl App {
         }
 
         // assets
-        router = router.route("/assets/{*path}", get(ops::assets::get));
+        router = router
+            .route("/assets/{*path}", get(ops::assets::get))
+            .fallback(|State(state): State<Arc<AppState>>| async move {
+                if let Some(idx) = state.error_template_idx {
+                    if let Some(err_template) = &state.templates.get(idx as usize) {
+                        match err_template.render(
+                            "/404".into(),
+                            HeaderMap::new(),
+                            None,
+                            Some(("Not found".into(), 404)),
+                            None,
+                        ) {
+                            Ok((mime, res)) => {
+                                return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res);
+                            }
+                            Err(err) => println!("{err}"),
+                        }
+                    }
+                }
+
+                (
+                    StatusCode::NOT_FOUND,
+                    [(CONTENT_TYPE, "text/plain".into())],
+                    Bytes::copy_from_slice(b"Not found"),
+                )
+            });
 
         let service = router.with_state(self.state.clone());
         axum::serve(listener, service).await?;
