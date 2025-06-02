@@ -10,7 +10,12 @@
     import "@xyflow/svelte/dist/style.css";
 
     import { getContext } from "svelte";
-    import type { ContentDefinition, ModelConfig, Project } from "../types";
+    import type {
+        ContentDefinition,
+        ModelConfig,
+        Project,
+        TemplateConfig,
+    } from "../types";
 
     import dagre from "@dagrejs/dagre";
 
@@ -18,12 +23,14 @@
     import ModelNode from "../components/nodes/ModelNode.svelte";
     import TemplateNode from "../components/nodes/TemplateNode.svelte";
     import ContentNode from "../components/nodes/ContentNode.svelte";
+    import AuthNode from "../components/nodes/AuthNode.svelte";
+    import Templates from "./Templates.svelte";
 
     const dagreGraph = new dagre.graphlib.Graph();
     dagreGraph.setDefaultEdgeLabel(() => ({}));
 
-    const nodeWidth = 172;
-    const nodeHeight = 36;
+    const nodeWidth = 180;
+    const nodeHeight = 90;
 
     // copied from: https://svelteflow.dev/examples/layout/dagre
     function getLayoutedElements(
@@ -78,6 +85,7 @@
 
         const contentByName: { [key: string]: ContentDefinition } = {};
         const modelByName: { [key: string]: ModelConfig } = {};
+        const templateByName: { [key: string]: TemplateConfig } = {};
 
         config?.content?.definitions.forEach((content) => {
             nodes.push({
@@ -113,10 +121,35 @@
                 if (access.Model) {
                     const model = modelByName[access.Model.name];
 
+                    access.Model.ops.forEach((op) => {
+                        edges.push({
+                            id: `action-${action.idx}-model-${model.idx}`,
+                            source: `action-${action.idx}`,
+                            target: `model-${model.idx}`,
+                            animated: true,
+                            targetHandle: op,
+                        });
+                    });
+                } else if (access.Auth) {
+                    access.Auth.ops.forEach((op) => {
+                        if (op == "SetTokenFields") {
+                            edges.push({
+                                id: `action-${action.idx}-auth-set-token-fields`,
+                                source: `action-${action.idx}`,
+                                target: `auth-set-token-fields`,
+                                animated: true,
+                            });
+                        }
+                    });
+                }
+            });
+
+            action.triggered_by.forEach((trigger) => {
+                if (trigger == "Registration") {
                     edges.push({
-                        id: `action-${action.idx}-model-${model.idx}`,
-                        source: `action-${action.idx}`,
-                        target: `model-${model.idx}`,
+                        id: `action-${action.idx}-auth-register`,
+                        target: `action-${action.idx}`,
+                        source: `auth-register`,
                         animated: true,
                     });
                 }
@@ -152,7 +185,44 @@
                     animated: true,
                 });
             });
+
+            templateByName[template.name] = template;
         });
+
+        if (config?.auth) {
+            nodes.push({
+                id: `auth-register`,
+                position: { x: 0, y: 0 },
+                type: "auth",
+                data: { config: config.auth, action: "register" },
+            });
+
+            nodes.push({
+                id: `auth-login`,
+                position: { x: 0, y: 0 },
+                type: "auth",
+                data: { config: config.auth, action: "login" },
+            });
+
+            nodes.push({
+                id: `auth-set-token-fields`,
+                position: { x: 0, y: 0 },
+                type: "auth",
+                data: { config: config.auth, action: "set-token-fields" },
+            });
+
+            const totpTemplate =
+                templateByName[config.auth.mfa.totp.template ?? ""];
+
+            if (totpTemplate) {
+                edges.push({
+                    id: `auth-totp-template-${totpTemplate.idx}`,
+                    target: `template-${totpTemplate.idx}`,
+                    source: `auth-register`,
+                    animated: true,
+                });
+            }
+        }
 
         const { nodes: layoutedNodes, edges: layoutedEdges } =
             getLayoutedElements(nodes, edges);
@@ -165,6 +235,7 @@
         model: ModelNode,
         template: TemplateNode,
         content: ContentNode,
+        auth: AuthNode,
     };
 </script>
 
