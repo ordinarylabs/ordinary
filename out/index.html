@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Ordinary</title>
+    <meta name="description" content="A fully-featured Ordinary application example.">
+
+    <meta property="og:title" content="Ordinary" />
+    <meta property="og:description" content="A fully-featured Ordinary application example." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/numbers.png" />
+    <meta property="og:url" content="/" />
+    <meta property="og:site_name" content="Ordinary" />
+
+    <script>
+        const parsedContent = JSON.parse('{"posts":[{"slug":"post-1","title":"Post 1","featured":{"path":"/assets/numbers.png","alt":"some numbers"}}]}');
+        console.log(parsedContent);
+    </script>
+</head>
+
+<body>
+    <header>
+        <a href="/">Ordinary</a>
+    </header>
+    <main>
+        <h1>Home</h1>
+        <h2>Posts</h2>
+        <ul>
+            
+            <li>
+                <a href="/posts/post-1">Post 1</a>
+            </li>
+            
+        </ul>
+    </main>
+    <footer>© 2025 Ordinary Labs | <a href="/feed">RSS</a></footer>
+</body>

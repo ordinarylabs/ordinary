@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+<channel>
+    <title>Ordinary</title>
+    <link>https://ordinary.so/</link>
+    <description>A fully-featured Ordinary application example.</description>
+    <generator>Ordinary</generator>
+    <image>
+        <url>https://ordinary.so/assets/numbers.png</url>
+        <title>Lots of numbers.</title>
+        <link>https://ordinary.so</link>
+    </image>
+    <copyright>2025 Ordinary Labs All rights reserved</copyright>
+    <managingEditor>Ordinary Labs</managingEditor>
+    <lastBuildDate>Thu, 29 May 2025 17:33:22 +0000</lastBuildDate>
+    <pubDate>Thu, 29 May 2025 17:33:22 +0000</pubDate>        
+        
+
+    <item>
+        <enclosure url="https://ordinary.so/assets/numbers.png" length="65991" type="image/png" />
+        <title>Post 1</title>
+        <author>ordinary@ordinarylabs.io</author>
+        <category>thing</category>
+        <description>Hello from post 1!</description>
+        <link>https://ordinary.so/posts/post-1</link>
+        <pubDate>Thu, 29 May 2025 17:33:22 +0000</pubDate>
+        <guid isPermaLink="false">93ec4a78-a2c4-4154-95c2-d218779b7e1d</guid>
+    </item>
+    </channel>
+</rss>

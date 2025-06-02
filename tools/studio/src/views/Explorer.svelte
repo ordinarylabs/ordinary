@@ -306,7 +306,7 @@
     };
 </script>
 
-<section class="center">
+<section>
     <div style:width="100%" style:height="100%">
         <SvelteFlow bind:nodes {nodeTypes} bind:edges fitView>
             <MiniMap nodeStrokeWidth={3} />
@@ -314,3 +314,10 @@
         </SvelteFlow>
     </div>
 </section>
+
+<style>
+    section {
+        width: calc(100vw - 255px);
+        height: calc(100vh - 41px);
+    }
+</style>

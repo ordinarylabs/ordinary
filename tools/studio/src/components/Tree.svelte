@@ -182,28 +182,17 @@
         <ul id="integrations-list"></ul>
     </details>
     <details>
-        <summary>System</summary>
+        <summary>Explorer</summary>
         <ul>
             <li
-                class:selected={view?.view?.[0] == "system" &&
+                class:selected={view?.view?.[0] == "explorer" &&
                     view?.view?.[1] == "graph"}
             >
                 <button
                     class="nostyle"
-                    onclick={() => setView(["system", "graph"])}
+                    onclick={() => setView(["explorer", "graph"])}
                 >
                     graph
-                </button>
-            </li>
-            <li
-                class:selected={view?.view?.[0] == "system" &&
-                    view?.view?.[1] == "form"}
-            >
-                <button
-                    class="nostyle"
-                    onclick={() => setView(["system", "form"])}
-                >
-                    form
                 </button>
             </li>
         </ul>

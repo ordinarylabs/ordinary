@@ -5,12 +5,18 @@
     import {
         build,
         deploy,
+        download,
         getConfig,
         installAll,
         update,
         uploadAll,
         writeAll,
     } from "../bridge";
+
+    const { setProject, project } = getContext("project") as {
+        project: Project;
+        setProject(params: Project): void;
+    };
 
     async function openProject() {
         const file = await open({
@@ -28,11 +34,6 @@
             const newProjPath = file.replace("/ordinary.json", "");
             const newConfig = await getConfig(newProjPath);
 
-            const { setProject } = getContext("project") as {
-                project: Project;
-                setProject(params: Project): void;
-            };
-
             const port = await deploy(newProjPath);
 
             setProject({ path: newProjPath, config: newConfig, port });
@@ -45,8 +46,24 @@
         }
     }
 
-    function downloadProject() {
-        // todo: call the download binding
+    async function downloadProject() {
+        if (project.path && project.port && project.config) {
+            const directory = await open({
+                multiple: false,
+                directory: true,
+            });
+
+            // todo: don't use just forward slash
+            download(
+                project.path,
+                project.port,
+                `${directory}/${project.config.domain}/static`,
+            );
+        }
+    }
+
+    function newProject() {
+        // todo: create a new project dialog
     }
 </script>
 
@@ -145,7 +162,7 @@
         <button id="open-btn" class="outline" onclick={() => openProject()}
             >Open</button
         >
-        <button>New +</button>
+        <button onclick={() => newProject()}>New +</button>
     </div>
     <div>
         <button onclick={() => downloadProject()}>Download</button>

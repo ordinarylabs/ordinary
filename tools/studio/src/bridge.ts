@@ -46,6 +46,10 @@ export async function update(projPath: string): Promise<void> {
     await invoke('update', { projPath });
 }
 
+export async function download(projPath: string, port: number, destination: string) {
+    await invoke('download', { projPath, port, destination });
+}
+
 export async function getAssetPaths(projPath: string, assetsDirPath: string): Promise<string> {
     return await invoke('get_assets_paths', { projPath, assetsDirPath });
 }

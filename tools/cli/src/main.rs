@@ -217,9 +217,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::New { name, domain } => cmd::new::new(name, domain)?,
         Commands::Build { project } => hammertime::build(project)?,
         Commands::Preview { project } => cmd::preview::preview(project).await?,
-        Commands::Download { project, url, dest } => {
-            cmd::download::download(project, url, dest).await?
-        }
+        Commands::Download { project, url, dest } => morrr::download(project, url, dest).await?,
 
         // operations for setting up a deployment server
         Commands::Init {

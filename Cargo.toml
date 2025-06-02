@@ -6,6 +6,7 @@ members = [
     "tools/studio/src-tauri",
     "tools/cli",
     "tools/build",
+    "tools/download",
 ]
 resolver = "3"
 
@@ -24,6 +25,7 @@ insightful = { path = "./services/monitor", version = "0.0.1" }
 gobetween = { path = "./services/integration", version = "0.0.1" }
 
 hammertime = { path = "./tools/build", version = "0.0.0" }
+morrr = { path = "./tools/download", version = "0.0.0" }
 
 blake2 = "0.10.6"
 bytes = "1.7.2"

@@ -22,6 +22,7 @@ stewball.workspace = true
 notatype.workspace = true
 skyhook.workspace = true
 reqwest.workspace = true
+morrr.workspace = true
 
 ## todo: evaluate https://crates.io/crates/dialoguer
 clap = { version = "4.5.35", features = ["derive"] }

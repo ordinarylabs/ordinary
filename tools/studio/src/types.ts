@@ -13,7 +13,7 @@ export type ParentView =
     | "actions"
     | "integrations"
     | "identity"
-    | "system";
+    | "explorer";
 
 export interface Field {
     idx: number,
@@ -171,20 +171,22 @@ export interface TemplateField {
 export type TemplateRefFieldBind = {
     Token: {
         field: string,
-    }
+    },
+    Segment: null,
+    Content: null,
 } | {
     Segment: {
         name: string,
-    }
-} | {
-    Param: {
-        name: string,
-    }
+    },
+    Token: null,
+    Content: null,
 } | {
     Content: {
         name: string,
         field: string,
     }
+    Token: null,
+    Segment: null,
 }
 
 export interface TemplateRefField {

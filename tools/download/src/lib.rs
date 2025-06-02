@@ -2,7 +2,7 @@ use std::{
     collections::BTreeMap,
     fs::{File, read_to_string},
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use configinator::{AppConfig, TemplateRefFieldBind};
@@ -126,7 +126,7 @@ pub async fn download(
                     .bytes()
                     .await?;
 
-                let mut path = path.join(format!("{dest}{}", request_route));
+                let mut path: PathBuf = Path::new(&format!("{dest}{}", request_route)).into();
 
                 path.set_extension("");
 

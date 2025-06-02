@@ -135,6 +135,23 @@ async fn update(proj_path: &str) -> Result<(), ()> {
     Ok(())
 }
 
+// SSG
+#[tauri::command]
+async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
+    match morrr::download(
+        &proj_path.to_string(),
+        &format!("http://localhost:{port}"),
+        &destination.to_string(),
+    )
+    .await
+    {
+        Ok(_) => println!("downloaded!"),
+        Err(err) => println!("{err}"),
+    }
+
+    Ok(())
+}
+
 #[tauri::command]
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
@@ -223,6 +240,7 @@ pub fn run() {
             install,
             install_all,
             update,
+            download,
             get_config,
             get_assets_paths,
             get_file_as_string,

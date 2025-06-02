@@ -25,7 +25,7 @@
   import Identity from "../views/Identity.svelte";
   import Integrations from "../views/Integrations.svelte";
   import Models from "../views/Models.svelte";
-  import System from "../views/System.svelte";
+  import System from "../views/Explorer.svelte";
   import Templates from "../views/Templates.svelte";
   import Themes from "../views/Themes.svelte";
 
@@ -106,7 +106,7 @@
       <Integrations />
     {:else if view?.view?.[0] == "models"}
       <Models />
-    {:else if view?.view?.[0] == "system"}
+    {:else if view?.view?.[0] == "explorer"}
       <System />
     {:else if view?.view?.[0] == "content"}
       <Content />

@@ -3035,6 +3035,7 @@ dependencies = [
  "base64 0.22.1",
  "configinator",
  "godfather",
+ "morrr",
  "serde",
  "serde_json",
  "skyhook",
@@ -3271,6 +3272,21 @@ dependencies = [
  "libc",
  "wasi 0.11.0+wasi-snapshot-preview1",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "morrr"
+version = "0.0.0"
+dependencies = [
+ "configinator",
+ "godfather",
+ "hammertime",
+ "notatype",
+ "reqwest",
+ "serde_json",
+ "skyhook",
+ "stewball",
+ "tokio",
 ]
 
 [[package]]
@@ -3797,6 +3813,7 @@ dependencies = [
  "ed25519-dalek",
  "godfather",
  "hammertime",
+ "morrr",
  "notatype",
  "qrcodegen",
  "reqwest",
