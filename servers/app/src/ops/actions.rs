@@ -26,6 +26,8 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 
 #[axum::debug_handler]
 pub async fn form(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
+    // todo: check origin for valid template.actions routes
+
     if let Some(idx) = body.get(0) {
         if let Some(action) = state.actions.get(*idx as usize) {
             if let Ok(res) = action.invoke(

@@ -373,6 +373,11 @@
             "fields": [
                 {
                     "idx": 1,
+                    "name": "ref",
+                    "kind": "Uuid"
+                },
+                {
+                    "idx": 2,
                     "name": "body",
                     "kind": "String"
                 }
@@ -622,6 +627,35 @@
                         }
                     ]
                 }
+            ],
+            "models": [
+                {
+                    "idx": 1,
+                    "name": "comment",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "ref",
+                            "bind": {
+                                "Content": {
+                                    "name": "post",
+                                    "field": "uuid"
+                                }
+                            }
+                        },
+                        {
+                            "idx": 0,
+                            "name": "uuid"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "body"
+                        }
+                    ]
+                }
+            ],
+            "actions": [
+                "make_comment"
             ]
         },
         {
@@ -745,6 +779,9 @@
             ],
             "globals": [
                 "site_name"
+            ],
+            "actions": [
+                "register"
             ]
         },
         {
@@ -768,6 +805,9 @@
             ],
             "globals": [
                 "site_name"
+            ],
+            "actions": [
+                "login"
             ]
         },
         {

@@ -331,6 +331,9 @@ impl Template {
                                             .into());
                                         }
                                     }
+                                    TemplateRefFieldBind::Content { name, field } => {
+                                        // todo
+                                    }
                                 }
                             }
                         }
@@ -396,6 +399,9 @@ impl Template {
                                             )
                                             .into());
                                         }
+                                    }
+                                    TemplateRefFieldBind::Content { name, field } => {
+                                        // todo
                                     }
                                 }
                             }

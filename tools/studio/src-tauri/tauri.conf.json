@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Ordinary Studio",
+  "productName": "Ordinary",
   "version": "0.0.0",
   "identifier": "com.ordinary.app",
   "build": {

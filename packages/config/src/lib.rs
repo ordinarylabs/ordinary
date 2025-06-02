@@ -162,6 +162,14 @@ pub enum TemplateRefFieldBind {
         /// Specifies the name of the route segment that this property is binding to.
         name: String,
     },
+    /// Allows a model or other content object to bind to a property
+    /// on a content ref. Effectively a join on content.
+    Content {
+        /// Name of the content definition.
+        name: String,
+        /// Which field is being bound to.
+        field: String,
+    },
 }
 
 /// Declaration for which fields from a content definition
@@ -301,6 +309,13 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub content: Option<Vec<TemplateRef>>,
+
+    /// Specifies which actions this template triggers, and adds
+    /// this template's route pattern to the action's list of valid
+    /// origins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub actions: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]

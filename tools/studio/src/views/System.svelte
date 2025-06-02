@@ -11,6 +11,7 @@
 
     import { getContext } from "svelte";
     import type {
+        ActionConfig,
         ContentDefinition,
         ModelConfig,
         Project,
@@ -24,12 +25,12 @@
     import TemplateNode from "../components/nodes/TemplateNode.svelte";
     import ContentNode from "../components/nodes/ContentNode.svelte";
     import AuthNode from "../components/nodes/AuthNode.svelte";
-    import Templates from "./Templates.svelte";
+    import AgentNode from "../components/nodes/AgentNode.svelte";
 
     const dagreGraph = new dagre.graphlib.Graph();
     dagreGraph.setDefaultEdgeLabel(() => ({}));
 
-    const nodeWidth = 180;
+    const nodeWidth = 230;
     const nodeHeight = 90;
 
     // copied from: https://svelteflow.dev/examples/layout/dagre
@@ -83,8 +84,16 @@
         let nodes: Node[] = [];
         let edges: Edge[] = [];
 
+        nodes.push({
+            id: `agent-browser`,
+            position: { x: 0, y: 0 },
+            type: "agent",
+            data: { label: "Browser" },
+        });
+
         const contentByName: { [key: string]: ContentDefinition } = {};
         const modelByName: { [key: string]: ModelConfig } = {};
+        const actionByName: { [key: string]: ActionConfig } = {};
         const templateByName: { [key: string]: TemplateConfig } = {};
 
         config?.content?.definitions.forEach((content) => {
@@ -141,6 +150,15 @@
                             });
                         }
                     });
+                } else if (access.Content) {
+                    const content = contentByName[access.Content.name];
+
+                    edges.push({
+                        id: `action-${action.idx}-content-${content.idx}`,
+                        source: `action-${action.idx}`,
+                        target: `content-${content.idx}`,
+                        animated: true,
+                    });
                 }
             });
 
@@ -154,6 +172,8 @@
                     });
                 }
             });
+
+            actionByName[action.name] = action;
         });
 
         config?.templates?.forEach((template) => {
@@ -164,14 +184,35 @@
                 data: { config: template },
             });
 
+            edges.push({
+                id: `template-${template.idx}-agent-browser`,
+                target: `template-${template.idx}`,
+                source: `agent-browser`,
+                animated: true,
+            });
+
             template.models?.forEach((ref) => {
                 const model = modelByName[ref.name];
 
                 edges.push({
                     id: `template-${template.idx}-model-${model.idx}`,
-                    target: `template-${template.idx}`,
-                    source: `model-${model.idx}`,
+                    source: `template-${template.idx}`,
+                    target: `model-${model.idx}`,
                     animated: true,
+                    targetHandle: "Query",
+                });
+
+                ref.fields.forEach((field) => {
+                    if (field.bind?.Content) {
+                        const content = contentByName[field.bind?.Content.name];
+
+                        edges.push({
+                            id: `model-${model.idx}-content-${content.idx}`,
+                            source: `model-${model.idx}`,
+                            target: `content-${content.idx}`,
+                            animated: true,
+                        });
+                    }
                 });
             });
 
@@ -180,10 +221,35 @@
 
                 edges.push({
                     id: `template-${template.idx}-content-${content.idx}`,
-                    target: `template-${template.idx}`,
-                    source: `content-${content.idx}`,
+                    source: `template-${template.idx}`,
+                    target: `content-${content.idx}`,
                     animated: true,
                 });
+
+                ref.fields.forEach((field) => {
+                    if (field.bind?.Content) {
+                    }
+                });
+            });
+
+            template.actions?.forEach((actionName) => {
+                if (actionName == "register" || actionName == "login") {
+                    edges.push({
+                        id: `template-${template.idx}-auth-${actionName}`,
+                        source: `template-${template.idx}`,
+                        target: `auth-${actionName}`,
+                        animated: true,
+                    });
+                } else {
+                    const action = actionByName[actionName];
+
+                    edges.push({
+                        id: `template-${template.idx}-action-${action.idx}`,
+                        source: `template-${template.idx}`,
+                        target: `action-${action.idx}`,
+                        animated: true,
+                    });
+                }
             });
 
             templateByName[template.name] = template;
@@ -231,6 +297,7 @@
     });
 
     const nodeTypes = {
+        agent: AgentNode,
         action: ActionNode,
         model: ModelNode,
         template: TemplateNode,

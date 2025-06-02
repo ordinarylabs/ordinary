@@ -97,6 +97,9 @@ pub async fn download(
                                         "cannot generate for templates whose content binds to token fields"
                                     )
                                 }
+                                TemplateRefFieldBind::Content { name, field } => {
+                                    // todo
+                                }
                             }
                         }
                     }

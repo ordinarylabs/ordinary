@@ -53,6 +53,26 @@
     </details>
     <details>
         <summary>
+            Content<button>+</button>
+        </summary>
+        <ul>
+            {#each config?.content?.definitions ?? [] as definition}
+                <li
+                    class:selected={view?.view?.[0] == "content" &&
+                        view?.view?.[1] == definition.name}
+                >
+                    <button
+                        class="nostyle"
+                        onclick={() => setView(["content", definition.name])}
+                    >
+                        {definition.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
+    </details>
+    <details>
+        <summary>
             Themes<button>+</button>
         </summary>
         <ul></ul>
@@ -72,26 +92,6 @@
                         onclick={() => setView(["templates", template.name])}
                     >
                         {template.name}
-                    </button>
-                </li>
-            {/each}
-        </ul>
-    </details>
-    <details>
-        <summary>
-            Content<button>+</button>
-        </summary>
-        <ul>
-            {#each config?.content?.definitions ?? [] as definition}
-                <li
-                    class:selected={view?.view?.[0] == "content" &&
-                        view?.view?.[1] == definition.name}
-                >
-                    <button
-                        class="nostyle"
-                        onclick={() => setView(["content", definition.name])}
-                    >
-                        {definition.name}
                     </button>
                 </li>
             {/each}
@@ -137,26 +137,6 @@
     </details>
     <details>
         <summary>
-            Models<button>+</button>
-        </summary>
-        <ul>
-            {#each config?.models ?? [] as model}
-                <li
-                    class:selected={view?.view?.[0] == "models" &&
-                        view?.view?.[1] == model.name}
-                >
-                    <button
-                        class="nostyle"
-                        onclick={() => setView(["models", model.name])}
-                    >
-                        {model.name}
-                    </button>
-                </li>
-            {/each}
-        </ul>
-    </details>
-    <details>
-        <summary>
             Actions<button>+</button>
         </summary>
         <ul>
@@ -170,6 +150,26 @@
                         onclick={() => setView(["actions", action.name])}
                     >
                         {action.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
+    </details>
+    <details>
+        <summary>
+            Models<button>+</button>
+        </summary>
+        <ul>
+            {#each config?.models ?? [] as model}
+                <li
+                    class:selected={view?.view?.[0] == "models" &&
+                        view?.view?.[1] == model.name}
+                >
+                    <button
+                        class="nostyle"
+                        onclick={() => setView(["models", model.name])}
+                    >
+                        {model.name}
                     </button>
                 </li>
             {/each}

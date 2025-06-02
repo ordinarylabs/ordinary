@@ -180,11 +180,16 @@ export type TemplateRefFieldBind = {
     Param: {
         name: string,
     }
+} | {
+    Content: {
+        name: string,
+        field: string,
+    }
 }
 
 export interface TemplateRefField {
     name: string,
-    bind: TemplateRefFieldBind,
+    bind?: TemplateRefFieldBind,
 }[]
 
 export interface TemplateRef {
@@ -203,6 +208,7 @@ export interface TemplateConfig {
     globals?: string[],
     models?: TemplateRef[],
     content?: TemplateRef[],
+    actions?: string[],
 }
 
 export interface ContentDefinition {

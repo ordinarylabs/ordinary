@@ -6,19 +6,20 @@
         type Node,
     } from "@xyflow/svelte";
     import type { ModelConfig } from "../../types";
+    import Wrapper from "./Wrapper.svelte";
 
     let { data }: NodeProps<Node<{ config: ModelConfig }>> = $props();
 </script>
 
-<div class="node">
-    <strong>{data.config.name}</strong>
-    <Handle type="target" position={Position.Left} />
-    <Handle type="source" position={Position.Right} />
-</div>
+<Wrapper title="Action" bgColor="red" color="white" name={data.config.name}>
+    <div class="node">
+        <Handle type="target" position={Position.Left} />
+        <Handle type="source" position={Position.Right} />
+    </div>
+</Wrapper>
 
 <style>
     .node {
-        padding: 20px;
-        background-color: red;
+        padding: 10px;
     }
 </style>
