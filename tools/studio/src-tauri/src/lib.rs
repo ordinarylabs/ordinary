@@ -9,6 +9,7 @@ use configinator::AppConfig;
 use godfather::AdminClient;
 use totp_rs::{Algorithm, Secret, TOTP};
 
+// todo: add a "build single template/asset"
 #[tauri::command]
 async fn build(proj_path: &str) -> Result<(), ()> {
     match AdminClient::build(proj_path).await {

@@ -1,3 +1,20 @@
+export interface Project {
+    path: string | null,
+    config: AppConfig | null,
+    port: number | null,
+}
+
+export type ParentView =
+    | "assets"
+    | "templates"
+    | "themes"
+    | "content"
+    | "models"
+    | "actions"
+    | "integrations"
+    | "identity"
+    | "system";
+
 export interface Field {
     idx: number,
     name: string,
@@ -173,6 +190,7 @@ export interface TemplateRef {
 }
 
 export interface TemplateConfig {
+    idx: number,
     name: string,
     path: string,
     cache: string,
@@ -185,6 +203,7 @@ export interface TemplateConfig {
 }
 
 export interface ContentDefinition {
+    idx: number,
     name: string,
     fields: Field[],
 }

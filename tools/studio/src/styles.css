@@ -35,8 +35,6 @@ details>ul {
 }
 
 details>ul>li {
-  cursor: pointer;
-  /* width: fit-content; */
   padding: 3px 6px;
 }
 
@@ -208,50 +206,9 @@ summary:hover {
   height: 125px;
 }
 
-#left {
-  width: 225px;
-  height: calc(100vh - 41px);
-  border-right: 1px solid lightgrey;
-}
-
-#left-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 4px;
-}
-
 .center {
   width: calc(100vw - 450px);
   height: calc(100vh - 41px);
-}
-
-#templates-center,
-#actions-center {
-  display: flex;
-  overflow: hidden;
-}
-
-#template-editor,
-#template-preview,
-#action-editor,
-#action-terminal {
-  width: 50%;
-  height: 100%;
-}
-
-#template-preview-iframe {
-  height: calc(100% - 0px);
-  width: 100%;
-  border: none;
-  margin: 0;
-}
-
-#asset-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
 }
 
 .right {
@@ -266,4 +223,12 @@ summary:hover {
   justify-content: space-between;
   align-items: center;
   padding: 4px;
+}
+
+button.nostyle {
+  background-color: transparent;
+  border: none;
+  color: black;
+  font-size: 14px;
+  padding: 0;
 }

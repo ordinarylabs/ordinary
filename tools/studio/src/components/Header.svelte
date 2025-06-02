@@ -1,0 +1,154 @@
+<script lang="ts">
+    import { open } from "@tauri-apps/plugin-dialog";
+    import { getContext } from "svelte";
+    import type { Project } from "../types";
+    import {
+        build,
+        deploy,
+        getConfig,
+        installAll,
+        update,
+        uploadAll,
+        writeAll,
+    } from "../bridge";
+
+    async function openProject() {
+        const file = await open({
+            multiple: false,
+            directory: false,
+            filters: [
+                {
+                    name: "ordinary",
+                    extensions: ["json"],
+                },
+            ],
+        });
+
+        if (file) {
+            const newProjPath = file.replace("/ordinary.json", "");
+            const newConfig = await getConfig(newProjPath);
+
+            const { setProject } = getContext("project") as {
+                project: Project;
+                setProject(params: Project): void;
+            };
+
+            const port = await deploy(newProjPath);
+
+            setProject({ path: newProjPath, config: newConfig, port });
+
+            await update(newProjPath);
+            await build(newProjPath);
+            await writeAll(newProjPath);
+            await uploadAll(newProjPath);
+            await installAll(newProjPath);
+        }
+    }
+
+    function downloadProject() {
+        // todo: call the download binding
+    }
+</script>
+
+<header>
+    <div>
+        <svg
+            id="logo"
+            data-name="Layer 2"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 81.75 63.25"
+        >
+            <defs>
+                <style>
+                    .cls-1 {
+                        fill: #ca483b;
+                    }
+
+                    .cls-2 {
+                        fill: #e0a94c;
+                    }
+
+                    .cls-3 {
+                        fill: #33677f;
+                    }
+
+                    .cls-4 {
+                        opacity: 0;
+                        stroke-width: 7.75px;
+                    }
+
+                    .cls-4,
+                    .cls-5 {
+                        fill: none;
+                        stroke: #231f20;
+                        stroke-miterlimit: 10;
+                    }
+
+                    .cls-6 {
+                        fill: #4b989e;
+                    }
+
+                    .cls-5 {
+                        stroke-width: 5.81px;
+                    }
+                </style>
+            </defs>
+            <g id="Layer_1-2" data-name="Layer 1">
+                <g>
+                    <g>
+                        <rect
+                            class="cls-1"
+                            x="19.39"
+                            y="19.42"
+                            width="61.49"
+                            height="6.14"
+                            transform="translate(17.96 -22.05) rotate(30)"
+                        />
+                        <rect
+                            class="cls-2"
+                            x="6.89"
+                            y="25.31"
+                            width="77.85"
+                            height="6.14"
+                            transform="translate(20.33 -19.1) rotate(30)"
+                        />
+                        <rect
+                            class="cls-6"
+                            x="-4.55"
+                            y="30.84"
+                            width="90.84"
+                            height="6.14"
+                            transform="translate(22.43 -15.89) rotate(30)"
+                        />
+                        <rect
+                            class="cls-3"
+                            x="5.63"
+                            y="37.88"
+                            width="65.85"
+                            height="6.14"
+                            transform="translate(25.64 -13.79) rotate(30)"
+                        />
+                    </g>
+                    <g>
+                        <polygon
+                            class="cls-4"
+                            points="67.66 18.05 44.15 4.47 20.64 18.05 20.64 45.2 44.15 58.77 67.66 45.2 67.66 18.05"
+                        />
+                        <polygon
+                            class="cls-5"
+                            points="67.66 18.05 44.15 4.47 20.64 18.05 20.64 45.2 44.15 58.77 67.66 45.2 67.66 18.05"
+                        />
+                    </g>
+                </g>
+            </g>
+        </svg>
+        <button id="open-btn" class="outline" onclick={() => openProject()}
+            >Open</button
+        >
+        <button>New +</button>
+    </div>
+    <div>
+        <button onclick={() => downloadProject()}>Download</button>
+        <button class="outline">Publish</button>
+    </div>
+</header>
