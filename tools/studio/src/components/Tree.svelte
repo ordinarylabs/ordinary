@@ -81,7 +81,21 @@
         <summary>
             Content<button>+</button>
         </summary>
-        <ul></ul>
+        <ul>
+            {#each config?.content?.definitions ?? [] as definition}
+                <li
+                    class:selected={view?.view?.[0] == "content" &&
+                        view?.view?.[1] == definition.name}
+                >
+                    <button
+                        class="nostyle"
+                        onclick={() => setView(["content", definition.name])}
+                    >
+                        {definition.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
     </details>
     <details>
         <summary>Identity</summary>

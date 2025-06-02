@@ -27,6 +27,8 @@ export interface EnumOpt {
     name: string,
 }
 
+export type TimeUnit = 'Seconds';
+
 export type Kind =
     | 'Void'
     | 'Bool'
@@ -40,12 +42,13 @@ export type Kind =
     | 'U64'
     | 'F32'
     | 'F64'
+    | { Timestamp: { unit: TimeUnit }, Enum: null, List: null, Object: null }
     | 'Uuid'
     | 'Blob'
     | 'String'
-    | { Enum: { name: string, opts: EnumOpt[] }, List: null, Object: null }
-    | { List: { kind: Kind }, Enum: null, Object: null }
-    | { Object: { name: string, fields: Field[] }, Enum: null, List: null }
+    | { Enum: { name: string, opts: EnumOpt[] }, List: null, Object: null, Timestamp: null }
+    | { List: { kind: Kind }, Enum: null, Object: null, Timestamp: null }
+    | { Object: { name: string, fields: Field[] }, Enum: null, List: null, Timestamp: null }
 
 
 type PasswordProtocol = 'Opaque';
