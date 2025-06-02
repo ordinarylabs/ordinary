@@ -8,6 +8,7 @@
         download,
         getConfig,
         installAll,
+        newProject,
         update,
         uploadAll,
         writeAll,
@@ -46,6 +47,12 @@
         }
     }
 
+    function newProjectHandle() {
+        // pop the form to enter the domain name, project name and other basic config details
+        // then pop the directory selector
+        // newProject(newProjPath, domain);
+    }
+
     async function downloadProject() {
         if (project.path && project.port && project.config) {
             const directory = await open({
@@ -53,17 +60,13 @@
                 directory: true,
             });
 
-            // todo: don't use just forward slash
             download(
                 project.path,
                 project.port,
+                // todo: don't just use forward slash
                 `${directory}/${project.config.domain}/static`,
             );
         }
-    }
-
-    function newProject() {
-        // todo: create a new project dialog
     }
 </script>
 
@@ -162,7 +165,7 @@
         <button id="open-btn" class="outline" onclick={() => openProject()}
             >Open</button
         >
-        <button onclick={() => newProject()}>New +</button>
+        <button onclick={() => newProjectHandle()}>New +</button>
     </div>
     <div>
         <button onclick={() => downloadProject()}>Download</button>

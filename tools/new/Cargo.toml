@@ -1,0 +1,20 @@
+[package]
+name = "itsalive"
+version = "0.0.0"
+edition = "2024"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "Create a new Ordinary Project."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = []
+
+[dependencies]
+## todo: evaluate https://crates.io/crates/dialoguer
+
+configinator.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true

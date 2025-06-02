@@ -29,6 +29,7 @@ skyhook.workspace = true
 godfather.workspace = true
 configinator.workspace = true
 morrr.workspace = true
+itsalive.workspace = true
 
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"

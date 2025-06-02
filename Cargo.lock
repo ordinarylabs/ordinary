@@ -935,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "configinator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "notatype",
  "serde",
@@ -2911,6 +2911,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 
 [[package]]
+name = "itsalive"
+version = "0.0.0"
+dependencies = [
+ "configinator",
+ "reqwest",
+ "serde_json",
+]
+
+[[package]]
 name = "ittapi"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3035,6 +3044,7 @@ dependencies = [
  "base64 0.22.1",
  "configinator",
  "godfather",
+ "itsalive",
  "morrr",
  "serde",
  "serde_json",
@@ -3279,14 +3289,9 @@ name = "morrr"
 version = "0.0.0"
 dependencies = [
  "configinator",
- "godfather",
- "hammertime",
  "notatype",
  "reqwest",
  "serde_json",
- "skyhook",
- "stewball",
- "tokio",
 ]
 
 [[package]]
@@ -3813,6 +3818,7 @@ dependencies = [
  "ed25519-dalek",
  "godfather",
  "hammertime",
+ "itsalive",
  "morrr",
  "notatype",
  "qrcodegen",

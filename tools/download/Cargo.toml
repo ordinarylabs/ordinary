@@ -7,18 +7,13 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 
-description = "CLI tool for the Ordinary ecosystem."
+description = "Download an Ordinary application's templates as static files."
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
 
 [dependencies]
-godfather.workspace = true
-tokio.workspace = true
-hammertime.workspace = true
 configinator.workspace = true
 serde_json.workspace = true
-stewball.workspace = true
-notatype.workspace = true
-skyhook.workspace = true
 reqwest.workspace = true
+notatype.workspace = true

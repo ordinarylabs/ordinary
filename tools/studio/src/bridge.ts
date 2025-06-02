@@ -1,6 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppConfig } from './types';
 
+export async function newProject(projPath: string, domain: string) {
+    await invoke('new', { projPath, domain });
+}
+
 export async function getConfig(path: string): Promise<AppConfig> {
     const value: string = await invoke('get_config', { path });
     return JSON.parse(value) as AppConfig;

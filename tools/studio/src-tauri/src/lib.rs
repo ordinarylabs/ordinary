@@ -153,6 +153,16 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 }
 
 #[tauri::command]
+fn new(proj_path: &str, domain: &str) -> Result<(), ()> {
+    match itsalive::new(&proj_path.to_string(), &domain.to_string()) {
+        Ok(_) => println!("new project created!"),
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
+}
+
+#[tauri::command]
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
     if let Ok(ordinary_json) = fs::read_to_string(path) {
@@ -230,6 +240,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            new,
             build,
             login,
             deploy,

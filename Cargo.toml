@@ -7,12 +7,13 @@ members = [
     "tools/cli",
     "tools/build",
     "tools/download",
+    "tools/new",
 ]
 resolver = "3"
 
 [workspace.dependencies]
 notatype = { path = "./packages/types", version = "0.1.0" }
-configinator = { path = "./packages/config", version = "0.1.0" }
+configinator = { path = "./packages/config", version = "0.1.1" }
 
 skyhook = { path = "./servers/app", version = "0.1.1" }
 godfather = { path = "./servers/deploy", version = "0.0.0" }
@@ -26,6 +27,7 @@ gobetween = { path = "./services/integration", version = "0.0.1" }
 
 hammertime = { path = "./tools/build", version = "0.0.0" }
 morrr = { path = "./tools/download", version = "0.0.0" }
+itsalive = { path = "./tools/new", version = "0.0.0" }
 
 blake2 = "0.10.6"
 bytes = "1.7.2"
