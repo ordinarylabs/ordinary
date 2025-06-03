@@ -51,6 +51,23 @@
             );
         }
     }
+
+    async function handlePublish() {
+        // ?? if it is a git project, it will publish to a git repository,
+        // ?? and the user will specify the branch before "publishing."
+        // ?? it will also allow them to inspect upstream changes in a diff
+        // ?? and handle any conflicts before publishing to their branch.
+        // ?? this is how we get the designer-user integrated with the developer
+        // ?? persona.
+        //
+        // ?? if it is not a git project, they have the option to make it a git
+        // ?? project and specify a remote.
+        //
+        // ?? if it is not a git project, this will also give you the option to
+        // ?? push directly to a deployment server. This is useful for users who
+        // ?? don't want to use git and are creating static sites or blogs and just
+        // ?? want to "hit send."
+    }
 </script>
 
 {#if showNewProjectModal.show}
@@ -156,6 +173,6 @@
     </div>
     <div>
         <button onclick={() => downloadProject()}>Download</button>
-        <button class="outline">Publish</button>
+        <button class="outline" onclick={handlePublish}>Publish</button>
     </div>
 </header>

@@ -9,4 +9,4 @@ Disallow: {{ disallow }}
     {%- endfor %}
 {%- endfor %}
 
-Sitemap: https://{{ globals.domain }}/sitemap.xml
+Sitemap: https://{{ domain }}/sitemap.xml

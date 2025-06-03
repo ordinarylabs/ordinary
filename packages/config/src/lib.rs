@@ -244,6 +244,11 @@ pub struct TemplateConfig {
     /// Used as the `content-type` header for HTTP responses.
     /// Validated against file extension (if `path` is present).
     pub mime: String,
+    /// Specifies whether the content in the file should
+    /// be "minified"/have whitespace removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub minify: Option<bool>,
     /// Relative path to the template file
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

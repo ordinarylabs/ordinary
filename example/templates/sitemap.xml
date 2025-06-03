@@ -2,14 +2,14 @@
 
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
    <url>
-      <loc>http://{{ globals.domain }}/</loc>
+      <loc>http://{{ domain }}/</loc>
       <lastmod>TODO</lastmod>
       <changefreq>weekly</changefreq>
       <priority>0.8</priority>
    </url>
    {% for post in content.posts %}
    <url>
-      <loc>http://{{ globals.domain }}/posts/{{ post.slug }}</loc>
+      <loc>http://{{ domain }}/posts/{{ post.slug }}</loc>
       <lastmod>{{ post.date }}</lastmod>
       <changefreq>never</changefreq>
       <priority>{{ post.priority }}</priority>

@@ -2,13 +2,13 @@
 <rss version="2.0">
 <channel>
     <title>{{ globals.site_name }}</title>
-    <link>https://{{ globals.domain }}/</link>
+    <link>https://{{ domain }}/</link>
     <description>{{ globals.description }}</description>
     <generator>Ordinary</generator>
     <image>
-        <url>https://{{ globals.domain }}{{ globals.image }}</url>
+        <url>https://{{ domain }}{{ globals.image }}</url>
         <title>Lots of numbers.</title>
-        <link>https://{{ globals.domain }}</link>
+        <link>https://{{ domain }}</link>
     </image>
     <copyright>{{ globals.year }} {{ globals.creator_name }} All rights reserved</copyright>
     <managingEditor>{{ globals.creator_name }}</managingEditor>
@@ -21,14 +21,14 @@
 
     {% for post in content.posts -%}
     <item>
-        <enclosure url="https://{{ globals.domain }}{{ post.featured.path }}" length="{{ post.featured.len }}" type="{{ post.featured.mime_type }}" />
+        <enclosure url="https://{{ domain }}{{ post.featured.path }}" length="{{ post.featured.len }}" type="{{ post.featured.mime_type }}" />
         <title>{{ post.title }}</title>
         <author>{{ globals.creator_email }}</author>
         {% for category in post.categories -%}
         <category>{{ category }}</category>
         {% endfor -%}
         <description>{{ post.description }}</description>
-        <link>https://{{ globals.domain }}/posts/{{ post.slug }}</link>
+        <link>https://{{ domain }}/posts/{{ post.slug }}</link>
         <pubDate>{{ post.date | timestamp_s_to_rfc_2822 }}</pubDate>
         <guid isPermaLink="false">{{ post.uuid | uuid_str }}</guid>
     </item>

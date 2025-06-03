@@ -95,6 +95,7 @@ pub fn template(
             content: None,
             models: None,
             actions: None,
+            minify: None,
         });
 
         app_config.templates = Some(templates);

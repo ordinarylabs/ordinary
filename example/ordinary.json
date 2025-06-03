@@ -81,11 +81,6 @@
     ],
     "globals": [
         {
-            "name": "domain",
-            "kind": "String",
-            "value": "ordinary.so"
-        },
-        {
             "name": "year",
             "kind": "String",
             "value": "2025"
@@ -640,7 +635,6 @@
             "route": "/feed",
             "cache": "Static",
             "globals": [
-                "domain",
                 "year",
                 "site_name",
                 "creator_name",
@@ -707,9 +701,6 @@
             "mime": "text/xml",
             "route": "/sitemap.xml",
             "cache": "Static",
-            "globals": [
-                "domain"
-            ],
             "content": [
                 {
                     "idx": 0,
@@ -861,9 +852,6 @@
                         }
                     ]
                 }
-            ],
-            "globals": [
-                "domain"
             ]
         },
         {

@@ -228,6 +228,8 @@ dirs = ["../templates"]
 
     std::env::set_current_dir(&"./.ordinary/gen/client")?;
 
+    std::process::Command::new("cargo").args(["fmt"]).output()?;
+
     let output = std::process::Command::new("wasm-pack")
         .args([
             "build",
