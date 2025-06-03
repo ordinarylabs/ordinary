@@ -677,7 +677,9 @@ pub struct AppConfig {
     /// Port to be used for standalone "run" instances.
     /// Behaves as the "preferred port" when running off a
     /// deployment server, but is not a guaranteed assignment.
-    pub port: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub port: Option<u16>,
     /// Configures error handling.
     ///
     /// Note: If not included just the error message will be

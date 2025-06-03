@@ -2,22 +2,16 @@
     import { open } from "@tauri-apps/plugin-dialog";
     import { getContext } from "svelte";
     import type { Project } from "../types";
-    import {
-        build,
-        deploy,
-        download,
-        getConfig,
-        installAll,
-        newProject,
-        update,
-        uploadAll,
-        writeAll,
-    } from "../bridge";
+    import { download } from "../bridge";
+    import NewProject from "./modals/NewProject.svelte";
+    import { setNewProject } from "../utils/setNewProject";
 
     const { setProject, project } = getContext("project") as {
         project: Project;
         setProject(params: Project): void;
     };
+
+    let showNewProjectModal = $state({ show: false });
 
     async function openProject() {
         const file = await open({
@@ -33,24 +27,13 @@
 
         if (file) {
             const newProjPath = file.replace("/ordinary.json", "");
-            const newConfig = await getConfig(newProjPath);
-
-            const port = await deploy(newProjPath);
-
-            setProject({ path: newProjPath, config: newConfig, port });
-
-            await update(newProjPath);
-            await build(newProjPath);
-            await writeAll(newProjPath);
-            await uploadAll(newProjPath);
-            await installAll(newProjPath);
+            const project = await setNewProject(newProjPath);
+            setProject(project);
         }
     }
 
     function newProjectHandle() {
-        // pop the form to enter the domain name, project name and other basic config details
-        // then pop the directory selector
-        // newProject(newProjPath, domain);
+        showNewProjectModal.show = true;
     }
 
     async function downloadProject() {
@@ -69,6 +52,10 @@
         }
     }
 </script>
+
+{#if showNewProjectModal.show}
+    <NewProject bind:showNewProjectModal></NewProject>
+{/if}
 
 <header>
     <div>

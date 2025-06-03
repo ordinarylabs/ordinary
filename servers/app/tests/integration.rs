@@ -15,7 +15,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         AppConfig {
             domain: "test.example.com".into(),
             version: "0.1.0".into(),
-            port: 8080,
+            port: Some(8080),
             error: None,
             auth: None,
             globals: None,

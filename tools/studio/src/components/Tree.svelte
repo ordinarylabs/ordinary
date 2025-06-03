@@ -2,9 +2,7 @@
     import { getContext } from "svelte";
     import type { ParentView, Project } from "../types";
 
-    const {
-        project: { config, path: projPath },
-    }: { project: Project } = getContext("project");
+    const project: { project: Project } = getContext("project");
 
     const {
         view,
@@ -19,21 +17,21 @@
     let displayPaths = $derived.by(() => {
         return assetPaths.map((asset) => {
             return asset
-                .replace(projPath + "/", "")
-                .replace(config?.assets?.dir_path + "/", "");
+                .replace(project.project.path + "/", "")
+                .replace(project.project.config?.assets?.dir_path + "/", "");
         });
     });
 </script>
 
 <section id="left">
     <div id="left-header">
-        <h4>{config?.domain}</h4>
+        <h4>{project.project.config?.domain}</h4>
     </div>
     <details>
         <summary>
             Assets<button>+</button>
         </summary>
-        {#if config?.assets}
+        {#if project.project.config?.assets}
             <ul>
                 {#each displayPaths ?? [] as asset}
                     <li
@@ -56,7 +54,7 @@
             Content<button>+</button>
         </summary>
         <ul>
-            {#each config?.content?.definitions ?? [] as definition}
+            {#each project.project.config?.content?.definitions ?? [] as definition}
                 <li
                     class:selected={view?.view?.[0] == "content" &&
                         view?.view?.[1] == definition.name}
@@ -82,7 +80,7 @@
             Templates<button>+</button>
         </summary>
         <ul>
-            {#each config?.templates ?? [] as template}
+            {#each project.project.config?.templates ?? [] as template}
                 <li
                     class:selected={view?.view?.[0] == "templates" &&
                         view?.view?.[1] == template.name}
@@ -140,7 +138,7 @@
             Actions<button>+</button>
         </summary>
         <ul>
-            {#each config?.actions ?? [] as action}
+            {#each project.project.config?.actions ?? [] as action}
                 <li
                     class:selected={view?.view?.[0] == "actions" &&
                         view?.view?.[1] == action.name}
@@ -160,7 +158,7 @@
             Models<button>+</button>
         </summary>
         <ul>
-            {#each config?.models ?? [] as model}
+            {#each project.project.config?.models ?? [] as model}
                 <li
                     class:selected={view?.view?.[0] == "models" &&
                         view?.view?.[1] == model.name}

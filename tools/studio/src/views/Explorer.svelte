@@ -76,9 +76,7 @@
         return { nodes: layoutedNodes, edges };
     }
 
-    let {
-        project: { config },
-    }: { project: Project } = getContext("project");
+    let project: { project: Project } = getContext("project");
 
     let [nodes, edges] = $derived.by(() => {
         let nodes: Node[] = [];
@@ -96,7 +94,7 @@
         const actionByName: { [key: string]: ActionConfig } = {};
         const templateByName: { [key: string]: TemplateConfig } = {};
 
-        config?.content?.definitions.forEach((content) => {
+        project.project.config?.content?.definitions.forEach((content) => {
             nodes.push({
                 id: `content-${content.idx}`,
                 position: { x: 0, y: 0 },
@@ -107,7 +105,7 @@
             contentByName[content.name] = content;
         });
 
-        config?.models?.forEach((model) => {
+        project.project.config?.models?.forEach((model) => {
             nodes.push({
                 id: `model-${model.idx}`,
                 position: { x: 0, y: 0 },
@@ -118,7 +116,7 @@
             modelByName[model.name] = model;
         });
 
-        config?.actions?.forEach((action) => {
+        project.project.config?.actions?.forEach((action) => {
             nodes.push({
                 id: `action-${action.idx}`,
                 position: { x: 0, y: 0 },
@@ -176,7 +174,7 @@
             actionByName[action.name] = action;
         });
 
-        config?.templates?.forEach((template) => {
+        project.project.config?.templates?.forEach((template) => {
             nodes.push({
                 id: `template-${template.idx}`,
                 position: { x: 0, y: 0 },
@@ -255,30 +253,38 @@
             templateByName[template.name] = template;
         });
 
-        if (config?.auth) {
+        if (project.project.config?.auth) {
             nodes.push({
                 id: `auth-register`,
                 position: { x: 0, y: 0 },
                 type: "auth",
-                data: { config: config.auth, action: "register" },
+                data: {
+                    config: project.project.config.auth,
+                    action: "register",
+                },
             });
 
             nodes.push({
                 id: `auth-login`,
                 position: { x: 0, y: 0 },
                 type: "auth",
-                data: { config: config.auth, action: "login" },
+                data: { config: project.project.config.auth, action: "login" },
             });
 
             nodes.push({
                 id: `auth-set-token-fields`,
                 position: { x: 0, y: 0 },
                 type: "auth",
-                data: { config: config.auth, action: "set-token-fields" },
+                data: {
+                    config: project.project.config.auth,
+                    action: "set-token-fields",
+                },
             });
 
             const totpTemplate =
-                templateByName[config.auth.mfa.totp.template ?? ""];
+                templateByName[
+                    project.project.config.auth.mfa.totp.template ?? ""
+                ];
 
             if (totpTemplate) {
                 edges.push({

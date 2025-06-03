@@ -5,7 +5,7 @@
   import { onMount, setContext } from "svelte";
 
   import { getSetProjPath } from "../state";
-  import type { ParentView, Project } from "../types";
+  import type { AppConfig, ParentView, Project } from "../types";
   import {
     build,
     deploy,

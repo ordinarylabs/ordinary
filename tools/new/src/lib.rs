@@ -1,11 +1,13 @@
 use std::io::Write;
 
 pub fn new(path: &String, domain: &String) -> Result<(), Box<dyn std::error::Error>> {
-    std::fs::create_dir(domain)?;
+    println!("creating project at {path}");
+    std::fs::create_dir(path)?;
 
     let ordinary_json = format!(
         r#"{{
-    "domain": "{}"
+    "domain": "{}",
+    "version": "0.1.0"
 }}"#,
         domain
     );
