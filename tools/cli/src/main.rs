@@ -214,7 +214,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match &cli.command {
         // commands for creating and running projects locally
-        Commands::New { name, domain } => itsalive::new(name, domain)?,
+        Commands::New { name, domain } => itsalive::project(name, domain)?,
         Commands::Build { project } => hammertime::build(project)?,
         Commands::Preview { project } => cmd::preview::preview(project).await?,
         Commands::Download { project, url, dest } => morrr::download(project, url, dest).await?,

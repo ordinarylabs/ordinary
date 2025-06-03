@@ -5,6 +5,8 @@
     import type { Project } from "../../types";
     import { setNewProject } from "../../utils/setNewProject";
 
+    import Wrapper from "./Wrapper.svelte";
+
     const { setProject } = getContext("project") as {
         setProject(params: Project): void;
     };
@@ -48,9 +50,7 @@
     }
 </script>
 
-<section>
-    <h2>New Project</h2>
-
+<Wrapper title="New Project">
     <form onsubmit={handleSubmit}>
         <label>
             Name:
@@ -76,22 +76,9 @@
 
         <input type="submit" value="Create" />
     </form>
-</section>
+</Wrapper>
 
 <style>
-    section {
-        width: 560px;
-        height: 460px;
-        box-shadow:
-            0 2px 8px 0 rgba(0, 0, 0, 0.2),
-            0 4px 20px 0 rgba(0, 0, 0, 0.19);
-        position: absolute;
-        top: 200px;
-        right: calc((100vw / 2) - 300px);
-        border-radius: 10px;
-        padding: 40px;
-    }
-
     p {
         font-size: 14px;
     }

@@ -52,6 +52,9 @@ struct AppState {
     mfa_totp_template_idx: Option<u8>,
 }
 
+// todo: handle config updates.
+// ?? instead of using interior mutability, you can just
+// ?? replace the templates and actions at the index.
 impl App {
     pub fn new(
         config: AppConfig,

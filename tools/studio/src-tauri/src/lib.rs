@@ -153,9 +153,31 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 }
 
 #[tauri::command]
-fn new(proj_path: &str, domain: &str) -> Result<(), ()> {
-    match itsalive::new(&proj_path.to_string(), &domain.to_string()) {
+fn new_project(proj_path: &str, domain: &str) -> Result<(), ()> {
+    match itsalive::project(&proj_path.to_string(), &domain.to_string()) {
         Ok(_) => println!("new project created!"),
+        Err(err) => println!("{err}"),
+    };
+
+    Ok(())
+}
+
+#[tauri::command]
+fn new_template(
+    proj_path: &str,
+    name: &str,
+    route: &str,
+    mime: &str,
+    cache: &str,
+) -> Result<(), ()> {
+    match itsalive::template(
+        &proj_path.to_string(),
+        &name.to_string(),
+        &route.to_string(),
+        &mime.to_string(),
+        &cache.to_string(),
+    ) {
+        Ok(_) => println!("new template created!"),
         Err(err) => println!("{err}"),
     };
 
@@ -240,7 +262,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            new,
+            new_project,
+            new_template,
             build,
             login,
             deploy,

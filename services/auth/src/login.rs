@@ -122,14 +122,19 @@ pub fn decrypt_token(
     hasher.update(session_key);
     hasher.finalize_variable(&mut key).unwrap();
 
-    let nonce_start = encrypted_token.len() - 24;
+    if encrypted_token.len() > 24 {
+        let nonce_start = encrypted_token.len() - 24;
 
-    let cipher = XChaCha20Poly1305::new(&key.into());
-    let nonce = XNonce::from_slice(&encrypted_token[nonce_start..]);
+        let cipher = XChaCha20Poly1305::new(&key.into());
+        let nonce = XNonce::from_slice(&encrypted_token[nonce_start..]);
 
-    let plaintext = cipher
-        .decrypt(nonce, encrypted_token[..nonce_start].as_ref())
-        .unwrap();
+        let plaintext = match cipher.decrypt(nonce, encrypted_token[..nonce_start].as_ref()) {
+            Ok(pt) => pt,
+            Err(err) => return Err(err.to_string().into()),
+        };
 
-    Ok(Bytes::copy_from_slice(&plaintext))
+        Ok(Bytes::copy_from_slice(&plaintext))
+    } else {
+        Err("encrypted token is not long enough to have nonce or claims".into())
+    }
 }

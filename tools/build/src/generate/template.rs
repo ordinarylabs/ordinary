@@ -321,6 +321,8 @@ struct {}<'a> {{{}{}
 }
 
 pub fn generate_template_renderers(
+    domain: &String,
+    version: &String,
     file_name: &String,
     template_config: TemplateConfig,
     content_def_map: &BTreeMap<String, ContentDefinition>,
@@ -729,8 +731,8 @@ struct {}<'a> {{"#,
     }
 
     // todo: domain and version should be in here
-    let mut top_level_interior = "\n".to_string();
-    let mut guts = String::new();
+    let mut top_level_interior = "\n    domain: &'a str,\n  version: &'a str,".to_string();
+    let mut guts = format!("    domain: \"{}\",\n   version: \"{}\",", domain, version);
 
     for (field_name, struct_name) in top_level_fields {
         top_level_interior = format!("{}  {}: {},\n", top_level_interior, field_name, struct_name);

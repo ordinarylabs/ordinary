@@ -20,14 +20,12 @@
     });
 
     let { view }: { view: { view: [ParentView, string] } } = getContext("view");
-    let {
-        project: { path: projPath, config, port },
-    }: { project: Project } = getContext("project");
+    let project: { project: Project } = getContext("project");
 
     let template: { config: TemplateConfig | null } = $derived.by(() => {
         let tc: TemplateConfig | null = null;
 
-        config?.templates?.forEach((template) => {
+        project.project.config?.templates?.forEach((template) => {
             if (template.name == view.view[1]) {
                 tc = template;
             }
@@ -37,7 +35,9 @@
     });
 
     $effect(() => {
-        if (template.config && projPath) {
+        console.log(template.config?.name);
+
+        if (template.config && project.project.path) {
             const ext = template.config.path.split(".").at(-1);
 
             switch (ext) {
@@ -46,9 +46,9 @@
                 }
             }
 
-            iframeElement.src = `http://localhost:${port}${template.config.route}`;
+            iframeElement.src = `http://localhost:${project.project.port}${template.config.route}`;
 
-            getFileAsString(projPath, template.config.path).then(
+            getFileAsString(project.project.path, template.config.path).then(
                 (templateFile) => {
                     editor.removeAllListeners("change");
                     editor.setValue(templateFile);
@@ -59,16 +59,19 @@
                         if (templateDebounce) clearTimeout(templateDebounce);
 
                         templateDebounce = setTimeout(async () => {
-                            if (template.config) {
+                            if (template.config && project.project.path) {
                                 const value = editor.getValue();
                                 await writeStringToFile(
-                                    projPath,
+                                    project.project.path,
                                     template.config.path,
                                     value,
                                 );
 
-                                await build(projPath);
-                                await upload(projPath, template.config.name);
+                                await build(project.project.path);
+                                await upload(
+                                    project.project.path,
+                                    template.config.name,
+                                );
 
                                 iframeElement.src = iframeElement.src;
 

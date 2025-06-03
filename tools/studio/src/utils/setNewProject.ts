@@ -1,12 +1,8 @@
-
-import type { AppConfig } from "ace-builds-internal/lib/app_config";
 import {
     build,
     deploy,
-    download,
     getConfig,
     installAll,
-    newProject,
     update,
     uploadAll,
     writeAll,

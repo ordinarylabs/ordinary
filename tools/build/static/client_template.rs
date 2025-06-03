@@ -29,8 +29,6 @@ mod filters {
     }
 }
 
-use std::panic;
-
 #[wasm_bindgen]
 pub struct RegistrationStartReq {
     client_state: Vec<u8>,

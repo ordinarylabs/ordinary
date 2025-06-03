@@ -1,6 +1,7 @@
 <script lang="ts">
     import { getContext } from "svelte";
     import type { ParentView, Project } from "../types";
+    import NewTemplate from "./modals/NewTemplate.svelte";
 
     const project: { project: Project } = getContext("project");
 
@@ -21,7 +22,17 @@
                 .replace(project.project.config?.assets?.dir_path + "/", "");
         });
     });
+
+    let showNewTemplateModal = $state({ show: false });
+
+    function newTemplate() {
+        showNewTemplateModal.show = true;
+    }
 </script>
+
+{#if showNewTemplateModal.show}
+    <NewTemplate bind:showNewTemplateModal />
+{/if}
 
 <section id="left">
     <div id="left-header">
@@ -77,7 +88,7 @@
     </details>
     <details>
         <summary>
-            Templates<button>+</button>
+            Templates<button onclick={() => newTemplate()}>+</button>
         </summary>
         <ul>
             {#each project.project.config?.templates ?? [] as template}

@@ -572,6 +572,9 @@
             "mime": "text/html",
             "route": "/posts/{slug}",
             "cache": "Static",
+            "actions": [
+                "make_comment"
+            ],
             "globals": [
                 "year",
                 "site_name",
@@ -627,35 +630,6 @@
                         }
                     ]
                 }
-            ],
-            "models": [
-                {
-                    "idx": 1,
-                    "name": "comment",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "ref",
-                            "bind": {
-                                "Content": {
-                                    "name": "post",
-                                    "field": "uuid"
-                                }
-                            }
-                        },
-                        {
-                            "idx": 0,
-                            "name": "uuid"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "body"
-                        }
-                    ]
-                }
-            ],
-            "actions": [
-                "make_comment"
             ]
         },
         {

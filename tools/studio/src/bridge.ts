@@ -2,7 +2,11 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AppConfig } from './types';
 
 export async function newProject(projPath: string, domain: string) {
-    await invoke('new', { projPath, domain });
+    await invoke('new_project', { projPath, domain });
+}
+
+export async function newTemplate(projPath: string, name: string, route: string, mime: string, cache: string) {
+    await invoke('new_template', { projPath, name, route, mime, cache });
 }
 
 export async function getConfig(path: string): Promise<AppConfig> {

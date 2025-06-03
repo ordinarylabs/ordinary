@@ -132,6 +132,8 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 }
 
                 let (server, client) = crate::generate::template::generate_template_renderers(
+                    &config.domain,
+                    &config.version,
                     file_name,
                     template_config.clone(),
                     &content_def_map,
@@ -173,6 +175,8 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
                 let path = server_dir_path.join(&template_config.name);
                 std::env::set_current_dir(path)?;
+
+                std::process::Command::new("cargo").args(["fmt"]).output()?;
 
                 let output = std::process::Command::new("cargo")
                     .args(["build", "--target", "wasm32-wasip1", "--release"])
