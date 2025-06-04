@@ -7,6 +7,7 @@
         Project,
     } from "../types";
     import { getFileAsString } from "../bridge";
+    import NewContent from "../components/modals/NewContent.svelte";
 
     let { view }: { view: { view: [ParentView, string] } } = getContext("view");
     let {
@@ -36,16 +37,24 @@
                     content.path,
                 );
 
-                console.log(contentJson);
-
                 const contentObjs: ContentObject[] = JSON.parse(contentJson);
                 objects.list = contentObjs;
             }
         })();
     });
 
+    let showNewContentModal = $state({ show: false });
+
+    function addContent() {
+        showNewContentModal.show = true;
+    }
+
     // todo: recurse over the definition to construct the tree
 </script>
+
+{#if showNewContentModal.show && content.def}
+    <NewContent bind:showNewContentModal def={content.def}></NewContent>
+{/if}
 
 <section class="center">
     {#each objects.list as object}
@@ -63,6 +72,7 @@
 <section class="right">
     <div class="right-header">
         <h4>{content.def?.name}</h4>
+        <button onclick={addContent}>Add +</button>
     </div>
     <section>
         {#each content.def?.fields ?? [] as field}

@@ -50,6 +50,9 @@
     }
 </script>
 
+<!-- todo: should have option to pick from a "catalog" of sample projects
+     todo: or copy from a git repo. -->
+
 <Wrapper title="New Project">
     <form onsubmit={handleSubmit}>
         <label>

@@ -1,0 +1,38 @@
+<script lang="ts">
+    import { onMount } from "svelte";
+    import type { ContentDefinition, Field } from "../../types";
+    import FieldInput from "../FieldInput.svelte";
+    import Wrapper from "./Wrapper.svelte";
+
+    let {
+        showNewContentModal = $bindable(),
+        def,
+    }: {
+        showNewContentModal: { show: boolean };
+        def: ContentDefinition;
+    } = $props();
+
+    let fields: [Field, any][] = $state([]);
+
+    onMount(() => {
+        def.fields.forEach((field) => {
+            fields.push([field, null]);
+        });
+    });
+
+    async function handleSubmit(e: SubmitEvent) {
+        e.preventDefault();
+
+        showNewContentModal.show = false;
+    }
+</script>
+
+<Wrapper title={`New ${def.name}`}>
+    <form onsubmit={handleSubmit}>
+        {#each fields as [field], i}
+            <FieldInput {field} bind:value={fields[i][1]} />
+        {/each}
+
+        <input type="submit" value="Create" />
+    </form>
+</Wrapper>

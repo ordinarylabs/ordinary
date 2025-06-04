@@ -32,5 +32,6 @@
         padding: 40px;
         z-index: 100;
         background-color: white;
+        overflow: auto;
     }
 </style>

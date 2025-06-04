@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::State;
@@ -27,6 +28,7 @@ use stencilr::Template;
 use stewball::Storage;
 
 use stewball::saferlmdb::{self, EnvBuilder};
+use tower_http::timeout::TimeoutLayer;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
@@ -34,6 +36,9 @@ struct Asset(String, Vec<u8>);
 pub struct App {
     pub config: Arc<AppConfig>,
     state: Arc<AppState>,
+
+    pub terminate_tx: flume::Sender<bool>,
+    terminate_rx: flume::Receiver<bool>,
 }
 
 struct AppState {
@@ -234,6 +239,8 @@ impl App {
 
         let config = Arc::new(config);
 
+        let (terminate_tx, terminate_rx) = flume::bounded(1);
+
         Ok(App {
             config: config.clone(),
             state: Arc::new(AppState {
@@ -249,6 +256,9 @@ impl App {
                 error_template_idx,
                 mfa_totp_template_idx,
             }),
+
+            terminate_tx,
+            terminate_rx,
         })
     }
 
@@ -454,7 +464,9 @@ impl App {
                 )
             });
 
-        let service = router.with_state(self.state.clone());
+        let service = router
+            .with_state(self.state.clone())
+            .layer(TimeoutLayer::new(Duration::from_secs(10)));
         axum::serve(listener, service).await?;
 
         Ok(())

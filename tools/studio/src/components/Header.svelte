@@ -14,6 +14,7 @@
     let showNewProjectModal = $state({ show: false });
 
     async function openProject() {
+        // todo: should also be able to open a project from a git repo by cloning it down
         const file = await open({
             multiple: false,
             directory: false,
@@ -43,12 +44,14 @@
                 directory: true,
             });
 
-            download(
-                project.path,
-                project.port,
-                // todo: don't just use forward slash
-                `${directory}/${project.config.domain}/static`,
-            );
+            if (directory) {
+                download(
+                    project.path,
+                    project.port,
+                    // todo: don't just use forward slash
+                    `${directory}/${project.config.domain}/static`,
+                );
+            }
         }
     }
 
@@ -67,6 +70,8 @@
         // ?? push directly to a deployment server. This is useful for users who
         // ?? don't want to use git and are creating static sites or blogs and just
         // ?? want to "hit send."
+        //
+        // ?? should also be able to "publish as sample" to a sample catalog
     }
 </script>
 

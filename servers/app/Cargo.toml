@@ -32,6 +32,8 @@ reqwest.workspace = true
 
 axum = { version = "0.8.4", features = ["macros", "ws"] }
 axum-extra = { version = "0.10.1", features = ["cookie"] }
+tower-http = { version = "0.6.1", features = ["timeout"] }
+
 log = "0.4.22"
 
 tokio.workspace = true

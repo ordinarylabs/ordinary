@@ -78,6 +78,30 @@ pub async fn deploy(
 }
 
 #[axum::debug_handler]
+pub async fn migrate(
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
+    body: String,
+) -> impl IntoResponse {
+    if let Some(access_token) = headers.get("authorization") {
+        if let Ok(access_token) = b64.decode(access_token) {
+            println!("{:?}", access_token);
+        }
+    }
+
+    let config: AppConfig = serde_json::from_str(&body).unwrap();
+    let domain = config.domain.clone();
+
+    let apps = state.apps.lock();
+
+    if let Some((port, _, app)) = apps.get(&domain) {
+        // todo: update the app config
+    }
+
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}
+
+#[axum::debug_handler]
 pub async fn list(
     State(state): State<Arc<crate::server::ServerState>>,
     body: Bytes,

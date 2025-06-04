@@ -96,6 +96,11 @@ pub struct Field {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub mapping: Option<String>,
+    /// Optional message to hint to the user in
+    /// in an editor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub tooltip: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

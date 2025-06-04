@@ -83,6 +83,9 @@ pub enum Commands {
         /// app dir
         app: String,
     },
+    /// redeploy a running app (typically used for config updates)
+    Migrate { domain: String, app: String },
+
     /// list the apps you've been assigned to, running on a deployment server
     List { domain: String },
     /// bridge an app on this deployment server to an instance
@@ -272,6 +275,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let port = AdminClient::deploy(domain, app).await?;
             println!("running on port: {port}");
         }
+        Commands::Migrate { domain, app } => {}
         Commands::List { domain } => {}
         Commands::Bridge {
             domain,

@@ -278,6 +278,7 @@ fn build_model_struct_for_ref(
         queryable: None,
         searchable: None,
         mapping: None,
+        tooltip: None,
     });
 
     let (struct_def_fields, struct_instance_fields, additional_struct_defs) = build_ref_fields(

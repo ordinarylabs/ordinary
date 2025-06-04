@@ -20,6 +20,7 @@ export interface Field {
     name: string,
     kind: Kind,
     indexed?: boolean,
+    tooltip?: string,
 }
 
 export interface EnumOpt {

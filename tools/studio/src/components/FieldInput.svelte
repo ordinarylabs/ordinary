@@ -1,0 +1,140 @@
+<script lang="ts">
+    import { onMount } from "svelte";
+    import type { Field } from "../types";
+    import Self from "./FieldInput.svelte";
+
+    let { field, value = $bindable() }: { field: Field; value: any } = $props();
+
+    let list: [Field, any][] = $state([]);
+    let object: [Field, any][] = $state([]);
+
+    onMount(() => {
+        if (typeof field.kind != "string" && field.kind.Object) {
+            field.kind.Object.fields.sort((a, b) => a.idx - b.idx);
+            field.kind.Object.fields.forEach((field) => {
+                object.push([field, null]);
+            });
+        } else if (typeof field.kind == "string" && field.kind == "Uuid") {
+            value = crypto.randomUUID();
+        }
+    });
+
+    function addListField(e: Event) {
+        e.preventDefault();
+
+        if (typeof field.kind != "string" && field.kind.List) {
+            list.push([
+                {
+                    idx: 0, // unused
+                    name: "",
+                    kind: field.kind.List.kind,
+                },
+                null,
+            ]);
+        }
+    }
+
+    function removeListByIndex(index: number) {
+        list.splice(index, 1);
+    }
+</script>
+
+{#if typeof field.kind == "string"}
+    <label
+        >{field.name}
+        {#if field.kind == "Void"}
+            <!-- none -->
+        {:else if field.kind == "Bool"}
+            <input type="checkbox" bind:value />
+        {:else if field.kind == "I8"}
+            <input type="number" min="-128" max="127" bind:value />
+        {:else if field.kind == "U8"}
+            <input type="number" min="0" max="255" bind:value />
+        {:else if field.kind == "I16"}
+            <input type="number" min="-32768" max="32767" bind:value />
+        {:else if field.kind == "U16"}
+            <input type="number" min="0" max="65535" bind:value />
+        {:else if field.kind == "I32"}
+            <input
+                type="number"
+                min="-2147483648"
+                max="2147483647"
+                bind:value
+            />
+        {:else if field.kind == "U32"}
+            <input type="number" min="0" max="4294967295" bind:value />
+        {:else if field.kind == "I64"}
+            <input
+                type="number"
+                min="-9223372036854775808"
+                max="9223372036854775807"
+                bind:value
+            />
+        {:else if field.kind == "U64"}
+            <input type="number" min="0" max="18446744073709551615" />
+        {:else if field.kind == "F32"}
+            <input type="number" bind:value />
+        {:else if field.kind == "F64"}
+            <input type="number" bind:value />
+        {:else if field.kind == "Uuid"}
+            <input type="text" disabled bind:value />
+        {:else if field.kind == "String"}
+            <input type="text" bind:value />
+        {/if}
+    </label>
+{:else if field.kind.Timestamp}
+    {#if field.kind.Timestamp.unit == "Seconds"}
+        <!-- todo: date-time -->
+    {/if}
+{:else if field.kind.Enum}
+    <select bind:value>
+        {#each field.kind.Enum.opts as option}
+            <option value={option}>{option}</option>
+        {/each}
+    </select>
+{:else if field.kind.List}
+    <div class="list-header">
+        <h4>{field.name}</h4>
+        <button onclick={addListField}>+</button>
+    </div>
+    <section class="outline">
+        {#each list as [nestedField], i}
+            <div class="list-element">
+                <Self field={nestedField} bind:value={list[i][1]} />
+                <button
+                    onclick={(e) => {
+                        e.preventDefault();
+                        removeListByIndex(i);
+                    }}>x</button
+                >
+            </div>
+        {/each}
+    </section>
+{:else if field.kind.Object}
+    <h4>{field.name}</h4>
+    <section class="outline">
+        {#each object as [nestedField], i}
+            <Self field={nestedField} bind:value={object[i][1]} />
+        {/each}
+    </section>
+{/if}
+
+<style>
+    button {
+        height: fit-content;
+    }
+    .list-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .list-element {
+        display: flex;
+        align-items: center;
+    }
+    .outline {
+        border: 1px solid lightgrey;
+        padding: 10px;
+        border-radius: 10px;
+    }
+</style>
