@@ -3,3 +3,4 @@ target
 *.mdb
 .DS_Store
 .ordinary
+.idea
