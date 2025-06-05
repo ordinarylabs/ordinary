@@ -1,17 +1,12 @@
-use std::{
-    collections::BTreeMap,
-    env::set_current_dir,
-    fs::File,
-    io::Write,
-    path::Path,
-    process::{ExitStatus, Stdio},
-};
+use std::{collections::BTreeMap, env::set_current_dir, fs::File, io::Write, path::Path};
 
 // use serde::Serialize;
 
 mod generate;
 
 use configinator::AppConfig;
+
+use crate::generate::action::{self, generate_action_bindings};
 
 const BASE_CLIENT: &'static str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -25,6 +20,11 @@ const BASE_SERVER_TOML: &'static str = include_str!(concat!(
 const BASE_CLIENT_TOML: &'static str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ClientTemplate.toml"
+));
+
+const BASE_ACTION_TOML: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/ServerAction.toml"
 ));
 
 pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
@@ -45,36 +45,6 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     // let json = serde_json::to_string_pretty(&config)?;
     // println!("json len {}", json);
-
-    if let Some(actions) = config.actions.clone() {
-        for config in actions {
-            let path = project_dir.join(config.dir_path);
-            std::env::set_current_dir(path)?;
-
-            let output = std::process::Command::new("cargo")
-                .args(["build", "--target", "wasm32-wasip1", "--release"])
-                .output()?;
-
-            if !output.status.success() {
-                println!(
-                    "failed for action '{}'\n\n{}",
-                    config.name,
-                    String::from_utf8_lossy(&output.stderr)
-                );
-            } else {
-                let action_bytes = std::fs::read("target/wasm32-wasip1/release/action.wasm")?;
-
-                println!(
-                    "action '{}', lang: {:?}, size: {}",
-                    config.name,
-                    config.lang,
-                    bytesize::ByteSize(action_bytes.len() as u64)
-                );
-            }
-
-            std::env::set_current_dir(&project_dir)?;
-        }
-    }
 
     let gen_dir_path = project_dir.join(".ordinary/gen");
 
@@ -99,6 +69,55 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(models) = config.models {
         for model_config in models {
             model_config_map.insert(model_config.name.clone(), model_config.clone());
+        }
+    }
+
+    if let Some(actions) = config.actions.clone() {
+        for action_config in actions {
+            let generated_code = generate_action_bindings(
+                action_config.clone(),
+                &model_config_map,
+                &content_def_map,
+                &config.auth,
+            );
+
+            let action_dir_path = gen_dir_path.join("actions").join(&action_config.name);
+
+            std::fs::create_dir_all(action_dir_path.join("src"))?;
+
+            let cargo = action_dir_path.join("Cargo.toml");
+            let mut cargo_file = File::create(cargo)?;
+            cargo_file.write_all(BASE_ACTION_TOML.as_bytes())?;
+
+            let lib = action_dir_path.join("src").join("lib.rs");
+            let mut lib_file = File::create(lib)?;
+            lib_file.write_all(generated_code.as_bytes())?;
+
+            let path = project_dir.join(action_config.dir_path);
+            std::env::set_current_dir(path)?;
+
+            let output = std::process::Command::new("cargo")
+                .args(["build", "--target", "wasm32-wasip1", "--release"])
+                .output()?;
+
+            if !output.status.success() {
+                println!(
+                    "failed for action '{}'\n\n{}",
+                    action_config.name,
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            } else {
+                let action_bytes = std::fs::read("target/wasm32-wasip1/release/action.wasm")?;
+
+                println!(
+                    "action '{}', lang: {:?}, size: {}",
+                    action_config.name,
+                    action_config.lang,
+                    bytesize::ByteSize(action_bytes.len() as u64)
+                );
+            }
+
+            std::env::set_current_dir(&project_dir)?;
         }
     }
 

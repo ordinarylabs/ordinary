@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, error::Error};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
+use notatype::Field;
 use parking_lot::{Mutex, RwLock};
 
 use configinator::{
@@ -91,7 +92,7 @@ pub struct Action {
     has_content_defs: bool,
     allowed_content_defs: Arc<BTreeSet<u8>>,
 
-    allowed_model_ops: Arc<BTreeMap<u8, Vec<ActionAccessModelOps>>>,
+    allowed_model_ops: Arc<BTreeMap<u8, (Vec<ActionAccessModelOps>, Vec<Field>)>>,
 
     can_auth_set_token_fields: bool,
 
@@ -178,7 +179,10 @@ impl Action {
                                 }
                             }
 
-                            allowed_model_ops.insert(model_config.idx, ops.to_vec());
+                            let mut fields = model_config.fields.clone();
+                            fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+                            allowed_model_ops.insert(model_config.idx, (ops.to_vec(), fields));
                         }
                     }
                 }
@@ -352,18 +356,24 @@ impl Action {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let model_idx = root.as_vector().idx(0).as_u8();
 
-                            if let Some(ops) = allowed_model_ops.get(&model_idx) {
+                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Insert = op {
-                                        let payload: Vec<u8> = root
-                                            .as_vector()
-                                            .idx(1)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect();
+                                        let payload = root.as_vector().idx(1).as_vector();
 
-                                        match storage.insert(model_idx, &payload[..]) {
+                                        let mut builder = flexbuffers::Builder::default();
+                                        let mut item = builder.start_vector();
+
+                                        for field in fields {
+                                            field.kind.copy_to(
+                                                payload.idx(field.idx as usize),
+                                                &mut item,
+                                            );
+                                        }
+
+                                        item.end_vector();
+
+                                        match storage.insert(model_idx, builder.view()) {
                                             Ok(val) => {
                                                 if let Some(res) = write_wasm_mem(&mut caller, &val)
                                                 {
@@ -396,12 +406,14 @@ impl Action {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let parent_idx = root.as_vector().idx(0).as_u8();
 
-                            if let Some(ops) = allowed_model_ops.get(&parent_idx) {
+                            if let Some((ops, fields)) = allowed_model_ops.get(&parent_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Insert = op {
                                         let child_idx = root.as_vector().idx(2).as_u8();
 
-                                        if let Some(ops) = allowed_model_ops.get(&child_idx) {
+                                        if let Some((ops, fields)) =
+                                            allowed_model_ops.get(&child_idx)
+                                        {
                                             for op in ops {
                                                 if let ActionAccessModelOps::Insert = op {
                                                     let mut parent_key = [0u8; 16];

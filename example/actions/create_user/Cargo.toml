@@ -7,6 +7,7 @@ edition = "2024"
 
 [dependencies]
 flexbuffers = "25.2.10"
+ordinary = { path = "../../.ordinary/gen/actions/create_user" }
 
 [profile.release]
 strip = true

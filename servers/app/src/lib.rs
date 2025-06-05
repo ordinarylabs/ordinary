@@ -464,9 +464,9 @@ impl App {
                 )
             });
 
-        let service = router
-            .with_state(self.state.clone())
-            .layer(TimeoutLayer::new(Duration::from_secs(10)));
+        let service = router.with_state(self.state.clone());
+        // todo: add graceful shut down with a kill function
+        // .layer(TimeoutLayer::new(Duration::from_secs(10)));
         axum::serve(listener, service).await?;
 
         Ok(())

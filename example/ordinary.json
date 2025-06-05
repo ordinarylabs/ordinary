@@ -368,7 +368,7 @@
             "fields": [
                 {
                     "idx": 1,
-                    "name": "ref",
+                    "name": "reference",
                     "kind": "Uuid"
                 },
                 {

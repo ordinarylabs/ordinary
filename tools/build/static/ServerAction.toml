@@ -1,0 +1,9 @@
+# generated
+[workspace]
+
+[package]
+name = "ordinary"
+edition = "2024"
+
+[dependencies]
+flexbuffers = "25.2.10"
