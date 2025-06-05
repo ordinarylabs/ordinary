@@ -358,8 +358,8 @@ impl App {
             .route("/register", post(ops::registration::form))
             .route("/login", post(ops::login::form))
             // for javascript-only
-            .route("/register", put(ops::registration::json))
-            .route("/login", put(ops::login::json))
+            .route("/register", put(ops::registration::hash_only))
+            .route("/login", put(ops::login::hash_only))
             // display the config of the service
             .route(
                 "/.ordinary/reflection",

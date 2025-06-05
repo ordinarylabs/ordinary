@@ -27,6 +27,8 @@ export async function register(
     password,
     app_name,
 ) {
+    if (username.length > 255) throw new Error('username cannot be longer than 255');
+
     const password_hash = await hash(app_name, username, password);
 
     const start_req = registration_start_req(username, password_hash);
@@ -58,6 +60,8 @@ export async function login(
     mfa_code,
     app_name,
 ) {
+    if (username.length > 255) throw new Error('username cannot be longer than 255');
+
     const password_hash = await hash(app_name, username, password);
 
     const start_req = login_start_req(username, password_hash);

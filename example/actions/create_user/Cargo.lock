@@ -6,7 +6,6 @@ version = 4
 name = "action"
 version = "0.1.0"
 dependencies = [
- "flexbuffers",
  "ordinary",
 ]
 

@@ -104,43 +104,46 @@ pub async fn form(
     Err(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-#[derive(Deserialize, Debug)]
-pub struct LoginJson(String, Vec<u8>, String);
-
-/// for javascript-only users
 #[axum::debug_handler]
-pub async fn json(
+pub async fn hash_only(
     State(state): State<Arc<crate::AppState>>,
-    Json(login_json): Json<LoginJson>,
+    body: Bytes,
 ) -> impl IntoResponse {
-    let username = login_json.0.as_bytes();
-    let password = &login_json.1;
-    let mfa_code = login_json.2;
+    if let Some(username_len) = body.get(0) {
+        if body.len() < (*username_len as usize) + 6 + 32 {
+            return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+        }
 
-    match AuthClient::login_start_req(username, password) {
-        Ok((client_state, req)) => match state.auth.login_start(req) {
-            Ok(server_message) => match AuthClient::login_finish_req(
-                username,
-                password,
-                mfa_code,
-                &client_state,
-                &server_message[..],
-            ) {
-                Ok((req, session_key)) => match state.auth.login_finish(req) {
-                    Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
-                        Ok(token) => {
-                            return (StatusCode::OK, b64.encode(token));
-                        }
+        let username = &body[1..*username_len as usize];
+        let mfa_code = &body[*username_len as usize..*username_len as usize + 6];
+        let password = &body[*username_len as usize + 6..];
+
+        if let Ok(mfa_code) = std::str::from_utf8(mfa_code) {
+            match AuthClient::login_start_req(username, password) {
+                Ok((client_state, req)) => match state.auth.login_start(req) {
+                    Ok(server_message) => match AuthClient::login_finish_req(
+                        username,
+                        password,
+                        mfa_code.into(),
+                        &client_state,
+                        &server_message[..],
+                    ) {
+                        Ok((req, session_key)) => match state.auth.login_finish(req) {
+                            Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
+                                Ok(token) => {
+                                    return (StatusCode::OK, token);
+                                }
+                                Err(err) => println!("{err}"),
+                            },
+                            Err(err) => println!("{err}"),
+                        },
                         Err(err) => println!("{err}"),
                     },
                     Err(err) => println!("{err}"),
                 },
                 Err(err) => println!("{err}"),
-            },
-            Err(err) => println!("{err}"),
-        },
-        Err(err) => println!("{err}"),
+            }
+        }
     }
-
-    (StatusCode::INTERNAL_SERVER_ERROR, String::new())
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }

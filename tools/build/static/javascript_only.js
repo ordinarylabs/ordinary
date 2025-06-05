@@ -18,8 +18,7 @@ async function hash(
     // todo: make the hashing algo configurable
     const hash = await window.crypto.subtle.digest('SHA-256', all);
 
-    // todo: base64 encode
-    return new Uint8Array(hash);
+    return [encoded_username, new Uint8Array(hash)];
 }
 
 export async function register(
@@ -27,11 +26,15 @@ export async function register(
     password,
     app_name,
 ) {
-    const password_hash = await hash(app_name, username, password);
+    if (username.length > 255) throw new Error('username cannot be longer than 255');
+
+    const [encoded_username, password_hash] = await hash(app_name, username, password);
+
+    const body = new Uint8Array([encoded_username.length, ...encoded_username, ...password_hash]);
 
     const res = await fetch('/register', {
         method: 'PUT',
-        body: JSON.stringify([username, [...password_hash]]),
+        body,
     });
 
     // ?? this should be X25519 DH and AES-GCM'd in JS
@@ -46,25 +49,31 @@ export async function login(
     mfa_code,
     app_name,
 ) {
-    const password_hash = await hash(app_name, username, password);
+    const [encoded_username, password_hash] = await hash(app_name, username, password);
+
+    const txt_encoder = new TextEncoder();
+    const encoded_mfa = txt_encoder.encode(mfa_code);
+
+    const body = new Uint8Array([encoded_username.length, ...encoded_username, ...encoded_mfa, ...password_hash]);
 
     const res = await fetch('/login', {
         method: 'PUT',
-        body: JSON.stringify([username, [...password_hash], mfa_code]),
+        body,
     });
 
-    const refresh_token = await res.text();
+    // ?? this should be X25519 DH and AES-GCM'd in JS
+    const refresh_token = await res.bytes();
 
-    localStorage.setItem('ORDINARY_REFRESH_TOKEN_B64', refresh_token);
+    localStorage.setItem('ORDINARY_REFRESH_TOKEN', JSON.stringify([...refresh_token]));
     return refresh_token;
 }
 
 export async function getAccessB64() {
     // todo: access tokens should be stored per-subdomain.
-    const access_token = localStorage.getItem('ORDINARY_ACCESS_TOKEN_B64');
+    const access_token = localStorage.getItem('ORDINARY_ACCESS_TOKEN');
 
     if (!access_token) {
-        const refresh_token = localStorage.getItem('ORDINARY_REFRESH_TOKEN_B64');
+        const refresh_token = localStorage.getItem('ORDINARY_REFRESH_TOKEN');
 
         // todo: check for expiration
 
@@ -78,7 +87,7 @@ export async function getAccessB64() {
         });
 
         const token = await access_res.text();
-        localStorage.setItem('ORDINARY_ACCESS_TOKEN_B64', token);
+        localStorage.setItem('ORDINARY_ACCESS_TOKEN', token);
 
         return token;
     } else {

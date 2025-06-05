@@ -175,70 +175,79 @@ pub async fn form(
     )
 }
 
-#[derive(Deserialize)]
-pub struct RegisterJson(String, Vec<u8>);
-
-/// for javascript-only users
 #[axum::debug_handler]
-pub async fn json(
+pub async fn hash_only(
     State(state): State<Arc<crate::AppState>>,
-    Json(register_json): Json<RegisterJson>,
+    body: Bytes,
 ) -> impl IntoResponse {
-    let username = register_json.0;
-    let username_bytes = username.as_bytes();
-    let password = &register_json.1;
+    if let Some(username_len) = body.get(0) {
+        if body.len() < (*username_len as usize) + 32 {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [("content-type", "text/plain")],
+                String::from("error!"),
+            );
+        }
 
-    match AuthClient::registration_start_req(username_bytes, password) {
-        Ok((client_state, req)) => match state.auth.registration_start(req) {
-            Ok(server_message) => match AuthClient::registration_finish_req(
-                username_bytes,
-                password,
-                &client_state,
-                &server_message[..],
-            ) {
-                Ok((private_key, req)) => match state.auth.registration_finish(req) {
-                    Ok((res, username_bytes)) => {
-                        if let Ok(username) = std::str::from_utf8(&username_bytes) {
-                            let mut builder = flexbuffers::Builder::default();
-                            let mut vec_builder = builder.start_vector();
-                            vec_builder.push(username);
+        let username_bytes = &body[1..*username_len as usize];
+        let password = &body[*username_len as usize..];
 
-                            // empty claims
-                            vec_builder.push(());
+        match AuthClient::registration_start_req(username_bytes, password) {
+            Ok((client_state, req)) => match state.auth.registration_start(req) {
+                Ok(server_message) => match AuthClient::registration_finish_req(
+                    username_bytes,
+                    password,
+                    &client_state,
+                    &server_message[..],
+                ) {
+                    Ok((private_key, req)) => match state.auth.registration_finish(req) {
+                        Ok((res, username_bytes)) => {
+                            if let Ok(username) = std::str::from_utf8(&username_bytes) {
+                                let mut builder = flexbuffers::Builder::default();
+                                let mut vec_builder = builder.start_vector();
+                                vec_builder.push(username);
 
-                            vec_builder.end_vector();
+                                // empty claims
+                                vec_builder.push(());
 
-                            for action in &state.registration_actions {
-                                if let Some(action) = state.actions.get(*action as usize) {
-                                    if let Err(err) = action.invoke(
-                                        Bytes::copy_from_slice(builder.view()),
-                                        &state.actions,
-                                    ) {
-                                        println!("{err}");
+                                vec_builder.end_vector();
+
+                                for action in &state.registration_actions {
+                                    if let Some(action) = state.actions.get(*action as usize) {
+                                        if let Err(err) = action.invoke(
+                                            Bytes::copy_from_slice(builder.view()),
+                                            &state.actions,
+                                        ) {
+                                            println!("{err}");
+                                        }
                                     }
+                                }
+
+                                match AuthClient::decrypt_totp_mfa_qr(
+                                    res,
+                                    private_key,
+                                    state.config.domain.clone(),
+                                    username.into(),
+                                ) {
+                                    Ok(qr_code) => {
+                                        return (
+                                            StatusCode::OK,
+                                            [("content-type", "text/html")],
+                                            qr_code,
+                                        );
+                                    }
+                                    Err(err) => println!("{err}"),
                                 }
                             }
                         }
-
-                        match AuthClient::decrypt_totp_mfa_qr(
-                            res,
-                            private_key,
-                            state.config.domain.clone(),
-                            username,
-                        ) {
-                            Ok(qr_code) => {
-                                return (StatusCode::OK, [("content-type", "text/html")], qr_code);
-                            }
-                            Err(err) => println!("{err}"),
-                        }
-                    }
+                        Err(err) => println!("{err}"),
+                    },
                     Err(err) => println!("{err}"),
                 },
                 Err(err) => println!("{err}"),
             },
             Err(err) => println!("{err}"),
-        },
-        Err(err) => println!("{err}"),
+        }
     }
 
     (
