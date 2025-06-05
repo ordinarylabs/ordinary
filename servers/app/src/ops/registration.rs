@@ -68,6 +68,15 @@ pub async fn form(
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
     let username = register_form.username.as_bytes();
+
+    if username.len() > 255 {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            [(CONTENT_TYPE, "text/plain".to_string())],
+            Bytes::copy_from_slice(b"encoded username cannot be more than 255 bytes!"),
+        );
+    }
+
     let password = register_form.password.as_bytes();
 
     let app_name = state.config.domain.as_bytes();

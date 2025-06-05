@@ -26,9 +26,8 @@ export async function register(
     password,
     app_name,
 ) {
-    if (username.length > 255) throw new Error('username cannot be longer than 255');
-
     const [encoded_username, password_hash] = await hash(app_name, username, password);
+    if (encoded_username.length > 255) throw new Error('encoded username cannot be longer than 255 bytes');
 
     const body = new Uint8Array([encoded_username.length, ...encoded_username, ...password_hash]);
 
@@ -50,6 +49,7 @@ export async function login(
     app_name,
 ) {
     const [encoded_username, password_hash] = await hash(app_name, username, password);
+    if (encoded_username.length > 255) throw new Error('encoded username cannot be longer than 255 bytes');
 
     const txt_encoder = new TextEncoder();
     const encoded_mfa = txt_encoder.encode(mfa_code);

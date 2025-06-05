@@ -50,6 +50,11 @@ pub async fn form(
     Form(login_form): Form<LoginForm>,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
     let username = login_form.username.as_bytes();
+
+    if username.len() > 255 {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
     let password = login_form.password.as_bytes();
     let mfa_code = login_form.mfa_code;
 
