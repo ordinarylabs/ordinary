@@ -6,6 +6,7 @@ use configinator::{
     TemplateRefFieldBind,
 };
 use notatype::{Field, Kind};
+use std::str::FromStr;
 use std::sync::Arc;
 use std::{collections::BTreeMap, error::Error};
 use stewball::{ArtifactKind, Storage};
@@ -219,10 +220,10 @@ enum QueryKind {
 
 #[derive(Clone, Debug)]
 enum Query {
-    /// model kind, field idx
-    Model(u8, u8),
-    /// def idx, field idx, is multi
-    Content(u8, u8),
+    /// model kind, field idx, type
+    Model(u8, u8, Kind),
+    /// def idx, field idx, type
+    Content(u8, u8, Kind),
 
     /// def idx
     ContentMulti(u8),
@@ -300,7 +301,11 @@ impl Template {
                                         if let Some(path_pos) = path_pos {
                                             queries.push((
                                                 content_ref.idx,
-                                                Query::Content(content_def.idx, def_field.idx),
+                                                Query::Content(
+                                                    content_def.idx,
+                                                    def_field.idx,
+                                                    def_field.kind.clone(),
+                                                ),
                                                 QueryKind::Segment(path_pos),
                                                 include_fields.clone(),
                                             ));
@@ -320,7 +325,11 @@ impl Template {
                                         if let Some(idx) = auth_field_idx {
                                             queries.push((
                                                 content_ref.idx,
-                                                Query::Content(content_def.idx, def_field.idx),
+                                                Query::Content(
+                                                    content_def.idx,
+                                                    def_field.idx,
+                                                    def_field.kind.clone(),
+                                                ),
                                                 QueryKind::Token(idx),
                                                 include_fields.clone(),
                                             ));
@@ -369,7 +378,11 @@ impl Template {
                                         if let Some(path_pos) = path_pos {
                                             queries.push((
                                                 model_ref.idx,
-                                                Query::Model(model_config.idx, config_field.idx),
+                                                Query::Model(
+                                                    model_config.idx,
+                                                    config_field.idx,
+                                                    config_field.kind.clone(),
+                                                ),
                                                 QueryKind::Segment(path_pos),
                                                 include_fields.clone(),
                                             ));
@@ -389,7 +402,11 @@ impl Template {
                                         if let Some(idx) = auth_field_idx {
                                             queries.push((
                                                 model_ref.idx,
-                                                Query::Model(model_config.idx, config_field.idx),
+                                                Query::Model(
+                                                    model_config.idx,
+                                                    config_field.idx,
+                                                    config_field.kind.clone(),
+                                                ),
                                                 QueryKind::Token(idx),
                                                 include_fields.clone(),
                                             ));
@@ -498,12 +515,19 @@ impl Template {
                 };
 
                 match query {
-                    Query::Content(def_idx, field_idx) => {
-                        let content_obj = self.storage.get_content_object(
-                            def_idx,
-                            field_idx,
-                            indexed_val.as_bytes(),
-                        )?;
+                    Query::Content(def_idx, field_idx, kind) => {
+                        let lookup = match kind {
+                            Kind::Uuid => {
+                                let uuid = uuid::Uuid::from_str(&indexed_val)?;
+                                uuid.as_bytes().to_vec()
+                            }
+                            Kind::String => indexed_val.as_bytes().to_vec(),
+                            _ => indexed_val.as_bytes().to_vec(),
+                        };
+
+                        let content_obj = self
+                            .storage
+                            .get_content_object(def_idx, field_idx, &lookup)?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
@@ -544,12 +568,17 @@ impl Template {
 
                         object_vector.end_vector();
                     }
-                    Query::Model(model_kind, field_idx) => {
-                        let model_item = self.storage.get(
-                            model_kind,
-                            Some(field_idx),
-                            indexed_val.as_bytes(),
-                        )?;
+                    Query::Model(model_kind, field_idx, kind) => {
+                        let lookup = match kind {
+                            Kind::Uuid => {
+                                let uuid = uuid::Uuid::from_str(&indexed_val)?;
+                                uuid.as_bytes().to_vec()
+                            }
+                            Kind::String => indexed_val.as_bytes().to_vec(),
+                            _ => indexed_val.as_bytes().to_vec(),
+                        };
+
+                        let model_item = self.storage.get(model_kind, Some(field_idx), &lookup)?;
 
                         let root = flexbuffers::Reader::get_root(&model_item[..])?;
 
