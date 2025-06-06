@@ -27,11 +27,14 @@
             commentForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
 
-                const accessToken = await getAccessB64();
+                const accessToken = await getAccess();
 
                 const res = await fetch('/make_comment', {
                     method: 'PUT',
-                    body: JSON.stringify({}),
+                    body: JSON.stringify({
+                        uuid: commentForm.elements['post-uuid'].value,
+                        body: commentForm.elements['comment-body'].value,
+                    }),
                     headers: {
                         'Authorization': `Ordinary ${accessToken}`,
                     },
@@ -56,8 +59,8 @@
         <!-- todo: display comments section as iframe and have the comment
              todo: form, refresh the whole section with its response. -->
         <form action="/make_comment" method="post" id="comment-form">
-            <input hidden type="text" name="uuid" value="{{ content.post.uuid | uuid_str }}">
-            <textarea form="comment-form" name="body" placeholder="Comment..."></textarea>
+            <input hidden disabled id="post-uuid" type="text" name="uuid" value="{{ content.post.uuid | uuid_str }}">
+            <textarea form="comment-form" id="comment-body" name="body" placeholder="Comment..."></textarea>
             <input type="submit" value="Submit">
         </form>
     </main>

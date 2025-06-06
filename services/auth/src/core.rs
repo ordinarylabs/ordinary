@@ -67,7 +67,7 @@ impl Auth {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        let config = match config {
+        let mut config = match config {
             Some(config) => config,
             None => AuthConfig {
                 password: PasswordConfig {
@@ -93,6 +93,8 @@ impl Auth {
                 },
             },
         };
+
+        config.access_token.claims.sort_by(|a, b| a.idx.cmp(&b.idx));
 
         // todo: add a key db
         // ?? check the key db if no keys, create them

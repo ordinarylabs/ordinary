@@ -68,7 +68,7 @@ export async function login(
     return refresh_token;
 }
 
-export async function getAccessB64() {
+export async function getAccess() {
     // todo: access tokens should be stored per-subdomain.
     const access_token = localStorage.getItem('ORDINARY_ACCESS_TOKEN');
 

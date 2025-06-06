@@ -374,7 +374,8 @@
                 {
                     "idx": 1,
                     "name": "reference",
-                    "kind": "Uuid"
+                    "kind": "Uuid",
+                    "queryable": true
                 },
                 {
                     "idx": 2,
@@ -861,10 +862,10 @@
         },
         {
             "idx": 8,
-            "name": "comment",
-            "path": "./templates/comment.html",
+            "name": "post_comments",
+            "path": "./templates/comments.html",
             "mime": "text/html",
-            "route": "/comments/{uuid}",
+            "route": "/posts/{uuid}/comments",
             "cache": "Never",
             "flags": [
                 {
@@ -879,15 +880,20 @@
                     "fields": [
                         {
                             "idx": 0,
-                            "name": "uuid",
+                            "name": "reference",
                             "bind": {
                                 "Segment": {
-                                    "name": "uuid"
+                                    "name": "uuid",
+                                    "query": "Eq"
                                 }
                             }
                         },
                         {
                             "idx": 1,
+                            "name": "uuid"
+                        },
+                        {
+                            "idx": 2,
                             "name": "body"
                         }
                     ]

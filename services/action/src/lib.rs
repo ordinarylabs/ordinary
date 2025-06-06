@@ -324,15 +324,21 @@ impl Action {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let username = root.as_vector().idx(0).as_str().as_bytes();
-                            let claims: Vec<u8> = root
-                                .as_vector()
-                                .idx(1)
-                                .as_vector()
-                                .iter()
-                                .map(|v| v.as_u8())
-                                .collect();
+                            let src_claims = root.as_vector().idx(1).as_vector();
 
-                            match auth.set_token_claims(username, &claims[..]) {
+                            let mut builder = flexbuffers::Builder::default();
+                            let mut claims_builder = builder.start_vector();
+
+                            for claim in &auth.config.access_token.claims {
+                                claim.kind.copy_to(
+                                    src_claims.idx(claim.idx as usize),
+                                    &mut claims_builder,
+                                );
+                            }
+
+                            claims_builder.end_vector();
+
+                            match auth.set_token_claims(username, builder.view()) {
                                 Ok(_) => return 1,
                                 Err(err) => println!("{err}"),
                             }
