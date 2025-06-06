@@ -913,7 +913,7 @@
         {
             "idx": 11,
             "name": "webfinger",
-            "path": "./templates/webfinger.json",
+            "path": "./templates/.well-known/webfinger.json",
             "mime": "application/jrd+json",
             "route": "/.well-known/webfinger",
             "globals": [
