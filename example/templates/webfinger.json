@@ -22,7 +22,7 @@
         {
             "rel": "http://webfinger.net/rel/avatar",
             "type": "image/png",
-            "href": "https://{{ domain }}/{{ globals.icon }}"
+            "href": "https://{{ domain }}{{ globals.icon }}"
         }
     ]
 }
