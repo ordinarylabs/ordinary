@@ -19,6 +19,18 @@
         const parsedContent = JSON.parse('{{ content | json | safe }}');
         console.log(parsedContent);
     </script>
+
+    <style>
+        .post-preview {
+            display: flex;
+            align-items: flex-start;
+        }
+
+        .post-preview>img {
+            height: 70px;
+            margin-right: 10px;
+        }
+    </style>
 </head>
 
 <body>
@@ -31,7 +43,28 @@
         <ul>
             {% for post in content.posts %}
             <li>
-                <a href="/posts/{{ post.slug }}">{{ post.title }}</a>
+                <a href="/posts/{{ post.slug }}" class="post-preview">
+                    <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}" />
+                    <div>
+                        <strong>{{ post.title }}</strong>
+                        <br>
+                        <i>{{ post.date | timestamp_s_to_rfc_2822 }}</i>
+                        <p>{{ post.description }}</p>
+                    </div>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        <h2>Status</h2>
+        <ul>
+            {% for status in content.statuses %}
+            <li>
+                <a href="/status/{{ status.uuid | uuid_str }}">
+                    <strong>{{ status.subject }}</strong>
+                    <br>
+                    <i>{{ status.timestamp | timestamp_s_to_rfc_2822 }}</i>
+                    <p>{{ status.body | markdown | safe }}</p>
+                </a>
             </li>
             {% endfor %}
         </ul>

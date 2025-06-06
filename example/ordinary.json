@@ -103,7 +103,7 @@
         {
             "name": "creator_email",
             "kind": "String",
-            "value": "ordinary@ordinarylabs.io"
+            "value": "ordinary@ordinary.so"
         },
         {
             "name": "description",
@@ -566,6 +566,37 @@
                                     "name": "alt"
                                 }
                             ]
+                        },
+                        {
+                            "idx": 3,
+                            "name": "description"
+                        },
+                        {
+                            "idx": 4,
+                            "name": "date"
+                        }
+                    ]
+                },
+                {
+                    "idx": 1,
+                    "name": "status",
+                    "all": "statuses",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "uuid"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "subject"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "body"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "timestamp"
                         }
                     ]
                 }
@@ -867,7 +898,7 @@
         },
         {
             "idx": 8,
-            "name": "post_comments",
+            "name": "comments",
             "path": "./templates/comments.html",
             "mime": "text/html",
             "route": "/posts/{uuid}/comments",
@@ -932,6 +963,52 @@
                 "creator_handle"
             ],
             "TODO": "handle the WebFinger query string params. currently it always returns the site creator, and if there are comment-users it should probably display them as well."
+        },
+        {
+            "idx": 12,
+            "name": "status",
+            "path": "./templates/status.html",
+            "mime": "text/html",
+            "route": "/status/{uuid}",
+            "cache": "Static",
+            "actions": [
+                "make_comment"
+            ],
+            "globals": [
+                "image",
+                "year",
+                "site_name",
+                "creator_name"
+            ],
+            "content": [
+                {
+                    "idx": 0,
+                    "name": "status",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "uuid",
+                            "bind": {
+                                "Segment": {
+                                    "name": "uuid"
+                                }
+                            }
+                        },
+                        {
+                            "idx": 1,
+                            "name": "subject"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "body"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "timestamp"
+                        }
+                    ]
+                }
+            ]
         }
     ]
 }

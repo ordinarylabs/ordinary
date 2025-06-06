@@ -1,1 +1,71 @@
-<!-- for displaying a single status update -->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ globals.site_name }} | {{ content.status.subject }}</title>
+    <meta name="description" content="{{ content.status.body }}">
+
+    <meta property="og:title" content="{{ content.status.subject }}" />
+    <meta property="og:description" content="{{ content.status.body }}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="{{ globals.image }}" />
+    <meta property="og:url" content="/status/{{ content.status.uuid | uuid_str }}" />
+    <meta property="og:site_name" content="{{ globals.site_name }}" />
+
+    <script type="module" defer>
+        import init, { getAccess } from '/assets/wasm/client.js';
+
+        (async () => {
+            await init();
+
+            const replyForm = document.getElementById('reply-form');
+
+            replyForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+
+                const accessToken = await getAccess();
+
+                const res = await fetch('/make_comment', {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                        uuid: replyForm.elements['status-uuid'].value,
+                        body: replyForm.elements['reply-body'].value,
+                    }),
+                    headers: {
+                        'Authorization': `Ordinary ${accessToken}`,
+                    },
+                });
+
+                const obj = await res.json();
+                console.log(obj);
+            });
+        })();
+    </script>
+</head>
+
+
+
+<body>
+    <header>
+        <a href="/">{{ globals.site_name }}</a>
+    </header>
+    <main>
+        <article>
+            <strong>{{ content.status.subject }}</strong>
+            <i>{{ content.status.timestamp | timestamp_s_to_rfc_2822 }}</i>
+            {{ content.status.body | markdown | safe }}
+        </article>
+        <iframe src="/status/{{ content.status.uuid | uuid_str }}/replies" name="replies" title="Reply Section">
+        </iframe>
+        <form action="/make_comment" method="post" id="reply-form" target="replies">
+            <input hidden disabled id="status-uuid" type="text" name="uuid"
+                value="{{ content.status.uuid | uuid_str }}">
+            <textarea form="reply-form" id="reply-body" name="body" placeholder="Reply..."></textarea>
+            <input type="submit" value="Submit">
+        </form>
+    </main>
+    <footer>© {{ globals.year }} {{ globals.creator_name }} | <a href="/feed">RSS</a></footer>
+</body>

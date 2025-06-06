@@ -54,6 +54,7 @@
     </header>
     <main>
         <article>
+            <i>{{ content.post.date | timestamp_s_to_rfc_2822 }}</i>
             {{ content.post.body | markdown | safe }}
         </article>
         <iframe src="/posts/{{ content.post.uuid | uuid_str }}/comments" name="comments" title="Comments Section">

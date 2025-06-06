@@ -470,10 +470,10 @@ struct {}<'a> {{"#,
 
                 if let Some(name) = &content_ref.all {
                     base_struct_def =
-                        format!("{}\n {}: Vec<{}<'a>>", base_struct_def, name, struct_name);
+                        format!("{}\n {}: Vec<{}<'a>>,", base_struct_def, name, struct_name);
                 } else {
                     base_struct_def = format!(
-                        "{}\n {}: {}<'a>",
+                        "{}\n {}: {}<'a>,",
                         base_struct_def, content_ref.name, struct_name
                     );
                 }
@@ -534,7 +534,7 @@ struct {}<'a> {{"#,
                     format!("{}\n{}", model_ref_instantiations, struct_instantiation);
 
                 base_struct_def = format!(
-                    "{}\n {}: {}<'a>",
+                    "{}\n {}: {}<'a>,",
                     base_struct_def, model_ref.name, struct_name
                 );
                 structs.push(str_struct_defs);
