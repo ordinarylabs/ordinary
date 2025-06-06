@@ -348,7 +348,6 @@ impl App {
             .route("/invoke", put(ops::actions::invoke))
             // token
             .route("/access_get", put(ops::token::access_get))
-            .route("/access_get", post(ops::token::access_get_json))
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))

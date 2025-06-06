@@ -85,8 +85,12 @@ pub async fn form(
                         match AuthClient::decrypt_token(res, &session_key) {
                             Ok(token) => {
                                 return Ok((
+                                    // todo: may also want to include an access token in the
+                                    // todo: cookies. the refresh token will have a longer
+                                    // todo: lifetime and will be checked on other routes if
+                                    // todo: the access token is expired or not present.
                                     jar.add(
-                                        Cookie::build(("token", b64.encode(token)))
+                                        Cookie::build(("refresh_token", b64.encode(token)))
                                             .secure(true)
                                             .http_only(true),
                                     ),

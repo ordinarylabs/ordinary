@@ -181,6 +181,9 @@ impl AuthClient {
 
     /// refresh_token
     pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
+        // ?? might be worth having some kind of hash ratcheting
+        // ?? session key, to add a layer of obfuscation. short
+        // ?? TTLs and TLS should be fine for now.
         Bytes::copy_from_slice(refresh_token)
     }
 }

@@ -1,0 +1,21 @@
+{
+    "@context": [
+        "https://www.w3.org/ns/activitystreams",
+        {
+            "ostatus": "http://ostatus.org#",
+            "atomUri": "ostatus:atomUri",
+            "inReplyToAtomUri": "ostatus:inReplyToAtomUri",
+            "conversation": "ostatus:conversation",
+            "sensitive": "as:sensitive",
+            "toot": "http://joinmastodon.org/ns#",
+            "votersCount": "toot:votersCount"
+        }
+    ],
+    "id": "https://{{ domain }}/users/{{ globals.creator_handle }}/outbox?page=true",
+    "type": "OrderedCollectionPage",
+    "TODO": "see if auto incrementing IDs are necessary for other instances. if so, use an index on the for loop or something.",
+    "next": "https://{{ domain }}/users/{{ globals.creator_handle }}/outbox?max_id=114606478909477852\u0026page=true",
+    "prev": "https://{{ domain }}/users/{{ globals.creator_handle }}/outbox?min_id=114633690040264298\u0026page=true",
+    "partOf": "https://{{ domain }}/users/{{ globals.creator_handle }}/outbox",
+    "orderedItems": []
+}

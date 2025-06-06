@@ -111,6 +111,11 @@
             "value": "A fully-featured Ordinary application example."
         },
         {
+            "name": "icon",
+            "kind": "String",
+            "value": "/assets/numbers.png"
+        },
+        {
             "name": "image",
             "kind": "String",
             "value": "/assets/numbers.png"
@@ -904,6 +909,18 @@
             "mime": "text/html",
             "route": "/error",
             "cache": "Never"
+        },
+        {
+            "idx": 11,
+            "name": "webfinger",
+            "path": "./templates/webfinger.json",
+            "mime": "application/jrd+json",
+            "route": "/.well-known/webfinger",
+            "globals": [
+                "icon",
+                "creator_handle"
+            ],
+            "TODO": "handle the WebFinger query string params. currently it always returns the site creator, and if there are comment-users it should probably display them as well."
         }
     ]
 }

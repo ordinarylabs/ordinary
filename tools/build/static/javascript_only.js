@@ -81,9 +81,11 @@ export async function getAccessB64() {
             // !! needs to log in
         }
 
+        const refresh_token_bytes = new Uint8Array(JSON.parse(refresh_token));
+
         const access_res = await fetch('/access_get', {
-            method: 'POST',
-            body: refresh_token,
+            method: 'PUT',
+            body: refresh_token_bytes,
         });
 
         const token = await access_res.text();

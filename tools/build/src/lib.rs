@@ -186,9 +186,13 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 let mut server_askama_file = File::create(server_askama)?;
                 server_askama_file.write_all(
                     r#"# generated
-    [general]
-    dirs = ["../../templates"]
-    "#
+[general]
+dirs = ["../../templates"]
+
+[[escaper]]
+path = "askama::filters::Text"
+extensions = ["js", "json"]
+"#
                     .as_bytes(),
                 )?;
 
@@ -241,6 +245,10 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         r#"# generated
 [general]
 dirs = ["../templates"]
+
+[[escaper]]
+path = "askama::filters::Text"
+extensions = ["js", "json"]
 "#
         .as_bytes(),
     )?;
