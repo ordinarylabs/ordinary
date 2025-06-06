@@ -56,9 +56,9 @@
         <article>
             {{ content.post.body | markdown | safe }}
         </article>
-        <!-- todo: display comments section as iframe and have the comment
-             todo: form, refresh the whole section with its response. -->
-        <form action="/make_comment" method="post" id="comment-form">
+        <iframe src="/posts/{{ content.post.uuid | uuid_str }}/comments" name="comments" title="Comments Section">
+        </iframe>
+        <form action="/make_comment" method="post" id="comment-form" target="comments">
             <input hidden disabled id="post-uuid" type="text" name="uuid" value="{{ content.post.uuid | uuid_str }}">
             <textarea form="comment-form" id="comment-body" name="body" placeholder="Comment..."></textarea>
             <input type="submit" value="Submit">

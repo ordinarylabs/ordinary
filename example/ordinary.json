@@ -489,7 +489,7 @@
                     "Form": {
                         "route": "/make_comment",
                         "method": "POST",
-                        "redirect": "/comments/{returns}"
+                        "redirect": "posts/{uuid}/comments"
                     }
                 },
                 {
@@ -506,7 +506,12 @@
                         {
                             "idx": 0,
                             "name": "uuid",
-                            "kind": "Uuid"
+                            "kind": "Uuid",
+                            "bind": {
+                                "Segment": {
+                                    "name": "uuid"
+                                }
+                            }
                         },
                         {
                             "idx": 1,
