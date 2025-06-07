@@ -168,6 +168,15 @@
                         source: `auth-register`,
                         animated: true,
                     });
+                } else if (typeof trigger != "string" && trigger.Content) {
+                    const content = contentByName[trigger.Content.name];
+
+                    edges.push({
+                        id: `action-${action.idx}-content-${content.idx}`,
+                        source: `content-${content.idx}`,
+                        target: `action-${action.idx}`,
+                        animated: true,
+                    });
                 }
             });
 

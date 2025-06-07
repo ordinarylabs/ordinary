@@ -593,6 +593,13 @@ pub enum HttpMethod {
     DELETE,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum ActionTriggerModelOps {
+    Insert,
+    Update,
+    Delete,
+}
+
 /// Action trigger options.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ActionTrigger {
@@ -625,15 +632,14 @@ pub enum ActionTrigger {
     Login,
     /// Registration event from Auth
     Registration,
+    /// For when content updates
+    Content { name: String },
     /// Run on model creation, with the created
     /// item as argument.
-    ModelCreate { name: String },
-    /// Run on model update with the before/after
-    /// items as arguments.
-    ModelUpdate { name: String },
-    /// Run on model deletion with the deleted item
-    /// as an argument.
-    ModelDelete { name: String },
+    Model {
+        name: String,
+        op: ActionAccessModelOps,
+    },
     /// Have the action triggered on a regular cadence.
     Job { expression: String },
 }

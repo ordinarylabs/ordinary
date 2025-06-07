@@ -60,21 +60,14 @@ fn struct_to_vec_push(parent_name: String, name: String, mut fields: Vec<Field>)
 
 fn flex_to_struct_fill(name: String, fields: Vec<Field>) -> String {
     let mut struct_fill = String::new();
-    // let mut nested_structs = vec![];
 
     for field in fields {
-        let (type_name, nested_struct) = field.kind.to_stringified_type(&name);
+        let (_, nested_struct) = field.kind.to_stringified_type(&name);
 
         if let Some((nested_name, nested_fields)) = nested_struct {
-            // let (nested_struct_fill, double_nested_fills) =
-            //     fields_to_struct(nested_name.clone(), nested_fields);
-            // nested_structs.push(nested_struct_fill);
+            let filled_struct = flex_to_struct_fill(nested_name.clone(), nested_fields);
 
-            // for double_nest in double_nested_fills {
-            //     nested_structs.push(double_nest);
-            // }
-
-            // struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, nested_name)
+            struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct)
         } else {
             let accessor = field.kind.to_flexbuffer_accessor().unwrap();
             struct_fill = format!(
@@ -284,15 +277,14 @@ pub fn generate_action_bindings(
             }
             ActionTrigger::Grpc => {}
 
-            // todo: these should probably be nested
-            // todo: as Model::Create etc.
-            ActionTrigger::ModelCreate { name } => {
+            ActionTrigger::Content { name } => {
+                //
+            }
+            ActionTrigger::Model { name, op } => {
                 // validate the input type is object
                 // and that its fields overlap and can
                 // be mapped to from the source model.
             }
-            ActionTrigger::ModelDelete { name } => {}
-            ActionTrigger::ModelUpdate { name } => {}
         }
     }
 

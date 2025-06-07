@@ -485,6 +485,7 @@
                 }
             ],
             "triggered_by": [
+                "Ordinary",
                 {
                     "Form": {
                         "route": "/make_comment",
@@ -522,6 +523,68 @@
                 }
             },
             "returns": "Uuid"
+        },
+        {
+            "idx": 2,
+            "name": "broadcast_post",
+            "lang": "Rust",
+            "dir_path": "./actions/broadcast_post",
+            "access": [],
+            "triggered_by": [
+                {
+                    "Content": {
+                        "name": "post"
+                    }
+                }
+            ],
+            "accepts": {
+                "Object": {
+                    "name": "params",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "prev",
+                            "kind": {
+                                "List": {
+                                    "kind": {
+                                        "Object": {
+                                            "name": "prev_post",
+                                            "fields": [
+                                                {
+                                                    "idx": 0,
+                                                    "name": "slug",
+                                                    "kind": "String"
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "idx": 1,
+                            "name": "next",
+                            "kind": {
+                                "List": {
+                                    "kind": {
+                                        "Object": {
+                                            "name": "next_post",
+                                            "fields": [
+                                                {
+                                                    "idx": 0,
+                                                    "name": "slug",
+                                                    "kind": "String"
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            "returns": "Void"
         }
     ],
     "templates": [

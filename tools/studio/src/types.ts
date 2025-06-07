@@ -143,9 +143,11 @@ type ActionPermission =
 type HttpMethod = 'PUT' | 'POST' | 'GET' | 'DELETE';
 
 type ActionTrigger =
+    | 'Ordinary'
     | 'Registration'
-    | { Rest: { route: string, method: HttpMethod }, Form: null }
-    | { Form: { route: string, method: HttpMethod, redirect?: string }, Rest: null };
+    | { Rest: { route: string, method: HttpMethod }, Form: null, Content: null }
+    | { Form: { route: string, method: HttpMethod, redirect?: string }, Rest: null, Content: null }
+    | { Content: { name: string }, Rest: null, Form: null };
 
 export interface ActionConfig {
     idx: number,
