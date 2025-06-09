@@ -17,7 +17,7 @@ pub async fn render(
         None => None,
     };
 
-    if let Some(idx) = state.route_map.get(matched_path.as_str()) {
+    if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
         if let Some(template) = state.templates.get(*idx) {
             match template.render(
                 req.uri().path().into(),

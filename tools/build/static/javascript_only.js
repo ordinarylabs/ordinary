@@ -67,14 +67,16 @@ export async function login(
 }
 
 export async function getAccessB64() {
-    const token = getAccess();
+    const token = await getAccess();
 
-    const base64Token = await new Promise(async (resolve) => {
+    console.log(typeof token);
+
+    const base64Token = (await new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
 
         reader.readAsDataURL(new Blob([token]));
-    }).split('base64,')[1];
+    })).split('base64,')[1];
 
     return base64Token;
 }

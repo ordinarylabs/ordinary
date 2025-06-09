@@ -50,7 +50,8 @@ struct AppState {
     storage: Arc<Storage>,
     templates: Vec<Template>,
     actions: Arc<Vec<Action>>,
-    route_map: BTreeMap<String, usize>,
+    template_route_map: BTreeMap<String, usize>,
+    action_route_map: BTreeMap<String, usize>,
     registration_actions: Vec<u8>,
 
     error_template_idx: Option<u8>,
@@ -129,7 +130,8 @@ impl App {
 
         let mut actions = vec![];
         let mut templates = vec![];
-        let mut route_map = BTreeMap::new();
+        let mut template_route_map = BTreeMap::new();
+        let mut action_route_map = BTreeMap::new();
 
         let mut model_map = BTreeMap::new();
         let mut content_map = BTreeMap::new();
@@ -155,9 +157,21 @@ impl App {
                 }
 
                 for trigger in &action_config.triggered_by {
-                    if let ActionTrigger::Registration = trigger {
-                        registration_actions.push(action_config.idx);
-                        break;
+                    match trigger {
+                        ActionTrigger::Registration => {
+                            registration_actions.push(action_config.idx);
+                        }
+                        ActionTrigger::Rest { route, method: _ } => {
+                            action_route_map.insert(route.clone(), action_config.idx as usize);
+                        }
+                        ActionTrigger::Form {
+                            route,
+                            method: _,
+                            redirect: _,
+                        } => {
+                            action_route_map.insert(route.clone(), action_config.idx as usize);
+                        }
+                        _ => {}
                     }
                 }
 
@@ -196,7 +210,8 @@ impl App {
                     println!("gap in template indexes");
                 }
 
-                route_map.insert(template_config.route.clone(), template_config.idx as usize);
+                template_route_map
+                    .insert(template_config.route.clone(), template_config.idx as usize);
 
                 let src = match storage.get_artifact(template_config.idx, ArtifactKind::Template) {
                     Ok(val) => Some(val),
@@ -250,7 +265,8 @@ impl App {
                 monitor,
                 storage,
                 templates,
-                route_map,
+                template_route_map,
+                action_route_map,
                 registration_actions,
                 actions: Arc::new(actions),
                 error_template_idx,
