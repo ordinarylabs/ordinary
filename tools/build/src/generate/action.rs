@@ -8,11 +8,6 @@ use configinator::{
 use heck::ToPascalCase;
 use notatype::{Field, Kind};
 
-const APPEND_WASM_JS: &'static str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/append_wasm.js"
-));
-
 const BINDINGS: &'static str = r#"
 /// generated
 
@@ -67,6 +62,7 @@ fn flex_to_struct_fill(name: String, fields: Vec<Field>) -> String {
         if let Some((nested_name, nested_fields)) = nested_struct {
             let filled_struct = flex_to_struct_fill(nested_name.clone(), nested_fields);
 
+            // todo: handle lists
             struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct)
         } else {
             let accessor = field.kind.to_flexbuffer_accessor().unwrap();
@@ -502,11 +498,4 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
     }
 
     generated_file
-}
-
-pub fn generate_action_callers(configs: Vec<ActionConfig>) -> String {
-    // todo: generate all the forms/functions
-    let js = APPEND_WASM_JS.to_string();
-
-    return js;
 }

@@ -18,10 +18,10 @@ pub enum TokenAlgorithm {
 pub struct RefreshTokenConfig {
     /// Algorithm used for verifying the token.
     pub algorithm: TokenAlgorithm,
-    /// How long a token should be valid for.
-    pub lifetime: u64,
-    /// How frequently the key is rotated
-    pub rotation: u64,
+    /// How long a token should be valid for (seconds).
+    pub lifetime: u32,
+    /// How frequently the key is rotated (seconds).
+    pub rotation: u32,
 }
 
 /// Configuration for access tokens.
@@ -29,10 +29,10 @@ pub struct RefreshTokenConfig {
 pub struct AccessTokenConfig {
     /// Algorithm used for verifying the token.
     pub algorithm: TokenAlgorithm,
-    /// How long a token should be valid for.
-    pub lifetime: u64,
-    /// How frequently the key is rotated
-    pub rotation: u64,
+    /// How long a token should be valid for (seconds).
+    pub lifetime: u32,
+    /// How frequently the key is rotated (seconds).
+    pub rotation: u32,
     /// Token claims structuring.
     pub claims: Vec<Field>,
 }

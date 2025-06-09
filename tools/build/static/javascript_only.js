@@ -1,6 +1,4 @@
-export async function getFlags() {
-
-}
+import { getAccess } from '/assets/js/core.js';
 
 async function hash(
     app_name,
@@ -68,37 +66,15 @@ export async function login(
     return refresh_token;
 }
 
-export async function getAccess() {
-    // todo: access tokens should be stored per-subdomain.
-    const access_token = localStorage.getItem('ORDINARY_ACCESS_TOKEN');
+export async function getAccessB64() {
+    const token = getAccess();
 
-    if (!access_token) {
-        const refresh_token = localStorage.getItem('ORDINARY_REFRESH_TOKEN');
+    const base64Token = await new Promise(async (resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
 
-        // todo: check for expiration
+        reader.readAsDataURL(new Blob([token]));
+    }).split('base64,')[1];
 
-        if (!refresh_token) {
-            // !! needs to log in
-        }
-
-        const refresh_token_bytes = new Uint8Array(JSON.parse(refresh_token));
-
-        const access_res = await fetch('/access_get', {
-            method: 'PUT',
-            body: refresh_token_bytes,
-        });
-
-        const token = await access_res.text();
-        localStorage.setItem('ORDINARY_ACCESS_TOKEN', token);
-
-        return token;
-    } else {
-        // todo: check access token for expiration
-
-        return access_token;
-    }
-}
-
-export async function invokeAction() {
-
+    return base64Token;
 }

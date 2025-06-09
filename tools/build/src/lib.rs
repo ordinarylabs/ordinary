@@ -1,4 +1,10 @@
-use std::{collections::BTreeMap, env::set_current_dir, fs::File, io::Write, path::Path};
+use std::{
+    collections::BTreeMap,
+    env::set_current_dir,
+    fs::{File, create_dir, create_dir_all},
+    io::Write,
+    path::Path,
+};
 
 // use serde::Serialize;
 
@@ -26,6 +32,20 @@ const BASE_ACTION_TOML: &'static str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ServerAction.toml"
 ));
+
+// js
+
+const APPEND_WASM_JS: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/append_wasm.js"
+));
+
+const JS_ONLY_JS: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/javascript_only.js"
+));
+
+const CORE_JS: &'static str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
 pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     let start_dir = std::env::current_dir()?;
@@ -279,20 +299,22 @@ extensions = ["js", "json"]
     } else {
         std::env::set_current_dir(&project_dir)?;
 
+        create_dir("./.ordinary/gen/client/js")?;
+
+        let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
+        core_js_file.write_all(CORE_JS.as_bytes())?;
+
         let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
 
-        let append_js = if let Some(actions) = config.actions {
-            crate::generate::action::generate_action_callers(actions.clone())
-        } else {
-            crate::generate::action::generate_action_callers(vec![])
-        };
-
-        if !client_js.contains(&append_js) {
-            let final_js = format!("{}\n{}", client_js, append_js);
+        if !client_js.contains(&APPEND_WASM_JS) {
+            let final_js = format!("{}\n{}", client_js, APPEND_WASM_JS);
 
             let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
             client_js_file.write_all(final_js.as_bytes())?;
         }
+
+        let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
+        js_only_client.write_all(JS_ONLY_JS.as_bytes())?;
     }
 
     set_current_dir(start_dir)?;

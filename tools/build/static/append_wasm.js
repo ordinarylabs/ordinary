@@ -1,6 +1,4 @@
-export async function getFlags() {
-
-}
+import { getAccess } from '/assets/js/core.js';
 
 // todo: send this down to the WASM
 async function hash(
@@ -84,39 +82,10 @@ export async function login(
     return refresh_token;
 }
 
-export async function getAccess() {
-    // todo: access tokens should be stored per-subdomain
-    const access_token = localStorage.getItem('ORDINARY_ACCESS_TOKEN');
+export async function invoke(action, payload) {
+    const token = await getAccess();
 
-    if (!access_token) {
-        const refresh_token = localStorage.getItem('ORDINARY_REFRESH_TOKEN');
-
-        // todo: check refresh token for expiration
-
-        if (!refresh_token) {
-            // !! needs to log in
-        }
-
-        const refresh_token_bytes = new Uint8Array(JSON.parse(refresh_token));
-        const get_req = access_get_req(refresh_token_bytes);
-
-        const access_res = await fetch('/access_get', {
-            method: 'PUT',
-            body: get_req,
-        });
-
-        const token = await access_res.bytes();
-        localStorage.setItem('ORDINARY_ACCESS_TOKEN', JSON.stringify([...token]));
-
-        return token;
-    } else {
-        // todo: check access token for expiration
-
-        return new Uint8Array(JSON.parse(access_token));
-    }
-}
-
-
-export async function invokeAction() {
+    // pipe it through the WASM module which will convert JSON to flexbuffers, and push the
+    // token onto the front of the binary payload.
 
 }

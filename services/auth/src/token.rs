@@ -11,15 +11,15 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 
 pub fn generate_signed(
     claims: &[u8],
-    from_now_secs: u64,
+    from_now_secs: u32,
     secret_key: [u8; 32],
 ) -> Result<Bytes, Box<dyn Error>> {
-    match SystemTime::now().checked_add(Duration::from_secs(from_now_secs)) {
+    match SystemTime::now().checked_add(Duration::from_secs(from_now_secs as u64)) {
         Some(future_time) => {
             let exp_as_bytes = (future_time
                 .duration_since(SystemTime::UNIX_EPOCH)?
-                .as_secs())
-            .to_be_bytes();
+                .as_secs() as u32)
+                .to_be_bytes();
 
             let singing_key: SigningKey = ed25519_dalek::SigningKey::from_bytes(&secret_key);
 
@@ -46,44 +46,52 @@ pub fn verify_signed<'a>(
     token: &'a [u8],
     public_key: [u8; 32],
 ) -> Result<&'a [u8], Box<dyn Error>> {
-    let exp_as_bytes: [u8; 8] = token[0..8].try_into()?;
-    let exp = u64::from_be_bytes(exp_as_bytes);
+    let (exp, exp_as_bytes) = if token.len() > 4 {
+        let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
+        (u32::from_be_bytes(exp_as_bytes), exp_as_bytes)
+    } else {
+        return Err("no exp on token".into());
+    };
 
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs();
+        .as_secs() as u32;
 
     if exp < now {
         return Err("token is expired".into());
     }
 
-    let claims: &'a [u8] = &token[8 + 64..];
+    if token.len() >= 4 + 64 {
+        let claims: &'a [u8] = &token[4 + 64..];
 
-    let mut buf = BytesMut::new();
+        let mut buf = BytesMut::new();
 
-    buf.put(&exp_as_bytes[..]);
-    buf.put(&claims[..]);
+        buf.put(&exp_as_bytes[..]);
+        buf.put(&claims[..]);
 
-    let signature_bytes: [u8; 64] = token[8..8 + 64].try_into()?;
-    let signature = Signature::from_bytes(&signature_bytes);
-    let verifying_key = VerifyingKey::from_bytes(&public_key)?;
+        let signature_bytes: [u8; 64] = token[4..4 + 64].try_into()?;
+        let signature = Signature::from_bytes(&signature_bytes);
+        let verifying_key = VerifyingKey::from_bytes(&public_key)?;
 
-    verifying_key.verify(&buf, &signature)?;
+        verifying_key.verify(&buf, &signature)?;
 
-    Ok(claims)
+        Ok(claims)
+    } else {
+        return Err("no signature for token".into());
+    }
 }
 
 #[inline(always)]
 pub fn generate_hmac(
     claims: &[u8],
-    from_now_secs: u64,
+    from_now_secs: u32,
     key: [u8; 32],
 ) -> Result<Bytes, Box<dyn std::error::Error>> {
-    match SystemTime::now().checked_add(Duration::from_secs(from_now_secs)) {
+    match SystemTime::now().checked_add(Duration::from_secs(from_now_secs as u64)) {
         Some(future_time) => {
-            let exp_as_bytes = future_time
+            let exp_as_bytes = (future_time
                 .duration_since(SystemTime::UNIX_EPOCH)?
-                .as_secs()
+                .as_secs() as u32)
                 .to_be_bytes();
 
             let hmac = blake2::Blake2sMac256::new_from_slice(&key[..])?
@@ -108,30 +116,38 @@ pub fn verify_hmac<'a>(
     token: &'a [u8],
     key: [u8; 32],
 ) -> Result<&'a [u8], Box<dyn std::error::Error>> {
-    let exp_as_bytes: [u8; 8] = token[0..8].try_into()?;
-    let exp = u64::from_be_bytes(exp_as_bytes);
+    let (exp, exp_as_bytes) = if token.len() > 4 {
+        let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
+        (u32::from_be_bytes(exp_as_bytes), exp_as_bytes)
+    } else {
+        return Err("no exp on token".into());
+    };
 
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs();
+        .as_secs() as u32;
 
     if exp < now {
         return Err("token is expired".into());
     }
 
-    let claims: &'a [u8] = &token[8 + 32..];
+    if token.len() >= 4 + 32 {
+        let claims: &'a [u8] = &token[4 + 32..];
 
-    let comp = blake2::Blake2sMac256::new_from_slice(&key)?
-        .chain_update(&exp_as_bytes)
-        .chain_update(&claims)
-        .finalize_fixed();
+        let comp = blake2::Blake2sMac256::new_from_slice(&key)?
+            .chain_update(&exp_as_bytes)
+            .chain_update(&claims)
+            .finalize_fixed();
 
-    let hmac = GenericArray::<u8, typenum::U32>::from_slice(&token[8..8 + 32]);
+        let hmac = GenericArray::<u8, typenum::U32>::from_slice(&token[4..4 + 32]);
 
-    if &comp == hmac {
-        Ok(claims)
+        if &comp == hmac {
+            Ok(claims)
+        } else {
+            return Err("invalid token".into());
+        }
     } else {
-        return Err("invalid token".into());
+        return Err("no token hmac".into());
     }
 }
 

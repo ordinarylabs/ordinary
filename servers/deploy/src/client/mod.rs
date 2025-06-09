@@ -256,12 +256,37 @@ impl AdminClient {
         access_token: &Vec<u8>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         println!("starting 'write_frontend_assets'...");
+        let core_js = std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?;
+        let js_client_js =
+            std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?;
         let client_js =
             std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
         let client_wasm =
             std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"))?;
 
         let client = reqwest::Client::new();
+
+        println!("writing js/core.js to assets...");
+        client
+            .put(format!("{domain}/assets_write/{}/js/core.js", app_domain))
+            .body(core_js)
+            .header("authorization", b64.encode(access_token))
+            .send()
+            .await?
+            .bytes()
+            .await?;
+        println!("js/core.js written to assets.");
+
+        println!("writing js/client.js to assets...");
+        client
+            .put(format!("{domain}/assets_write/{}/js/client.js", app_domain))
+            .body(js_client_js)
+            .header("authorization", b64.encode(access_token))
+            .send()
+            .await?
+            .bytes()
+            .await?;
+        println!("js/client.js written to assets.");
 
         println!("writing wasm/client.js to assets...");
         client
