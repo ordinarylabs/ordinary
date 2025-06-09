@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeMap,
     env::set_current_dir,
-    fs::{File, create_dir, create_dir_all},
+    fs::{File, create_dir_all},
     io::Write,
     path::Path,
 };
@@ -12,7 +12,7 @@ mod generate;
 
 use configinator::AppConfig;
 
-use crate::generate::action::{self, generate_action_bindings};
+use crate::generate::action::generate_action_bindings;
 
 const BASE_CLIENT: &'static str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -299,7 +299,7 @@ extensions = ["js", "json"]
     } else {
         std::env::set_current_dir(&project_dir)?;
 
-        create_dir("./.ordinary/gen/client/js")?;
+        create_dir_all("./.ordinary/gen/client/js")?;
 
         let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
         core_js_file.write_all(CORE_JS.as_bytes())?;

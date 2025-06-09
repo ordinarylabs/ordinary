@@ -17,8 +17,8 @@
     <meta property="og:site_name" content="{{ globals.site_name }}" />
 
     <script type="module" defer>
-        import { getFlags } from '/assets/js/core.js';
-        const flavor = getFlags('flavor');
+        import { getFlag } from '/assets/js/core.js';
+        const flavor = await getFlag('flavor');
 
         if (flavor != 'noscript') {
             const commentForm = document.getElementById('comment-form');

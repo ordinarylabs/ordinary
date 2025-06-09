@@ -1,5 +1,33 @@
-export async function getFlags() {
+export async function getFlag(flagName) {
+    const flag = localStorage.getItem(`ORDINARY_FLAG_${flagName.toUpperCase()}`);
 
+    if (!flag) {
+        const res = await fetch('/.ordinary/reflection');
+        const reflection = await res.json();
+
+        for (let i = 0; i < reflection.flags.length; i += 1) {
+            const flag = reflection.flags[i];
+
+            if (flag.name == flagName) {
+                const select = Math.floor(Math.random() * 101);
+
+                let acc = 0;
+
+                for (let j = 0; j < flag.options.length; j += 1) {
+                    const option = flag.options[j];
+
+                    acc += option.percentage;
+
+                    if (acc >= select) {
+                        localStorage.setItem(`ORDINARY_FLAG_${flagName.toUpperCase()}`, option.name);
+                        return option.name;
+                    }
+                }
+            }
+        };
+    }
+
+    return flag;
 }
 
 async function refetchAccess() {
