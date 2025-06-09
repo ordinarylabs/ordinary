@@ -459,7 +459,6 @@ impl App {
 
                         match err_template.render(
                             "/404".into(),
-                            HeaderMap::new(),
                             None,
                             Some(("Not found".into(), 404)),
                             None,

@@ -124,8 +124,6 @@ pub async fn form(
                             }
                         }
 
-                        let headers = HeaderMap::new();
-
                         match AuthClient::decrypt_totp_mfa_qr(
                             res,
                             private_key,
@@ -139,7 +137,6 @@ pub async fn form(
                                             Ok(username) => {
                                                 match template.render(
                                                     "/totp".into(),
-                                                    headers,
                                                     None,
                                                     None,
                                                     Some((qr_code.clone(), username.to_string())),

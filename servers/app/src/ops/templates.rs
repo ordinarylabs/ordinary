@@ -6,6 +6,8 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use reqwest::header::CONTENT_TYPE;
 
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+
 #[axum::debug_handler]
 pub async fn render(
     State(state): State<Arc<crate::AppState>>,
@@ -19,13 +21,7 @@ pub async fn render(
 
     if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
         if let Some(template) = state.templates.get(*idx) {
-            match template.render(
-                req.uri().path().into(),
-                req.headers().clone(),
-                params.clone(),
-                None,
-                None,
-            ) {
+            match template.render(req.uri().path().into(), params.clone(), None, None) {
                 Ok((mime, res)) => return (StatusCode::OK, [(CONTENT_TYPE, mime)], res),
                 Err(err) => println!("{err}"),
             }
@@ -38,7 +34,6 @@ pub async fn render(
         if let Some(err_template) = state.templates.get(idx as usize) {
             match err_template.render(
                 "/error".into(),
-                req.headers().clone(),
                 params,
                 Some(("no template for this route".into(), 404)),
                 None,
@@ -62,16 +57,30 @@ pub async fn query(
     Path((idx, path)): Path<(u8, String)>,
     req: Request,
 ) -> impl IntoResponse {
-    let params = match req.uri().query() {
-        Some(p) => Some(p.to_string()),
-        None => None,
-    };
-
     // !! verify token, then fire off the integrations as a first step out here,
     // !! and join them after the query.
 
     if let Some(template) = state.templates.get(idx as usize) {
-        match template.query(path, req.headers().clone(), params, None, None) {
+        if let Some(check) = &template.config.check {
+            // todo: always check cookies, then auth header
+
+            if let Some(val) = req.headers().get("authorization") {
+                if let Ok(str_val) = val.to_str() {
+                    if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
+                        if let Ok(token) = b64.decode(b64_token) {
+                            println!("token: {:?}", token);
+                        }
+                    }
+                }
+            };
+        }
+
+        let params = match req.uri().query() {
+            Some(p) => Some(p.to_string()),
+            None => None,
+        };
+
+        match template.query(path, params, None, None) {
             Ok(res) => return (StatusCode::OK, res),
             Err(err) => {
                 println!("{err}")

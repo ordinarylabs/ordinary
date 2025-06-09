@@ -1,4 +1,3 @@
-use axum::http::HeaderMap;
 use bytes::Bytes;
 use cbwaw::Auth;
 use configinator::{
@@ -22,8 +21,6 @@ use wasmtime::{
 };
 
 pub use wasmtime::Engine;
-
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
 fn read_wasm_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, len: i32) -> Option<Vec<u8>> {
     let mem = match caller.get_export("memory") {
@@ -454,31 +451,12 @@ impl Template {
     pub fn query(
         &self,
         path: String,
-        headers: HeaderMap,
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
         // svg qr_code and username
         totp: Option<(String, String)>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(check) = &self.config.check {
-            // todo: always check cookies, then auth header
-
-            let token = match headers.get("authorization") {
-                Some(hv) => match hv.to_str() {
-                    Ok(s) => {
-                        let token = b64.decode(&s)?;
-                        Some(token)
-                    }
-                    Err(err) => {
-                        println!("{err}");
-                        None
-                    }
-                },
-                None => None,
-            };
-        }
-
         let mut builder = flexbuffers::Builder::default();
         let mut vec_builder = builder.start_vector();
 
@@ -620,14 +598,13 @@ impl Template {
     pub fn render(
         &self,
         path: String,
-        headers: HeaderMap,
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
         // svg qr_code and username
         totp: Option<(String, String)>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
-        let result = self.query(path, headers, params, error, totp)?;
+        let result = self.query(path, params, error, totp)?;
         let rendered = self.wasm(&result.to_vec())?;
 
         Ok((self.config.mime.clone(), rendered))

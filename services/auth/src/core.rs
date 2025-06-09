@@ -388,8 +388,6 @@ impl Auth {
         // use the username to write this to the claims
         let txn = WriteTransaction::new(self.env.clone())?;
         {
-            claims_builder.view();
-
             let mut access = txn.access();
             let user_record: &[u8] = access.get(&self.user_db.clone(), &username[..])?;
             let mut user_record = user_record.to_vec();
@@ -407,6 +405,8 @@ impl Auth {
                 put::Flags::empty(),
             )?;
         }
+
+        txn.commit()?;
 
         Ok(())
     }
