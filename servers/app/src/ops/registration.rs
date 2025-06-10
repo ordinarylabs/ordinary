@@ -37,9 +37,7 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 
                 for action in &state.registration_actions {
                     if let Some(action) = state.actions.get(*action as usize) {
-                        if let Err(err) =
-                            action.invoke(Bytes::copy_from_slice(builder.view()), &state.actions)
-                        {
+                        if let Err(err) = action.invoke(builder.view(), &state.actions) {
                             println!("{err}");
                         }
                     }
@@ -114,10 +112,8 @@ pub async fn form(
 
                             for action in &state.registration_actions {
                                 if let Some(action) = state.actions.get(*action as usize) {
-                                    if let Err(err) = action.invoke(
-                                        Bytes::copy_from_slice(builder.view()),
-                                        &state.actions,
-                                    ) {
+                                    if let Err(err) = action.invoke(builder.view(), &state.actions)
+                                    {
                                         println!("{err}");
                                     }
                                 }
@@ -220,10 +216,9 @@ pub async fn hash_only(
 
                                 for action in &state.registration_actions {
                                     if let Some(action) = state.actions.get(*action as usize) {
-                                        if let Err(err) = action.invoke(
-                                            Bytes::copy_from_slice(builder.view()),
-                                            &state.actions,
-                                        ) {
+                                        if let Err(err) =
+                                            action.invoke(builder.view(), &state.actions)
+                                        {
                                             println!("{err}");
                                         }
                                     }

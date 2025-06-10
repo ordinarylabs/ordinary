@@ -1,9 +1,10 @@
-use std::str::FromStr;
+use std::{collections::BTreeMap, str::FromStr};
 
 use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
+use uuid::Uuid;
 
 /// Struct representation of a field in the `content.json`
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -604,4 +605,83 @@ pub fn json_to_flexbuffer_vec(
     }
 
     Ok(())
+}
+
+pub fn flexbuffer_reader_to_json(
+    kind: &Kind,
+    val: flexbuffers::Reader<&[u8]>,
+) -> serde_json::Value {
+    match kind {
+        Kind::Void => Value::Null,
+        Kind::Bool => Value::Bool(val.as_bool()),
+        Kind::U8 => Value::Number(val.as_u8().into()),
+        Kind::I8 => Value::Number(val.as_i8().into()),
+        Kind::U16 => Value::Number(val.as_u16().into()),
+        Kind::I16 => Value::Number(val.as_i16().into()),
+        Kind::U32 => Value::Number(val.as_u32().into()),
+        Kind::I32 => Value::Number(val.as_i32().into()),
+        Kind::U64 => Value::Number(val.as_u64().into()),
+        Kind::I64 => Value::Number(val.as_i64().into()),
+        Kind::Timestamp { unit } => match unit {
+            TimeUnit::Seconds => Value::Number(val.as_i64().into()),
+        },
+        Kind::F32 => Value::Number(serde_json::Number::from_f64(val.as_f32() as f64).unwrap()),
+        Kind::F64 => Value::Number(serde_json::Number::from_f64(val.as_f64()).unwrap()),
+        Kind::Uuid => Value::String(
+            Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
+                let pos = acc[15];
+
+                if pos != 15 {
+                    acc[pos as usize] = v.as_u8();
+                    acc[15] += 1
+                } else {
+                    acc[15] = v.as_u8();
+                }
+
+                acc
+            }))
+            .to_string(),
+        ),
+        Kind::Blob => Value::Array(
+            val.as_vector()
+                .iter()
+                .map(|v| Value::Number(v.as_u8().into()))
+                .collect(),
+        ),
+        Kind::String => Value::String(val.as_str().into()),
+        Kind::Enum { name: _, opts } => {
+            let opt_idx = val.as_u8();
+
+            for opt in opts {
+                if opt.idx == opt_idx {
+                    return Value::String(opt.name.clone());
+                }
+            }
+
+            Value::Null
+        }
+        Kind::List { kind } => Value::Array(
+            val.as_vector()
+                .iter()
+                .map(|v| flexbuffer_reader_to_json(kind, v))
+                .collect(),
+        ),
+        Kind::Object { name: _, fields } => {
+            let mut fields = fields.clone();
+            fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+            let mut map = serde_json::Map::new();
+
+            for (i, v) in val.as_vector().iter().enumerate() {
+                if let Some(field) = fields.get(i) {
+                    map.insert(
+                        field.name.clone(),
+                        flexbuffer_reader_to_json(&field.kind, v),
+                    );
+                }
+            }
+
+            Value::Object(map)
+        }
+    }
 }

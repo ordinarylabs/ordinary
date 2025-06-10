@@ -251,22 +251,8 @@ impl Action {
         Ok(())
     }
 
-    pub fn invoke(&self, args: Bytes, actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
-        let mut builder = flexbuffers::Builder::default();
-        let mut vec_builder = builder.start_vector();
-
-        let args_root = flexbuffers::Reader::get_root(&args[..])?;
-
-        self.config
-            .accepts
-            .copy_to(args_root.as_vector().idx(0), &mut vec_builder);
-
-        // todo: push claims to vec too
-        // AUTH TOKEN FIELDS .copy_to(args_root.as_vector().idx(1), &mut vec_builder);
-
-        vec_builder.end_vector();
-
-        self.wasm(builder.view(), actions)
+    pub fn invoke(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
+        self.wasm(args, actions)
     }
 
     pub fn wasm(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
@@ -343,6 +329,43 @@ impl Action {
                                 Err(err) => println!("{err}"),
                             }
                         }
+                    }
+
+                    0
+                },
+            )?;
+        }
+
+        if self.has_content_defs {
+            let storage = self.storage.clone();
+            let allowed_content_defs = self.allowed_content_defs.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_content_get_object",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        //     storage.get_content_object(def_idx, field_idx, field_value);
+
+                        //     if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                        //         return res;
+                        //     }
+                    }
+
+                    0
+                },
+            )?;
+
+            linker.func_wrap(
+                "env",
+                "host_content_get_objects",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        //     storage.get_content_objects(def_idx);
+
+                        //     if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                        //         return res;
+                        //     }
                     }
 
                     0
@@ -655,21 +678,20 @@ impl Action {
                 "host_action",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        let idx = payload[0];
-
-                        if allowed_actions.contains(&idx) {
-                            if let Some(action) = actions.get(idx as usize) {
-                                let args = Bytes::copy_from_slice(&payload[1..]);
-                                if let Ok(val) = action.invoke(args, &actions) {
-                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                        return res;
+                        if let Some(idx) = payload.get(0) {
+                            if allowed_actions.contains(&idx) {
+                                if let Some(action) = actions.get(*idx as usize) {
+                                    if let Ok(val) = action.invoke(&payload[1..], &actions) {
+                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                            return res;
+                                        }
                                     }
+                                } else {
+                                    println!("action does not exist at index {}", &idx);
                                 }
                             } else {
-                                println!("action does not exist at index {}", &idx);
+                                println!("attempted to access action not in perms");
                             }
-                        } else {
-                            println!("attempted to access action not in perms");
                         }
                     }
 

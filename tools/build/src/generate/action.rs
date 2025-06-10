@@ -67,8 +67,8 @@ fn flex_to_struct_fill(name: String, fields: Vec<Field>) -> String {
         } else {
             let accessor = field.kind.to_flexbuffer_accessor().unwrap();
             struct_fill = format!(
-                "{}  {}: args{}.into(),\n",
-                struct_fill, field.name, accessor
+                "{}  {}: args.as_vector().idx({}){}.into(),\n",
+                struct_fill, field.name, field.idx, accessor
             )
         }
     }
