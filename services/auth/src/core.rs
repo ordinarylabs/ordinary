@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::SystemTime};
 
 use bytes::Bytes;
 use chacha20poly1305::{
@@ -22,6 +22,20 @@ pub use rand::rngs::OsRng;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::DefaultCipherSuite;
+
+enum KeyAlg {
+    Ed25519Pair,
+    Blake2SMac256,
+}
+
+impl KeyAlg {
+    fn as_byte(&self) -> u8 {
+        match self {
+            Self::Ed25519Pair => 0,
+            Self::Blake2SMac256 => 1,
+        }
+    }
+}
 
 pub struct Auth {
     domain: String,
@@ -67,6 +81,12 @@ impl Auth {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        let key_db = Arc::new(Database::open(
+            env.clone(),
+            Some("key"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
         let mut config = match config {
             Some(config) => config,
             None => AuthConfig {
@@ -96,23 +116,134 @@ impl Auth {
 
         config.access_token.claims.sort_by(|a, b| a.idx.cmp(&b.idx));
 
-        // todo: add a key db
-        // ?? check the key db if no keys, create them
-        // !! keys should be stored per-algorithm, with their KID which is a UUIDv7
-        // !! which also serves as the timestamp used for rotation.
+        let txn = WriteTransaction::new(env.clone())?;
 
-        let mut rng = OsRng;
+        // todo: KDF the encryption key for auth usage
 
-        // todo: should generate random
-        let token_hmac_key = [0u8; 32];
+        // ?? token keys are pulled/created/refreshed on initialization.
+        // ?? to refresh tokens, the service will be restarted or the, auth
+        // ?? field will be refreshed from the in the parent server struct.
+        let (token_hmac_key, token_signing_key, token_verifying_key) = {
+            let mut access = txn.access();
+            let mut rng = OsRng;
 
-        let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
-        let verifying_key = signing_key.verifying_key();
+            let hmac_key =
+                match access.get::<[u8], [u8]>(&key_db, &[KeyAlg::Blake2SMac256.as_byte()]) {
+                    Ok(kid_key) => {
+                        let kid = uuid::Uuid::from_bytes(kid_key[0..16].try_into()?);
 
-        let token_signing_key = signing_key.to_bytes();
-        let token_verifying_key = verifying_key.to_bytes();
+                        if let Some(timestamp) = kid.get_timestamp() {
+                            if (timestamp.to_unix().0 + config.access_token.rotation as u64)
+                                < SystemTime::now()
+                                    .duration_since(SystemTime::UNIX_EPOCH)?
+                                    .as_secs()
+                            {
+                                let hmac_key: [u8; 32] =
+                                    XChaCha20Poly1305::generate_key(&mut rng).into();
 
-        // todo: manage key rotation
+                                let mut kid_key = uuid::Uuid::now_v7().as_bytes().to_vec();
+
+                                kid_key.extend_from_slice(&hmac_key[..]);
+
+                                // todo: encrypt keys with storage encryption key prior to insertion
+                                access.put(
+                                    &key_db,
+                                    &[KeyAlg::Blake2SMac256.as_byte()],
+                                    &kid_key,
+                                    put::Flags::empty(),
+                                )?;
+
+                                hmac_key
+                            } else {
+                                let hmac_key: [u8; 32] = kid_key[16..48].try_into()?;
+                                hmac_key
+                            }
+                        } else {
+                            return Err("unreachable".into());
+                        }
+                    }
+                    Err(_) => {
+                        let hmac_key: [u8; 32] = XChaCha20Poly1305::generate_key(&mut rng).into();
+
+                        let mut kid_key = uuid::Uuid::now_v7().as_bytes().to_vec();
+
+                        kid_key.extend_from_slice(&hmac_key[..]);
+
+                        // todo: encrypt keys with storage encryption key prior to insertion
+                        access.put(
+                            &key_db,
+                            &[KeyAlg::Blake2SMac256.as_byte()],
+                            &kid_key,
+                            put::Flags::empty(),
+                        )?;
+
+                        hmac_key
+                    }
+                };
+
+            let (signing_key, verifying_key) =
+                match access.get::<[u8], [u8]>(&key_db, &[KeyAlg::Ed25519Pair.as_byte()]) {
+                    Ok(kid_keys) => {
+                        let kid = uuid::Uuid::from_bytes(kid_keys[0..16].try_into()?);
+
+                        if let Some(timestamp) = kid.get_timestamp() {
+                            if (timestamp.to_unix().0 + config.refresh_token.rotation as u64)
+                                < SystemTime::now()
+                                    .duration_since(SystemTime::UNIX_EPOCH)?
+                                    .as_secs()
+                            {
+                                let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
+                                let verifying_key = signing_key.verifying_key();
+
+                                let mut kid_keys = uuid::Uuid::now_v7().as_bytes().to_vec();
+
+                                kid_keys.extend_from_slice(signing_key.as_bytes());
+                                kid_keys.extend_from_slice(verifying_key.as_bytes());
+
+                                // todo: encrypt keys with storage encryption key prior to insertion
+                                access.put(
+                                    &key_db,
+                                    &[KeyAlg::Ed25519Pair.as_byte()],
+                                    &kid_keys,
+                                    put::Flags::empty(),
+                                )?;
+
+                                (signing_key.to_bytes(), verifying_key.to_bytes())
+                            } else {
+                                let signing_key: [u8; 32] = kid_keys[16..48].try_into()?;
+                                let verifying_key: [u8; 32] = kid_keys[48..80].try_into()?;
+
+                                (signing_key, verifying_key)
+                            }
+                        } else {
+                            return Err("unreachable".into());
+                        }
+                    }
+                    Err(_) => {
+                        let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
+                        let verifying_key = signing_key.verifying_key();
+
+                        let mut kid_keys = uuid::Uuid::now_v7().as_bytes().to_vec();
+
+                        kid_keys.extend_from_slice(signing_key.as_bytes());
+                        kid_keys.extend_from_slice(verifying_key.as_bytes());
+
+                        // todo: encrypt keys with storage encryption key prior to insertion
+                        access.put(
+                            &key_db,
+                            &[KeyAlg::Ed25519Pair.as_byte()],
+                            &kid_keys,
+                            put::Flags::empty(),
+                        )?;
+
+                        (signing_key.to_bytes(), verifying_key.to_bytes())
+                    }
+                };
+
+            (hmac_key, signing_key, verifying_key)
+        };
+
+        txn.commit()?;
 
         Ok(Self {
             domain,
@@ -123,7 +254,6 @@ impl Auth {
             token_signing_key,
             token_verifying_key,
 
-            // todo: KDF the encryption key for auth usage
             storage_encryption_key,
 
             env,

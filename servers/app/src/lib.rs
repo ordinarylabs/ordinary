@@ -4,11 +4,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 
 use bytes::Bytes;
@@ -28,7 +27,6 @@ use stencilr::Template;
 use stewball::Storage;
 
 use stewball::saferlmdb::{self, EnvBuilder};
-use tower_http::timeout::TimeoutLayer;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
@@ -36,9 +34,6 @@ struct Asset(String, Vec<u8>);
 pub struct App {
     pub config: Arc<AppConfig>,
     state: Arc<AppState>,
-
-    pub terminate_tx: flume::Sender<bool>,
-    terminate_rx: flume::Receiver<bool>,
 }
 
 struct AppState {
@@ -74,7 +69,7 @@ impl App {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(10485760 * 2).unwrap();
-            env_builder.set_maxdbs(8).unwrap();
+            env_builder.set_maxdbs(9).unwrap();
             env_builder
                 .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
@@ -254,8 +249,6 @@ impl App {
 
         let config = Arc::new(config);
 
-        let (terminate_tx, terminate_rx) = flume::bounded(1);
-
         Ok(App {
             config: config.clone(),
             state: Arc::new(AppState {
@@ -272,9 +265,6 @@ impl App {
                 error_template_idx,
                 mfa_totp_template_idx,
             }),
-
-            terminate_tx,
-            terminate_rx,
         })
     }
 
