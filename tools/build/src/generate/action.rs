@@ -53,22 +53,26 @@ fn struct_to_vec_push(parent_name: String, name: String, mut fields: Vec<Field>)
     block
 }
 
-fn flex_to_struct_fill(name: String, fields: Vec<Field>) -> String {
+fn flex_to_struct_fill(arg: bool, name: String, fields: Vec<Field>) -> String {
     let mut struct_fill = String::new();
 
     for field in fields {
         let (_, nested_struct) = field.kind.to_stringified_type(&name);
 
         if let Some((nested_name, nested_fields)) = nested_struct {
-            let filled_struct = flex_to_struct_fill(nested_name.clone(), nested_fields);
+            let filled_struct = flex_to_struct_fill(arg, nested_name.clone(), nested_fields);
 
             // todo: handle lists
             struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct)
         } else {
             let accessor = field.kind.to_flexbuffer_accessor().unwrap();
             struct_fill = format!(
-                "{}  {}: args.as_vector().idx({}){}.into(),\n",
-                struct_fill, field.name, field.idx, accessor
+                "{}  {}: {}.as_vector().idx({}){}.into(),\n",
+                struct_fill,
+                field.name,
+                if arg { "args" } else { "claims" },
+                field.idx,
+                accessor
             )
         }
     }
@@ -161,33 +165,57 @@ pub fn generate_action_bindings(
 "#
     );
 
-    let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
+    let mut claims_struct_fill = String::new();
 
-    let (accepts_input_name, accepts_accessor) =
-        if let Some((struct_name, struct_fields)) = accepts_struct_def {
-            let (top, nested) = fields_to_struct(struct_name.clone(), struct_fields.clone());
+    if let Some(auth_config) = auth_config {
+        let (top, nested) = fields_to_struct_lifetime(
+            "claims".to_string(),
+            auth_config.access_token.claims.clone(),
+        );
 
-            block_defs.push(top);
+        let mut block = top;
 
-            for nest in nested {
-                block_defs.push(nest);
-            }
+        for nest in nested {
+            block = format!("{}\n{}", block, nest);
+        }
 
-            let fill = flex_to_struct_fill(struct_name.clone(), struct_fields);
+        block_defs.push(block);
 
-            (struct_name, fill)
-        } else {
-            (
-                accepts_type_name,
-                format!(
-                    "args{}.into()",
-                    action_config.accepts.to_flexbuffer_accessor().unwrap()
-                ),
-            )
-        };
+        claims_struct_fill = flex_to_struct_fill(
+            false,
+            "claims".to_string(),
+            auth_config.access_token.claims.clone(),
+        )
+    }
 
-    let block = format!(
-        r#"pub fn recv_in() -> Result<{}, Box<dyn Error>> {{
+    if action_config.protected.is_some() {
+        let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
+
+        let (accepts_input_name, accepts_accessor) =
+            if let Some((struct_name, struct_fields)) = accepts_struct_def {
+                let (top, nested) = fields_to_struct(struct_name.clone(), struct_fields.clone());
+
+                block_defs.push(top);
+
+                for nest in nested {
+                    block_defs.push(nest);
+                }
+
+                let fill = flex_to_struct_fill(true, struct_name.clone(), struct_fields);
+
+                (struct_name, fill)
+            } else {
+                (
+                    accepts_type_name,
+                    format!(
+                        "args{}.into()",
+                        action_config.accepts.to_flexbuffer_accessor().unwrap()
+                    ),
+                )
+            };
+
+        let block = format!(
+            r#"pub fn recv_in() -> Result<({}, Claims), Box<dyn Error>> {{
     let input = unsafe {{ host_get_input() }};
 
     let input_ptr = (input >> 32) as i32;
@@ -198,14 +226,64 @@ pub fn generate_action_bindings(
     }};
 
     let root = flexbuffers::Reader::get_root(&input[..])?;
+
     let args = root.as_vector().idx(0);
+    let claims = root.as_vector().idx(1);
 
-    Ok({})
+    Ok(({}, {}))
 }}"#,
-        accepts_input_name, accepts_accessor
-    );
+            accepts_input_name, accepts_accessor, claims_struct_fill
+        );
 
-    block_defs.push(block);
+        block_defs.push(block);
+    } else {
+        let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
+
+        let (accepts_input_name, accepts_accessor) =
+            if let Some((struct_name, struct_fields)) = accepts_struct_def {
+                let (top, nested) = fields_to_struct(struct_name.clone(), struct_fields.clone());
+
+                block_defs.push(top);
+
+                for nest in nested {
+                    block_defs.push(nest);
+                }
+
+                let fill = flex_to_struct_fill(true, struct_name.clone(), struct_fields);
+
+                (struct_name, fill)
+            } else {
+                (
+                    accepts_type_name,
+                    format!(
+                        "args{}.into()",
+                        action_config.accepts.to_flexbuffer_accessor().unwrap()
+                    ),
+                )
+            };
+
+        let block = format!(
+            r#"pub fn recv_in() -> Result<{}, Box<dyn Error>> {{
+        let input = unsafe {{ host_get_input() }};
+    
+        let input_ptr = (input >> 32) as i32;
+        let input_len = input as i32;
+    
+        let input = unsafe {{
+            Vec::from_raw_parts(input_ptr as *mut u8, input_len as usize, input_len as usize)
+        }};
+    
+        let root = flexbuffers::Reader::get_root(&input[..])?;
+    
+        let args = root.as_vector().idx(0);
+    
+        Ok({})
+    }}"#,
+            accepts_input_name, accepts_accessor
+        );
+
+        block_defs.push(block);
+    }
 
     let (returns_type_name, returns_struct_def) = action_config
         .returns
@@ -298,56 +376,42 @@ pub fn generate_action_bindings(
                             );
 
                             if let Some(auth_config) = auth_config {
-                                let mut block = String::new();
-
                                 if !auth_has_been_def {
-                                    let (top, nested) = fields_to_struct_lifetime(
-                                        "claims".to_string(),
-                                        auth_config.access_token.claims.clone(),
-                                    );
-
                                     auth_has_been_def = true;
 
-                                    block = top;
+                                    let block = format!(
+                                        r#"
+    pub fn set_token_claims(username: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
+        let mut builder = flexbuffers::Builder::default();
+        let mut req = builder.start_vector();
+    
+        req.push(username);
+    
+        {}
+    
+        req.end_vector();
+    
+        let mut req = builder.view().to_vec();
+    
+        let len = req.len();
+        let ptr = req.as_mut_ptr();
+    
+        std::mem::forget(req);
+    
+        unsafe {{ host_auth_set_token_claims(ptr as i32, len as i32) }};
+    
+        Ok(())
+    }}
+    "#,
+                                        struct_to_vec_push(
+                                            "req".into(),
+                                            "claims".into(),
+                                            auth_config.access_token.claims.clone()
+                                        )
+                                    );
 
-                                    for nest in nested {
-                                        block = format!("{}\n{}", block, nest);
-                                    }
+                                    block_defs.push(block);
                                 }
-
-                                block = format!(
-                                    r#"{}
-pub fn set_token_claims(username: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::default();
-    let mut req = builder.start_vector();
-
-    req.push(username);
-
-    {}
-
-    req.end_vector();
-
-    let mut req = builder.view().to_vec();
-
-    let len = req.len();
-    let ptr = req.as_mut_ptr();
-
-    std::mem::forget(req);
-
-    unsafe {{ host_auth_set_token_claims(ptr as i32, len as i32) }};
-
-    Ok(())
-}}
-"#,
-                                    block,
-                                    struct_to_vec_push(
-                                        "req".into(),
-                                        "claims".into(),
-                                        auth_config.access_token.claims.clone()
-                                    )
-                                );
-
-                                block_defs.push(block);
                             }
                         }
                     }

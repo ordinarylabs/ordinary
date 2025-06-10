@@ -57,14 +57,10 @@ pub async fn rest(
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    println!("{:?}", body);
-
     if let Some(idx) = state.action_route_map.get(path.as_str()) {
         if let Some(action) = state.actions.get(*idx) {
             let mut builder = flexbuffers::Builder::default();
             let mut payload_vec = builder.start_vector();
-
-            // todo: convert body to flexbuffer and copy onto args vec
 
             if let Err(err) =
                 json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
