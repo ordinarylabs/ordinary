@@ -493,53 +493,6 @@ impl Storage {
         }
     }
 
-    pub fn insert_child(&self, parent_idx: u8, parent_uuid: &[u8], child_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn std::error::Error>> {
-        if let Some(model) = self.model_configs.get(&parent_idx) {
-            // todo: validate payload against model config
-
-            let uuid = match &model.uuid {
-                Some(uuid_version) => {
-                    match  uuid_version {
-                        UuidVersion::V4 => {
-                            let uuid = Uuid::new_v4();
-                            *uuid.as_bytes()
-                        }
-                        UuidVersion::V7 => {
-                            let uuid = Uuid::now_v7();
-                            *uuid.as_bytes()
-                        }
-                    }
-                }
-                None => {
-                    let uuid = Uuid::new_v4();
-                    *uuid.as_bytes()
-                }
-            };
-
-            let mut key = [0u8; 33];
-
-            key[0] = parent_idx;
-            key[1..17].copy_from_slice(parent_uuid);
-            key[17] = child_idx;
-            key[18..34].copy_from_slice(&uuid[..]);
-
-
-
-            let txn = WriteTransaction::new(self.env.clone())?;
-
-            {
-                let mut access = txn.access();
-                access.put(&self.item_db, &key, payload, put::Flags::empty())?;
-            }
-
-            txn.commit()?;
-
-            Ok(uuid)
-        } else {
-            Err("no model at that index".into())
-        }
-    }
-
     pub fn update(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
 

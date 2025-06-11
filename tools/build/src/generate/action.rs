@@ -423,8 +423,7 @@ pub fn generate_action_bindings(
                         ActionAccessModelOps::Insert => {
                             //
                             ffi_block = format!(
-                                "{}\nfn host_storage_insert(ptr: i32, len: i32) -> i64;
-    fn host_storage_insert_child(ptr: i32, len: i32) -> i64;",
+                                "{}\nfn host_storage_insert(ptr: i32, len: i32) -> i64;",
                                 ffi_block
                             );
 
@@ -489,44 +488,6 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                         model_config.fields.clone()
                                     )
                                 );
-
-                                /* // todo: add child inserts for Owns links
-                                pub fn storage_insert_child(
-                                    parent_idx: u8,
-                                    parent_uuid: &[u8],
-                                    child_idx: u8,
-                                    payload: &[u8],
-                                ) -> Result<[u8; 16], Box<dyn Error>> {
-                                    let mut builder = flexbuffers::Builder::default();
-                                    let mut req = builder.start_vector();
-
-                                    req.push(parent_idx);
-                                    req.push(parent_uuid);
-                                    req.push(child_idx);
-                                    req.push(payload);
-                                    req.end_vector();
-
-                                    let mut req = builder.view().to_vec();
-
-                                    let len = req.len();
-                                    let ptr = req.as_mut_ptr();
-
-                                    std::mem::forget(req);
-
-                                    let uuid = unsafe { host_storage_insert_child(ptr as i32, len as i32) };
-
-                                    let uuid_ptr = (uuid >> 32) as i32;
-                                    let uuid_len = uuid as i32;
-
-                                    let uuid =
-                                        unsafe { Vec::from_raw_parts(uuid_ptr as *mut u8, uuid_len as usize, uuid_len as usize) };
-
-                                    let mut out = [0u8; 16];
-                                    out[0..16].copy_from_slice(&uuid[..]);
-
-                                    Ok(out)
-                                }
-                                */
 
                                 block_defs.push(block);
                             }

@@ -87,7 +87,7 @@ pub fn template(
             mime: mime.clone(),
             cache: cache,
             path: Some(file_path),
-            check: None,
+            protected: None,
             globals: None,
             flags: None,
             fields: None,
