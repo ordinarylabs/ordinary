@@ -146,6 +146,15 @@ pub struct TemplateField {
     // todo: pub value: serde_json::Value;
 }
 
+/// Query expression to be used in template bindings.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum QueryExpression {
+    Gte,
+    Lte,
+    Eq,
+    BeginsWith,
+}
+
 /// Binding options for template field refs.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateRefFieldBind {
@@ -156,19 +165,19 @@ pub enum TemplateRefFieldBind {
         /// that interprets the request based on the logged in user's
         /// token claims/fields).
         field: String,
+        /// Include if the parent field is queryable.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        expression: Option<QueryExpression>,
     },
     /// Bind this property to a route segment (i.e /{something})
     Segment {
         /// Specifies the name of the route segment that this property is binding to.
         name: String,
-    },
-    /// Allows a model or other content object to bind to a property
-    /// on a content ref. Effectively a join on content.
-    Content {
-        /// Name of the content definition.
-        name: String,
-        /// Which field is being bound to.
-        field: String,
+        /// Include if the parent field is queryable.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        expression: Option<QueryExpression>,
     },
 }
 

@@ -5,6 +5,7 @@ use std::{collections::BTreeSet, error::Error};
 
 use bytes::Bytes;
 use cbwaw::Auth;
+use flexbuffers::FlexBufferType;
 use gobetween::Integration;
 use notatype::Field;
 use parking_lot::{Mutex, RwLock};
@@ -434,7 +435,7 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         // todo: verify against model ops
-                        match storage.update(payload.into()) {
+                        match storage.update(&payload) {
                             Ok(_) => return 1,
                             Err(err) => {
                                 return 0;
@@ -456,7 +457,7 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         // todo: verify against model ops
-                        match storage.delete(payload.into()) {
+                        match storage.delete(&payload) {
                             Ok(_) => return 1,
                             Err(err) => {
                                 return 0;
@@ -471,26 +472,52 @@ impl Action {
 
         if self.can_storage_get {
             let storage = self.storage.clone();
+            let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
                 "host_storage_get",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        // todo: verify against model ops
-                        match storage.query(payload.into()) {
-                            Ok(val) => match val.flexbuffer() {
-                                Ok(val) => {
-                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                        return res;
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let model_idx = root.as_vector().idx(0).as_u8();
+
+                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                                for op in ops {
+                                    if let ActionAccessModelOps::Get = op {
+                                        let key_or_idx_value = root
+                                            .as_vector()
+                                            .idx(1)
+                                            .as_vector()
+                                            .iter()
+                                            .map(|v| v.as_u8())
+                                            .collect::<Vec<u8>>();
+
+                                        let field_idx =
+                                            match root.as_vector().idx(2).flexbuffer_type() {
+                                                FlexBufferType::Null => None,
+                                                _ => {
+                                                    let field_idx = root.as_vector().idx(2).as_u8();
+                                                    // todo: check against fields
+
+                                                    Some(field_idx)
+                                                }
+                                            };
+
+                                        match storage.get(model_idx, &key_or_idx_value, field_idx) {
+                                            Ok(val) => {
+                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
+                                                {
+                                                    return res;
+                                                }
+                                            }
+                                            Err(err) => {
+                                                println!("{err}");
+                                                return 0;
+                                            }
+                                        }
                                     }
                                 }
-                                Err(err) => {
-                                    return 0;
-                                }
-                            },
-                            Err(err) => {
-                                return 0;
                             }
                         }
                     }
@@ -502,26 +529,51 @@ impl Action {
 
         if self.can_storage_query {
             let storage = self.storage.clone();
+            let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
                 "host_storage_query",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        // todo: verify against model ops
-                        match storage.query(payload.into()) {
-                            Ok(val) => match val.flexbuffer() {
-                                Ok(val) => {
-                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                        return res;
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let model_idx = root.as_vector().idx(0).as_u8();
+
+                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                                for op in ops {
+                                    if let ActionAccessModelOps::Query = op {
+                                        let queryable_field = root.as_vector().idx(1).as_u8();
+                                        // todo: check against field
+
+                                        let expression = root.as_vector().idx(2).as_u8();
+
+                                        let value = root
+                                            .as_vector()
+                                            .idx(3)
+                                            .as_vector()
+                                            .iter()
+                                            .map(|v| v.as_u8())
+                                            .collect::<Vec<u8>>();
+
+                                        match storage.query(
+                                            model_idx,
+                                            queryable_field,
+                                            expression,
+                                            &value,
+                                        ) {
+                                            Ok(val) => {
+                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
+                                                {
+                                                    return res;
+                                                }
+                                            }
+                                            Err(err) => {
+                                                println!("{err}");
+                                                return 0;
+                                            }
+                                        }
                                     }
                                 }
-                                Err(err) => {
-                                    return 0;
-                                }
-                            },
-                            Err(err) => {
-                                return 0;
                             }
                         }
                     }
@@ -533,26 +585,52 @@ impl Action {
 
         if self.can_storage_search {
             let storage = self.storage.clone();
+            let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
                 "host_storage_search",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        // todo: verify against model ops
-                        match storage.query(payload.into()) {
-                            Ok(val) => match val.flexbuffer() {
-                                Ok(val) => {
-                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                        return res;
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let model_idx = root.as_vector().idx(0).as_u8();
+
+                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                                for op in ops {
+                                    if let ActionAccessModelOps::Search = op {
+                                        let searchable_fields = root
+                                            .as_vector()
+                                            .idx(1)
+                                            .as_vector()
+                                            .iter()
+                                            .map(|v| v.as_u8())
+                                            .collect::<Vec<u8>>();
+
+                                        // todo: check against fields
+
+                                        let value = root
+                                            .as_vector()
+                                            .idx(2)
+                                            .as_vector()
+                                            .iter()
+                                            .map(|v| v.as_u8())
+                                            .collect::<Vec<u8>>();
+
+                                        match storage.search(model_idx, &searchable_fields, &value)
+                                        {
+                                            Ok(val) => {
+                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
+                                                {
+                                                    return res;
+                                                }
+                                            }
+                                            Err(err) => {
+                                                println!("{err}");
+                                                return 0;
+                                            }
+                                        }
                                     }
                                 }
-                                Err(err) => {
-                                    return 0;
-                                }
-                            },
-                            Err(err) => {
-                                return 0;
                             }
                         }
                     }

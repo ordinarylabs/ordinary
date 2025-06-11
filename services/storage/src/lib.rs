@@ -4,44 +4,15 @@ use std::{
 
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use notatype::{ContentObject, Kind, json_to_flexbuffer_vec};
+use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
     put,
 };
 
-use serde::{Deserialize, Serialize};
-
 pub enum ArtifactKind {
     Template,
     Action,
-}
-
-/// parent_uuid -> kind -> (item_uuid, value)
-#[derive(Serialize, Deserialize, PartialEq, Debug)]
-pub struct QueryResult(pub Vec<([u8; 16], Vec<(u8, Vec<([u8; 16], Vec<u8>)>)>)>);
-
-impl QueryResult {
-    pub fn json(&self) -> Result<String, Box<dyn std::error::Error>> {
-        // todo: needs to be enhanced by the config information
-        // todo: and uuids should be converted to string representations
-        let string = serde_json::to_string(self)?;
-
-        Ok(string)
-    }
-
-    pub fn flexbuffer(&self) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let mut serializer = flexbuffers::FlexbufferSerializer::new();
-        self.serialize(&mut serializer)?;
-
-        Ok(Bytes::copy_from_slice(serializer.view()))
-    }
-
-    pub fn from_flexbuffer(bytes: &Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
-        let r = flexbuffers::Reader::get_root(&bytes[..])?;
-        let res = QueryResult::deserialize(r)?;
-
-        Ok(res)
-    }
 }
 
 pub use bytes;
@@ -67,6 +38,9 @@ pub struct Storage {
     /// DB env
     env: Arc<Environment>,
 
+    /// Vec of auto incrementing ints per-model
+    auto_ints: Vec<Arc<Mutex<usize>>>,
+
     /// single record:
     /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
     ///
@@ -91,13 +65,13 @@ pub struct Storage {
     /// used for encryption at rest/server-side encryption
     encryption_key: [u8; 32],
 
-    model_configs: BTreeMap<u8, ModelConfig>,
+    model_configs: Vec<ModelConfig>,
     content_defs: BTreeMap<String, ContentDefinition>,
 }
 
 impl Storage {
     pub fn new(
-        model_configs: Vec<ModelConfig>,
+        mut model_configs: Vec<ModelConfig>,
         content_defs: Vec<ContentDefinition>,
         encryption_key: [u8; 32],
         env: Arc<Environment>,
@@ -135,10 +109,59 @@ impl Storage {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        let mut model_config_map = BTreeMap::new();
+        let mut auto_ints = vec![];
 
-        for config in model_configs {
-            model_config_map.insert(config.idx, config);
+        model_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+        for config in &mut model_configs {
+            config.fields.sort_by(|a , b| a.idx.cmp(&b.idx));
+
+            let txn = ReadTransaction::new(env.clone())?;
+            let access = txn.access();
+
+            let mut item_cursor = txn.cursor(item_db.clone())?;
+
+            match item_cursor.seek_range_k::<[u8], [u8]>(&access, &[config.idx]) {
+                Ok((key, _)) => {
+                    let model_idx = key[0];
+
+                    if model_idx == config.idx {
+                        let mut curr = &key[1..];
+
+                        loop {
+                            match item_cursor.next::<[u8], [u8]>(&access) {
+                                Ok((key, _)) => {
+                                    if key[0] != config.idx {
+                                        match curr.len() {
+                                            1 => auto_ints.push(Arc::new(Mutex::new(curr[0] as usize))),
+                                            2 => auto_ints.push(Arc::new(Mutex::new(u16::from_be_bytes(curr.try_into()?) as usize))),
+                                            4 => auto_ints.push(Arc::new(Mutex::new(u32::from_be_bytes(curr.try_into()?) as usize))),
+                                            _ => auto_ints.push(Arc::new(Mutex::new(u64::from_be_bytes(curr.try_into()?) as usize))),
+                                           
+                                        }
+                                    } else {
+                                        curr = &key[1..];
+                                    }  
+                                }
+                                Err(_) => {
+                                    match curr.len() {
+                                        1 => auto_ints.push(Arc::new(Mutex::new(curr[0] as usize))),
+                                        2 => auto_ints.push(Arc::new(Mutex::new(u16::from_be_bytes(curr.try_into()?) as usize))),
+                                        4 => auto_ints.push(Arc::new(Mutex::new(u32::from_be_bytes(curr.try_into()?) as usize))),
+                                        _ => auto_ints.push(Arc::new(Mutex::new(u64::from_be_bytes(curr.try_into()?) as usize))),
+                                        
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        auto_ints.push(Arc::new(Mutex::new(0)));                        
+                    }
+                }
+                Err(_) => {
+                    auto_ints.push(Arc::new(Mutex::new(0)));
+                }
+            };
         }
 
         let mut content_def_map = BTreeMap::new();
@@ -147,8 +170,11 @@ impl Storage {
             content_def_map.insert(def.name.clone(), def);
         }
 
+
         Ok(Self {
             env: env.clone(),
+
+            auto_ints,
 
             // todo: KDF the encryption key for storage use,
             // todo: and for each model (this way if a hostile
@@ -164,7 +190,7 @@ impl Storage {
             artifact_db,
             content_db,
 
-            model_configs: model_config_map,
+            model_configs,
             content_defs: content_def_map,
         })
     }
@@ -321,6 +347,8 @@ impl Storage {
         Ok(Bytes::copy_from_slice(result))
     }
 
+    // ?? content is also going to need to be searchable. 
+    // !! this should be converted to "search content objects?"
     pub fn get_content_objects(&self, def_idx: &u8) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut objects_builder = flexbuffers::Builder::default();
         let mut objects_vector = objects_builder.start_vector();
@@ -455,25 +483,84 @@ impl Storage {
     }
 
     pub fn insert(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn std::error::Error>> {
-        if let Some(model) = self.model_configs.get(&model_idx) {
-            // todo: validate payload against model config
+        if let Some(model) = self.model_configs.get(model_idx as usize) {
+            let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
+
+            let mut builder = flexbuffers::Builder::default();
+            let mut item = builder.start_vector();
+
+            for field in &model.fields {
+                if field.indexed.is_some() {
+                    // todo
+                }
+
+                if field.queryable.is_some() {
+                    // todo
+                }
+
+                if field.searchable.is_some() {
+                    // todo
+                }
+
+                field.kind.copy_to(root_vec.idx(field.idx as usize), &mut item);
+            }
+
+            item.end_vector();
+
+            let mut model_prefixed_uuid = BytesMut::new();
+
+            model_prefixed_uuid.put_u8(model_idx);
 
             let uuid = match &model.uuid {
                 Some(uuid_version) => {
                     match  uuid_version {
                         UuidVersion::V4 => {
                             let uuid = Uuid::new_v4();
-                            *uuid.as_bytes()
+                            let uuid_bytes = *uuid.as_bytes();
+                            model_prefixed_uuid.put(&uuid_bytes[..]);
+                            uuid_bytes
                         }
                         UuidVersion::V7 => {
                             let uuid = Uuid::now_v7();
-                            *uuid.as_bytes()
+                            let uuid_bytes = *uuid.as_bytes();
+                            model_prefixed_uuid.put(&uuid_bytes[..]);
+                            uuid_bytes
                         }
                     }
                 }
                 None => {
                     let uuid = Uuid::new_v4();
-                    *uuid.as_bytes()
+                    let uuid_bytes = *uuid.as_bytes();
+                    model_prefixed_uuid.put(&uuid_bytes[..]);
+                    uuid_bytes
+                }
+            };
+
+            let curr = if let Some(auto_int) = self.auto_ints.get(model_idx as usize) {
+                let mut auto_int = auto_int.lock();
+                *auto_int += 1;
+
+                *auto_int
+            } else {
+                return Err("no auto int".into())
+            };
+
+            let mut item_key = BytesMut::new();
+
+            item_key.put_u8(model_idx);
+
+            match curr {
+                0..=255 => {
+                    item_key.put_u8(curr as u8);
+                }
+                256..=65_535 => {
+                    item_key.put(&(curr as u16).to_be_bytes()[..]);
+                }
+                65_536..=4_294_967_295 => {
+                    item_key.put(&(curr as u32).to_be_bytes()[..]);
+                }
+                _ => {
+                    item_key.put(&(curr as u64).to_be_bytes()[..]);
                 }
             };
 
@@ -482,7 +569,9 @@ impl Storage {
 
             {
                 let mut access = txn.access();
-                access.put(&self.item_db, &uuid, payload, put::Flags::empty())?;
+
+                access.put(&self.index_db, &model_prefixed_uuid[..], &item_key[..], put::Flags::empty())?;
+                access.put(&self.item_db, &item_key[..], builder.view(), put::Flags::empty())?;
             }
 
             txn.commit()?;
@@ -493,184 +582,184 @@ impl Storage {
         }
     }
 
-    pub fn update(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn update(&self, payload: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
         let len = payload.len();
 
-        if len < 33 {
-            return Err("does not include parent, kind and item".into());
+        if len < 17 {
+            return Err("does not include uuid and model".into());
         }
 
-        let key: [u8; 33] = payload[0..33].try_into()?;
+        let uuid_key: [u8; 17] = payload[0..17].try_into()?;
 
-        let txn = WriteTransaction::new(self.env.clone())?;
+        if let Some(model) = self.model_configs.get(uuid_key[0] as usize) {
+            let root_vec = flexbuffers::Reader::get_root(&payload[17..])?.as_vector();
 
-        {
-            let mut access = txn.access();
-            access.put(&self.item_db, &key, &payload[34..], put::Flags::empty())?;
+            let mut builder = flexbuffers::Builder::default();
+            let mut item = builder.start_vector();
+
+            for field in &model.fields {
+                if field.indexed.is_some() {
+                    // todo
+                }
+
+                if field.queryable.is_some() {
+                    // todo
+                }
+
+                if field.searchable.is_some() {
+                    // todo
+                }
+
+                field.kind.copy_to(root_vec.idx(field.idx as usize), &mut item);
+            }
+
+            item.end_vector();
+
+            let txn = WriteTransaction::new(self.env.clone())?;
+    
+            {
+                let mut access = txn.access();
+
+                let item_key = access.get::<[u8], [u8]>(&self.index_db, &uuid_key)?;
+                let item_key = Bytes::copy_from_slice(item_key);
+
+                access.put(&self.item_db, &item_key[..], builder.view(), put::Flags::empty())?;
+            }
+    
+            txn.commit()?;
         }
 
-        txn.commit()?;
-
-        Ok(Bytes::new())
+        Ok(())
     }
 
     pub fn get(
         &self,
-        kind: &u8,
-        field_idx: Option<&u8>,
+        kind: u8,
         key_or_idx_value: &[u8],
+        field_idx: Option<u8>,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let key = if let Some(field_idx) = field_idx {
-            // todo: use a ByteMut
-            let mut index_lookup = vec![*kind, *field_idx];
-            index_lookup.extend_from_slice(key_or_idx_value);
-    
-            access.get::<[u8], [u8]>(&self.index_db, &index_lookup)?
-        } else {
-            key_or_idx_value
-        };
+        let mut index_key = BytesMut::new();
 
-        // ?? eventually this will need to return all of the linked items
-        // ?? if it has any links. this may be a situation where we accept
-        // ?? a follow-up query is necessary for nested objects? or we just
-        // ?? nest them under into a flexbuffer vector.
-        let item = access.get::<[u8], [u8]>(&self.item_db, key)?;
+        index_key.put_u8(kind);
+
+        if let Some(field_idx) = field_idx {
+            index_key.put_u8(field_idx);
+            index_key.put(key_or_idx_value);
+        } else {
+            index_key.put(key_or_idx_value);
+        };
+        
+        let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+        let item = access.get::<[u8], [u8]>(&self.item_db, item_key)?;
 
         Ok(Bytes::copy_from_slice(item))
     }
 
-    pub fn query(&self, payload: Bytes) -> Result<QueryResult, Box<dyn std::error::Error>> {
-        let len = payload.len();
-        let mut query_cursor = 0;
-
-        let mut parents = vec![];
-
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
-
-        let mut item_cursor = txn.cursor(self.item_db.clone())?;
-
-        loop {
-            if len == query_cursor {
-                break;
-            } else if len < query_cursor + 34 {
-                return Err(
-                "invalid query. queries must include 2 uuids, a kind length and at least one kind."
-                    .into(),
-            );
-            }
-
-            let parent_uuid = &payload[query_cursor..query_cursor + 16];
-            query_cursor += 16;
-
-            let mut kind_count = payload[query_cursor] as usize;
-            query_cursor += 1;
-
-            let mut kinds = vec![];
-
-            loop {
-                let mut seek_key = [0u8; 33];
-
-                let kind = payload[query_cursor];
-                query_cursor += 1;
-
-                seek_key[0..16].copy_from_slice(parent_uuid);
-                seek_key[16] = kind;
-
-                // todo: check the LSB on kind
-                if true {
-                    let item_uuid = &payload[query_cursor..query_cursor + 16];
-                    query_cursor += 16;
-                    seek_key[17..33].copy_from_slice(item_uuid);
-                }
-
-                let (mut item_key, mut item_value) =
-                    item_cursor.seek_range_k::<[u8; 33], [u8]>(&access, &seek_key)?;
-
-                let mut items = vec![];
-
-                loop {
-                    if item_key[16] != seek_key[16] {
-                        break;
-                    } else {
-                        items.push((item_key[17..33].try_into()?, item_value.to_vec()));
-                    }
-
-                    match item_cursor.next::<[u8; 33], [u8]>(&access) {
-                        Ok((k, v)) => {
-                            item_key = k;
-                            item_value = v;
-                        }
-                        Err(_) => {
-                            break;
-                        }
-                    };
-                }
-
-                kinds.push((seek_key[16], items));
-                kind_count -= 1;
-
-                if kind_count <= 0 {
-                    break;
-                }
-            }
-            parents.push((parent_uuid.try_into()?, kinds));
-        }
-
-        Ok(QueryResult(parents))
+    pub fn query(
+        &self, 
+        kind: u8, 
+        queryable_field: u8, 
+        expression: u8, 
+        value: &[u8]
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        Ok(Bytes::new())
     }
-    pub fn delete(&self, payload: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+
+    pub fn search(
+        &self, 
+        kind: u8, 
+        searchable_fields: &[u8], 
+        value: &[u8]
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        Ok(Bytes::new())
+    }
+
+    pub fn delete(&self, payload: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
         let len = payload.len();
 
-        if len < 33 {
-            return Err("does not include parent, kind and item".into());
+        if len < 17 {
+            return Err("does not include uuid and model".into());
         }
 
-        let key: [u8; 33] = payload[0..33].try_into()?;
+        let uuid_key: [u8; 17] = payload[0..17].try_into()?;
 
-        let txn = WriteTransaction::new(self.env.clone())?;
+        if let Some(model) = self.model_configs.get(uuid_key[0] as usize) {
+            for field in &model.fields {
+                if field.indexed.is_some() {
+                    // todo
+                }
 
-        {
-            let mut access = txn.access();
-            access.del_key(&self.item_db, &key)?;
+                if field.queryable.is_some() {
+                    // todo
+                }
+
+                if field.searchable.is_some() {
+                    // todo
+                }
+            }
+
+            let txn = WriteTransaction::new(self.env.clone())?;
+    
+            {
+                let mut access = txn.access();
+
+                let item_key = access.get::<[u8], [u8]>(&self.index_db, &uuid_key)?;
+                let item_key = Bytes::copy_from_slice(item_key);
+                
+                access.del_key(&self.item_db, &item_key[..])?;
+                access.del_key(&self.index_db, &uuid_key)?;
+            }
+    
+            txn.commit()?;
         }
-
-        txn.commit()?;
 
         Ok(Bytes::new())
     }
 }
 
+impl QueryExpression {
+    pub fn as_byte(&self) -> u8 {
+        match self {
+            Self::Gte => 0,
+            Self::Lte => 1,
+            Self::Eq => 2,
+            Self::BeginsWith => 3,
+        }
+    }
+}
+
 pub struct StorageClient {}
+
+pub enum QueryExpression {
+    Gte,
+    Lte,
+    Eq,
+    BeginsWith,
+}
 
 impl StorageClient {
     pub fn insert_req(
-        parent_uuid: &[u8; 16],
         kind: u8,
         item: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut buf = BytesMut::new();
 
-        buf.put(&parent_uuid[..]);
         buf.put_u8(kind);
-
         buf.put(item);
 
         Ok(buf.into())
     }
 
     pub fn update_req(
-        parent_uuid: &[u8; 16],
         kind: u8,
         item_uuid: &[u8; 16],
         item: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut buf = BytesMut::new();
 
-        buf.put(&parent_uuid[..]);
         buf.put_u8(kind);
         buf.put(&item_uuid[..]);
 
@@ -679,48 +768,43 @@ impl StorageClient {
         Ok(buf.into())
     }
 
-    pub fn query_req(
-        query: Vec<(&[u8; 16], Vec<(u8, Option<&[u8; 16]>)>)>,
+    pub fn get_req(
+        kind: u8,
+        indexed_field: Option<u8>,
+        key_or_indexed_value: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        if query.len() > 255 {
-            return Err("query cannot contain more than 255 parent keys".into());
-        }
-
         let mut buf = BytesMut::new();
 
-        for (parent_uuid, kinds) in query {
-            buf.put(&parent_uuid[..]);
+        Ok(buf.into())
+    }
 
-            if kinds.len() > 128 {
-                return Err("cannot have more than 128 kinds".into());
-            } else if kinds.len() == 0 {
-                return Err("must include at least one kind.".into());
-            }
+    pub fn query_req(
+        kind: u8,
+        queryable_field: u8,
+        expression: QueryExpression,
+        value: &[u8],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let mut buf = BytesMut::new();
 
-            buf.put_u8(kinds.len() as u8);
+        Ok(buf.into())
+    }
 
-            for (kind, item_uuid) in kinds {
-                if let Some(obj_cursor) = item_uuid {
-                    // todo: flip LSB on kind
-                    buf.put_u8(kind);
-                    buf.put(&obj_cursor[..]);
-                } else {
-                    buf.put_u8(kind);
-                }
-            }
-        }
+    pub fn search_req(
+        kind: u8,
+        searchable_fields: &[u8],
+        value: &[u8],
+    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+        let mut buf = BytesMut::new();
 
         Ok(buf.into())
     }
 
     pub fn delete_req(
-        parent_uuid: &[u8; 16],
         kind: u8,
         item_uuid: &[u8; 16],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let mut buf = BytesMut::new();
 
-        buf.put(&parent_uuid[..]);
         buf.put_u8(kind);
         buf.put(&item_uuid[..]);
 

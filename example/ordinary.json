@@ -984,7 +984,7 @@
                             "bind": {
                                 "Segment": {
                                     "name": "uuid",
-                                    "query": "Eq"
+                                    "expression": "Eq"
                                 }
                             }
                         },

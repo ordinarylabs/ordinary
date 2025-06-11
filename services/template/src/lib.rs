@@ -286,7 +286,10 @@ impl Template {
                         if let Some(def_field) = def_fields_map.get(&ref_field.name) {
                             if let Some(binding) = &ref_field.bind {
                                 match binding {
-                                    TemplateRefFieldBind::Segment { name } => {
+                                    TemplateRefFieldBind::Segment {
+                                        name,
+                                        expression: _,
+                                    } => {
                                         let mut path_pos = None;
 
                                         for (i, segment) in config.route.split("/").enumerate() {
@@ -310,7 +313,10 @@ impl Template {
                                             return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
                                         }
                                     }
-                                    TemplateRefFieldBind::Token { field } => {
+                                    TemplateRefFieldBind::Token {
+                                        field,
+                                        expression: _,
+                                    } => {
                                         let mut auth_field_idx = None;
 
                                         for auth_field in &auth.config.access_token.claims {
@@ -336,9 +342,6 @@ impl Template {
                                             )
                                             .into());
                                         }
-                                    }
-                                    TemplateRefFieldBind::Content { name, field } => {
-                                        // todo
                                     }
                                 }
                             }
@@ -363,7 +366,7 @@ impl Template {
                         if let Some(config_field) = model_config_fields_map.get(&ref_field.name) {
                             if let Some(binding) = &ref_field.bind {
                                 match binding {
-                                    TemplateRefFieldBind::Segment { name } => {
+                                    TemplateRefFieldBind::Segment { name, expression } => {
                                         let mut path_pos = None;
 
                                         for (i, segment) in config.route.split("/").enumerate() {
@@ -379,6 +382,7 @@ impl Template {
                                                     model_config.idx,
                                                     config_field.idx,
                                                     config_field.kind.clone(),
+                                                    // todo: include expression
                                                 ),
                                                 QueryKind::Segment(path_pos),
                                                 include_fields.clone(),
@@ -387,7 +391,7 @@ impl Template {
                                             return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
                                         }
                                     }
-                                    TemplateRefFieldBind::Token { field } => {
+                                    TemplateRefFieldBind::Token { field, expression } => {
                                         let mut auth_field_idx = None;
 
                                         for auth_field in &auth.config.access_token.claims {
@@ -403,6 +407,7 @@ impl Template {
                                                     model_config.idx,
                                                     config_field.idx,
                                                     config_field.kind.clone(),
+                                                    // todo: include expression
                                                 ),
                                                 QueryKind::Token(idx),
                                                 include_fields.clone(),
@@ -413,9 +418,6 @@ impl Template {
                                             )
                                             .into());
                                         }
-                                    }
-                                    TemplateRefFieldBind::Content { name, field } => {
-                                        // todo
                                     }
                                 }
                             }
@@ -556,7 +558,8 @@ impl Template {
                             _ => indexed_val.as_bytes().to_vec(),
                         };
 
-                        let model_item = self.storage.get(model_kind, Some(field_idx), &lookup)?;
+                        let model_item =
+                            self.storage.get(*model_kind, &lookup, Some(*field_idx))?;
 
                         let root = flexbuffers::Reader::get_root(&model_item[..])?;
 
