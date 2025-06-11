@@ -240,7 +240,7 @@ pub struct TemplateConfig {
     pub idx: u8,
     /// Template's name.
     pub name: String,
-    // todo: switch this to an enum of mime types
+    // todo: switch this to an enum of mime types?
     /// Used as the `content-type` header for HTTP responses.
     /// Validated against file extension (if `path` is present).
     pub mime: String,
@@ -276,7 +276,7 @@ pub struct TemplateConfig {
     /// What to check the token fields against. If left blank, route is considered public.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub check: Option<Check>,
+    pub protected: Option<Check>,
     /// Used to specify the cache policy for this template. If a template
     /// only leverages static resources (content, assets, and globals), it can
     /// set "Static" cache and generate a file to be served instead of interpreted
@@ -624,9 +624,7 @@ pub enum ActionTrigger {
         ///
         /// note: it is allowed to use return values in the route
         /// via {return} or {return.some_field_name}
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(default)]
-        redirect: Option<String>,
+        redirect: String,
     },
     /// Login event from Auth
     Login,

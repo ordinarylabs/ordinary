@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
@@ -84,16 +83,14 @@ pub async fn form(
                     Ok(res) => {
                         match AuthClient::decrypt_token(res, &session_key) {
                             Ok(token) => {
+                                let jar = jar.add(
+                                    Cookie::build(("refresh_token", b64.encode(token)))
+                                        .secure(true)
+                                        .http_only(true),
+                                );
+
                                 return Ok((
-                                    // todo: may also want to include an access token in the
-                                    // todo: cookies. the refresh token will have a longer
-                                    // todo: lifetime and will be checked on other routes if
-                                    // todo: the access token is expired or not present.
-                                    jar.add(
-                                        Cookie::build(("refresh_token", b64.encode(token)))
-                                            .secure(true)
-                                            .http_only(true),
-                                    ),
+                                    jar,
                                     // todo: need to configure this redirect
                                     Redirect::to("/"),
                                 ));

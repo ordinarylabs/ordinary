@@ -3,8 +3,11 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Redirect};
 use axum::{Form, Json};
+use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::Cookie;
+use configinator::ActionTrigger;
 use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
@@ -30,22 +33,108 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 pub async fn form(
     State(state): State<Arc<crate::AppState>>,
     path: MatchedPath,
+    jar: CookieJar,
     body: Form<serde_json::Value>,
-) -> impl IntoResponse {
+) -> Result<(CookieJar, Redirect), StatusCode> {
     // todo: check origin for valid template.actions routes
-
-    // todo: check cookies for access/refresh tokens
-
-    println!("{:?}", body);
 
     if let Some(idx) = state.action_route_map.get(path.as_str()) {
         if let Some(action) = state.actions.get(*idx) {
-            // todo: translate body into action arguments
-            // action.invoke(args, &state.actions)
+            let mut builder = flexbuffers::Builder::default();
+            let mut payload_vec = builder.start_vector();
+
+            if let Err(err) =
+                json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
+            {
+                println!("{err}");
+                return Err(StatusCode::INTERNAL_SERVER_ERROR);
+            }
+
+            let mut jar = jar;
+
+            if let Some(check) = &action.config.protected {
+                let token = if let Some(token) = jar.get("access_token") {
+                    if let Ok(token) = b64.decode(token.value()) {
+                        token
+                    } else {
+                        return Err(StatusCode::UNAUTHORIZED);
+                    }
+                } else {
+                    if let Some(refresh_token) = jar.get("refresh_token") {
+                        if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
+                            if let Ok(access_token) = state
+                                .auth
+                                .access_get(Bytes::copy_from_slice(&refresh_token[..]))
+                            {
+                                jar = jar.add(
+                                    Cookie::build(("access_token", b64.encode(&access_token)))
+                                        .secure(true)
+                                        .http_only(true),
+                                );
+
+                                access_token.to_vec()
+                            } else {
+                                return Err(StatusCode::UNAUTHORIZED);
+                            }
+                        } else {
+                            return Err(StatusCode::UNAUTHORIZED);
+                        }
+                    } else {
+                        return Err(StatusCode::UNAUTHORIZED);
+                    }
+                };
+
+                match state.auth.verify_access_token(&token) {
+                    Ok(real_claims) => {
+                        if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
+                            let mut claims_vec = payload_vec.start_vector();
+
+                            for field in &state.auth.config.access_token.claims {
+                                // todo: use the check to validate any claims
+
+                                field.kind.copy_to(
+                                    claims_root.as_vector().idx(field.idx as usize),
+                                    &mut claims_vec,
+                                );
+                            }
+
+                            claims_vec.end_vector();
+                        }
+                    }
+                    Err(err) => println!("{err}"),
+                }
+            }
+
+            payload_vec.end_vector();
+
+            match action.invoke(builder.view(), &state.actions) {
+                Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
+                    Ok(root) => {
+                        // todo: this redirect value should be a `form_redirect` field
+                        // todo: on the Action struct that gets setup on
+                        // todo: new() and not done at runtime.
+                        for trigger in &action.config.triggered_by {
+                            if let ActionTrigger::Form {
+                                route: _,
+                                method: _,
+                                redirect,
+                            } = trigger
+                            {
+                                // todo: jam in anything used from the root
+                                return Ok((jar, Redirect::to(&redirect)));
+                            }
+                        }
+                    }
+                    Err(err) => println!("{err}"),
+                },
+                Err(err) => {
+                    println!("{err}");
+                }
+            }
         }
     }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    Err(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[axum::debug_handler]
