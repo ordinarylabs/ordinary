@@ -101,7 +101,10 @@ pub async fn form(
                             claims_vec.end_vector();
                         }
                     }
-                    Err(err) => println!("{err}"),
+                    Err(err) => {
+                        println!("{err}");
+                        return Err(StatusCode::UNAUTHORIZED);
+                    }
                 }
             }
 
@@ -182,11 +185,22 @@ pub async fn rest(
                                             claims_vec.end_vector();
                                         }
                                     }
-                                    Err(err) => println!("{err}"),
+                                    Err(err) => {
+                                        println!("{err}");
+                                        return (StatusCode::UNAUTHORIZED, "unauthorized".into());
+                                    }
                                 }
+                            } else {
+                                return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                             }
+                        } else {
+                            return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                         }
+                    } else {
+                        return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                     }
+                } else {
+                    return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                 }
             }
 

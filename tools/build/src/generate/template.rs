@@ -560,11 +560,7 @@ struct {}<'a> {{"#,
             }
 
             let idx_chain = vec![];
-            let base_access = if is_vec_of {
-                format!("root.as_vector().idx({}).as_vector()", model_ref.idx)
-            } else {
-                format!("root.as_vector().idx({}).as_vector()", model_ref.idx)
-            };
+            let base_access = format!("root.as_vector().idx({}).as_vector()", model_ref.idx);
 
             if let Some(model_def) = model_config_map.get(&model_ref.name) {
                 let (struct_name, str_struct_defs, struct_instantiation) =
