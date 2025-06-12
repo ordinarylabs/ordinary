@@ -41,17 +41,12 @@ pub struct Storage {
     /// Vec of auto incrementing ints per-model
     auto_ints: Vec<Arc<Mutex<usize>>>,
 
-    /// single record:
-    /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
-    ///
-    /// parent relationship:
-    /// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
-    ///                        key([ parent ][ kind ][ child ]) -> value([ content ])
+    /// key([model_byte][int_id]) -> value(flexbuffer encoded)
     item_db: Arc<Database<'static>>,
-    /// for field indexes
-    ///
-    /// key([model_idx][field_idx][indexed_value]) -> value([parent_uuid][kind][child_uuid])
+    /// key([model_idx][field_idx][indexed_value]) -> value([kind][int_id])
     index_db: Arc<Database<'static>>,
+    /// key([model_idx][field_idx][indexed_value]) -> value(Vec<[kind][int_id]>)
+    query_db: Arc<Database<'static>>,
 
     /// stores static assets to be served by web server
     asset_db: Arc<Database<'static>>,
@@ -84,10 +79,14 @@ impl Storage {
             Some("item"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
-        // todo: implement field indexing
         let index_db = Arc::new(Database::open(
             env.clone(),
             Some("index"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+        let query_db = Arc::new(Database::open(
+            env.clone(),
+            Some("query"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
@@ -185,6 +184,7 @@ impl Storage {
 
             item_db,
             index_db,
+            query_db,
 
             asset_db,
             artifact_db,
@@ -489,20 +489,45 @@ impl Storage {
             let mut builder = flexbuffers::Builder::default();
             let mut item = builder.start_vector();
 
+            let mut index_keys = vec![];
+            let mut query_keys = vec![];
+
             for field in &model.fields {
+                let reader = root_vec.idx(field.idx as usize);
+
                 if field.indexed.is_some() {
-                    // todo
+                    let mut key = BytesMut::new();
+                    key.put_u8(model_idx);
+                    key.put_u8(field.idx);
+
+                    match field.kind {
+                        Kind::String => key.put(reader.as_str().as_bytes()),
+                        Kind::Uuid => key.put(&reader.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>()[..]),
+                        _ => return Err(format!("cannot index on {:?}", field.kind).into())
+                    }
+                    
+                    index_keys.push(key);
                 }
 
                 if field.queryable.is_some() {
-                    // todo
+                    let mut key = BytesMut::new();
+                    key.put_u8(model_idx);
+                    key.put_u8(field.idx);
+
+                    match field.kind {
+                        Kind::String => key.put(reader.as_str().as_bytes()),
+                        Kind::Uuid => key.put(&reader.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>()[..]),
+                        _ => return Err(format!("cannot query on {:?}", field.kind).into())
+                    }
+                    
+                    query_keys.push(key);
                 }
 
                 if field.searchable.is_some() {
                     // todo
                 }
 
-                field.kind.copy_to(root_vec.idx(field.idx as usize), &mut item);
+                field.kind.copy_to(reader, &mut item);
             }
 
             item.end_vector();
@@ -510,6 +535,8 @@ impl Storage {
             let mut model_prefixed_uuid = BytesMut::new();
 
             model_prefixed_uuid.put_u8(model_idx);
+            // 0 field
+            model_prefixed_uuid.put_u8(0);
 
             let uuid = match &model.uuid {
                 Some(uuid_version) => {
@@ -570,7 +597,33 @@ impl Storage {
             {
                 let mut access = txn.access();
 
+                for index_key in index_keys {
+                    if access.get::<[u8], [u8]>(&self.index_db, &index_key[..]).is_ok() {
+                        return Err("value has already been indexed".into());
+                    }
+
+                    access.put(&self.index_db, &index_key[..], &item_key[..], put::Flags::empty())?;
+                }
+
                 access.put(&self.index_db, &model_prefixed_uuid[..], &item_key[..], put::Flags::empty())?;
+
+                for query_key in query_keys {
+                    let mut builder = flexbuffers::Builder::default();
+                    let mut builder_vec = builder.start_vector();
+
+                    if let Ok(list) = access.get::<[u8], [u8]>(&self.index_db, &query_key[..]) { 
+                        let root = flexbuffers::Reader::get_root(list)?;
+                        for val in root.as_vector().iter() {
+                            builder_vec.push(&val.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>()[..]);
+                        }
+                    }
+                    
+                    builder_vec.push(&item_key[..]);
+                    builder_vec.end_vector();
+
+                    access.put(&self.index_db, &query_key[..], builder.view(), put::Flags::empty())?;                            
+                }
+                
                 access.put(&self.item_db, &item_key[..], builder.view(), put::Flags::empty())?;
             }
 
@@ -665,7 +718,68 @@ impl Storage {
         expression: u8, 
         value: &[u8]
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        Ok(Bytes::new())
+        if let Some(model) = self.model_configs.get(kind as usize) {
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
+    
+            let mut query_key = BytesMut::new();
+    
+            query_key.put_u8(kind);
+            query_key.put_u8(queryable_field);
+            query_key.put(value);
+    
+            let mut builder = flexbuffers::Builder::default();
+            let mut result = builder.start_vector();
+    
+            match expression {
+                // gte
+                0 => {
+                    // todo
+                },
+                // lte
+                1 => {
+                    // todo
+                },
+                // eq
+                2 => {
+                    if let Ok(vals) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
+                        let root = flexbuffers::Reader::get_root(vals)?;
+    
+                        for val in root.as_vector().iter() {
+                            let item_key = val.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>();
+                            
+                            match access.get::<[u8], [u8]>(&self.item_db, &item_key) {
+                                Ok(item) => {
+                                    let root_vec = flexbuffers::Reader::get_root(item)?.as_vector();
+
+                                    let mut item = result.start_vector();
+
+                                    for field in &model.fields {
+                                        field.kind.copy_to(root_vec.idx(field.idx as usize), &mut item);
+                                    }
+
+                                    item.end_vector();
+                                }
+                                Err(err) => {
+                                    println!("{err}");
+                                }
+                            }
+                        }
+                    }
+                },
+                // begins with
+                3 => {
+                    // todo
+                },
+                _ => {}
+            }
+    
+            result.end_vector();
+    
+            Ok(Bytes::copy_from_slice(builder.view()))
+        } else {
+            Err("no model".into())
+        }
     }
 
     pub fn search(
@@ -733,6 +847,7 @@ impl QueryExpression {
 
 pub struct StorageClient {}
 
+#[derive(Clone, Debug)]
 pub enum QueryExpression {
     Gte,
     Lte,

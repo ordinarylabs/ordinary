@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use cbwaw::Auth;
 use configinator::{
-    ContentDefinition, ModelConfig, TemplateConfig, TemplateRef, TemplateRefField,
+    ContentDefinition, ModelConfig, QueryExpression, TemplateConfig, TemplateRef, TemplateRefField,
     TemplateRefFieldBind,
 };
 use notatype::{Field, Kind};
@@ -218,7 +218,7 @@ enum QueryKind {
 #[derive(Clone, Debug)]
 enum Query {
     /// model kind, field idx, type
-    Model(u8, u8, Kind),
+    Model(u8, u8, Kind, Option<stewball::QueryExpression>),
     /// def idx, field idx, type
     Content(u8, u8, Kind),
 
@@ -375,6 +375,24 @@ impl Template {
                                             }
                                         }
 
+                                        let exp = match expression {
+                                            Some(exp) => match exp {
+                                                QueryExpression::Gte => {
+                                                    Some(stewball::QueryExpression::Gte)
+                                                }
+                                                QueryExpression::Lte => {
+                                                    Some(stewball::QueryExpression::Lte)
+                                                }
+                                                QueryExpression::Eq => {
+                                                    Some(stewball::QueryExpression::Eq)
+                                                }
+                                                QueryExpression::BeginsWith => {
+                                                    Some(stewball::QueryExpression::BeginsWith)
+                                                }
+                                            },
+                                            None => None,
+                                        };
+
                                         if let Some(path_pos) = path_pos {
                                             queries.push((
                                                 model_ref.idx,
@@ -382,7 +400,7 @@ impl Template {
                                                     model_config.idx,
                                                     config_field.idx,
                                                     config_field.kind.clone(),
-                                                    // todo: include expression
+                                                    exp,
                                                 ),
                                                 QueryKind::Segment(path_pos),
                                                 include_fields.clone(),
@@ -400,6 +418,24 @@ impl Template {
                                             }
                                         }
 
+                                        let exp = match expression {
+                                            Some(exp) => match exp {
+                                                QueryExpression::Gte => {
+                                                    Some(stewball::QueryExpression::Gte)
+                                                }
+                                                QueryExpression::Lte => {
+                                                    Some(stewball::QueryExpression::Lte)
+                                                }
+                                                QueryExpression::Eq => {
+                                                    Some(stewball::QueryExpression::Eq)
+                                                }
+                                                QueryExpression::BeginsWith => {
+                                                    Some(stewball::QueryExpression::BeginsWith)
+                                                }
+                                            },
+                                            None => None,
+                                        };
+
                                         if let Some(idx) = auth_field_idx {
                                             queries.push((
                                                 model_ref.idx,
@@ -407,7 +443,7 @@ impl Template {
                                                     model_config.idx,
                                                     config_field.idx,
                                                     config_field.kind.clone(),
-                                                    // todo: include expression
+                                                    exp,
                                                 ),
                                                 QueryKind::Token(idx),
                                                 include_fields.clone(),
@@ -548,7 +584,7 @@ impl Template {
 
                         object_vector.end_vector();
                     }
-                    Query::Model(model_kind, field_idx, kind) => {
+                    Query::Model(model_kind, field_idx, kind, expression) => {
                         let lookup = match kind {
                             Kind::Uuid => {
                                 let uuid = uuid::Uuid::from_str(&indexed_val)?;
@@ -558,18 +594,43 @@ impl Template {
                             _ => indexed_val.as_bytes().to_vec(),
                         };
 
-                        let model_item =
-                            self.storage.get(*model_kind, &lookup, Some(*field_idx))?;
+                        if let Some(exp) = expression {
+                            let items = self.storage.query(
+                                *model_kind,
+                                *field_idx,
+                                exp.as_byte(),
+                                &lookup,
+                            )?;
 
-                        let root = flexbuffers::Reader::get_root(&model_item[..])?;
+                            let root = flexbuffers::Reader::get_root(&items[..])?;
 
-                        let mut fields_builder = vec_builder.start_vector();
+                            let mut item_builder = vec_builder.start_vector();
 
-                        for include in includes {
-                            include.marry(&mut fields_builder, &root.as_vector());
+                            for item in root.as_vector().iter() {
+                                let mut fields_builder = item_builder.start_vector();
+
+                                for include in includes {
+                                    include.marry(&mut fields_builder, &item.as_vector());
+                                }
+
+                                fields_builder.end_vector();
+                            }
+
+                            item_builder.end_vector();
+                        } else {
+                            let model_item =
+                                self.storage.get(*model_kind, &lookup, Some(*field_idx))?;
+
+                            let root = flexbuffers::Reader::get_root(&model_item[..])?;
+
+                            let mut fields_builder = vec_builder.start_vector();
+
+                            for include in includes {
+                                include.marry(&mut fields_builder, &root.as_vector());
+                            }
+
+                            fields_builder.end_vector();
                         }
-
-                        fields_builder.end_vector();
                     }
                 }
             }

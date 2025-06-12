@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use configinator::{
     AuthConfig, ContentDefinition, ErrorConfig, ModelConfig, TemplateConfig, TemplateRef,
-    TemplateRefField,
+    TemplateRefField, TemplateRefFieldBind,
 };
 use heck::ToPascalCase;
 use notatype::{Field, Kind};
@@ -260,6 +260,7 @@ fn build_model_struct_for_ref(
     model_config_map: &BTreeMap<String, ModelConfig>,
     idx_chain: Vec<u8>,
     base_access: &String,
+    is_multi: bool,
 ) -> (String, String, String) {
     let mut str_struct_defs = String::new();
 
@@ -281,13 +282,22 @@ fn build_model_struct_for_ref(
         tooltip: None,
     });
 
-    let (struct_def_fields, struct_instance_fields, additional_struct_defs) = build_ref_fields(
-        &struct_name,
-        &template_ref.fields,
-        &model_fields,
-        idx_chain,
-        base_access,
-    );
+    let (struct_def_fields, struct_instance_fields, additional_struct_defs) = match is_multi {
+        true => build_ref_fields(
+            &struct_name,
+            &template_ref.fields,
+            &model_fields,
+            idx_chain,
+            &format!("{}.as_vector()", &template_ref.name),
+        ),
+        false => build_ref_fields(
+            &struct_name,
+            &template_ref.fields,
+            &model_fields,
+            idx_chain,
+            base_access,
+        ),
+    };
 
     for struct_def in additional_struct_defs {
         str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
@@ -307,14 +317,26 @@ struct {}<'a> {{{}{}
         struct_name, struct_def_fields, link_def_fields
     );
 
-    let struct_instantiation = format!(
-        r#" {}: {} {{{}{}
-}},"#,
-        template_ref.name,
-        struct_name.to_pascal_case(),
-        struct_instance_fields,
-        link_instance_fields,
-    );
+    let struct_instantiation = match is_multi {
+        true => format!(
+            r#" {}s: {}.iter().map(|{}| {} {{{}{}
+}}).collect(),"#,
+            &template_ref.name,
+            base_access,
+            &template_ref.name,
+            struct_name.to_pascal_case(),
+            struct_instance_fields,
+            link_instance_fields,
+        ),
+        false => format!(
+            r#" {}: {} {{{}{}
+        }},"#,
+            template_ref.name,
+            struct_name.to_pascal_case(),
+            struct_instance_fields,
+            link_instance_fields,
+        ),
+    };
 
     str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
 
@@ -516,8 +538,33 @@ struct {}<'a> {{"#,
             }
             idx_set.insert(model_ref.idx);
 
+            let mut is_vec_of = false;
+
+            for field in &model_ref.fields {
+                if let Some(bind) = &field.bind {
+                    let exp = match bind {
+                        TemplateRefFieldBind::Segment {
+                            name: _,
+                            expression,
+                        } => expression,
+                        TemplateRefFieldBind::Token {
+                            field: _,
+                            expression,
+                        } => expression,
+                    };
+
+                    if exp.is_some() {
+                        is_vec_of = true;
+                    }
+                }
+            }
+
             let idx_chain = vec![];
-            let base_access = format!("root.as_vector().idx({}).as_vector()", model_ref.idx);
+            let base_access = if is_vec_of {
+                format!("root.as_vector().idx({}).as_vector()", model_ref.idx)
+            } else {
+                format!("root.as_vector().idx({}).as_vector()", model_ref.idx)
+            };
 
             if let Some(model_def) = model_config_map.get(&model_ref.name) {
                 let (struct_name, str_struct_defs, struct_instantiation) =
@@ -528,15 +575,24 @@ struct {}<'a> {{"#,
                         model_config_map,
                         idx_chain,
                         &base_access,
+                        is_vec_of,
                     );
 
                 model_ref_instantiations =
                     format!("{}\n{}", model_ref_instantiations, struct_instantiation);
 
-                base_struct_def = format!(
-                    "{}\n {}: {}<'a>,",
-                    base_struct_def, model_ref.name, struct_name
-                );
+                if is_vec_of {
+                    base_struct_def = format!(
+                        "{}\n {}s: Vec<{}<'a>>,",
+                        base_struct_def, model_ref.name, struct_name
+                    );
+                } else {
+                    base_struct_def = format!(
+                        "{}\n {}: {}<'a>,",
+                        base_struct_def, model_ref.name, struct_name
+                    );
+                }
+
                 structs.push(str_struct_defs);
             }
         }
