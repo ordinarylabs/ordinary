@@ -262,6 +262,50 @@
             templateByName[template.name] = template;
         });
 
+        project.project.config?.links?.forEach((link) => {
+            if (link.OneHasOne) {
+                const sourceModel = modelByName[link.OneHasOne.source.model];
+                const targetModel = modelByName[link.OneHasOne.target.model];
+
+                edges.push({
+                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
+                    source: `model-${sourceModel.idx}`,
+                    target: `model-${targetModel.idx}`,
+                    animated: true,
+                });
+            } else if (link.OneHasMany) {
+                const sourceModel = modelByName[link.OneHasMany.one.model];
+                const targetModel = modelByName[link.OneHasMany.many.model];
+
+                edges.push({
+                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
+                    source: `model-${sourceModel.idx}`,
+                    target: `model-${targetModel.idx}`,
+                    animated: true,
+                });
+            } else if (link.ManyHasOne) {
+                const sourceModel = modelByName[link.ManyHasOne.many.model];
+                const targetModel = modelByName[link.ManyHasOne.one.model];
+
+                edges.push({
+                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
+                    source: `model-${sourceModel.idx}`,
+                    target: `model-${targetModel.idx}`,
+                    animated: true,
+                });
+            } else if (link.ManyToMany) {
+                const sourceModel = modelByName[link.ManyToMany.first.model];
+                const targetModel = modelByName[link.ManyToMany.second.model];
+
+                edges.push({
+                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
+                    source: `model-${sourceModel.idx}`,
+                    target: `model-${targetModel.idx}`,
+                    animated: true,
+                });
+            }
+        });
+
         if (project.project.config?.auth) {
             nodes.push({
                 id: `auth-register`,

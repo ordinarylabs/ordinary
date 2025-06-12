@@ -412,42 +412,6 @@ pub struct Content {
     pub definitions: Vec<ContentDefinition>,
 }
 
-/// Specifies the type of relationship between
-/// two linked models.
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum ModelRelationship {
-    /// Refers to another entity by ID and
-    /// parent ID.
-    Ref,
-    /// Nests other entity under itself
-    /// making its ID the parent ID.
-    Owns,
-    /// Nests self under the other entity
-    /// making the other entity's ID its
-    /// parent ID.
-    OwnedBy,
-}
-
-/// Mechanism for linking two models together
-/// to establish a relationship between them.
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct ModelLink {
-    /// Name of the link, used as field name
-    /// when specifying fields to include for
-    /// a template.
-    pub name: String,
-    /// Name of the other model to link.
-    pub model: String,
-    /// Kind of relationship this link establishes.
-    pub rel: ModelRelationship,
-    /// Limit on number of records that can be
-    /// stored for this reference. If set to 0
-    /// no limit is placed.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub limit: Option<usize>,
-}
-
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum UuidVersion {
     V4,
@@ -474,10 +438,47 @@ pub struct ModelConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub uuid: Option<UuidVersion>,
-    /// Links to other models.
+
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub links: Option<Vec<ModelLink>>,
+    pub encrypted: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct LinkVal {
+    model: String,
+    name: String,
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum LinkConfig {
+    OneHasOne {
+        source: LinkVal,
+        target: LinkVal,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        cascade: Option<bool>,
+    },
+
+    OneHasMany {
+        one: LinkVal,
+        many: LinkVal,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        cascade: Option<bool>,
+    },
+
+    ManyHasOne {
+        many: LinkVal,
+        one: LinkVal,
+    },
+
+    ManyToMany {
+        first: LinkVal,
+        second: LinkVal,
+    },
 }
 
 /// The protocol for the integration.
@@ -793,11 +794,14 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub content: Option<Content>,
-    /// Definitions for the models (and their relationships to
-    /// other models) that will be stored in the Ordinary database.
+    /// Definitions for the models that will be stored in the Ordinary database.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub models: Option<Vec<ModelConfig>>,
+    /// Definitions for the relationships between models.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub links: Option<Vec<LinkConfig>>,
     /// Definitions for the external APIs that will be integrated
     /// into the Ordinary application.
     #[serde(skip_serializing_if = "Option::is_none")]

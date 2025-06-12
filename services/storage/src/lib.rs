@@ -21,19 +21,6 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use uuid::Uuid;
 
-/// storage format:
-/// key([ grandparent ][ kind ][ parent ]) -> value([ content ])
-///                        key([ parent ][ kind ][ child ]) -> value([ content ])
-///    
-/// each record takes up at least 33 bytes for the key in the storage DB
-///
-/// max set of distinct "kinds" in an instance/app
-/// is 128 (LSB is used for optional cursor flag). a House or Car would
-/// be an example of a "kind."
-///
-/// queries return a max of 255 records for each kind, always ordered by
-/// the items' uuid v7s. you can specify a cursor for each kind on a
-/// parent, so that you can query starting at item 255+.
 pub struct Storage {
     /// DB env
     env: Arc<Environment>,

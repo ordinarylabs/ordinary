@@ -102,6 +102,10 @@ pub struct Field {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub tooltip: Option<String>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub encrypted: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -357,13 +357,6 @@
                     "kind": "String",
                     "indexed": true
                 }
-            ],
-            "links": [
-                {
-                    "name": "comments",
-                    "rel": "Owns",
-                    "model": "comment"
-                }
             ]
         },
         {
@@ -382,18 +375,26 @@
                     "name": "body",
                     "kind": "String"
                 }
-            ],
-            "links": [
-                {
-                    "name": "user",
-                    "rel": "OwnedBy",
-                    "model": "user",
-                    "limit": 1
-                }
             ]
         },
         {
             "idx": 2,
+            "name": "conversation",
+            "fields": [
+                {
+                    "idx": 1,
+                    "name": "title",
+                    "kind": "String"
+                },
+                {
+                    "idx": 2,
+                    "name": "image",
+                    "kind": "Blob"
+                }
+            ]
+        },
+        {
+            "idx": 3,
             "name": "message",
             "uuid": "V7",
             "fields": [
@@ -414,7 +415,7 @@
             ]
         },
         {
-            "idx": 3,
+            "idx": 4,
             "name": "file",
             "fields": [
                 {
@@ -428,6 +429,69 @@
                     "kind": "String"
                 }
             ]
+        }
+    ],
+    "links": [
+        {
+            "OneHasMany": {
+                "one": {
+                    "model": "user",
+                    "name": "author"
+                },
+                "many": {
+                    "model": "comment",
+                    "name": "comments"
+                },
+                "cascade": true
+            }
+        },
+        {
+            "OneHasMany": {
+                "one": {
+                    "model": "comment",
+                    "name": "comment"
+                },
+                "many": {
+                    "model": "comment",
+                    "name": "replies"
+                }
+            }
+        },
+        {
+            "ManyToMany": {
+                "first": {
+                    "model": "user",
+                    "name": "users"
+                },
+                "second": {
+                    "model": "conversation",
+                    "name": "conversations"
+                }
+            }
+        },
+        {
+            "OneHasMany": {
+                "one": {
+                    "model": "conversation",
+                    "name": "conversation"
+                },
+                "many": {
+                    "model": "message",
+                    "name": "messages"
+                }
+            }
+        },
+        {
+            "ManyHasOne": {
+                "many": {
+                    "model": "message",
+                    "name": "messages"
+                },
+                "one": {
+                    "model": "user",
+                    "name": "author"
+                }
+            }
         }
     ],
     "actions": [

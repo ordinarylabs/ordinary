@@ -101,25 +101,25 @@ export interface AssetsConfig {
     dir_path: string,
 }
 
-type ModelRelationship = 'Ref' | 'Owns' | 'OwnedBy';
-
-export interface ModelLink {
-    name: string,
-    model: string,
-    rel: ModelRelationship,
-    limit?: number,
-}
-
-
 export type UuidVersion = 'V4' | 'V7';
 
 export interface ModelConfig {
     idx: number,
     name: string,
     uuid?: UuidVersion,
-    links?: ModelLink[],
     fields: Field[],
 }
+
+export interface LinkVal {
+    model: string,
+    name: string,
+}
+
+export type LinkConfig =
+    | { OneHasOne: { source: LinkVal, target: LinkVal, cascade?: boolean }, OneHasMany: null, ManyHasOne: null, ManyToMany: null }
+    | { OneHasMany: { one: LinkVal, many: LinkVal, cascade?: boolean }, OneHasOne: null, ManyHasOne: null, ManyToMany: null }
+    | { ManyHasOne: { many: LinkVal, one: LinkVal }, OneHasMany: null, OneHasOne: null, ManyToMany: null }
+    | { ManyToMany: { first: LinkVal, second: LinkVal }, OneHasMany: null, ManyHasOne: null, OneHasOne: null }
 
 export type ActionLang = 'Rust';
 
@@ -262,6 +262,7 @@ export interface AppConfig {
 
     assets?: AssetsConfig,
     models?: ModelConfig[],
+    links?: LinkConfig[],
     actions?: ActionConfig[],
     templates?: TemplateConfig[],
     globals?: Global[],
