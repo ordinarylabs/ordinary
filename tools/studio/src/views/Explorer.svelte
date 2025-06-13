@@ -116,25 +116,51 @@
             modelByName[model.name] = model;
         });
 
-        project.project.config?.models?.forEach((model) => {
-            const edgeMap: Record<string, Edge> = {};
+        const edgeMap: Record<string, Edge> = {};
 
+        project.project.config?.models?.forEach((model) => {
             model.fields.forEach((field) => {
                 if (typeof field.kind != "string") {
-                    // todo: dedupe the edges
                     if (field.kind.Ref) {
-                        const targetModel = modelByName[field.kind.Ref.name];
-                        const edgeId = `model-${model.idx}-model-${targetModel.idx}`;
+                        const refModel = modelByName[field.kind.Ref.name];
 
-                        edgeMap[edgeId] = {
-                            id: edgeId,
-                            source: `model-${model.idx}`,
-                            target: `model-${targetModel.idx}`,
-                            animated: false,
-                            targetHandle: "Reference",
-                            sourceHandle: "Reference",
-                            label: `has ${field.kind.Ref.many ? "many" : "one"}`,
-                        };
+                        let sourceIdx: number;
+                        let targetIdx: number;
+
+                        if (model.idx < refModel.idx) {
+                            sourceIdx = model.idx;
+                            targetIdx = refModel.idx;
+                        } else {
+                            sourceIdx = refModel.idx;
+                            targetIdx = model.idx;
+                        }
+
+                        const edgeId = `model-${sourceIdx}-model-${targetIdx}`;
+
+                        if (edgeMap[edgeId]) {
+                            if (refModel.idx == sourceIdx) {
+                                edgeMap[edgeId].label = `${
+                                    field.kind.Ref.many ? "many" : "one"
+                                } ${edgeMap[edgeId].label}`;
+                            } else {
+                                edgeMap[edgeId].label += field.kind.Ref.many
+                                    ? "many"
+                                    : "one";
+                            }
+                        } else {
+                            edgeMap[edgeId] = {
+                                id: edgeId,
+                                source: `model-${sourceIdx}`,
+                                target: `model-${targetIdx}`,
+                                animated: false,
+                                targetHandle: "Reference",
+                                sourceHandle: "Reference",
+                                label:
+                                    refModel.idx == sourceIdx
+                                        ? `${field.kind.Ref.many ? "many" : "one"} to `
+                                        : ` to ${field.kind.Ref.many ? "many" : "one"}`,
+                            };
+                        }
                     }
                 }
             });
