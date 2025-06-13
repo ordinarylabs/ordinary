@@ -31,6 +31,7 @@ fn struct_to_vec_push(parent_name: String, name: String, mut fields: Vec<Field>)
 
     for field in fields {
         match field.kind {
+            notatype::Kind::Ref { name, many, owns } => {}
             notatype::Kind::Object { name, fields } => {}
             notatype::Kind::List { kind } => {}
             notatype::Kind::Enum { name: _, opts } => {
@@ -53,27 +54,35 @@ fn struct_to_vec_push(parent_name: String, name: String, mut fields: Vec<Field>)
     block
 }
 
-fn flex_to_struct_fill(arg: bool, name: String, fields: Vec<Field>) -> String {
+fn flex_to_struct_fill(arg: bool, name: String, mut fields: Vec<Field>) -> String {
+    fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
     let mut struct_fill = String::new();
 
     for field in fields {
-        let (_, nested_struct) = field.kind.to_stringified_type(&name);
+        match field.kind {
+            Kind::Ref { name, many, owns } => {}
+            _ => {
+                let (_, nested_struct) = field.kind.to_stringified_type(&name);
 
-        if let Some((nested_name, nested_fields)) = nested_struct {
-            let filled_struct = flex_to_struct_fill(arg, nested_name.clone(), nested_fields);
+                if let Some((nested_name, nested_fields)) = nested_struct {
+                    let filled_struct =
+                        flex_to_struct_fill(arg, nested_name.clone(), nested_fields);
 
-            // todo: handle lists
-            struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct)
-        } else {
-            let accessor = field.kind.to_flexbuffer_accessor().unwrap();
-            struct_fill = format!(
-                "{}  {}: {}.as_vector().idx({}){}.into(),\n",
-                struct_fill,
-                field.name,
-                if arg { "args" } else { "claims" },
-                field.idx,
-                accessor
-            )
+                    // todo: handle lists
+                    struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct)
+                } else {
+                    let accessor = field.kind.to_flexbuffer_accessor().unwrap();
+                    struct_fill = format!(
+                        "{}  {}: {}.as_vector().idx({}){}.into(),\n",
+                        struct_fill,
+                        field.name,
+                        if arg { "args" } else { "claims" },
+                        field.idx,
+                        accessor
+                    )
+                }
+            }
         }
     }
 
@@ -82,25 +91,32 @@ fn flex_to_struct_fill(arg: bool, name: String, fields: Vec<Field>) -> String {
     struct_fill
 }
 
-fn fields_to_struct(name: String, fields: Vec<Field>) -> (String, Vec<String>) {
+fn fields_to_struct(name: String, mut fields: Vec<Field>) -> (String, Vec<String>) {
+    fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
     let mut struct_def = String::new();
     let mut nested_structs = vec![];
 
     for field in fields {
-        let (type_name, nested_struct) = field.kind.to_stringified_type(&name);
+        match field.kind {
+            Kind::Ref { name, many, owns } => {}
+            _ => {
+                let (type_name, nested_struct) = field.kind.to_stringified_type(&name);
 
-        if let Some((nested_name, nested_fields)) = nested_struct {
-            let (nested_struct_def, double_nested_defs) =
-                fields_to_struct(nested_name.clone(), nested_fields);
-            nested_structs.push(nested_struct_def);
+                if let Some((nested_name, nested_fields)) = nested_struct {
+                    let (nested_struct_def, double_nested_defs) =
+                        fields_to_struct(nested_name.clone(), nested_fields);
+                    nested_structs.push(nested_struct_def);
 
-            for double_nest in double_nested_defs {
-                nested_structs.push(double_nest);
+                    for double_nest in double_nested_defs {
+                        nested_structs.push(double_nest);
+                    }
+
+                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, nested_name)
+                } else {
+                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
+                }
             }
-
-            struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, nested_name)
-        } else {
-            struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
         }
     }
 
@@ -112,27 +128,36 @@ fn fields_to_struct(name: String, fields: Vec<Field>) -> (String, Vec<String>) {
     (struct_def, nested_structs)
 }
 
-fn fields_to_struct_lifetime(name: String, fields: Vec<Field>) -> (String, Vec<String>) {
+fn fields_to_struct_lifetime(name: String, mut fields: Vec<Field>) -> (String, Vec<String>) {
+    fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
     let mut struct_def = String::new();
     let mut nested_structs = vec![];
 
     let mut needs_lifetime = false;
 
     for field in fields {
-        let (type_name, nested_struct) = field.kind.to_stringified_type_w_lifetime(&name, "a");
+        match field.kind {
+            Kind::Ref { name, many, owns } => {}
+            _ => {
+                let (type_name, nested_struct) =
+                    field.kind.to_stringified_type_w_lifetime(&name, "a");
 
-        if let Some((nested_name, nested_fields)) = nested_struct {
-            let (nested_struct_def, double_nested_defs) =
-                fields_to_struct_lifetime(nested_name.clone(), nested_fields);
-            nested_structs.push(nested_struct_def);
+                if let Some((nested_name, nested_fields)) = nested_struct {
+                    let (nested_struct_def, double_nested_defs) =
+                        fields_to_struct_lifetime(nested_name.clone(), nested_fields);
+                    nested_structs.push(nested_struct_def);
 
-            for double_nest in double_nested_defs {
-                nested_structs.push(double_nest);
+                    for double_nest in double_nested_defs {
+                        nested_structs.push(double_nest);
+                    }
+
+                    struct_def =
+                        format!("{}  pub {}: {}<'a>,\n", struct_def, field.name, nested_name)
+                } else {
+                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
+                }
             }
-
-            struct_def = format!("{}  pub {}: {}<'a>,\n", struct_def, field.name, nested_name)
-        } else {
-            struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
         }
     }
 

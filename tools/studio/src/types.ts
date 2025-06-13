@@ -31,6 +31,7 @@ export interface EnumOpt {
 export type TimeUnit = 'Seconds';
 
 export type Kind =
+    | { Ref: { name: string, many?: boolean, owns?: boolean }, Enum: null, List: null, Timestamp: null, Object: null }
     | 'Void'
     | 'Bool'
     | 'I8'
@@ -43,13 +44,13 @@ export type Kind =
     | 'U64'
     | 'F32'
     | 'F64'
-    | { Timestamp: { unit: TimeUnit }, Enum: null, List: null, Object: null }
+    | { Timestamp: { unit: TimeUnit }, Enum: null, List: null, Object: null, Ref: null }
     | 'Uuid'
     | 'Blob'
     | 'String'
-    | { Enum: { name: string, opts: EnumOpt[] }, List: null, Object: null, Timestamp: null }
-    | { List: { kind: Kind }, Enum: null, Object: null, Timestamp: null }
-    | { Object: { name: string, fields: Field[] }, Enum: null, List: null, Timestamp: null }
+    | { Enum: { name: string, opts: EnumOpt[] }, List: null, Object: null, Timestamp: null, Ref: null }
+    | { List: { kind: Kind }, Enum: null, Object: null, Timestamp: null, Ref: null }
+    | { Object: { name: string, fields: Field[] }, Enum: null, List: null, Timestamp: null, Ref: null };
 
 
 type PasswordProtocol = 'Opaque';
@@ -109,17 +110,6 @@ export interface ModelConfig {
     uuid?: UuidVersion,
     fields: Field[],
 }
-
-export interface LinkVal {
-    model: string,
-    name: string,
-}
-
-export type LinkConfig =
-    | { OneHasOne: { source: LinkVal, target: LinkVal, cascade?: boolean }, OneHasMany: null, ManyHasOne: null, ManyToMany: null }
-    | { OneHasMany: { one: LinkVal, many: LinkVal, cascade?: boolean }, OneHasOne: null, ManyHasOne: null, ManyToMany: null }
-    | { ManyHasOne: { many: LinkVal, one: LinkVal }, OneHasMany: null, OneHasOne: null, ManyToMany: null }
-    | { ManyToMany: { first: LinkVal, second: LinkVal }, OneHasMany: null, ManyHasOne: null, OneHasOne: null }
 
 export type ActionLang = 'Rust';
 
@@ -262,7 +252,6 @@ export interface AppConfig {
 
     assets?: AssetsConfig,
     models?: ModelConfig[],
-    links?: LinkConfig[],
     actions?: ActionConfig[],
     templates?: TemplateConfig[],
     globals?: Global[],

@@ -1,4 +1,4 @@
-use ordinary::{Claims, User, insert_user, recv_in, send_out, set_token_claims};
+use ordinary::{insert_user, recv_in, send_out, set_token_claims, Claims, User};
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {

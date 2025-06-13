@@ -25,7 +25,6 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn std::error:
         auth: None,
         actions: None,
         models: None,
-        links: None,
         integrations: None,
     };
 

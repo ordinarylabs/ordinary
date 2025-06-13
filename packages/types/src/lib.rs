@@ -1,9 +1,9 @@
-use std::{collections::BTreeMap, str::FromStr};
+use std::str::FromStr;
 
 use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use uuid::Uuid;
 
 /// Struct representation of a field in the `content.json`
@@ -122,6 +122,17 @@ pub struct EnumOpt {
 /// Defines the types recognized by this framework.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Kind {
+    Ref {
+        name: String,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        many: Option<bool>,
+
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        owns: Option<bool>,
+    },
     /// null/void/undefined/None
     Void,
     /// boolean/true/false
@@ -185,6 +196,9 @@ pub enum Kind {
 impl Kind {
     pub fn copy_to(&self, src: flexbuffers::Reader<&[u8]>, dest: &mut flexbuffers::VectorBuilder) {
         match self {
+            Self::Ref { name, many, owns } => {
+                // todo
+            }
             Self::Void => (),
             Self::Bool => {
                 let val = src.as_bool();
@@ -288,6 +302,10 @@ impl Kind {
 
     pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<Field>)>) {
         match self {
+            Self::Ref { name, many, owns } => {
+                // todo
+                ("()".to_string(), None)
+            }
             Self::Void => ("()".to_string(), None),
             Self::Bool => ("bool".to_string(), None),
             Self::I8 => ("i8".to_string(), None),
@@ -324,6 +342,10 @@ impl Kind {
         lifetime: &str,
     ) -> (String, Option<(String, Vec<Field>)>) {
         match self {
+            Self::Ref { name, many, owns } => {
+                // todo
+                ("()".to_string(), None)
+            }
             Self::Void => ("()".to_string(), None),
             Self::Bool => ("bool".to_string(), None),
             Self::I8 => ("i8".to_string(), None),
@@ -357,6 +379,7 @@ impl Kind {
     /// based on https://docs.rs/flexbuffers/latest/flexbuffers/struct.Reader.html
     pub fn to_flexbuffer_accessor(&self) -> Option<&'static str> {
         match self {
+            Self::Ref { name, many, owns } => None,
             Self::Void => None,
             Self::Bool => Some(".as_bool()"),
             Self::I8 => Some(".as_i8()"),
@@ -616,6 +639,10 @@ pub fn flexbuffer_reader_to_json(
     val: flexbuffers::Reader<&[u8]>,
 ) -> serde_json::Value {
     match kind {
+        Kind::Ref { name, many, owns } => {
+            // todo
+            Value::Null
+        }
         Kind::Void => Value::Null,
         Kind::Bool => Value::Bool(val.as_bool()),
         Kind::U8 => Value::Number(val.as_u8().into()),

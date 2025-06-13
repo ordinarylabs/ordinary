@@ -444,43 +444,6 @@ pub struct ModelConfig {
     pub encrypted: Option<bool>,
 }
 
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct LinkVal {
-    model: String,
-    name: String,
-}
-
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum LinkConfig {
-    OneHasOne {
-        source: LinkVal,
-        target: LinkVal,
-
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(default)]
-        cascade: Option<bool>,
-    },
-
-    OneHasMany {
-        one: LinkVal,
-        many: LinkVal,
-
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(default)]
-        cascade: Option<bool>,
-    },
-
-    ManyHasOne {
-        many: LinkVal,
-        one: LinkVal,
-    },
-
-    ManyToMany {
-        first: LinkVal,
-        second: LinkVal,
-    },
-}
-
 /// The protocol for the integration.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum IntegrationProtocol {
@@ -798,10 +761,6 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub models: Option<Vec<ModelConfig>>,
-    /// Definitions for the relationships between models.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub links: Option<Vec<LinkConfig>>,
     /// Definitions for the external APIs that will be integrated
     /// into the Ordinary application.
     #[serde(skip_serializing_if = "Option::is_none")]

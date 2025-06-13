@@ -116,6 +116,34 @@
             modelByName[model.name] = model;
         });
 
+        project.project.config?.models?.forEach((model) => {
+            const edgeMap: Record<string, Edge> = {};
+
+            model.fields.forEach((field) => {
+                if (typeof field.kind != "string") {
+                    // todo: dedupe the edges
+                    if (field.kind.Ref) {
+                        const targetModel = modelByName[field.kind.Ref.name];
+                        const edgeId = `model-${model.idx}-model-${targetModel.idx}`;
+
+                        edgeMap[edgeId] = {
+                            id: edgeId,
+                            source: `model-${model.idx}`,
+                            target: `model-${targetModel.idx}`,
+                            animated: false,
+                            targetHandle: "Reference",
+                            sourceHandle: "Reference",
+                            label: `has ${field.kind.Ref.many ? "many" : "one"}`,
+                        };
+                    }
+                }
+            });
+
+            Object.entries(edgeMap).forEach(([_, edge]) => {
+                edges.push(edge);
+            });
+        });
+
         project.project.config?.actions?.forEach((action) => {
             nodes.push({
                 id: `action-${action.idx}`,
@@ -206,6 +234,7 @@
                     source: `template-${template.idx}`,
                     target: `model-${model.idx}`,
                     animated: true,
+                    // todo: check whether this is Get/Query/Search
                     targetHandle: "Query",
                 });
 
@@ -260,50 +289,6 @@
             });
 
             templateByName[template.name] = template;
-        });
-
-        project.project.config?.links?.forEach((link) => {
-            if (link.OneHasOne) {
-                const sourceModel = modelByName[link.OneHasOne.source.model];
-                const targetModel = modelByName[link.OneHasOne.target.model];
-
-                edges.push({
-                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
-                    source: `model-${sourceModel.idx}`,
-                    target: `model-${targetModel.idx}`,
-                    animated: true,
-                });
-            } else if (link.OneHasMany) {
-                const sourceModel = modelByName[link.OneHasMany.one.model];
-                const targetModel = modelByName[link.OneHasMany.many.model];
-
-                edges.push({
-                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
-                    source: `model-${sourceModel.idx}`,
-                    target: `model-${targetModel.idx}`,
-                    animated: true,
-                });
-            } else if (link.ManyHasOne) {
-                const sourceModel = modelByName[link.ManyHasOne.many.model];
-                const targetModel = modelByName[link.ManyHasOne.one.model];
-
-                edges.push({
-                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
-                    source: `model-${sourceModel.idx}`,
-                    target: `model-${targetModel.idx}`,
-                    animated: true,
-                });
-            } else if (link.ManyToMany) {
-                const sourceModel = modelByName[link.ManyToMany.first.model];
-                const targetModel = modelByName[link.ManyToMany.second.model];
-
-                edges.push({
-                    id: `model-${sourceModel.idx}-model-${targetModel.idx}`,
-                    source: `model-${sourceModel.idx}`,
-                    target: `model-${targetModel.idx}`,
-                    animated: true,
-                });
-            }
         });
 
         if (project.project.config?.auth) {

@@ -356,6 +356,27 @@
                     "name": "username",
                     "kind": "String",
                     "indexed": true
+                },
+                {
+                    "idx": 2,
+                    "name": "comments",
+                    "kind": {
+                        "Ref": {
+                            "name": "comment",
+                            "many": true,
+                            "owns": true
+                        }
+                    }
+                },
+                {
+                    "idx": 3,
+                    "name": "conversations",
+                    "kind": {
+                        "Ref": {
+                            "name": "conversation",
+                            "many": true
+                        }
+                    }
                 }
             ]
         },
@@ -374,6 +395,15 @@
                     "idx": 2,
                     "name": "body",
                     "kind": "String"
+                },
+                {
+                    "idx": 3,
+                    "name": "user",
+                    "kind": {
+                        "Ref": {
+                            "name": "user"
+                        }
+                    }
                 }
             ]
         },
@@ -390,6 +420,27 @@
                     "idx": 2,
                     "name": "image",
                     "kind": "Blob"
+                },
+                {
+                    "idx": 3,
+                    "name": "users",
+                    "kind": {
+                        "Ref": {
+                            "name": "user",
+                            "many": true
+                        }
+                    }
+                },
+                {
+                    "idx": 4,
+                    "name": "messages",
+                    "kind": {
+                        "Ref": {
+                            "name": "message",
+                            "many": true,
+                            "owns": true
+                        }
+                    }
                 }
             ]
         },
@@ -411,87 +462,17 @@
                             "kind": "Blob"
                         }
                     }
-                }
-            ]
-        },
-        {
-            "idx": 4,
-            "name": "file",
-            "fields": [
-                {
-                    "idx": 1,
-                    "name": "bin",
-                    "kind": "Blob"
                 },
                 {
-                    "idx": 2,
-                    "name": "description",
-                    "kind": "String"
+                    "idx": 3,
+                    "name": "user",
+                    "kind": {
+                        "Ref": {
+                            "name": "user"
+                        }
+                    }
                 }
             ]
-        }
-    ],
-    "links": [
-        {
-            "OneHasMany": {
-                "one": {
-                    "model": "user",
-                    "name": "author"
-                },
-                "many": {
-                    "model": "comment",
-                    "name": "comments"
-                },
-                "cascade": true
-            }
-        },
-        {
-            "OneHasMany": {
-                "one": {
-                    "model": "comment",
-                    "name": "comment"
-                },
-                "many": {
-                    "model": "comment",
-                    "name": "replies"
-                }
-            }
-        },
-        {
-            "ManyToMany": {
-                "first": {
-                    "model": "user",
-                    "name": "users"
-                },
-                "second": {
-                    "model": "conversation",
-                    "name": "conversations"
-                }
-            }
-        },
-        {
-            "OneHasMany": {
-                "one": {
-                    "model": "conversation",
-                    "name": "conversation"
-                },
-                "many": {
-                    "model": "message",
-                    "name": "messages"
-                }
-            }
-        },
-        {
-            "ManyHasOne": {
-                "many": {
-                    "model": "message",
-                    "name": "messages"
-                },
-                "one": {
-                    "model": "user",
-                    "name": "author"
-                }
-            }
         }
     ],
     "actions": [

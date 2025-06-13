@@ -20,7 +20,6 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
             auth: None,
             globals: None,
             models: None,
-            links: None,
             integrations: None,
             actions: None,
             assets: None,
