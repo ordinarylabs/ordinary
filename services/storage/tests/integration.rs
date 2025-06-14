@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use saferlmdb::EnvBuilder;
-use stewball::{Storage, StorageClient};
+use stewball::Storage;
 
 #[test]
 fn all() -> Result<(), Box<dyn std::error::Error>> {
