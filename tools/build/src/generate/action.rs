@@ -24,50 +24,116 @@ pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
 }
 "#;
 
-fn struct_to_vec_push(parent_name: String, name: String, mut fields: Vec<Field>) -> String {
+fn struct_to_vec_push(
+    parent_name: String,
+    name: String,
+    mut fields: Vec<Field>,
+    model_map: &BTreeMap<String, ModelConfig>,
+    include_refs: bool,
+) -> String {
     let mut block = format!("let mut {}_vec = {}.start_vector();", name, parent_name);
 
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     for field in fields {
         match field.kind {
-            notatype::Kind::Ref { name, many, owns } => {}
+            notatype::Kind::Ref {
+                name: ref_name,
+                many,
+                owns: _,
+            } => {
+                if include_refs {
+                    if let Some(ref_model) = model_map.get(&ref_name) {
+                        // will always be IDs
+                        if many.is_some() {
+                            block = format!(
+                                "{}
+                            let mut {}_vec = {}_vec.start_vector();
+    
+                            for uuid in {}.{} {{
+                                {}_vec.push(&uuid[..]);
+                            }}
+                            
+                            {}_vec.end_vector();
+                            ",
+                                block, field.name, name, name, field.name, field.name, field.name
+                            );
+                        } else {
+                            block = format!(
+                                "{}\n   {}_vec.push(&{}.{}[..]);",
+                                block, name, name, field.name
+                            );
+                        }
+                    }
+                }
+            }
             notatype::Kind::Object { name, fields } => {}
             notatype::Kind::List { kind } => {}
             notatype::Kind::Enum { name: _, opts } => {
-                block = format!("{}\n{}_vec.push({}.{});", block, name, name, field.name);
+                block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
             }
             notatype::Kind::Uuid => {
                 block = format!(
-                    "{}\n{}_vec.push(&{}.{}[..]);",
+                    "{}\n   {}_vec.push(&{}.{}[..]);",
                     block, name, name, field.name
                 );
             }
             _ => {
-                block = format!("{}\n{}_vec.push({}.{});", block, name, name, field.name);
+                block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
             }
         }
     }
 
-    block = format!("{}\n{}_vec.end_vector();", block, name);
+    block = format!("{}\n   {}_vec.end_vector();", block, name);
 
     block
 }
 
-fn flex_to_struct_fill(arg: bool, name: String, mut fields: Vec<Field>) -> String {
+fn flex_to_struct_fill(
+    arg: bool,
+    name: String,
+    mut fields: Vec<Field>,
+    model_map: &BTreeMap<String, ModelConfig>,
+    include_refs: bool,
+) -> String {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     let mut struct_fill = String::new();
 
     for field in fields {
         match field.kind {
-            Kind::Ref { name, many, owns } => {}
+            Kind::Ref {
+                name,
+                many,
+                owns: _,
+            } => {
+                if include_refs {
+                    if let Some(ref_model) = model_map.get(&name) {
+                        let filled_struct = flex_to_struct_fill(
+                            true,
+                            ref_model.name.clone(),
+                            ref_model.fields.clone(),
+                            model_map,
+                            false,
+                        );
+
+                        // todo: handle lists with many
+                        struct_fill =
+                            format!("{}  {}: {},\n", struct_fill, field.name, filled_struct);
+                    }
+                }
+            }
             _ => {
                 let (_, nested_struct) = field.kind.to_stringified_type(&name);
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
-                    let filled_struct =
-                        flex_to_struct_fill(arg, nested_name.clone(), nested_fields);
+                    let filled_struct = flex_to_struct_fill(
+                        arg,
+                        nested_name.clone(),
+                        nested_fields,
+                        model_map,
+                        false,
+                    );
 
                     // todo: handle lists
                     struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct)
@@ -91,7 +157,16 @@ fn flex_to_struct_fill(arg: bool, name: String, mut fields: Vec<Field>) -> Strin
     struct_fill
 }
 
-fn fields_to_struct(name: String, mut fields: Vec<Field>) -> (String, Vec<String>) {
+fn fields_to_struct(
+    name: String,
+    mut fields: Vec<Field>,
+    model_map: &BTreeMap<String, ModelConfig>,
+
+    // !! "how" to include refs is important-"as uuid" should be the option when inserting
+    // !! as a full struct should be the option when reading.
+    // ?? MutComment, Comment
+    include_refs: bool,
+) -> (String, Vec<String>) {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     let mut struct_def = String::new();
@@ -99,19 +174,45 @@ fn fields_to_struct(name: String, mut fields: Vec<Field>) -> (String, Vec<String
 
     for field in fields {
         match field.kind {
-            Kind::Ref { name, many, owns } => {}
+            Kind::Ref {
+                name,
+                many,
+                owns: _,
+            } => {
+                if include_refs {
+                    if let Some(ref_model) = model_map.get(&name) {
+                        let (nested_struct_def, double_nested_defs) = fields_to_struct(
+                            ref_model.name.clone(),
+                            ref_model.fields.clone(),
+                            model_map,
+                            false,
+                        );
+
+                        nested_structs.push(nested_struct_def);
+
+                        for double_nest in double_nested_defs {
+                            nested_structs.push(double_nest);
+                        }
+
+                        // todo: handle lists (many)
+                        struct_def =
+                            format!("{}  pub {}: {},\n", struct_def, field.name, ref_model.name)
+                    }
+                }
+            }
             _ => {
                 let (type_name, nested_struct) = field.kind.to_stringified_type(&name);
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
                     let (nested_struct_def, double_nested_defs) =
-                        fields_to_struct(nested_name.clone(), nested_fields);
+                        fields_to_struct(nested_name.clone(), nested_fields, model_map, false);
                     nested_structs.push(nested_struct_def);
 
                     for double_nest in double_nested_defs {
                         nested_structs.push(double_nest);
                     }
 
+                    // todo: handle lists
                     struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, nested_name)
                 } else {
                     struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
@@ -128,7 +229,13 @@ fn fields_to_struct(name: String, mut fields: Vec<Field>) -> (String, Vec<String
     (struct_def, nested_structs)
 }
 
-fn fields_to_struct_lifetime(name: String, mut fields: Vec<Field>) -> (String, Vec<String>) {
+fn fields_to_struct_lifetime(
+    name: String,
+    mut fields: Vec<Field>,
+    model_map: &BTreeMap<String, ModelConfig>,
+    include_refs: bool,
+    is_write: bool,
+) -> (String, Vec<String>) {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     let mut struct_def = String::new();
@@ -138,14 +245,62 @@ fn fields_to_struct_lifetime(name: String, mut fields: Vec<Field>) -> (String, V
 
     for field in fields {
         match field.kind {
-            Kind::Ref { name, many, owns } => {}
+            Kind::Ref {
+                name,
+                many,
+                owns: _,
+            } => {
+                if is_write {
+                    if many.is_some() {
+                        struct_def =
+                            format!("{}  pub {}: Vec<[u8; 16]>,\n", struct_def, field.name);
+                    } else {
+                        struct_def = format!("{}  pub {}: [u8; 16],\n", struct_def, field.name);
+                    }
+                } else {
+                    if include_refs {
+                        if let Some(ref_model) = model_map.get(&name) {
+                            let (nested_struct_def, double_nested_defs) = fields_to_struct_lifetime(
+                                ref_model.name.clone(),
+                                ref_model.fields.clone(),
+                                model_map,
+                                false,
+                                is_write,
+                            );
+
+                            nested_structs.push(nested_struct_def);
+
+                            for double_nest in double_nested_defs {
+                                nested_structs.push(double_nest);
+                            }
+
+                            if many.is_some() {
+                                struct_def = format!(
+                                    "{}  pub {}: Vec<{}>,\n",
+                                    struct_def, field.name, ref_model.name
+                                );
+                            } else {
+                                struct_def = format!(
+                                    "{}  pub {}: {},\n",
+                                    struct_def, field.name, ref_model.name
+                                );
+                            }
+                        }
+                    }
+                }
+            }
             _ => {
                 let (type_name, nested_struct) =
                     field.kind.to_stringified_type_w_lifetime(&name, "a");
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
-                    let (nested_struct_def, double_nested_defs) =
-                        fields_to_struct_lifetime(nested_name.clone(), nested_fields);
+                    let (nested_struct_def, double_nested_defs) = fields_to_struct_lifetime(
+                        nested_name.clone(),
+                        nested_fields,
+                        model_map,
+                        false,
+                        is_write,
+                    );
                     nested_structs.push(nested_struct_def);
 
                     for double_nest in double_nested_defs {
@@ -196,6 +351,9 @@ pub fn generate_action_bindings(
         let (top, nested) = fields_to_struct_lifetime(
             "claims".to_string(),
             auth_config.access_token.claims.clone(),
+            model_map,
+            false,
+            false,
         );
 
         let mut block = top;
@@ -210,6 +368,8 @@ pub fn generate_action_bindings(
             false,
             "claims".to_string(),
             auth_config.access_token.claims.clone(),
+            model_map,
+            false,
         )
     }
 
@@ -218,7 +378,8 @@ pub fn generate_action_bindings(
 
         let (accepts_input_name, accepts_accessor) =
             if let Some((struct_name, struct_fields)) = accepts_struct_def {
-                let (top, nested) = fields_to_struct(struct_name.clone(), struct_fields.clone());
+                let (top, nested) =
+                    fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
 
                 block_defs.push(top);
 
@@ -226,7 +387,8 @@ pub fn generate_action_bindings(
                     block_defs.push(nest);
                 }
 
-                let fill = flex_to_struct_fill(true, struct_name.clone(), struct_fields);
+                let fill =
+                    flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false);
 
                 (struct_name, fill)
             } else {
@@ -266,7 +428,8 @@ pub fn generate_action_bindings(
 
         let (accepts_input_name, accepts_accessor) =
             if let Some((struct_name, struct_fields)) = accepts_struct_def {
-                let (top, nested) = fields_to_struct(struct_name.clone(), struct_fields.clone());
+                let (top, nested) =
+                    fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
 
                 block_defs.push(top);
 
@@ -274,7 +437,8 @@ pub fn generate_action_bindings(
                     block_defs.push(nest);
                 }
 
-                let fill = flex_to_struct_fill(true, struct_name.clone(), struct_fields);
+                let fill =
+                    flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false);
 
                 (struct_name, fill)
             } else {
@@ -431,7 +595,9 @@ pub fn generate_action_bindings(
                                         struct_to_vec_push(
                                             "req".into(),
                                             "claims".into(),
-                                            auth_config.access_token.claims.clone()
+                                            auth_config.access_token.claims.clone(),
+                                            model_map,
+                                            false,
                                         )
                                     );
 
@@ -459,6 +625,9 @@ pub fn generate_action_bindings(
                                     let (top, nested) = fields_to_struct_lifetime(
                                         model_config.name.clone(),
                                         model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        true,
                                     );
 
                                     defined_models.insert(model_config.name.clone());
@@ -510,7 +679,9 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                     struct_to_vec_push(
                                         "req".into(),
                                         model_config.name.clone(),
-                                        model_config.fields.clone()
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true
                                     )
                                 );
 

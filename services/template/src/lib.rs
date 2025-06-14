@@ -618,8 +618,7 @@ impl Template {
 
                             item_builder.end_vector();
                         } else {
-                            let model_item =
-                                self.storage.get(*model_kind, &lookup, Some(*field_idx))?;
+                            let model_item = self.storage.get(*model_kind, *field_idx, &lookup)?;
 
                             let root = flexbuffers::Reader::get_root(&model_item[..])?;
 

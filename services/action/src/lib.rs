@@ -428,17 +428,59 @@ impl Action {
 
         if self.can_storage_update {
             let storage = self.storage.clone();
+            let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
                 "host_storage_update",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        // todo: verify against model ops
-                        match storage.update(&payload) {
-                            Ok(_) => return 1,
-                            Err(err) => {
-                                return 0;
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let model_idx = root.as_vector().idx(0).as_u8();
+                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                                for op in ops {
+                                    if let ActionAccessModelOps::Update = op {
+                                        let uuid = root.as_vector().idx(1).as_vector().iter().fold(
+                                            [0u8; 16],
+                                            |mut acc, v| {
+                                                let pos = acc[15];
+
+                                                if pos != 15 {
+                                                    acc[pos as usize] = v.as_u8();
+                                                    acc[15] += 1
+                                                } else {
+                                                    acc[15] = v.as_u8();
+                                                }
+
+                                                acc
+                                            },
+                                        );
+
+                                        let payload = root.as_vector().idx(2).as_vector();
+
+                                        let mut builder = flexbuffers::Builder::default();
+                                        let mut item = builder.start_vector();
+
+                                        for field in fields {
+                                            field.kind.copy_to(
+                                                payload.idx(field.idx as usize),
+                                                &mut item,
+                                            );
+                                        }
+
+                                        item.end_vector();
+
+                                        match storage.update(model_idx, uuid, builder.view()) {
+                                            Ok(_) => {
+                                                return 1;
+                                            }
+                                            Err(err) => {
+                                                println!("{err}");
+                                                return 0;
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -482,7 +524,7 @@ impl Action {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let model_idx = root.as_vector().idx(0).as_u8();
 
-                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                            if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Get = op {
                                         let key_or_idx_value = root
@@ -493,18 +535,9 @@ impl Action {
                                             .map(|v| v.as_u8())
                                             .collect::<Vec<u8>>();
 
-                                        let field_idx =
-                                            match root.as_vector().idx(2).flexbuffer_type() {
-                                                FlexBufferType::Null => None,
-                                                _ => {
-                                                    let field_idx = root.as_vector().idx(2).as_u8();
-                                                    // todo: check against fields
+                                        let field_idx = root.as_vector().idx(2).as_u8();
 
-                                                    Some(field_idx)
-                                                }
-                                            };
-
-                                        match storage.get(model_idx, &key_or_idx_value, field_idx) {
+                                        match storage.get(model_idx, field_idx, &key_or_idx_value) {
                                             Ok(val) => {
                                                 if let Some(res) = write_wasm_mem(&mut caller, &val)
                                                 {

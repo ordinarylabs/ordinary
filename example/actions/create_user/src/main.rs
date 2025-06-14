@@ -6,6 +6,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let uuid = insert_user(User {
         username: &username,
+        comments: vec![],
+        conversations: vec![],
     })?;
 
     set_token_claims(
