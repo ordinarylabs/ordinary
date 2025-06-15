@@ -195,19 +195,23 @@ impl Storage {
 
             for field in &config.fields {
                 match &field.kind {
-                    Kind::Ref { name, many, owns } => {
+                    Kind::Ref {
+                        model,
+                        field: ref_field,
+                        many,
+                    } => {
                         for ref_config in &model_configs {
-                            if ref_config.name == *name {
+                            if ref_config.name == *model {
                                 refs.insert((config.idx, field.idx), ref_config.idx);
 
                                 for ref_field in &ref_config.fields {
                                     match &ref_field.kind {
                                         Kind::Ref {
-                                            name: back_ref_name,
+                                            model: back_ref_model,
                                             many: back_ref_many,
-                                            owns: back_ref_owns,
+                                            field: back_ref_field
                                         } => {
-                                            if *back_ref_name == config.name {
+                                            if *back_ref_model == config.name {
                                                 if back_ref_many.is_some()
                                                     && back_ref_many.unwrap() == true
                                                 {
@@ -638,15 +642,17 @@ impl Storage {
 
                     match &field.kind {
                         Kind::Ref {
-                            name: _,
+                            model: _,
+                            field: _,
                             many,
-                            owns: _,
                         } => {
                             if let Some((ref_model_idx, ref_field_idx, ref_model_fields)) =
                                 self.cross_refs.get(&(model_idx, field.idx))
                             {
                                 if many.is_some() {
                                     let mut refs = item.start_vector();
+
+                                    let mut seen_uuids = BTreeSet::new();
 
                                     for uuid in reader.as_vector().iter() {
                                         let mut uuid_bytes = BytesMut::new();
@@ -658,6 +664,12 @@ impl Storage {
                                         for uuid_byte in uuid.as_vector().iter() {
                                             lookup.put_u8(uuid_byte.as_u8());
                                             uuid_bytes.put_u8(uuid_byte.as_u8());
+                                        }
+
+                                        if seen_uuids.contains(&uuid_bytes) {
+                                            continue;
+                                        } else {
+                                            seen_uuids.insert(uuid_bytes.clone());
                                         }
 
                                         let ref_item_id = access
@@ -694,7 +706,9 @@ impl Storage {
                                                         existing_ref_bytes.put_u8(byte.as_u8());
                                                     }
 
-                                                    existing_refs.push(&existing_ref_bytes[..]);
+                                                    if existing_ref_bytes != item_key {
+                                                        existing_refs.push(&existing_ref_bytes[..]);
+                                                    }
                                                 }
 
                                                 existing_refs.end_vector();
@@ -754,7 +768,9 @@ impl Storage {
                                                     existing_ref_bytes.put_u8(byte.as_u8());
                                                 }
 
-                                                existing_refs.push(&existing_ref_bytes[..]);
+                                                if existing_ref_bytes != item_key {
+                                                    existing_refs.push(&existing_ref_bytes[..]);
+                                                }
                                             }
 
                                             existing_refs.end_vector();
@@ -815,13 +831,11 @@ impl Storage {
 
                                 match field.kind {
                                     Kind::String => key.put(reader.as_str().as_bytes()),
-                                    Kind::Uuid => key.put(
-                                        &reader
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<Vec<u8>>()[..],
-                                    ),
+                                    Kind::Uuid => {
+                                        for uuid_byte in reader.as_vector().iter() {
+                                            key.put_u8(uuid_byte.as_u8());
+                                        }
+                                    }
                                     _ => {
                                         return Err(
                                             format!("cannot index on {:?}", field.kind).into()
@@ -848,13 +862,11 @@ impl Storage {
 
                                 match field.kind {
                                     Kind::String => key.put(reader.as_str().as_bytes()),
-                                    Kind::Uuid => key.put(
-                                        &reader
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<Vec<u8>>()[..],
-                                    ),
+                                    Kind::Uuid => {
+                                        for uuid_byte in reader.as_vector().iter() {
+                                            key.put_u8(uuid_byte.as_u8());
+                                        }
+                                    }
                                     _ => {
                                         return Err(
                                             format!("cannot query on {:?}", field.kind).into()
@@ -1001,18 +1013,18 @@ impl Storage {
 
     pub fn query(
         &self,
-        kind: u8,
+        model_idx: u8,
         queryable_field: u8,
         expression: u8,
         value: &[u8],
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        if let Some(model) = self.model_configs.get(kind as usize) {
+        if let Some(model) = self.model_configs.get(model_idx as usize) {
             let txn = ReadTransaction::new(self.env.clone())?;
             let access = txn.access();
 
             let mut query_key = BytesMut::new();
 
-            query_key.put_u8(kind);
+            query_key.put_u8(model_idx);
             query_key.put_u8(queryable_field);
             query_key.put(value);
 
@@ -1085,45 +1097,68 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    pub fn delete(&self, payload: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let len = payload.len();
+    pub fn delete(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn std::error::Error>> {
+        if let Some(model) = self.model_configs.get(model_idx as usize) {
+            let mut index_key = BytesMut::new();
 
-        if len < 17 {
-            return Err("does not include uuid and model".into());
-        }
-
-        let uuid_key: [u8; 17] = payload[0..17].try_into()?;
-
-        if let Some(model) = self.model_configs.get(uuid_key[0] as usize) {
-            for field in &model.fields {
-                if field.indexed.is_some() {
-                    // todo
-                }
-
-                if field.queryable.is_some() {
-                    // todo
-                }
-
-                if field.searchable.is_some() {
-                    // todo
-                }
-            }
+            index_key.put_u8(model_idx);
+            index_key.put_u8(0);
+            index_key.put(&uuid[..]);
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
             {
                 let mut access = txn.access();
 
-                let item_key = access.get::<[u8], [u8]>(&self.index_db, &uuid_key)?;
+                let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key)?;
+                let item = access.get::<[u8], [u8]>(&self.item_db, &item_key)?;
+
                 let item_key = Bytes::copy_from_slice(item_key);
+                let item = Bytes::copy_from_slice(item);
+
+                let item_fields_vec = flexbuffers::Reader::get_root(&item[..])?.as_vector();
+
+                for field in &model.fields {
+                    if field.indexed.is_some() {
+                        let mut key = BytesMut::new();
+                        key.put_u8(model_idx);
+                        key.put_u8(field.idx);
+
+                        match field.kind {
+                            Kind::String => {
+                                key.put(
+                                    item_fields_vec.idx(field.idx as usize).as_str().as_bytes(),
+                                );
+                            }
+                            Kind::Uuid => {
+                                for uuid_byte in
+                                    item_fields_vec.idx(field.idx as usize).as_vector().iter()
+                                {
+                                    key.put_u8(uuid_byte.as_u8());
+                                }
+                            }
+                            _ => {}
+                        };
+
+                        access.del_key(&self.index_db, &key[..])?;
+                    }
+
+                    if field.queryable.is_some() {
+                        // todo
+                    }
+
+                    if field.searchable.is_some() {
+                        // todo
+                    }
+                }
 
                 access.del_key(&self.item_db, &item_key[..])?;
-                access.del_key(&self.index_db, &uuid_key)?;
+                access.del_key(&self.index_db, &index_key[..])?;
             }
 
             txn.commit()?;
         }
 
-        Ok(Bytes::new())
+        Ok(())
     }
 }

@@ -38,12 +38,12 @@ fn struct_to_vec_push(
     for field in fields {
         match field.kind {
             notatype::Kind::Ref {
-                name: ref_name,
+                model: ref_model,
+                field: ref_field,
                 many,
-                owns: _,
             } => {
                 if include_refs {
-                    if let Some(ref_model) = model_map.get(&ref_name) {
+                    if let Some(ref_model) = model_map.get(&ref_model) {
                         // will always be IDs
                         if many.is_some() {
                             block = format!(
@@ -103,12 +103,12 @@ fn flex_to_struct_fill(
     for field in fields {
         match field.kind {
             Kind::Ref {
-                name,
+                model,
+                field: ref_field,
                 many,
-                owns: _,
             } => {
                 if include_refs {
-                    if let Some(ref_model) = model_map.get(&name) {
+                    if let Some(ref_model) = model_map.get(&model) {
                         let filled_struct = flex_to_struct_fill(
                             true,
                             ref_model.name.clone(),
@@ -175,12 +175,12 @@ fn fields_to_struct(
     for field in fields {
         match field.kind {
             Kind::Ref {
-                name,
+                model,
+                field: ref_field,
                 many,
-                owns: _,
             } => {
                 if include_refs {
-                    if let Some(ref_model) = model_map.get(&name) {
+                    if let Some(ref_model) = model_map.get(&model) {
                         let (nested_struct_def, double_nested_defs) = fields_to_struct(
                             ref_model.name.clone(),
                             ref_model.fields.clone(),
@@ -246,9 +246,9 @@ fn fields_to_struct_lifetime(
     for field in fields {
         match field.kind {
             Kind::Ref {
-                name,
+                model,
+                field: ref_field,
                 many,
-                owns: _,
             } => {
                 if is_write {
                     if many.is_some() {
@@ -259,7 +259,7 @@ fn fields_to_struct_lifetime(
                     }
                 } else {
                     if include_refs {
-                        if let Some(ref_model) = model_map.get(&name) {
+                        if let Some(ref_model) = model_map.get(&model) {
                             let (nested_struct_def, double_nested_defs) = fields_to_struct_lifetime(
                                 ref_model.name.clone(),
                                 ref_model.fields.clone(),

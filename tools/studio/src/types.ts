@@ -31,7 +31,7 @@ export interface EnumOpt {
 export type TimeUnit = 'Seconds';
 
 export type Kind =
-    | { Ref: { name: string, many?: boolean, owns?: boolean }, Enum: null, List: null, Timestamp: null, Object: null }
+    | { Ref: { model: string, field: string, many?: boolean }, Enum: null, List: null, Timestamp: null, Object: null }
     | 'Void'
     | 'Bool'
     | 'I8'

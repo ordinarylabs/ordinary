@@ -122,16 +122,22 @@ pub struct EnumOpt {
 /// Defines the types recognized by this framework.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Kind {
+    /// In the case of one-to-many the deletion of the
+    /// parent reference causes a cascading delete (i.e if you have a user, chat, message
+    /// relationship structure, deletion of the user or the chat automatically
+    /// deletes messages owned by either).
+    ///
+    /// References must always be bidirectionally defined.
     Ref {
-        name: String,
+        /// name of model you're referencing.
+        model: String,
+        /// name of the field on the model.
+        field: String,
 
+        /// whether you have many of the referenced model.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[serde(default)]
         many: Option<bool>,
-
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(default)]
-        owns: Option<bool>,
     },
     /// null/void/undefined/None
     Void,
@@ -196,7 +202,7 @@ pub enum Kind {
 impl Kind {
     pub fn copy_to(&self, src: flexbuffers::Reader<&[u8]>, dest: &mut flexbuffers::VectorBuilder) {
         match self {
-            Self::Ref { name, many, owns } => {
+            Self::Ref { model, field, many } => {
                 // todo
             }
             Self::Void => (),
@@ -302,7 +308,7 @@ impl Kind {
 
     pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<Field>)>) {
         match self {
-            Self::Ref { name, many, owns } => {
+            Self::Ref { model, field, many } => {
                 // todo
                 ("()".to_string(), None)
             }
@@ -342,7 +348,7 @@ impl Kind {
         lifetime: &str,
     ) -> (String, Option<(String, Vec<Field>)>) {
         match self {
-            Self::Ref { name, many, owns } => {
+            Self::Ref { model, field, many } => {
                 // todo
                 ("()".to_string(), None)
             }
@@ -379,7 +385,7 @@ impl Kind {
     /// based on https://docs.rs/flexbuffers/latest/flexbuffers/struct.Reader.html
     pub fn to_flexbuffer_accessor(&self) -> Option<&'static str> {
         match self {
-            Self::Ref { name, many, owns } => None,
+            Self::Ref { model, field, many } => None,
             Self::Void => None,
             Self::Bool => Some(".as_bool()"),
             Self::I8 => Some(".as_i8()"),
@@ -639,7 +645,7 @@ pub fn flexbuffer_reader_to_json(
     val: flexbuffers::Reader<&[u8]>,
 ) -> serde_json::Value {
     match kind {
-        Kind::Ref { name, many, owns } => {
+        Kind::Ref { model, field, many } => {
             // todo
             Value::Null
         }

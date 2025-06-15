@@ -362,9 +362,9 @@
                     "name": "comments",
                     "kind": {
                         "Ref": {
-                            "name": "comment",
-                            "many": true,
-                            "owns": true
+                            "model": "comment",
+                            "field": "author",
+                            "many": true
                         }
                     }
                 },
@@ -373,7 +373,19 @@
                     "name": "conversations",
                     "kind": {
                         "Ref": {
-                            "name": "conversation",
+                            "model": "conversation",
+                            "field": "users",
+                            "many": true
+                        }
+                    }
+                },
+                {
+                    "idx": 4,
+                    "name": "messages",
+                    "kind": {
+                        "Ref": {
+                            "model": "message",
+                            "field": "user",
                             "many": true
                         }
                     }
@@ -398,10 +410,11 @@
                 },
                 {
                     "idx": 3,
-                    "name": "user",
+                    "name": "author",
                     "kind": {
                         "Ref": {
-                            "name": "user"
+                            "model": "user",
+                            "field": "comments"
                         }
                     }
                 }
@@ -426,7 +439,8 @@
                     "name": "users",
                     "kind": {
                         "Ref": {
-                            "name": "user",
+                            "model": "user",
+                            "field": "conversations",
                             "many": true
                         }
                     }
@@ -436,9 +450,9 @@
                     "name": "messages",
                     "kind": {
                         "Ref": {
-                            "name": "message",
-                            "many": true,
-                            "owns": true
+                            "model": "message",
+                            "field": "conversation",
+                            "many": true
                         }
                     }
                 }
@@ -468,7 +482,18 @@
                     "name": "user",
                     "kind": {
                         "Ref": {
-                            "name": "user"
+                            "model": "user",
+                            "field": "messages"
+                        }
+                    }
+                },
+                {
+                    "idx": 4,
+                    "name": "conversation",
+                    "kind": {
+                        "Ref": {
+                            "model": "conversation",
+                            "field": "messages"
                         }
                     }
                 }

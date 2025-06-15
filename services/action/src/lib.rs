@@ -437,6 +437,7 @@ impl Action {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let model_idx = root.as_vector().idx(0).as_u8();
+
                             if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Update = op {
@@ -492,17 +493,46 @@ impl Action {
 
         if self.can_storage_delete {
             let storage = self.storage.clone();
+            let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
                 "host_storage_delete",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        // todo: verify against model ops
-                        match storage.delete(&payload) {
-                            Ok(_) => return 1,
-                            Err(err) => {
-                                return 0;
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let model_idx = root.as_vector().idx(0).as_u8();
+
+                            if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
+                                for op in ops {
+                                    if let ActionAccessModelOps::Delete = op {
+                                        let uuid = root.as_vector().idx(1).as_vector().iter().fold(
+                                            [0u8; 16],
+                                            |mut acc, v| {
+                                                let pos = acc[15];
+
+                                                if pos != 15 {
+                                                    acc[pos as usize] = v.as_u8();
+                                                    acc[15] += 1
+                                                } else {
+                                                    acc[15] = v.as_u8();
+                                                }
+
+                                                acc
+                                            },
+                                        );
+
+                                        match storage.delete(model_idx, uuid) {
+                                            Ok(_) => {
+                                                return 1;
+                                            }
+                                            Err(err) => {
+                                                println!("{err}");
+                                                return 0;
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

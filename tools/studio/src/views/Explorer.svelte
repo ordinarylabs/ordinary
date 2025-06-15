@@ -122,7 +122,7 @@
             model.fields.forEach((field) => {
                 if (typeof field.kind != "string") {
                     if (field.kind.Ref) {
-                        const refModel = modelByName[field.kind.Ref.name];
+                        const refModel = modelByName[field.kind.Ref.model];
 
                         let sourceIdx: number;
                         let targetIdx: number;

@@ -1,5 +1,7 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
+use configinator::{ModelConfig, UuidVersion};
+use notatype::{Field, Kind};
 use saferlmdb::EnvBuilder;
 use stewball::Storage;
 
@@ -17,41 +19,300 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
-    let storage = Storage::new(vec![], vec![], [0u8; 32], env)?;
+    let model_configs = vec![
+        ModelConfig {
+            idx: 0,
+            name: "user".into(),
+            fields: vec![
+                Field {
+                    idx: 0,
+                    name: "username".into(),
+                    kind: Kind::String,
+                    indexed: Some(true),
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+                Field {
+                    idx: 1,
+                    name: "chats".into(),
+                    kind: Kind::Ref {
+                        model: "chat".into(),
+                        field: "users".into(),
+                        many: Some(true),
+                    },
+                    indexed: Some(true),
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+                Field {
+                    idx: 2,
+                    name: "messages".into(),
+                    kind: Kind::Ref {
+                        model: "message".into(),
+                        field: "user".into(),
+                        many: Some(true),
+                    },
+                    indexed: Some(true),
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+            ],
+            uuid: None,
+            encrypted: None,
+        },
+        ModelConfig {
+            idx: 1,
+            name: "chat".into(),
+            fields: vec![
+                Field {
+                    idx: 0,
+                    name: "name".into(),
+                    kind: Kind::String,
+                    indexed: None,
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+                Field {
+                    idx: 1,
+                    name: "users".into(),
+                    kind: Kind::Ref {
+                        model: "user".into(),
+                        field: "chats".into(),
+                        many: Some(true),
+                    },
+                    indexed: None,
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+                Field {
+                    idx: 2,
+                    name: "messages".into(),
+                    kind: Kind::Ref {
+                        model: "message".into(),
+                        field: "chat".into(),
+                        many: Some(true),
+                    },
+                    indexed: None,
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+            ],
+            uuid: Some(UuidVersion::V4),
+            encrypted: None,
+        },
+        ModelConfig {
+            idx: 2,
+            name: "message".into(),
+            fields: vec![
+                Field {
+                    idx: 0,
+                    name: "body".into(),
+                    kind: Kind::String,
+                    indexed: None,
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+                Field {
+                    idx: 1,
+                    name: "user".into(),
+                    kind: Kind::Ref {
+                        model: "user".into(),
+                        field: "messages".into(),
+                        many: Some(true),
+                    },
+                    indexed: None,
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+                Field {
+                    idx: 2,
+                    name: "chat".into(),
+                    kind: Kind::Ref {
+                        model: "chat".into(),
+                        field: "messages".into(),
+                        many: Some(true),
+                    },
+                    indexed: None,
+                    queryable: None,
+                    searchable: None,
+                    mapping: None,
+                    tooltip: None,
+                    encrypted: None,
+                },
+            ],
+            uuid: Some(UuidVersion::V7),
+            encrypted: None,
+        },
+    ];
 
-    // let user_uuid = [0u8; 16];
+    let content_defs = vec![];
 
-    // // put an item that is a child of your user
-    // let req = StorageClient::insert_req(
-    //     &user_uuid, // user uuid
-    //     1,          // kind
-    //     &[1, 2, 3, 4, 5],
-    // )?;
-    // let item_uuid: [u8; 16] = storage.insert(req)?[..]
-    //     .try_into()
-    //     .expect("failed to convert");
+    let storage = Storage::new(model_configs, content_defs, [0u8; 32], env)?;
 
-    // // query your user
-    // let req = StorageClient::query_req(vec![(&user_uuid, vec![(1, Some(&item_uuid))])])?;
-    // let query_result = storage.query(req)?.flexbuffer()?;
+    let mut user_uuids = vec![];
 
-    // // decode the query result
-    // let decoded = QueryResult::from_flexbuffer(&query_result)?;
+    for username in vec!["first_user", "second_user", "third_user"] {
+        let mut user_buffer = flexbuffers::Builder::default();
+        let mut user_buffer_vec = user_buffer.start_vector();
 
-    // // check
-    // let mut check_items = vec![];
-    // let mut check_item_vec = vec![];
-    // let mut check_nested_item_list = vec![];
+        user_buffer_vec.push(username);
 
-    // check_nested_item_list.push((item_uuid, vec![1, 2, 3, 4, 5]));
+        let chats_vec = user_buffer_vec.start_vector();
 
-    // check_item_vec.push((1, check_nested_item_list));
-    // check_items.push((user_uuid, check_item_vec));
+        chats_vec.end_vector();
+        user_buffer_vec.end_vector();
 
-    // assert_eq!(decoded, QueryResult(check_items));
+        let uuid = storage.insert(0, user_buffer.view())?;
+        user_uuids.push(uuid);
+    }
 
-    // let req = StorageClient::delete_req(&user_uuid, 1, &item_uuid)?;
-    // storage.delete(req)?;
+    let mut chat_uuids = vec![];
+
+    for chat in vec!["chat_1", "chat_2", "chat_3", "chat_4"] {
+        let mut chat_buffer = flexbuffers::Builder::default();
+        let mut chat_buffer_vec = chat_buffer.start_vector();
+
+        chat_buffer_vec.push(chat);
+
+        let mut users_vec = chat_buffer_vec.start_vector();
+
+        match chat {
+            "chat_1" => {
+                users_vec.push(&user_uuids[0][..]);
+                users_vec.push(&user_uuids[1][..]);
+            }
+            "chat_2" => {
+                users_vec.push(&user_uuids[0][..]);
+                users_vec.push(&user_uuids[2][..]);
+            }
+            "chat_3" => {
+                users_vec.push(&user_uuids[1][..]);
+                users_vec.push(&user_uuids[2][..]);
+            }
+            "chat_4" => {
+                users_vec.push(&user_uuids[0][..]);
+                users_vec.push(&user_uuids[1][..]);
+                users_vec.push(&user_uuids[2][..]);
+            }
+            _ => {}
+        }
+
+        users_vec.end_vector();
+
+        let messages_vec = chat_buffer_vec.start_vector();
+        messages_vec.end_vector();
+
+        chat_buffer_vec.end_vector();
+
+        let uuid = storage.insert(1, chat_buffer.view())?;
+        chat_uuids.push(uuid);
+    }
+
+    let mut user_message_uuids = BTreeMap::new();
+    let mut chat_message_uuids = BTreeMap::new();
+
+    for message in vec!["hello", "hi", "sup"] {
+        for (i, user_uuid) in user_uuids.iter().enumerate() {
+            let curr_chat_uuids = match i {
+                0 => vec![chat_uuids[0], chat_uuids[1], chat_uuids[3]],
+                1 => vec![chat_uuids[0], chat_uuids[2], chat_uuids[3]],
+                2 => vec![chat_uuids[1], chat_uuids[2], chat_uuids[3]],
+                _ => vec![],
+            };
+
+            for chat_uuid in curr_chat_uuids {
+                let mut message_buffer = flexbuffers::Builder::default();
+                let mut message_buffer_vec = message_buffer.start_vector();
+
+                message_buffer_vec.push(message);
+                message_buffer_vec.push(&user_uuid[..]);
+                message_buffer_vec.push(&chat_uuid[..]);
+
+                message_buffer_vec.end_vector();
+
+                let uuid = storage.insert(2, message_buffer.view())?;
+
+                user_message_uuids
+                    .entry(user_uuid)
+                    .or_insert(vec![])
+                    .push(uuid);
+                chat_message_uuids
+                    .entry(chat_uuid)
+                    .or_insert(vec![])
+                    .push(uuid);
+            }
+        }
+    }
+
+    for user_uuid in &user_uuids {
+        // todo: add a per-field recursive depth and limit param for `get`
+        let user_item = storage.get(0, 0, user_uuid)?;
+        // get only returns uuid
+    }
+
+    for chat_uuid in &chat_uuids {
+        let chat_item = storage.get(1, 0, chat_uuid)?;
+    }
+
+    // remove a user from a chat
+
+    // add a user to a chat
+
+    storage.delete(0, user_uuids[0])?;
+
+    // verify their messages were deleted across all chats
+
+    storage.delete(1, chat_uuids[0])?;
+
+    // verify all the messages from chat were deleted
+
+    let user_3_chat_4_message_uuid = user_message_uuids
+        .get(&user_uuids[2])
+        .unwrap()
+        .last()
+        .unwrap();
+
+    storage.delete(2, *user_3_chat_4_message_uuid)?;
+
+    // verify that the chat 4 doesn't still have a reference
+
+    for (i, user_uuid) in user_uuids.iter().enumerate() {
+        if i != 0 {
+            storage.delete(0, *user_uuid)?;
+        }
+    }
+
+    for (i, chat_uuid) in chat_uuids.iter().enumerate() {
+        if i != 0 {
+            storage.delete(1, *chat_uuid)?;
+        }
+    }
+
+    // verify 0 messages, chats and users exist in storage
 
     Ok(())
 }
