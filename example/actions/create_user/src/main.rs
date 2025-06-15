@@ -1,4 +1,4 @@
-use ordinary::{insert_user, recv_in, send_out, set_token_claims, Claims, User};
+use ordinary::{Claims, User, insert_user, recv_in, send_out, set_token_claims};
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -8,6 +8,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         username: &username,
         comments: vec![],
         conversations: vec![],
+        messages: vec![], // todo: should not generate field if one-to-many
     })?;
 
     set_token_claims(
