@@ -15,7 +15,7 @@ use configinator::{
     ContentDefinition, ModelConfig,
 };
 
-use stewball::{ArtifactKind, Storage};
+use stewball::{ArtifactKind, RefDepth, Storage};
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -567,7 +567,12 @@ impl Action {
 
                                         let field_idx = root.as_vector().idx(2).as_u8();
 
-                                        match storage.get(model_idx, field_idx, &key_or_idx_value) {
+                                        match storage.get(
+                                            model_idx,
+                                            field_idx,
+                                            &key_or_idx_value,
+                                            &RefDepth(vec![]), // todo
+                                        ) {
                                             Ok(val) => {
                                                 if let Some(res) = write_wasm_mem(&mut caller, &val)
                                                 {
@@ -623,6 +628,7 @@ impl Action {
                                             queryable_field,
                                             expression,
                                             &value,
+                                            &RefDepth(vec![]), // todo
                                         ) {
                                             Ok(val) => {
                                                 if let Some(res) = write_wasm_mem(&mut caller, &val)
@@ -679,8 +685,12 @@ impl Action {
                                             .map(|v| v.as_u8())
                                             .collect::<Vec<u8>>();
 
-                                        match storage.search(model_idx, &searchable_fields, &value)
-                                        {
+                                        match storage.search(
+                                            model_idx,
+                                            &searchable_fields,
+                                            &value,
+                                            &RefDepth(vec![]), // todo
+                                        ) {
                                             Ok(val) => {
                                                 if let Some(res) = write_wasm_mem(&mut caller, &val)
                                                 {

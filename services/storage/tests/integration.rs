@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use configinator::{ModelConfig, UuidVersion};
 use notatype::{Field, Kind};
 use saferlmdb::EnvBuilder;
-use stewball::Storage;
+use stewball::{RefDepth, Storage};
 
 #[test]
 fn all() -> Result<(), Box<dyn std::error::Error>> {
@@ -25,7 +25,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             name: "user".into(),
             fields: vec![
                 Field {
-                    idx: 0,
+                    idx: 1,
                     name: "username".into(),
                     kind: Kind::String,
                     indexed: Some(true),
@@ -36,7 +36,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     encrypted: None,
                 },
                 Field {
-                    idx: 1,
+                    idx: 2,
                     name: "chats".into(),
                     kind: Kind::Ref {
                         model: "chat".into(),
@@ -51,7 +51,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     encrypted: None,
                 },
                 Field {
-                    idx: 2,
+                    idx: 3,
                     name: "messages".into(),
                     kind: Kind::Ref {
                         model: "message".into(),
@@ -74,7 +74,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             name: "chat".into(),
             fields: vec![
                 Field {
-                    idx: 0,
+                    idx: 1,
                     name: "name".into(),
                     kind: Kind::String,
                     indexed: None,
@@ -85,7 +85,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     encrypted: None,
                 },
                 Field {
-                    idx: 1,
+                    idx: 2,
                     name: "users".into(),
                     kind: Kind::Ref {
                         model: "user".into(),
@@ -100,7 +100,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     encrypted: None,
                 },
                 Field {
-                    idx: 2,
+                    idx: 3,
                     name: "messages".into(),
                     kind: Kind::Ref {
                         model: "message".into(),
@@ -123,7 +123,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             name: "message".into(),
             fields: vec![
                 Field {
-                    idx: 0,
+                    idx: 1,
                     name: "body".into(),
                     kind: Kind::String,
                     indexed: None,
@@ -134,7 +134,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     encrypted: None,
                 },
                 Field {
-                    idx: 1,
+                    idx: 2,
                     name: "user".into(),
                     kind: Kind::Ref {
                         model: "user".into(),
@@ -149,7 +149,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     encrypted: None,
                 },
                 Field {
-                    idx: 2,
+                    idx: 3,
                     name: "chat".into(),
                     kind: Kind::Ref {
                         model: "chat".into(),
@@ -268,14 +268,98 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    let user_ref_depth: RefDepth = RefDepth(vec![
+        // chats
+        (
+            (2, 255, Some([0u8; 16])),
+            RefDepth(vec![
+                // users
+                (
+                    (2, 255, Some([0u8; 16])),
+                    RefDepth(vec![
+                        // chats
+                        ((2, 0, None), RefDepth(vec![])),
+                        // messages
+                        ((3, 0, None), RefDepth(vec![])),
+                    ]),
+                ),
+                // messages
+                (
+                    (3, 255, Some([0u8; 16])),
+                    RefDepth(vec![
+                        // user
+                        (
+                            (2, 1, None),
+                            RefDepth(vec![
+                                // chats
+                                ((2, 0, None), RefDepth(vec![])),
+                                // messages
+                                ((3, 0, None), RefDepth(vec![])),
+                            ]),
+                        ),
+                        // chat
+                        (
+                            (3, 1, None),
+                            RefDepth(vec![
+                                // users
+                                ((2, 0, None), RefDepth(vec![])),
+                                // messages
+                                ((3, 0, None), RefDepth(vec![])),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ]),
+        ),
+        // messages
+        (
+            (3, 255, Some([0u8; 16])),
+            RefDepth(vec![
+                // user
+                ((2, 0, None), RefDepth(vec![])),
+                // chat
+                ((3, 0, None), RefDepth(vec![])),
+            ]),
+        ),
+    ]);
+
     for user_uuid in &user_uuids {
-        // todo: add a per-field recursive depth and limit param for `get`
-        let user_item = storage.get(0, 0, user_uuid)?;
-        // get only returns uuid
+        let user_item = storage.get(0, 0, user_uuid, &user_ref_depth)?;
     }
 
+    let chats_ref_depth: RefDepth = RefDepth(vec![
+        // users
+        (
+            (2, 255, Some([0u8; 16])),
+            RefDepth(vec![
+                // chats
+                ((2, 0, None), RefDepth(vec![])),
+                // messages
+                ((3, 0, None), RefDepth(vec![])),
+            ]),
+        ),
+        // messages
+        (
+            (3, 255, Some([0u8; 16])),
+            RefDepth(vec![
+                // user
+                (
+                    (2, 1, None),
+                    RefDepth(vec![
+                        // chats
+                        ((2, 0, None), RefDepth(vec![])),
+                        // messages
+                        ((3, 0, None), RefDepth(vec![])),
+                    ]),
+                ),
+                // chat
+                ((3, 0, None), RefDepth(vec![])),
+            ]),
+        ),
+    ]);
+
     for chat_uuid in &chat_uuids {
-        let chat_item = storage.get(1, 0, chat_uuid)?;
+        let chat_item = storage.get(1, 0, chat_uuid, &chats_ref_depth)?;
     }
 
     // remove a user from a chat

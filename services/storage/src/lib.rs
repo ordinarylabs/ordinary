@@ -23,6 +23,11 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use uuid::Uuid;
 
+/// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
+/// ((field idx, limit, cursor), next depth)
+pub struct RefDepth(pub Vec<((u8, u8, Option<[u8; 16]>), RefDepth)>);
+
+/// used for queryable fields.
 #[derive(Clone, Debug)]
 pub enum QueryExpression {
     Gte,
@@ -995,6 +1000,7 @@ impl Storage {
         model_idx: u8,
         field_idx: u8,
         index_val: &[u8],
+        ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
@@ -1017,6 +1023,7 @@ impl Storage {
         queryable_field: u8,
         expression: u8,
         value: &[u8],
+        ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let txn = ReadTransaction::new(self.env.clone())?;
@@ -1093,6 +1100,7 @@ impl Storage {
         kind: u8,
         searchable_fields: &[u8],
         value: &[u8],
+        ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
         Ok(Bytes::new())
     }

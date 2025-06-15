@@ -8,7 +8,7 @@ use notatype::{Field, Kind};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::{collections::BTreeMap, error::Error};
-use stewball::{ArtifactKind, Storage};
+use stewball::{ArtifactKind, RefDepth, Storage};
 
 use parking_lot::{Mutex, RwLock};
 
@@ -600,6 +600,7 @@ impl Template {
                                 *field_idx,
                                 exp.as_byte(),
                                 &lookup,
+                                &RefDepth(vec![]), // todo
                             )?;
 
                             let root = flexbuffers::Reader::get_root(&items[..])?;
@@ -618,7 +619,12 @@ impl Template {
 
                             item_builder.end_vector();
                         } else {
-                            let model_item = self.storage.get(*model_kind, *field_idx, &lookup)?;
+                            let model_item = self.storage.get(
+                                *model_kind,
+                                *field_idx,
+                                &lookup,
+                                &RefDepth(vec![]), // todo
+                            )?;
 
                             let root = flexbuffers::Reader::get_root(&model_item[..])?;
 
