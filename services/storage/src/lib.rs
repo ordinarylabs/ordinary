@@ -69,6 +69,8 @@ pub struct Storage {
     /// stores the content to be piped into template renderers
     ///
     /// key([definition_idx][field_idx][indexed_value]) -> value([flexbuffer_bytes])
+    /// 
+    /// in the 'flexbuffer_bytes' references are stored as a vector of the internal item_keys.
     content_db: Arc<Database<'static>>,
 
     /// used for encryption at rest/server-side encryption
@@ -85,6 +87,7 @@ pub struct Storage {
     cross_refs: BTreeMap<(u8, u8), (u8, u8, Vec<Field>, bool)>,
 }
 
+/// storage mechanism for ordinary applications.
 impl Storage {
     pub fn new(
         mut model_configs: Vec<ModelConfig>,
@@ -643,8 +646,8 @@ impl Storage {
 
                 // todo: audit which of these patterns should be wired up on initialization.
                 for field in &model.fields {
-                    let reader = root_vec.idx(field.idx as usize);
-
+                    let reader = root_vec.idx(field.idx as usize - 1);
+                    
                     match &field.kind {
                         Kind::Ref {
                             model: _,
@@ -686,6 +689,8 @@ impl Storage {
                                             .get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
 
                                         let ref_item_id = Bytes::copy_from_slice(ref_item_id);
+                                        // todo: can save a couple bytes per bi-directional ref
+                                        // todo: if the model_idx byte is dropped from the item_id.
                                         refs.push(&ref_item_id[..]);
 
                                         // update foreign
@@ -865,11 +870,12 @@ impl Storage {
                                         );
                                     }
                                 }
+                                println!("queryable: {:?} - {:?}", field.kind, key);
 
                                 let mut builder = flexbuffers::Builder::default();
                                 let mut builder_vec = builder.start_vector();
 
-                                if let Ok(list) = access.get::<[u8], [u8]>(&self.index_db, &key[..])
+                                if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..])
                                 {
                                     let root = flexbuffers::Reader::get_root(list)?;
                                     for val in root.as_vector().iter() {
@@ -886,7 +892,7 @@ impl Storage {
                                 builder_vec.end_vector();
 
                                 access.put(
-                                    &self.index_db,
+                                    &self.query_db,
                                     &key[..],
                                     builder.view(),
                                     put::Flags::empty(),
@@ -935,6 +941,8 @@ impl Storage {
             item.push(&uuid[..]);
 
             for field in &model.fields {
+                let reader = root_vec.idx(field.idx as usize - 1);
+
                 if field.indexed.is_some() {
                     // todo
                 }
@@ -949,7 +957,7 @@ impl Storage {
 
                 field
                     .kind
-                    .copy_to(root_vec.idx(field.idx as usize), &mut item);
+                    .copy_to(reader, &mut item);
             }
 
             item.end_vector();
@@ -1093,6 +1101,8 @@ impl Storage {
                                 }
                             }
                         }
+                    } else {
+                        item_vec.push(());
                     }
                 }
                 _ => {
@@ -1172,8 +1182,10 @@ impl Storage {
                 2 => {
                     if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
                         let root = flexbuffers::Reader::get_root(keys)?;
-
+                        
                         for key in root.as_vector().iter() {
+                            println!("hits: {:?}", key);
+
                             let mut item_key = BytesMut::new();
 
                             for item_key_byte in key.as_vector().iter() {

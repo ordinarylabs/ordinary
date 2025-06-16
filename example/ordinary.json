@@ -561,7 +561,7 @@
                     "Form": {
                         "route": "/make_comment",
                         "method": "POST",
-                        "redirect": "posts/{uuid}/comments"
+                        "redirect": "posts/{post_uuid}/comments"
                     }
                 },
                 {
@@ -577,11 +577,11 @@
                     "fields": [
                         {
                             "idx": 0,
-                            "name": "uuid",
+                            "name": "post_uuid",
                             "kind": "Uuid",
                             "bind": {
                                 "Segment": {
-                                    "name": "uuid"
+                                    "name": "post_uuid"
                                 }
                             }
                         },
@@ -1035,17 +1035,11 @@
             "name": "comments",
             "path": "./templates/comments.html",
             "mime": "text/html",
-            "route": "/posts/{uuid}/comments",
+            "route": "/posts/{post_uuid}/comments",
             "cache": "Never",
-            "flags": [
-                {
-                    "idx": 0,
-                    "name": "flavor"
-                }
-            ],
             "models": [
                 {
-                    "idx": 1,
+                    "idx": 0,
                     "name": "comment",
                     "fields": [
                         {
@@ -1053,7 +1047,7 @@
                             "name": "reference",
                             "bind": {
                                 "Segment": {
-                                    "name": "uuid",
+                                    "name": "post_uuid",
                                     "expression": "Eq"
                                 }
                             }

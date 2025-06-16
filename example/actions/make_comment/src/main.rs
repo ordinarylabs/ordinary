@@ -2,12 +2,15 @@ use ordinary::{insert_comment, recv_in, send_out, Claims, Comment, Params};
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let (Params { uuid, body }, Claims { user, role }) = recv_in()?;
+    let (Params { post_uuid, body }, Claims { user, role: _ }) = recv_in()?;
 
-    // let uuid = insert_comment(Comment {
-    //     reference: uuid,
-    //     body: &body,
-    // })?;
+    println!("{:?}", user);
 
-    send_out(uuid)
+    insert_comment(Comment {
+        reference: post_uuid,
+        body: &body,
+        author: user,
+    })?;
+
+    send_out(post_uuid)
 }

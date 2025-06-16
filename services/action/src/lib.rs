@@ -5,7 +5,6 @@ use std::{collections::BTreeSet, error::Error};
 
 use bytes::Bytes;
 use cbwaw::Auth;
-use flexbuffers::FlexBufferType;
 use gobetween::Integration;
 use notatype::Field;
 use parking_lot::{Mutex, RwLock};
@@ -396,7 +395,7 @@ impl Action {
 
                                         for field in fields {
                                             field.kind.copy_to(
-                                                payload.idx(field.idx as usize),
+                                                payload.idx(field.idx as usize - 1),
                                                 &mut item,
                                             );
                                         }
@@ -464,7 +463,7 @@ impl Action {
 
                                         for field in fields {
                                             field.kind.copy_to(
-                                                payload.idx(field.idx as usize),
+                                                payload.idx(field.idx as usize - 1),
                                                 &mut item,
                                             );
                                         }

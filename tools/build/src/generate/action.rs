@@ -660,6 +660,10 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
 
     let uuid = unsafe {{ host_storage_insert(ptr as i32, len as i32) }};
 
+    if uuid == 0 {{
+        return Err("failed to insert".into());
+    }}
+
     let uuid_ptr = (uuid >> 32) as i32;
     let uuid_len = uuid as i32;
 

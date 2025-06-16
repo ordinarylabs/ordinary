@@ -180,9 +180,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         let mut user_buffer = flexbuffers::Builder::default();
         let mut user_buffer_vec = user_buffer.start_vector();
 
-        // create an empty slot for the uuid
-        user_buffer_vec.push(());
-
         user_buffer_vec.push(username);
 
         let chats_vec = user_buffer_vec.start_vector();
@@ -202,9 +199,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     for chat in vec!["chat_1", "chat_2", "chat_3", "chat_4"] {
         let mut chat_buffer = flexbuffers::Builder::default();
         let mut chat_buffer_vec = chat_buffer.start_vector();
-
-        // empty slot for uuid
-        chat_buffer_vec.push(());
 
         chat_buffer_vec.push(chat);
 
@@ -257,9 +251,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             for chat_uuid in curr_chat_uuids {
                 let mut message_buffer = flexbuffers::Builder::default();
                 let mut message_buffer_vec = message_buffer.start_vector();
-
-                // empty slot for uuid
-                message_buffer_vec.push(());
 
                 message_buffer_vec.push(message);
                 message_buffer_vec.push(&user_uuid[..]);
@@ -465,6 +456,8 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                                 1 => {
                                     println!("chat message body: {:?}", message_field.as_str());
                                 }
+                                2 => {}
+                                3 => {}
                                 _ => {}
                             }
                         }
@@ -509,8 +502,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // verify 0 messages, chats and users exist in storage
-
-    assert_eq!(true, true);
 
     Ok(())
 }

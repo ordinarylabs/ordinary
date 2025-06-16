@@ -1,1 +1,7 @@
 <!-- for viewing an individual comment and used to pop in an iframe upon form submission -->
+
+<h2>this is the comment section</h2>
+{% for comment in models.comments %}
+<h5>{{ comment.uuid | uuid_str }}</h5>
+<p>{{ comment.body }}</p>
+{% endfor %}

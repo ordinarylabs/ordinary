@@ -356,11 +356,32 @@ impl Template {
                 if let Some(model_config) = model_map.get(&model_ref.name) {
                     let mut model_config_fields_map = BTreeMap::new();
 
+                    let mut model_config = (*model_config).clone();
+
+                    let uuid_field = Field {
+                        idx: 0,
+                        name: "uuid".into(),
+                        kind: Kind::Uuid,
+                        indexed: Some(true),
+                        queryable: None,
+                        searchable: None,
+                        mapping: None,
+                        tooltip: None,
+                        encrypted: None,
+                    };
+
+                    let mut new_fields = model_config.fields.clone();
+                    new_fields.splice(0..0, vec![uuid_field]);
+
+                    model_config.fields = new_fields;
+
                     for field in &model_config.fields {
                         model_config_fields_map.insert(field.name.clone(), field);
                     }
 
                     let include_fields = Include::build_for_model(&model_config, &model_ref)?;
+
+                    println!("{:?}", include_fields);
 
                     for ref_field in &model_ref.fields {
                         if let Some(config_field) = model_config_fields_map.get(&ref_field.name) {
