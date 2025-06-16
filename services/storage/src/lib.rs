@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    error::Error,
     str::FromStr,
     sync::Arc,
 };
@@ -8,8 +9,8 @@ use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use notatype::{ContentObject, Field, Kind, json_to_flexbuffer_vec};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, Stat, WriteTransaction,
-    put,
+    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
+    WriteTransaction, put,
 };
 
 pub enum ArtifactKind {
@@ -74,15 +75,14 @@ pub struct Storage {
     encryption_key: [u8; 32],
 
     model_configs: Vec<ModelConfig>,
+    model_config_map: BTreeMap<String, ModelConfig>,
     content_defs: BTreeMap<String, ContentDefinition>,
 
     /// only for refs that are many. only a single many reference
     /// to another model can exist on a given model.
     ///
-    /// (model, field) -> (model idx, field idx, fields)
-    cross_refs: BTreeMap<(u8, u8), (u8, u8, Vec<Field>)>,
-    /// (model, field) -> (model)
-    refs: BTreeMap<(u8, u8), u8>,
+    /// (model, field) -> (model idx, field idx, fields, is_many)
+    cross_refs: BTreeMap<(u8, u8), (u8, u8, Vec<Field>, bool)>,
 }
 
 impl Storage {
@@ -131,12 +131,15 @@ impl Storage {
 
         let mut auto_ints = vec![];
         let mut cross_refs = BTreeMap::new();
-        let mut refs = BTreeMap::new();
 
         model_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
 
+        let mut model_config_map = BTreeMap::new();
+
         for config in &mut model_configs {
             config.fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+            model_config_map.insert(config.name.clone(), config.clone());
         }
 
         for config in &model_configs {
@@ -169,6 +172,7 @@ impl Storage {
                                                 u64::from_be_bytes(curr.try_into()?) as usize,
                                             ))),
                                         }
+                                        break;
                                     } else {
                                         curr = &key[1..];
                                     }
@@ -186,6 +190,7 @@ impl Storage {
                                             u64::from_be_bytes(curr.try_into()?) as usize,
                                         ))),
                                     }
+                                    break;
                                 }
                             }
                         }
@@ -207,28 +212,23 @@ impl Storage {
                     } => {
                         for ref_config in &model_configs {
                             if ref_config.name == *model {
-                                refs.insert((config.idx, field.idx), ref_config.idx);
-
                                 for ref_field in &ref_config.fields {
                                     match &ref_field.kind {
                                         Kind::Ref {
                                             model: back_ref_model,
                                             many: back_ref_many,
-                                            field: back_ref_field
+                                            field: back_ref_field,
                                         } => {
                                             if *back_ref_model == config.name {
-                                                if back_ref_many.is_some()
-                                                    && back_ref_many.unwrap() == true
-                                                {
-                                                    cross_refs.insert(
-                                                        (config.idx, field.idx),
-                                                        (
-                                                            ref_config.idx,
-                                                            ref_field.idx,
-                                                            ref_config.fields.clone(),
-                                                        ),
-                                                    );
-                                                }
+                                                cross_refs.insert(
+                                                    (config.idx, field.idx),
+                                                    (
+                                                        ref_config.idx,
+                                                        ref_field.idx,
+                                                        ref_config.fields.clone(),
+                                                        back_ref_many == &Some(true),
+                                                    ),
+                                                );
                                             }
                                         }
                                         _ => {}
@@ -269,10 +269,10 @@ impl Storage {
             content_db,
 
             model_configs,
+            model_config_map,
             content_defs: content_def_map,
 
             cross_refs,
-            refs,
         })
     }
 
@@ -651,10 +651,15 @@ impl Storage {
                             field: _,
                             many,
                         } => {
-                            if let Some((ref_model_idx, ref_field_idx, ref_model_fields)) =
-                                self.cross_refs.get(&(model_idx, field.idx))
+                            if let Some((
+                                ref_model_idx,
+                                ref_field_idx,
+                                ref_model_fields,
+                                ref_is_many,
+                            )) = self.cross_refs.get(&(model_idx, field.idx))
                             {
-                                if many.is_some() {
+                                // many-to-many
+                                if many == &Some(true) && *ref_is_many {
                                     let mut refs = item.start_vector();
 
                                     let mut seen_uuids = BTreeSet::new();
@@ -680,7 +685,8 @@ impl Storage {
                                         let ref_item_id = access
                                             .get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
 
-                                        refs.push(ref_item_id);
+                                        let ref_item_id = Bytes::copy_from_slice(ref_item_id);
+                                        refs.push(&ref_item_id[..]);
 
                                         // update foreign
                                         let ref_item = access
@@ -724,10 +730,20 @@ impl Storage {
                                                 );
                                             }
                                         }
+
+                                        builder_vec.end_vector();
+
+                                        access.put(
+                                            &self.item_db,
+                                            &ref_item_id[..],
+                                            builder.view(),
+                                            put::Flags::empty(),
+                                        )?;
                                     }
 
                                     refs.end_vector();
-                                } else {
+                                // one-to-many
+                                } else if *ref_is_many {
                                     let mut uuid_bytes = BytesMut::new();
                                     let mut lookup = BytesMut::new();
 
@@ -742,7 +758,8 @@ impl Storage {
                                     let ref_item_id =
                                         access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
 
-                                    item.push(ref_item_id);
+                                    let ref_item_id = Bytes::copy_from_slice(ref_item_id);
+                                    item.push(&ref_item_id[..]);
 
                                     // update foreign
                                     let ref_item = access
@@ -786,45 +803,15 @@ impl Storage {
                                             );
                                         }
                                     }
-                                }
-                            } else {
-                                if let Some(ref_model_idx) = self.refs.get(&(model_idx, field.idx))
-                                {
-                                    if many.is_some() {
-                                        let mut refs = item.start_vector();
 
-                                        for uuid in reader.as_vector().iter() {
-                                            let mut lookup = BytesMut::new();
+                                    builder_vec.end_vector();
 
-                                            lookup.put_u8(*ref_model_idx);
-                                            lookup.put_u8(0);
-
-                                            for uuid_byte in uuid.as_vector().iter() {
-                                                lookup.put_u8(uuid_byte.as_u8());
-                                            }
-
-                                            let ref_item_id = access
-                                                .get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
-
-                                            refs.push(ref_item_id);
-                                        }
-
-                                        refs.end_vector();
-                                    } else {
-                                        let mut lookup = BytesMut::new();
-
-                                        lookup.put_u8(*ref_model_idx);
-                                        lookup.put_u8(0);
-
-                                        for uuid_byte in reader.as_vector().iter() {
-                                            lookup.put_u8(uuid_byte.as_u8());
-                                        }
-
-                                        let ref_item_id = access
-                                            .get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
-
-                                        item.push(ref_item_id);
-                                    }
+                                    access.put(
+                                        &self.item_db,
+                                        &ref_item_id[..],
+                                        builder.view(),
+                                        put::Flags::empty(),
+                                    )?;
                                 }
                             }
                         }
@@ -995,6 +982,131 @@ impl Storage {
         Ok(())
     }
 
+    fn build_item(
+        &self,
+        model_config: &ModelConfig,
+        access: &ConstAccessor<'_>,
+        item_key: &[u8],
+        item_vec: &mut flexbuffers::VectorBuilder,
+        ref_depth: &RefDepth,
+    ) -> Result<(), Box<dyn Error>> {
+        let item = access.get::<[u8], [u8]>(&self.item_db, item_key)?;
+        let root_vec = flexbuffers::Reader::get_root(item)?.as_vector();
+
+        let mut item_uuid = BytesMut::new();
+
+        for uuid_byte in root_vec.idx(0).as_vector().iter() {
+            item_uuid.put_u8(uuid_byte.as_u8())
+        }
+
+        item_vec.push(&item_uuid[..]);
+
+        for field in &model_config.fields {
+            match &field.kind {
+                Kind::Ref {
+                    model,
+                    field: _,
+                    many,
+                } => {
+                    if let Some(((field_idx, limit, cursor), ref_depth)) =
+                        ref_depth.0.iter().find(|v| v.0.0 == field.idx)
+                    {
+                        if let Some(model_config) = self.model_config_map.get(model) {
+                            if many == &Some(true) {
+                                let mut skip_key = match cursor {
+                                    Some(cursor) => {
+                                        let mut index_key = BytesMut::new();
+
+                                        index_key.put_u8(model_config.idx);
+                                        index_key.put_u8(0);
+                                        index_key.put(&cursor[..]);
+
+                                        let item_key = access
+                                            .get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+                                        Some(item_key)
+                                    }
+                                    None => None,
+                                };
+
+                                let mut limit = *limit as usize;
+                                let mut ref_list_vec = item_vec.start_vector();
+
+                                for ref_id in root_vec.idx(*field_idx as usize).as_vector().iter() {
+                                    if limit == 0 {
+                                        break;
+                                    }
+
+                                    let mut ref_id_bytes = BytesMut::new();
+
+                                    for ref_id_byte in ref_id.as_vector().iter() {
+                                        ref_id_bytes.put_u8(ref_id_byte.as_u8());
+                                    }
+
+                                    println!("ref id bytes {:?}", ref_id_bytes);
+
+                                    if let Some(sk) = skip_key {
+                                        if sk == &ref_id_bytes[..] {
+                                            skip_key = None;
+                                        }
+
+                                        continue;
+                                    };
+
+                                    let mut ref_vec = ref_list_vec.start_vector();
+
+                                    self.build_item(
+                                        model_config,
+                                        access,
+                                        &ref_id_bytes[..],
+                                        &mut ref_vec,
+                                        ref_depth,
+                                    )?;
+
+                                    ref_vec.end_vector();
+
+                                    limit -= 1;
+                                }
+
+                                ref_list_vec.end_vector();
+                            } else {
+                                if *limit > 0 {
+                                    let mut ref_id_bytes = BytesMut::new();
+
+                                    for ref_id_byte in
+                                        root_vec.idx(*field_idx as usize).as_vector().iter()
+                                    {
+                                        ref_id_bytes.put_u8(ref_id_byte.as_u8());
+                                    }
+
+                                    let mut ref_vec = item_vec.start_vector();
+
+                                    self.build_item(
+                                        model_config,
+                                        access,
+                                        &ref_id_bytes[..],
+                                        &mut ref_vec,
+                                        ref_depth,
+                                    )?;
+
+                                    ref_vec.end_vector();
+                                } else {
+                                    item_vec.push(());
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    field
+                        .kind
+                        .copy_to(root_vec.idx(field.idx as usize), item_vec);
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn get(
         &self,
         model_idx: u8,
@@ -1002,19 +1114,29 @@ impl Storage {
         index_val: &[u8],
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
+        if let Some(model_config) = self.model_configs.get(model_idx as usize) {
+            let mut index_key = BytesMut::new();
 
-        let mut index_key = BytesMut::new();
+            index_key.put_u8(model_idx);
+            index_key.put_u8(field_idx);
+            index_key.put(index_val);
 
-        index_key.put_u8(model_idx);
-        index_key.put_u8(field_idx);
-        index_key.put(index_val);
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
 
-        let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
-        let item = access.get::<[u8], [u8]>(&self.item_db, item_key)?;
+            let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
 
-        Ok(Bytes::copy_from_slice(item))
+            let mut item_builder = flexbuffers::Builder::default();
+            let mut item_vec = item_builder.start_vector();
+
+            self.build_item(model_config, &access, item_key, &mut item_vec, ref_depth)?;
+
+            item_vec.end_vector();
+
+            Ok(Bytes::copy_from_slice(item_builder.view()))
+        } else {
+            return Err(format!("no model for idx {}", model_idx).into());
+        }
     }
 
     pub fn query(
@@ -1025,7 +1147,7 @@ impl Storage {
         value: &[u8],
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn std::error::Error>> {
-        if let Some(model) = self.model_configs.get(model_idx as usize) {
+        if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let txn = ReadTransaction::new(self.env.clone())?;
             let access = txn.access();
 
@@ -1049,34 +1171,25 @@ impl Storage {
                 }
                 // eq
                 2 => {
-                    if let Ok(vals) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
-                        let root = flexbuffers::Reader::get_root(vals)?;
+                    if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
+                        let root = flexbuffers::Reader::get_root(keys)?;
 
-                        for val in root.as_vector().iter() {
-                            let item_key = val
-                                .as_vector()
-                                .iter()
-                                .map(|v| v.as_u8())
-                                .collect::<Vec<u8>>();
+                        for key in root.as_vector().iter() {
+                            let mut item_key = BytesMut::new();
 
-                            match access.get::<[u8], [u8]>(&self.item_db, &item_key) {
-                                Ok(item) => {
-                                    let root_vec = flexbuffers::Reader::get_root(item)?.as_vector();
-
-                                    let mut item = result.start_vector();
-
-                                    for field in &model.fields {
-                                        field
-                                            .kind
-                                            .copy_to(root_vec.idx(field.idx as usize), &mut item);
-                                    }
-
-                                    item.end_vector();
-                                }
-                                Err(err) => {
-                                    println!("{err}");
-                                }
+                            for item_key_byte in key.as_vector().iter() {
+                                item_key.put_u8(item_key_byte.as_u8());
                             }
+
+                            let mut item_vec = result.start_vector();
+                            self.build_item(
+                                model_config,
+                                &access,
+                                &item_key[..],
+                                &mut item_vec,
+                                ref_depth,
+                            )?;
+                            item_vec.end_vector();
                         }
                     }
                 }

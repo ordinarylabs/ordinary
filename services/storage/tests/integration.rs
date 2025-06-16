@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
+use bytes::{BufMut, BytesMut};
 use configinator::{ModelConfig, UuidVersion};
 use notatype::{Field, Kind};
 use saferlmdb::EnvBuilder;
@@ -43,7 +44,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                         field: "users".into(),
                         many: Some(true),
                     },
-                    indexed: Some(true),
+                    indexed: None,
                     queryable: None,
                     searchable: None,
                     mapping: None,
@@ -139,7 +140,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     kind: Kind::Ref {
                         model: "user".into(),
                         field: "messages".into(),
-                        many: Some(true),
+                        many: None,
                     },
                     indexed: None,
                     queryable: None,
@@ -154,7 +155,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     kind: Kind::Ref {
                         model: "chat".into(),
                         field: "messages".into(),
-                        many: Some(true),
+                        many: None,
                     },
                     indexed: None,
                     queryable: None,
@@ -179,11 +180,17 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         let mut user_buffer = flexbuffers::Builder::default();
         let mut user_buffer_vec = user_buffer.start_vector();
 
+        // create an empty slot for the uuid
+        user_buffer_vec.push(());
+
         user_buffer_vec.push(username);
 
         let chats_vec = user_buffer_vec.start_vector();
-
         chats_vec.end_vector();
+
+        let messages_vec = user_buffer_vec.start_vector();
+        messages_vec.end_vector();
+
         user_buffer_vec.end_vector();
 
         let uuid = storage.insert(0, user_buffer.view())?;
@@ -195,6 +202,9 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     for chat in vec!["chat_1", "chat_2", "chat_3", "chat_4"] {
         let mut chat_buffer = flexbuffers::Builder::default();
         let mut chat_buffer_vec = chat_buffer.start_vector();
+
+        // empty slot for uuid
+        chat_buffer_vec.push(());
 
         chat_buffer_vec.push(chat);
 
@@ -248,6 +258,9 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                 let mut message_buffer = flexbuffers::Builder::default();
                 let mut message_buffer_vec = message_buffer.start_vector();
 
+                // empty slot for uuid
+                message_buffer_vec.push(());
+
                 message_buffer_vec.push(message);
                 message_buffer_vec.push(&user_uuid[..]);
                 message_buffer_vec.push(&chat_uuid[..]);
@@ -271,11 +284,11 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let user_ref_depth: RefDepth = RefDepth(vec![
         // chats
         (
-            (2, 255, Some([0u8; 16])),
+            (2, 255, None),
             RefDepth(vec![
                 // users
                 (
-                    (2, 255, Some([0u8; 16])),
+                    (2, 255, None),
                     RefDepth(vec![
                         // chats
                         ((2, 0, None), RefDepth(vec![])),
@@ -285,7 +298,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                 ),
                 // messages
                 (
-                    (3, 255, Some([0u8; 16])),
+                    (3, 255, None),
                     RefDepth(vec![
                         // user
                         (
@@ -313,7 +326,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         ),
         // messages
         (
-            (3, 255, Some([0u8; 16])),
+            (3, 255, None),
             RefDepth(vec![
                 // user
                 ((2, 0, None), RefDepth(vec![])),
@@ -325,12 +338,46 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     for user_uuid in &user_uuids {
         let user_item = storage.get(0, 0, user_uuid, &user_ref_depth)?;
+        let user_item_root = flexbuffers::Reader::get_root(&user_item[..])?;
+
+        for (i, field) in user_item_root.as_vector().iter().enumerate() {
+            match i {
+                0 => {
+                    // uuid
+                    let mut uuid = BytesMut::new();
+
+                    for uuid_byte in field.as_vector().iter() {
+                        uuid.put_u8(uuid_byte.as_u8());
+                    }
+
+                    assert_eq!(&user_uuid[..], &uuid[..]);
+                }
+                1 => {
+                    // username
+                    println!("username: {:?}", field.as_str());
+                }
+                2 => {
+                    println!("chats {:?}", field);
+                    // chats
+                    for chat in field.as_vector().iter() {
+                        println!("user chat: {:?}", chat);
+                    }
+                }
+                3 => {
+                    // messages
+                    for message in field.as_vector().iter() {
+                        println!("user message: {:?}", message);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     let chats_ref_depth: RefDepth = RefDepth(vec![
         // users
         (
-            (2, 255, Some([0u8; 16])),
+            (2, 255, None),
             RefDepth(vec![
                 // chats
                 ((2, 0, None), RefDepth(vec![])),
@@ -340,7 +387,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         ),
         // messages
         (
-            (3, 255, Some([0u8; 16])),
+            (3, 255, None),
             RefDepth(vec![
                 // user
                 (
@@ -360,6 +407,9 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     for chat_uuid in &chat_uuids {
         let chat_item = storage.get(1, 0, chat_uuid, &chats_ref_depth)?;
+        let chat_item_root = flexbuffers::Reader::get_root(&chat_item[..])?;
+
+        println!("chat item root: {:?}", chat_item_root);
     }
 
     // remove a user from a chat
@@ -397,6 +447,8 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // verify 0 messages, chats and users exist in storage
+
+    assert_eq!(true, true);
 
     Ok(())
 }

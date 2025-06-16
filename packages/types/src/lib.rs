@@ -203,7 +203,39 @@ impl Kind {
     pub fn copy_to(&self, src: flexbuffers::Reader<&[u8]>, dest: &mut flexbuffers::VectorBuilder) {
         match self {
             Self::Ref { model, field, many } => {
-                // todo
+                if many == &Some(true) {
+                    let mut ref_ids = dest.start_vector();
+
+                    for ref_id in src.as_vector().iter() {
+                        let mut id_bytes = [0u8; 8];
+                        let mut len = 0;
+
+                        for id_byte in ref_id.as_vector().iter() {
+                            if len == 8 {
+                                break;
+                            }
+
+                            id_bytes[len] = id_byte.as_u8();
+                            len += 1;
+                        }
+
+                        ref_ids.push(&id_bytes[..len]);
+                    }
+                } else {
+                    let mut id_bytes = [0u8; 8];
+                    let mut len = 0;
+
+                    for id_byte in src.as_vector().iter() {
+                        if len == 8 {
+                            break;
+                        }
+
+                        id_bytes[len] = id_byte.as_u8();
+                        len += 1;
+                    }
+
+                    dest.push(&id_bytes[..len]);
+                }
             }
             Self::Void => (),
             Self::Bool => {
