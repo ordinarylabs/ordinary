@@ -982,6 +982,7 @@ impl Storage {
         Ok(())
     }
 
+    // todo: figure out how we want to pool/dedupe the items
     fn build_item(
         &self,
         model_config: &ModelConfig,
@@ -1041,8 +1042,6 @@ impl Storage {
                                     for ref_id_byte in ref_id.as_vector().iter() {
                                         ref_id_bytes.put_u8(ref_id_byte.as_u8());
                                     }
-
-                                    println!("ref id bytes {:?}", ref_id_bytes);
 
                                     if let Some(sk) = skip_key {
                                         if sk == &ref_id_bytes[..] {
@@ -1126,14 +1125,14 @@ impl Storage {
 
             let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
 
-            let mut item_builder = flexbuffers::Builder::default();
-            let mut item_vec = item_builder.start_vector();
+            let mut result_builder = flexbuffers::Builder::default();
+            let mut item_vec = result_builder.start_vector();
 
             self.build_item(model_config, &access, item_key, &mut item_vec, ref_depth)?;
 
             item_vec.end_vector();
 
-            Ok(Bytes::copy_from_slice(item_builder.view()))
+            Ok(Bytes::copy_from_slice(result_builder.view()))
         } else {
             return Err(format!("no model for idx {}", model_idx).into());
         }

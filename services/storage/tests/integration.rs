@@ -59,7 +59,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                         field: "user".into(),
                         many: Some(true),
                     },
-                    indexed: Some(true),
+                    indexed: None,
                     queryable: None,
                     searchable: None,
                     mapping: None,
@@ -340,13 +340,13 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         let user_item = storage.get(0, 0, user_uuid, &user_ref_depth)?;
         let user_item_root = flexbuffers::Reader::get_root(&user_item[..])?;
 
-        for (i, field) in user_item_root.as_vector().iter().enumerate() {
+        for (i, user_field) in user_item_root.as_vector().iter().enumerate() {
             match i {
                 0 => {
                     // uuid
                     let mut uuid = BytesMut::new();
 
-                    for uuid_byte in field.as_vector().iter() {
+                    for uuid_byte in user_field.as_vector().iter() {
                         uuid.put_u8(uuid_byte.as_u8());
                     }
 
@@ -354,19 +354,36 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 1 => {
                     // username
-                    println!("username: {:?}", field.as_str());
+                    println!("user username: {:?}", user_field.as_str());
                 }
                 2 => {
-                    println!("chats {:?}", field);
                     // chats
-                    for chat in field.as_vector().iter() {
-                        println!("user chat: {:?}", chat);
+                    for chat in user_field.as_vector().iter() {
+                        for (i, chat_field) in chat.as_vector().iter().enumerate() {
+                            match i {
+                                0 => {}
+                                1 => {
+                                    // chat name
+                                    println!("user chat name: {:?}", chat_field.as_str());
+                                }
+                                _ => {}
+                            }
+                        }
                     }
                 }
                 3 => {
                     // messages
-                    for message in field.as_vector().iter() {
-                        println!("user message: {:?}", message);
+                    for message in user_field.as_vector().iter() {
+                        for (i, message_field) in message.as_vector().iter().enumerate() {
+                            match i {
+                                0 => {}
+                                1 => {
+                                    // message body
+                                    println!("user message body: {:?}", message_field.as_str());
+                                }
+                                _ => {}
+                            }
+                        }
                     }
                 }
                 _ => {}
@@ -409,7 +426,53 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         let chat_item = storage.get(1, 0, chat_uuid, &chats_ref_depth)?;
         let chat_item_root = flexbuffers::Reader::get_root(&chat_item[..])?;
 
-        println!("chat item root: {:?}", chat_item_root);
+        for (i, chat_field) in chat_item_root.as_vector().iter().enumerate() {
+            match i {
+                0 => {
+                    // uuid
+                    let mut uuid = BytesMut::new();
+
+                    for uuid_byte in chat_field.as_vector().iter() {
+                        uuid.put_u8(uuid_byte.as_u8());
+                    }
+
+                    assert_eq!(&chat_uuid[..], &uuid[..]);
+                }
+                1 => {
+                    // name
+                    println!("chat name: {:?}", chat_field.as_str());
+                }
+                2 => {
+                    // users
+                    for user in chat_field.as_vector().iter() {
+                        for (i, user_field) in user.as_vector().iter().enumerate() {
+                            match i {
+                                0 => {}
+                                1 => {
+                                    println!("chat user username: {:?}", user_field.as_str());
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                3 => {
+                    // messages
+                    for message in chat_field.as_vector().iter() {
+                        for (i, message_field) in message.as_vector().iter().enumerate() {
+                            match i {
+                                0 => {}
+                                1 => {
+                                    println!("chat message body: {:?}", message_field.as_str());
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     // remove a user from a chat
@@ -419,7 +482,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     storage.delete(0, user_uuids[0])?;
 
     // verify their messages were deleted across all chats
-
     storage.delete(1, chat_uuids[0])?;
 
     // verify all the messages from chat were deleted
