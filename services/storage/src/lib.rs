@@ -870,7 +870,6 @@ impl Storage {
                                         );
                                     }
                                 }
-                                println!("queryable: {:?} - {:?}", field.kind, key);
 
                                 let mut builder = flexbuffers::Builder::default();
                                 let mut builder_vec = builder.start_vector();
@@ -1184,8 +1183,6 @@ impl Storage {
                         let root = flexbuffers::Reader::get_root(keys)?;
                         
                         for key in root.as_vector().iter() {
-                            println!("hits: {:?}", key);
-
                             let mut item_key = BytesMut::new();
 
                             for item_key_byte in key.as_vector().iter() {

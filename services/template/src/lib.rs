@@ -381,8 +381,6 @@ impl Template {
 
                     let include_fields = Include::build_for_model(&model_config, &model_ref)?;
 
-                    println!("{:?}", include_fields);
-
                     for ref_field in &model_ref.fields {
                         if let Some(config_field) = model_config_fields_map.get(&ref_field.name) {
                             if let Some(binding) = &ref_field.bind {
