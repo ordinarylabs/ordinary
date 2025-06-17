@@ -1,7 +1,30 @@
-<!-- for viewing an individual comment and used to pop in an iframe upon form submission -->
+<!DOCTYPE html>
+<html lang="en">
 
-<h2>this is the comment section</h2>
+<head>
+    <link rel="stylesheet" href="/assets/themes/blog.css">
+</head>
+
+<!-- todo: check params.embedded and if 'false', display the post
+     todo: title and description -->
+
+<h2>Comments</h2>
+
 {% for comment in models.comments %}
-<h5>{{ comment.uuid | uuid_str }}</h5>
-<p>{{ comment.body }}</p>
+<div class="comment">
+    <div>
+        <img src="/assets/numbers.png" alt="will be user avatar">
+        <div>
+            <strong>Display Name</strong>
+            <span>username</span>
+        </div>
+    </div>
+    <p>{{ comment.body }}</p>
+    <details>
+        <summary>&#8230;</summary>
+        <ul>
+            <li>report ({{ comment.uuid | uuid_str }})</li>
+        </ul>
+    </details>
+</div>
 {% endfor %}

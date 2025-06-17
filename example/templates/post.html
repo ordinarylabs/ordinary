@@ -16,6 +16,8 @@
     <meta property="og:url" content="/posts/{{ content.post.slug }}" />
     <meta property="og:site_name" content="{{ globals.site_name }}" />
 
+    <link rel="stylesheet" href="/assets/themes/blog.css">
+
     <script type="module" defer>
         import { getFlag } from '/assets/js/core.js';
         const flavor = await getFlag('flavor');
@@ -68,16 +70,21 @@
     </header>
     <main>
         <article>
+            <h1>{{ content.post.title }}</h1>
             <i>{{ content.post.date | timestamp_s_to_rfc_2822 }}</i>
             {{ content.post.body | markdown | safe }}
         </article>
-        <iframe src="/posts/{{ content.post.uuid | uuid_str }}/comments" name="comments" title="Comments Section">
-        </iframe>
         <form action="/make_comment" method="post" id="comment-form" target="comments">
             <input hidden id="post-uuid" type="text" name="post_uuid" value="{{ content.post.uuid | uuid_str }}">
             <textarea form="comment-form" id="comment-body" name="body" placeholder="Comment..."></textarea>
             <input type="submit" value="Submit">
         </form>
+        <!-- todo: get boolean params working for templates -->
+        <iframe src="/posts/{{ content.post.uuid | uuid_str }}/comments?embedded" name="comments"
+            title="Comments Section"
+            onload="this.style.height = (this.contentWindow.document.body.scrollHeight + 40) + 'px';"
+            style="border-style: none; overflow: hidden;" loading="lazy">
+        </iframe>
     </main>
     <footer>© {{ globals.year }} {{ globals.creator_name }} | <a href="/feed">RSS</a></footer>
 </body>

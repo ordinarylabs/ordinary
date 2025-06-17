@@ -925,6 +925,7 @@ impl Storage {
         }
     }
 
+    // todo: add a 'criteria' param to validate additional detail about object prior to mutation
     pub fn update(
         &self,
         model_idx: u8,
@@ -1115,6 +1116,7 @@ impl Storage {
         Ok(())
     }
 
+    // todo: add a 'filter' param
     pub fn get(
         &self,
         model_idx: u8,
@@ -1147,6 +1149,7 @@ impl Storage {
         }
     }
 
+    // todo: add a 'filter' param
     pub fn query(
         &self,
         model_idx: u8,
@@ -1216,6 +1219,7 @@ impl Storage {
         }
     }
 
+    // todo: add a 'filter' param
     pub fn search(
         &self,
         kind: u8,
@@ -1226,6 +1230,7 @@ impl Storage {
         Ok(Bytes::new())
     }
 
+    // todo: add a 'criteria' param to validate additional detail about object prior to mutation
     pub fn delete(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let mut index_key = BytesMut::new();
