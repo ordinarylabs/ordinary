@@ -1,20 +1,132 @@
 body {
     padding: 0;
     margin: 0;
+
+    font-family: Arial, Helvetica, sans-serif;
 }
 
-.comment>div {
+header {
+    padding: 30px;
+}
+
+.post {
+    display: flex;
+}
+
+.post>article {
+    width: 600px;
+    margin-left: calc(50% - 300px);
+    margin-bottom: 50px;
+}
+
+.post>aside>ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#comment-form {
+    width: 600px;
+    margin-left: calc(50% - 300px);
+    margin-bottom: 50px;
+}
+
+#comment-form>textarea {
+    border: 1px solid lightgray;
+    width: calc(100% - 22px);
+    display: block;
+    resize: none;
+    border-radius: 10px;
+    padding: 10px;
+    margin: 0 0 10px 0;
+}
+
+#comment-form>input[type="submit"] {
+    float: right;
+}
+
+.comments {
+    width: 600px;
+    margin-left: calc(50% - 300px);
+}
+
+.comments>div>div {
+    border: 1px solid lightgray;
+    padding: 10px;
+    border-radius: 10px;
+}
+
+.comments>div>div>div {
+    display: flex;
+    justify-content: space-between;
+}
+
+.comments>div>div>div>div {
     display: flex;
     align-items: center;
 }
 
-.comment>div>img {
+.comments>div>div>div>div>img {
     width: 40px;
     height: 40px;
     border-radius: 100%;
+    margin-right: 5px;
 }
 
-.comment>div>div {
+.comments>div>div>div>div>div {
     display: flex;
     flex-direction: column;
+}
+
+.comments .more-actions {
+    list-style: none;
+    margin: 0;
+    padding: 10px;
+    position: absolute;
+    background-color: white;
+    border-radius: 10px;
+    box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.2),
+        0 6px 20px 0 rgba(0, 0, 0, 0.19);
+}
+
+.comments .actions {
+    display: flex;
+    list-style-type: none;
+    margin: 10px 0 25px 15px;
+    padding: 0;
+}
+
+.comments .actions>li {
+    margin-right: 10px;
+}
+
+.comments details>summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.comments details>summary::-webkit-details-marker {
+    display: none;
+}
+
+.reply>textarea {
+    border: 1px solid lightgray;
+    width: 400px;
+    display: block;
+    resize: none;
+    border-radius: 10px;
+    padding: 10px;
+    margin: 10px 0 10px 0;
+}
+
+.reply>input[type="submit"] {
+    float: right;
+}
+
+code {
+    display: block;
+    background-color: black;
+    color: green;
+    padding: 10px;
+    width: calc(100% - 20px);
 }

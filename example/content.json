@@ -12,7 +12,7 @@
             },
             {
                 "name": "body",
-                "value": "This post is using [markdown](https://crates.io/crates/markdown)."
+                "value": "This post is using [markdown](https://crates.io/crates/markdown).\n```sh\n# test to see code\n```"
             },
             {
                 "name": "categories",

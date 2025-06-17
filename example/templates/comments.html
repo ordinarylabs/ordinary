@@ -5,27 +5,53 @@
     <link rel="stylesheet" href="/assets/themes/blog.css">
 </head>
 
-<!-- todo: check params.embedded and if 'false', display the post
-     todo: title and description -->
+<body>
+    <!-- todo: if not embedded display header -->
+    <main>
+        <!-- todo: check params.embedded and if 'false', display the post
+             todo: title and description -->
 
-<h2>Comments</h2>
+        <section class="comments">
+            <h2>Comments</h2>
 
-{% for comment in models.comments %}
-<div class="comment" id="{{ comment.uuid | uuid_str }}">
-    <div>
-        <img src="/assets/numbers.png" alt="will be user avatar">
-        <div>
-            <strong>Display Name</strong>
-            <span>username</span>
-        </div>
-    </div>
-    <p>{{ comment.body }}</p>
-    <details>
-        <summary>&#8230;</summary>
-        <ul>
-            <li>report</li>
-            <li>copy link ({{ comment.uuid | uuid_str }})</li>
-        </ul>
-    </details>
-</div>
-{% endfor %}
+            {% for comment in models.comments %}
+            <div id="{{ comment.uuid | uuid_str }}">
+                <div>
+                    <div>
+                        <div>
+                            <img src="/assets/numbers.png" alt="will be user avatar">
+                            <div>
+                                <strong>Display Name</strong>
+                                <span>username</span>
+                            </div>
+                        </div>
+                        <details name="connected">
+                            <summary>&#8230;</summary>
+                            <ul class="more-actions">
+                                <li><button>copy link</button></li>
+                                <li><button>report</button></li>
+                                <li><button>view on mastodon</button></li>
+                                <li><button>view on bluesky</button></li>
+                            </ul>
+                        </details>
+                    </div>
+                    <p>{{ comment.body }}</p>
+                </div>
+                <ul class="actions">
+                    <li><button>favorite</button></li>
+                    <li>
+                        <details name="connected">
+                            <summary>reply</summary>
+                            <form class="reply">
+                                <textarea placeholder="Reply..."></textarea>
+                                <input type="submit" value="Submit">
+                            </form>
+                        </details>
+                    </li>
+                </ul>
+            </div>
+            {% endfor %}
+        </section>
+    </main>
+    <!-- todo: if not embedded display footer -->
+</body>
