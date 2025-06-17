@@ -874,6 +874,9 @@ impl Storage {
                                 let mut builder = flexbuffers::Builder::default();
                                 let mut builder_vec = builder.start_vector();
 
+                                // todo: this should be based on an order-by for this index
+                                builder_vec.push(&item_key[..]);
+
                                 if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..])
                                 {
                                     let root = flexbuffers::Reader::get_root(list)?;
@@ -887,7 +890,6 @@ impl Storage {
                                     }
                                 }
 
-                                builder_vec.push(&item_key[..]);
                                 builder_vec.end_vector();
 
                                 access.put(

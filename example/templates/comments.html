@@ -11,7 +11,7 @@
 <h2>Comments</h2>
 
 {% for comment in models.comments %}
-<div class="comment">
+<div class="comment" id="{{ comment.uuid | uuid_str }}">
     <div>
         <img src="/assets/numbers.png" alt="will be user avatar">
         <div>
@@ -23,7 +23,8 @@
     <details>
         <summary>&#8230;</summary>
         <ul>
-            <li>report ({{ comment.uuid | uuid_str }})</li>
+            <li>report</li>
+            <li>copy link ({{ comment.uuid | uuid_str }})</li>
         </ul>
     </details>
 </div>

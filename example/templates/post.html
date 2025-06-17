@@ -32,18 +32,15 @@
                     const { default: init, invoke } = await import('/assets/wasm/client.js');
                     await init();
 
-                    const result = await invoke('make_comment', {
+                    await invoke('make_comment', {
                         post_uuid: commentForm.elements['post-uuid'].value,
                         body: commentForm.elements['comment-body'].value,
                     });
-
-                    console.log(result);
-
                 } else if (flavor == 'js') {
                     const { getAccessB64 } = await import('/assets/js/client.js');
                     const token = await getAccessB64();
 
-                    const res = await fetch('/make_comment', {
+                    await fetch('/make_comment', {
                         method: 'PUT',
                         body: JSON.stringify({
                             post_uuid: commentForm.elements['post-uuid'].value,
@@ -54,10 +51,12 @@
                             'Content-Type': 'application/json',
                         },
                     });
-
-                    const result = await res.json();
-                    console.log(result);
                 }
+
+                commentForm.elements['comment-body'].value = '';
+
+                const commentsSection = document.getElementById('comments-section');
+                commentsSection.src = commentsSection.src;
             });
         }
     </script>
@@ -80,7 +79,7 @@
             <input type="submit" value="Submit">
         </form>
         <!-- todo: get boolean params working for templates -->
-        <iframe src="/posts/{{ content.post.uuid | uuid_str }}/comments?embedded" name="comments"
+        <iframe id="comments-section" src="/posts/{{ content.post.uuid | uuid_str }}/comments?embedded" name="comments"
             title="Comments Section"
             onload="this.style.height = (this.contentWindow.document.body.scrollHeight + 40) + 'px';"
             style="border-style: none; overflow: hidden;" loading="lazy">
