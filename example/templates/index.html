@@ -21,18 +21,6 @@
         const parsedContent = JSON.parse('{{ content | json | safe }}');
         console.log(parsedContent);
     </script>
-
-    <style>
-        .post-preview {
-            display: flex;
-            align-items: flex-start;
-        }
-
-        .post-preview>img {
-            height: 70px;
-            margin-right: 10px;
-        }
-    </style>
 </head>
 
 <body>
@@ -49,36 +37,71 @@
         </div>
     </header>
     <main>
-        <h1>Home</h1>
-        <h2>Posts</h2>
-        <ul>
-            {% for post in content.posts %}
-            <li>
-                <a href="/posts/{{ post.slug }}" class="post-preview">
-                    <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}" />
+        <section class="profile-header">
+            <div>
+                <div class="identity">
+                    <a id="profile-img" href="/">
+                        <img src="/assets/avatar.png"
+                            alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+                    </a>
                     <div>
-                        <strong>{{ post.title }}</strong>
-                        <br>
-                        <i>{{ post.date | timestamp_s_to_rfc_2822 }}</i>
-                        <p>{{ post.description }}</p>
+                        <strong>Ordinary</strong>
+                        <div>@ordinary</div>
                     </div>
-                </a>
-            </li>
-            {% endfor %}
-        </ul>
-        <h2>Status</h2>
-        <ul>
-            {% for status in content.statuses %}
-            <li>
-                <a href="/status/{{ status.uuid | uuid_str }}">
-                    <strong>{{ status.subject }}</strong>
-                    <br>
-                    <i>{{ status.timestamp | timestamp_s_to_rfc_2822 }}</i>
-                    <p>{{ status.body | markdown | safe }}</p>
-                </a>
-            </li>
-            {% endfor %}
-        </ul>
+                </div>
+            </div>
+            <div>
+                <button>Follow</button>
+            </div>
+        </section>
+        <div class="relationships">
+            <a href="/"><strong>50</strong> following</a>
+            <a href="/"><strong>20</strong> followers</a>
+        </div>
+        <section class="profile-tabs">
+            <details name="tab" open>
+                <summary>
+                    <h4>Posts</h4>
+                </summary>
+                <ul>
+                    {% for post in content.posts %}
+                    <li class="post-preview">
+                        <a href="/posts/{{ post.slug }}">
+                            <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}" />
+                            <div>
+                                <strong>{{ post.title }}</strong>
+                                <br>
+                                <i>{{ post.date | timestamp_s_to_formatted("%b %d, %Y") }}</i>
+                                <p>{{ post.description }}</p>
+                            </div>
+                        </a>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </details>
+            <details name="tab">
+                <summary>
+                    <h4>Status</h4>
+                </summary>
+                <ul>
+                    {% for status in content.statuses %}
+                    <li>
+                        <a href="/status/{{ status.uuid | uuid_str }}">
+                            <strong>{{ status.subject }}</strong>
+                            <br>
+                            <i>{{ status.timestamp | timestamp_s_to_rfc_2822 }}</i>
+                            <p>{{ status.body | markdown | safe }}</p>
+                        </a>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </details>
+            <details name="tab">
+                <summary>
+                    <h4>Media</h4>
+                </summary>
+            </details>
+        </section>
     </main>
-    <footer>© {{ globals.year }} {{ globals.creator_name }} | <a href="/feed">RSS</a></footer>
+    <!-- <footer>© {{ globals.year }} {{ globals.creator_name }} | <a href="/feed">RSS</a></footer> -->
 </body>

@@ -11,17 +11,22 @@ header {
     justify-content: space-between;
 }
 
-input[type="submit"] {
+input[type="submit"],
+button {
     background-color: black;
     border: 1px solid black;
     color: white;
     padding: 8px 12px;
     border-radius: 6px;
     cursor: pointer;
+}
+
+input[type="submit"] {
     margin-top: 20px;
 }
 
-input[type="submit"]:hover {
+input[type="submit"]:hover,
+button:hover {
     opacity: 0.7;
 }
 
@@ -41,6 +46,112 @@ a {
 #logo {
     width: 150px;
 }
+
+.profile-header {
+    width: 600px;
+    margin-left: calc(50% - 300px);
+    display: flex;
+    justify-content: space-between;
+}
+
+.profile-header .identity {
+    display: flex;
+    align-items: center;
+}
+
+#profile-img {
+    width: 100px;
+    height: 100px;
+    border-radius: 100%;
+    background-color: black;
+    display: flex;
+    justify-self: center;
+    align-items: center;
+    margin-right: 10px;
+}
+
+.profile-header img {
+    width: 100%;
+}
+
+.relationships {
+    margin-top: 30px;
+    width: 600px;
+    margin-left: calc(50% - 300px);
+}
+
+.relationships>a {
+    margin-right: 10px;
+    text-decoration: none;
+}
+
+.relationships>a:hover {
+    text-decoration: underline;
+}
+
+.profile-tabs {
+    margin-top: 25px;
+    width: 600px;
+    margin-left: calc(50% - 300px);
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid darkgrey;
+}
+
+.profile-tabs h4 {
+    text-align: center;
+    margin: 12px 0;
+}
+
+.profile-tabs details {
+    width: 33%;
+}
+
+.profile-tabs details[open]>summary {
+    border-bottom: 2px solid black;
+    color: black;
+}
+
+.profile-tabs details>summary {
+    list-style: none;
+    cursor: pointer;
+    color: darkgrey;
+}
+
+.profile-tabs details>summary::-webkit-details-marker {
+    display: none;
+}
+
+.profile-tabs ul {
+    position: absolute;
+    width: 600px;
+    left: calc(50% - 300px);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.post-preview {
+    margin-top: 30px;
+    border-radius: 10px;
+    border: 1px solid lightgrey;
+}
+
+.post-preview a {
+    text-decoration: none;
+}
+
+.post-preview img {
+    width: 100%;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    margin-bottom: 10px;
+}
+
+.post-preview div {
+    padding: 10px;
+}
+
 
 #register-form,
 #mfa-confirm-form,
