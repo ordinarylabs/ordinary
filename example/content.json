@@ -35,7 +35,7 @@
             {
                 "name": "featured",
                 "value": {
-                    "path": "/assets/numbers.png",
+                    "path": "/assets/squish-numbers.png",
                     "alt": "some numbers",
                     "len": 65991,
                     "mime_type": "image/png"

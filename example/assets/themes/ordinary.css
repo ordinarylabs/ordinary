@@ -11,6 +11,50 @@ header {
     justify-content: space-between;
 }
 
+input[type="submit"] {
+    background-color: black;
+    border: 1px solid black;
+    color: white;
+    padding: 8px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-top: 20px;
+}
+
+input[type="submit"]:hover {
+    opacity: 0.7;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"] {
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid lightgrey;
+    margin: 10px 0;
+}
+
+#logo {
+    width: 150px;
+}
+
+#register-form,
+#mfa-confirm-form,
+#login-form {
+    display: flex;
+    flex-direction: column;
+    padding: 20px;
+    box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.2),
+        0 6px 20px 0 rgba(0, 0, 0, 0.19);
+    width: 400px;
+    margin-left: calc(50% - 200px);
+    border-radius: 10px;
+}
+
+#confirm-qr-code {
+    width: 400px;
+}
+
 .post {
     display: flex;
 }
@@ -21,10 +65,22 @@ header {
     margin-bottom: 50px;
 }
 
+.post>article>img.featured {
+    width: 600px;
+}
+
+.post>aside {
+    margin: 180px 0 0 40px;
+}
+
 .post>aside>ul {
     list-style: none;
     margin: 0;
     padding: 0;
+}
+
+.post>aside>ul>li {
+    margin-bottom: 20px;
 }
 
 #comment-form {

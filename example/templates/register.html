@@ -69,7 +69,10 @@
 <body>
     <header>
         <div>
-            <a href="/">{{ globals.site_name }}</a>
+            <a href="/">
+                <img id="logo" src="/assets/logo.png"
+                    alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+            </a>
         </div>
         <div>
             <!-- todo: only display if not logged in -->
@@ -79,25 +82,26 @@
     <main>
         <!-- todo: set the form's target attr to an iframe for the MFA QR code -->
         <form action="/register" method="post" id="register-form">
-            <label for="register-username">username:</label>
+            <h2>Register</h2>
+
+            <label for="register-username">Username</label>
             <input id="register-username" name="username" type="text">
-            <label for="register-password">password:</label>
+            <label for="register-password">Password</label>
             <input id="register-password" name="password" type="password">
-            <button type="submit">submit</button>
+
+            <input type="submit" value="Register">
+
+            <p>Already have an account? <a href="/login">Log in</a>, instead!</p>
         </form>
 
         <div id="mfa-confirm" class="hidden">
             <div id="confirm-qr-code"></div>
 
             <form id="mfa-confirm-form">
-                <label for="register-mfa-code">MFA code:</label>
+                <label for="register-mfa-code">MFA code</label>
                 <input id="register-mfa-code" type="text">
-                <button type="submit">submit</button>
+                <input type="submit" value="Confirm">
             </form>
-        </div>
-
-        <div>
-            already have an account? <a href="/login">log in</a>, instead!
         </div>
     </main>
     <footer></footer>

@@ -43,7 +43,10 @@
 <body>
     <header>
         <div>
-            <a href="/">{{ globals.site_name }}</a>
+            <a href="/">
+                <img id="logo" src="/assets/logo.png"
+                    alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+            </a>
         </div>
         <div>
             <!-- todo: only display if not logged in -->
@@ -53,18 +56,19 @@
     <main>
         <!-- action for noscript -->
         <form action="/login" method="post" id="login-form">
-            <label for="login-username">username:</label>
-            <input id="login-username" name="username" type="text">
-            <label for="login-password">password:</label>
-            <input id="login-password" name="password" type="password">
-            <label for="login-mfa-code" name="mfa_code">MFA code:</label>
-            <input id="login-mfa-code" type="text">
-            <button type="submit">submit</button>
-        </form>
+            <h2>Login</h2>
 
-        <div>
-            don't have an account? <a href="/register">register</a>, instead!
-        </div>
+            <label for="login-username">Username</label>
+            <input id="login-username" name="username" type="text">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password">
+            <label for="login-mfa-code" name="mfa_code">MFA code</label>
+            <input id="login-mfa-code" type="text">
+
+            <input type="submit" value="Log in">
+
+            <p>Don't have an account? <a href="/register">Register</a>, instead!</p>
+        </form>
     </main>
     <footer></footer>
 </body>

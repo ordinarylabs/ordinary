@@ -66,7 +66,10 @@
 <body>
     <header>
         <div>
-            <a href="/">{{ globals.site_name }}</a>
+            <a href="/">
+                <img id="logo" src="/assets/logo.png"
+                    alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+            </a>
         </div>
         <div>
             <!-- todo: only display if not logged in -->
@@ -76,6 +79,7 @@
     <main>
         <section class="post">
             <article>
+                <img class="featured" src="{{ content.post.featured.path }}" alt="{{ content.post.featured.alt }}">
                 <h1>{{ content.post.title }}</h1>
                 <i>{{ content.post.date | timestamp_s_to_formatted("%b %d, %Y") }}</i>
                 {{ content.post.body | markdown | safe }}
@@ -84,8 +88,8 @@
                 <ul>
                     <li><button>favorite</button></li>
                     <li><button>bookmark</button></li>
+                    <li><button>comment</button></li>
                     <li><button>share</button></li>
-                    <li><a href="#comment-form">comment</a></li>
                 </ul>
             </aside>
         </section>
