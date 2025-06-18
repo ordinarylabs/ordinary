@@ -34,6 +34,10 @@ input[type="number"] {
     margin: 10px 0;
 }
 
+a {
+    color: black;
+}
+
 #logo {
     width: 150px;
 }
@@ -52,7 +56,7 @@ input[type="number"] {
 }
 
 #confirm-qr-code {
-    width: 400px;
+    width: 100%;
 }
 
 .post {

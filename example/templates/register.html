@@ -61,7 +61,7 @@
 
     <style>
         .hidden {
-            display: none;
+            display: none !important;
         }
     </style>
 </head>
@@ -95,11 +95,12 @@
         </form>
 
         <div id="mfa-confirm" class="hidden">
-            <div id="confirm-qr-code"></div>
-
             <form id="mfa-confirm-form">
-                <label for="register-mfa-code">MFA code</label>
+                <div id="confirm-qr-code"></div>
+
+                <label for="register-mfa-code">MFA Code</label>
                 <input id="register-mfa-code" type="text">
+
                 <input type="submit" value="Confirm">
             </form>
         </div>
