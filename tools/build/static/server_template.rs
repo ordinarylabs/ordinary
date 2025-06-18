@@ -22,6 +22,28 @@ mod filters {
         }
     }
 
+    pub fn timestamp_s_to_formatted(
+        timestamp_s: &i64,
+        _: &dyn askama::Values,
+        format: &str,
+    ) -> askama::Result<String> {
+        if let Some(date_time) = chrono::DateTime::from_timestamp(*timestamp_s, 0) {
+            let formatted = date_time.format(format);
+            let mut string = String::new();
+            if formatted.write_to(&mut string).is_ok() {
+                Ok(string)
+            } else {
+                Err(askama::Error::Custom(
+                    "failed to write formatted to string".to_string().into(),
+                ))
+            }
+        } else {
+            Err(askama::Error::Custom(
+                "failed to get timestamp".to_string().into(),
+            ))
+        }
+    }
+
     pub fn uuid_str(bytes: &[u8; 16], _: &dyn askama::Values) -> askama::Result<String> {
         Ok(uuid::Uuid::from_bytes(*bytes).to_string())
     }

@@ -77,7 +77,7 @@
         <section class="post">
             <article>
                 <h1>{{ content.post.title }}</h1>
-                <i>{{ content.post.date | timestamp_s_to_rfc_2822 }}</i>
+                <i>{{ content.post.date | timestamp_s_to_formatted("%b %d, %Y") }}</i>
                 {{ content.post.body | markdown | safe }}
             </article>
             <aside>
