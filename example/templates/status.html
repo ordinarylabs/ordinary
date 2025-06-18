@@ -15,6 +15,8 @@
     <meta property="og:url" content="/status/{{ content.status.uuid | uuid_str }}" />
     <meta property="og:site_name" content="{{ globals.site_name }}" />
 
+    <link rel="stylesheet" href="/assets/themes/ordinary.css">
+
     <script type="module" defer>
         import init, { getAccess } from '/assets/wasm/client.js';
 
@@ -50,7 +52,13 @@
 
 <body>
     <header>
-        <a href="/">{{ globals.site_name }}</a>
+        <div>
+            <a href="/">{{ globals.site_name }}</a>
+        </div>
+        <div>
+            <!-- todo: only display if not logged in -->
+            <a href="/register">Register</a> | <a href="/login">Log in</a>
+        </div>
     </header>
     <main>
         <article>

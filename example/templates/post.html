@@ -16,7 +16,7 @@
     <meta property="og:url" content="/posts/{{ content.post.slug }}" />
     <meta property="og:site_name" content="{{ globals.site_name }}" />
 
-    <link rel="stylesheet" href="/assets/themes/blog.css">
+    <link rel="stylesheet" href="/assets/themes/ordinary.css">
 
     <script type="module" defer>
         import { getFlag } from '/assets/js/core.js';
@@ -65,7 +65,13 @@
 
 <body>
     <header>
-        <a href="/">{{ globals.site_name }}</a>
+        <div>
+            <a href="/">{{ globals.site_name }}</a>
+        </div>
+        <div>
+            <!-- todo: only display if not logged in -->
+            <a href="/register">Register</a> | <a href="/login">Log in</a>
+        </div>
     </header>
     <main>
         <section class="post">

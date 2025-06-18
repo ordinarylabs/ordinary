@@ -2,7 +2,10 @@
 <html lang="en">
 
 <head>
-    <link rel="stylesheet" href="/assets/themes/blog.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="/assets/themes/ordinary.css">
 </head>
 
 <body>
@@ -25,15 +28,17 @@
                                 <span>username</span>
                             </div>
                         </div>
-                        <details name="connected">
-                            <summary>&#8230;</summary>
-                            <ul class="more-actions">
-                                <li><button>copy link</button></li>
-                                <li><button>report</button></li>
-                                <li><button>view on mastodon</button></li>
-                                <li><button>view on bluesky</button></li>
-                            </ul>
-                        </details>
+                        <div>
+                            <details name="connected">
+                                <summary>&#8230;</summary>
+                                <ul class="more-actions">
+                                    <li><button>copy link</button></li>
+                                    <li><button>report</button></li>
+                                    <li><button>view on mastodon</button></li>
+                                    <li><button>view on bluesky</button></li>
+                                </ul>
+                            </details>
+                        </div>
                     </div>
                     <p>{{ comment.body }}</p>
                 </div>
