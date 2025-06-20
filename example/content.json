@@ -35,8 +35,8 @@
             {
                 "name": "featured",
                 "value": {
-                    "path": "/assets/squish-numbers.png",
-                    "alt": "some numbers",
+                    "path": "/assets/headline.png",
+                    "alt": "Ordinary hexagon with colorful lines flowing through it, and 'ordinary' spelled out in lowercase letters.",
                     "len": 65991,
                     "mime_type": "image/png"
                 }
@@ -77,15 +77,15 @@
             },
             {
                 "name": "path",
-                "value": "/assets/numbers.png"
+                "value": "/assets/avatar.png"
             },
             {
                 "name": "alt",
-                "value": "some numbers"
+                "value": "Ordinary hexagon with colorful lines flowing through it, and 'ordinary' spelled out in lowercase letters."
             },
             {
                 "name": "summary",
-                "value": "these are some numbers."
+                "value": "This is the Ordinary logo."
             },
             {
                 "name": "created_at",

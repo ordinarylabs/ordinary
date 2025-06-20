@@ -11,6 +11,12 @@ header {
     justify-content: space-between;
 }
 
+header>nav {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
 input[type="submit"],
 button {
     background-color: black;
@@ -47,9 +53,13 @@ a {
     width: 150px;
 }
 
+.profile {
+    margin-top: 20px;
+}
+
 .profile-header {
-    width: 600px;
-    margin-left: calc(50% - 300px);
+    width: 500px;
+    margin-left: calc(50% - 250px);
     display: flex;
     justify-content: space-between;
 }
@@ -72,12 +82,13 @@ a {
 
 .profile-header img {
     width: 100%;
+    border-radius: 100%;
 }
 
 .relationships {
     margin-top: 30px;
-    width: 600px;
-    margin-left: calc(50% - 300px);
+    width: 500px;
+    margin-left: calc(50% - 250px);
 }
 
 .relationships>a {
@@ -91,8 +102,8 @@ a {
 
 .profile-tabs {
     margin-top: 25px;
-    width: 600px;
-    margin-left: calc(50% - 300px);
+    width: 500px;
+    margin-left: calc(50% - 250px);
     display: flex;
     justify-content: space-between;
     border-bottom: 1px solid darkgrey;
@@ -124,8 +135,8 @@ a {
 
 .profile-tabs ul {
     position: absolute;
-    width: 600px;
-    left: calc(50% - 300px);
+    width: 500px;
+    left: calc(50% - 250px);
     list-style: none;
     margin: 0;
     padding: 0;
@@ -150,6 +161,65 @@ a {
 
 .post-preview div {
     padding: 10px;
+}
+
+.status-preview {
+    margin-top: 30px;
+    border: 1px solid lightgrey;
+    padding: 10px;
+    border-radius: 10px;
+}
+
+.status-preview a {
+    text-decoration: none;
+}
+
+.status-header {
+    display: flex;
+    align-items: center;
+}
+
+.status-header img {
+    width: 60px;
+    height: 60px;
+    border-radius: 100%;
+    margin-right: 6px;
+}
+
+.media-preview {
+    margin-top: 30px;
+}
+
+.media-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.media-header img {
+    width: 30px;
+    height: 30px;
+    border-radius: 100%;
+    margin-right: 6px;
+}
+
+.media-preview a {
+    text-decoration: none;
+}
+
+.media-preview .media {
+    width: 100%;
+}
+
+.engagement {
+    float: right;
+}
+
+.engagement>nav {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-right: 60px;
 }
 
 

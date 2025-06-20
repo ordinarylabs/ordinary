@@ -113,12 +113,17 @@
         {
             "name": "icon",
             "kind": "String",
-            "value": "/assets/numbers.png"
+            "value": "/assets/avatar.png"
         },
         {
             "name": "image",
             "kind": "String",
-            "value": "/assets/numbers.png"
+            "value": "/assets/logo.png"
+        },
+        {
+            "name": "alt",
+            "kind": "String",
+            "value": "Ordinary hexagon with colorful lines flowing through it, and 'ordinary' spelled out in lowercase letters."
         }
     ],
     "content": {
@@ -671,6 +676,7 @@
                 "site_name",
                 "description",
                 "creator_name",
+                "creator_email",
                 "image"
             ],
             "content": [
@@ -731,6 +737,33 @@
                         {
                             "idx": 3,
                             "name": "timestamp"
+                        }
+                    ]
+                },
+                {
+                    "idx": 2,
+                    "name": "media",
+                    "all": "media",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "uuid"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "path"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "alt"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "summary"
+                        },
+                        {
+                            "idx": 4,
+                            "name": "created_at"
                         }
                     ]
                 }
@@ -816,7 +849,8 @@
                 "creator_name",
                 "creator_email",
                 "description",
-                "image"
+                "image",
+                "alt"
             ],
             "content": [
                 {
@@ -914,7 +948,7 @@
                 },
                 {
                     "name": "image",
-                    "value": "/assets/numbers.png",
+                    "value": "/assets/avatar.png",
                     "kind": "String"
                 }
             ],
@@ -940,7 +974,7 @@
                 },
                 {
                     "name": "image",
-                    "value": "/assets/numbers.png",
+                    "value": "/assets/avatar.png",
                     "kind": "String"
                 }
             ],
@@ -966,7 +1000,7 @@
                 },
                 {
                     "name": "image",
-                    "value": "/assets/numbers.png",
+                    "value": "/assets/avatar.png",
                     "kind": "String"
                 }
             ],

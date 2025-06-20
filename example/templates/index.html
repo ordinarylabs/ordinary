@@ -25,83 +25,118 @@
 
 <body>
     <header>
-        <div>
+        <nav>
             <a href="/">
                 <img id="logo" src="/assets/logo.png"
                     alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
             </a>
-        </div>
-        <div>
-            <!-- todo: only display if not logged in -->
-            <a href="/register">Register</a> | <a href="/login">Log in</a>
-        </div>
+            <a href="/">Hosting</a>
+            <a href="/">Projects</a>
+            <a href="/">Shop</a>
+        </nav>
+        <!-- todo: only display if not logged in -->
+        <nav>
+            <a href="/register">Register</a>
+            <a href="/login">Log in</a>
+        </nav>
     </header>
     <main>
-        <section class="profile-header">
-            <div>
-                <div class="identity">
-                    <a id="profile-img" href="/">
-                        <img src="/assets/avatar.png"
-                            alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
-                    </a>
-                    <div>
-                        <strong>Ordinary</strong>
-                        <div>@ordinary</div>
+        <section class="profile">
+            <section class="profile-header">
+                <div>
+                    <div class="identity">
+                        <a id="profile-img" href="/">
+                            <img src="/assets/avatar.png"
+                                alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+                        </a>
+                        <div>
+                            <strong>Ordinary</strong>
+                            <div>@ordinary</div>
+                        </div>
                     </div>
                 </div>
+                <div>
+                    <button>Follow</button>
+                </div>
+            </section>
+            <div class="relationships">
+                <a href="/"><strong>50</strong> following</a>
+                <a href="/"><strong>20</strong> followers</a>
             </div>
-            <div>
-                <button>Follow</button>
-            </div>
-        </section>
-        <div class="relationships">
-            <a href="/"><strong>50</strong> following</a>
-            <a href="/"><strong>20</strong> followers</a>
-        </div>
-        <section class="profile-tabs">
-            <details name="tab" open>
-                <summary>
-                    <h4>Posts</h4>
-                </summary>
-                <ul>
-                    {% for post in content.posts %}
-                    <li class="post-preview">
-                        <a href="/posts/{{ post.slug }}">
-                            <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}" />
-                            <div>
-                                <strong>{{ post.title }}</strong>
+            <section class="profile-tabs">
+                <details name="tab" open>
+                    <summary>
+                        <h4>Posts</h4>
+                    </summary>
+                    <ul>
+                        {% for post in content.posts %}
+                        <li class="post-preview">
+                            <a href="/posts/{{ post.slug }}">
+                                <img src="{{ post.featured.path }}" alt="{{ post.featured.alt }}" />
+                                <div>
+                                    <strong>{{ post.title }}</strong>
+                                    <br>
+                                    <i>{{ post.date | timestamp_s_to_formatted("%b %d, %Y") }}</i>
+                                    <p>{{ post.description }}</p>
+                                </div>
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+                <details name="tab">
+                    <summary>
+                        <h4>Feed</h4>
+                    </summary>
+                    <ul>
+                        {% for status in content.statuses %}
+                        <li class="status-preview">
+                            <a href="/status/{{ status.uuid | uuid_str }}">
+                                <div class="status-header">
+                                    <img src="/assets/avatar.png" alt="Ordinary hexagon icon.">
+                                    <div>
+                                        <strong>Ordinary</strong>
+                                        <div>@ordinary</div>
+                                    </div>
+                                </div>
+                                <strong>{{ status.subject }}</strong>
                                 <br>
-                                <i>{{ post.date | timestamp_s_to_formatted("%b %d, %Y") }}</i>
-                                <p>{{ post.description }}</p>
+                                <i>{{ status.timestamp | timestamp_s_to_rfc_2822 }}</i>
+                                <p>{{ status.body | markdown | safe }}</p>
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+                <details name="tab">
+                    <summary>
+                        <h4>Media</h4>
+                    </summary>
+                    <ul>
+                        {% for media in content.media %}
+                        <li class="media-preview">
+                            <div class="media-header">
+                                <img src="/assets/avatar.png" alt="Ordinary hexagon icon.">
+                                <strong>ordinary</strong>
                             </div>
-                        </a>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </details>
-            <details name="tab">
-                <summary>
-                    <h4>Status</h4>
-                </summary>
-                <ul>
-                    {% for status in content.statuses %}
-                    <li>
-                        <a href="/status/{{ status.uuid | uuid_str }}">
-                            <strong>{{ status.subject }}</strong>
-                            <br>
-                            <i>{{ status.timestamp | timestamp_s_to_rfc_2822 }}</i>
-                            <p>{{ status.body | markdown | safe }}</p>
-                        </a>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </details>
-            <details name="tab">
-                <summary>
-                    <h4>Media</h4>
-                </summary>
-            </details>
+                            <a href="/media/{{ media.uuid | uuid_str }}">
+                                <img class="media" src="{{ media.path }}" alt="{{ media.alt }}">
+                                <i>{{ media.created_at | timestamp_s_to_rfc_2822 }}</i>
+                                <p>{{ media.summary }}</p>
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+            </section>
         </section>
+        <aside class="engagement">
+            <nav>
+                <a href="mailto:{{ globals.creator_email }}">Email</a>
+                <a href="/messages">Message</a>
+                <a href="/feed">RSS</a>
+            </nav>
+        </aside>
     </main>
     <!-- <footer>© {{ globals.year }} {{ globals.creator_name }} | <a href="/feed">RSS</a></footer> -->
 </body>

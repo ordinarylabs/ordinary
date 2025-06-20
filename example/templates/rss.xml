@@ -7,7 +7,7 @@
     <generator>Ordinary</generator>
     <image>
         <url>https://{{ domain }}{{ globals.image }}</url>
-        <title>Lots of numbers.</title>
+        <title>{{ globals.alt }}</title>
         <link>https://{{ domain }}</link>
     </image>
     <copyright>{{ globals.year }} {{ globals.creator_name }} All rights reserved</copyright>
