@@ -94,7 +94,7 @@ impl Storage {
         content_defs: Vec<ContentDefinition>,
         encryption_key: [u8; 32],
         env: Arc<Environment>,
-    ) -> Result<Self, Box<dyn std::error::Error>> {
+    ) -> Result<Self, Box<dyn Error>> {
         // ?? should probably have an "item_db" and a "child_db"
         // !! item_db has 16 byte UUID keys, child_db has 33 byte
         // !! (parent_uuid + rel_idx + self_uuid) key
@@ -279,7 +279,7 @@ impl Storage {
         })
     }
 
-    pub fn stat(&self) -> Result<Stat, Box<dyn std::error::Error>> {
+    pub fn stat(&self) -> Result<Stat, Box<dyn Error>> {
         let stat = self.env.stat()?;
         return Ok(stat);
     }
@@ -287,7 +287,7 @@ impl Storage {
     pub fn update_content(
         &self,
         objects: Vec<ContentObject>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -420,7 +420,7 @@ impl Storage {
         def_idx: &u8,
         field_idx: &u8,
         field_value: &[u8],
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    ) -> Result<Bytes, Box<dyn Error>> {
         let mut key = vec![*def_idx, *field_idx];
         key.extend_from_slice(field_value);
 
@@ -434,7 +434,7 @@ impl Storage {
 
     // ?? content is also going to need to be searchable.
     // !! this should be converted to "search content objects?"
-    pub fn get_content_objects(&self, def_idx: &u8) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn get_content_objects(&self, def_idx: &u8) -> Result<Bytes, Box<dyn Error>> {
         let mut objects_builder = flexbuffers::Builder::default();
         let mut objects_vector = objects_builder.start_vector();
 
@@ -469,7 +469,7 @@ impl Storage {
         pos: u8,
         kind: ArtifactKind,
         content: &[u8],
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         let key = match kind {
@@ -491,7 +491,7 @@ impl Storage {
         &self,
         pos: u8,
         kind: ArtifactKind,
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    ) -> Result<Bytes, Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, pos],
             ArtifactKind::Template => [1, pos],
@@ -509,7 +509,7 @@ impl Storage {
         &self,
         pos: u8,
         kind: ArtifactKind,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, pos],
             ArtifactKind::Template => [1, pos],
@@ -527,7 +527,7 @@ impl Storage {
         Ok(())
     }
 
-    pub fn put_asset(&self, loc: &str, asset: Bytes) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn put_asset(&self, loc: &str, asset: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -545,7 +545,7 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    pub fn get_asset(&self, loc: &str) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn get_asset(&self, loc: &str) -> Result<Bytes, Box<dyn Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
@@ -554,7 +554,7 @@ impl Storage {
         Ok(Bytes::copy_from_slice(result))
     }
 
-    pub fn del_asset(&self, loc: &str) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn del_asset(&self, loc: &str) -> Result<Bytes, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -571,7 +571,7 @@ impl Storage {
         &self,
         model_idx: u8,
         payload: &[u8],
-    ) -> Result<[u8; 16], Box<dyn std::error::Error>> {
+    ) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
 
@@ -933,7 +933,7 @@ impl Storage {
         model_idx: u8,
         uuid: [u8; 16],
         payload: &[u8],
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let root_vec = flexbuffers::Reader::get_root(&payload[17..])?.as_vector();
 
@@ -1125,7 +1125,7 @@ impl Storage {
         field_idx: u8,
         index_val: &[u8],
         ref_depth: &RefDepth,
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let mut index_key = BytesMut::new();
 
@@ -1159,7 +1159,7 @@ impl Storage {
         expression: u8,
         value: &[u8],
         ref_depth: &RefDepth,
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let txn = ReadTransaction::new(self.env.clone())?;
             let access = txn.access();
@@ -1228,12 +1228,12 @@ impl Storage {
         searchable_fields: &[u8],
         value: &[u8],
         ref_depth: &RefDepth,
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    ) -> Result<Bytes, Box<dyn Error>> {
         Ok(Bytes::new())
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
-    pub fn delete(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn delete(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let mut index_key = BytesMut::new();
 
@@ -1255,7 +1255,7 @@ impl Storage {
                 let item_fields_vec = flexbuffers::Reader::get_root(&item[..])?.as_vector();
 
                 for field in &model.fields {
-                    if field.indexed.is_some() {
+                    if field.indexed == Some(true) {
                         let mut key = BytesMut::new();
                         key.put_u8(model_idx);
                         key.put_u8(field.idx);

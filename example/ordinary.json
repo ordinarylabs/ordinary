@@ -503,6 +503,18 @@
                     }
                 }
             ]
+        },
+        {
+            "idx": 4,
+            "name": "project",
+            "fields": [
+                {
+                    "idx": 1,
+                    "name": "name",
+                    "kind": "String",
+                    "indexed": true
+                }
+            ]
         }
     ],
     "actions": [
@@ -1167,6 +1179,113 @@
                         {
                             "idx": 3,
                             "name": "timestamp"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "idx": 13,
+            "name": "project",
+            "path": "./templates/project.html",
+            "mime": "text/html",
+            "route": "projects/{project_name}",
+            "cache": "Never",
+            "models": [
+                {
+                    "idx": 0,
+                    "name": "project",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "name",
+                            "bind": {
+                                "Segment": {
+                                    "name": "project_name"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "idx": 14,
+            "name": "about",
+            "path": "./templates/about.html",
+            "mime": "text/html",
+            "route": "about",
+            "cache": "Static"
+        },
+        {
+            "idx": 15,
+            "name": "hosting",
+            "path": "./templates/hosting.html",
+            "mime": "text/html",
+            "route": "hosting",
+            "cache": "Static"
+        },
+        {
+            "idx": 16,
+            "name": "chat",
+            "path": "./templates/chat.html",
+            "mime": "text/html",
+            "route": "chat",
+            "cache": "Static"
+        },
+        {
+            "idx": 17,
+            "name": "forum",
+            "path": "./templates/forum.html",
+            "mime": "text/html",
+            "route": "forum",
+            "cache": "Static"
+        },
+        {
+            "idx": 18,
+            "name": "media",
+            "path": "./templates/media.html",
+            "mime": "text/html",
+            "route": "/media/{uuid}",
+            "cache": "Static",
+            "actions": [
+                "make_comment"
+            ],
+            "globals": [
+                "image",
+                "year",
+                "site_name",
+                "creator_name"
+            ],
+            "content": [
+                {
+                    "idx": 0,
+                    "name": "media",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "uuid",
+                            "bind": {
+                                "Segment": {
+                                    "name": "uuid"
+                                }
+                            }
+                        },
+                        {
+                            "idx": 1,
+                            "name": "path"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "alt"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "summary"
+                        },
+                        {
+                            "idx": 4,
+                            "name": "created_at"
                         }
                     ]
                 }
