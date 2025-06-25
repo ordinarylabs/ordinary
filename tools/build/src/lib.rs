@@ -158,6 +158,16 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 };
 
                 let file_path = templates_dir_path.join(&file_name);
+
+                // todo: will need to compared minified outputs when minification is set up.
+                if file_path.exists() && std::fs::read_to_string(&file_path)? == template_str {
+                    println!(
+                        "template '{}' has not changed; skipping.",
+                        template_config.name
+                    );
+                    continue;
+                }
+
                 let mut file = File::create(file_path)?;
 
                 file.write_all(template_str.as_bytes())?;

@@ -821,7 +821,7 @@ impl Storage {
                             }
                         }
                         _ => {
-                            if field.indexed.is_some() {
+                            if field.indexed == Some(true) {
                                 let mut key = BytesMut::new();
                                 key.put_u8(model_idx);
                                 key.put_u8(field.idx);
@@ -852,7 +852,7 @@ impl Storage {
                                 )?;
                             }
 
-                            if field.queryable.is_some() {
+                            if field.queryable == Some(true) {
                                 let mut key = BytesMut::new();
                                 key.put_u8(model_idx);
                                 key.put_u8(field.idx);
@@ -900,7 +900,7 @@ impl Storage {
                                 )?;
                             }
 
-                            if field.searchable.is_some() {
+                            if field.searchable == Some(true) {
                                 // todo
                             }
 
@@ -945,15 +945,15 @@ impl Storage {
             for field in &model.fields {
                 let reader = root_vec.idx(field.idx as usize - 1);
 
-                if field.indexed.is_some() {
+                if field.indexed == Some(true) {
                     // todo
                 }
 
-                if field.queryable.is_some() {
+                if field.queryable == Some(true) {
                     // todo
                 }
 
-                if field.searchable.is_some() {
+                if field.searchable == Some(true) {
                     // todo
                 }
 
@@ -1279,11 +1279,11 @@ impl Storage {
                         access.del_key(&self.index_db, &key[..])?;
                     }
 
-                    if field.queryable.is_some() {
+                    if field.queryable == Some(true) {
                         // todo
                     }
 
-                    if field.searchable.is_some() {
+                    if field.searchable == Some(true) {
                         // todo
                     }
                 }
