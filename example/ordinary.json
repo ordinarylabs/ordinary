@@ -1189,7 +1189,7 @@
             "name": "project",
             "path": "./templates/project.html",
             "mime": "text/html",
-            "route": "projects/{project_name}",
+            "route": "/projects/{project_name}",
             "cache": "Never",
             "models": [
                 {
@@ -1214,7 +1214,7 @@
             "name": "about",
             "path": "./templates/about.html",
             "mime": "text/html",
-            "route": "about",
+            "route": "/about",
             "cache": "Static"
         },
         {
@@ -1222,7 +1222,7 @@
             "name": "hosting",
             "path": "./templates/hosting.html",
             "mime": "text/html",
-            "route": "hosting",
+            "route": "/hosting",
             "cache": "Static"
         },
         {
@@ -1230,7 +1230,7 @@
             "name": "chat",
             "path": "./templates/chat.html",
             "mime": "text/html",
-            "route": "chat",
+            "route": "/chat",
             "cache": "Static"
         },
         {
@@ -1238,7 +1238,7 @@
             "name": "forum",
             "path": "./templates/forum.html",
             "mime": "text/html",
-            "route": "forum",
+            "route": "/forum",
             "cache": "Static"
         },
         {
