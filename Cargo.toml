@@ -25,7 +25,7 @@ stencilr = { path = "./services/template", version = "0.1.1" }
 insightful = { path = "./services/monitor", version = "0.0.2" }
 gobetween = { path = "./services/integration", version = "0.0.2" }
 
-hammertime = { path = "./tools/build", version = "0.0.1" }
+hammertime = { path = "./tools/build", version = "0.0.2" }
 morrr = { path = "./tools/download", version = "0.0.1" }
 itsalive = { path = "./tools/new", version = "0.0.1" }
 

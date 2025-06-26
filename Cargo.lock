@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "hammertime"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytesize",
  "clap",
@@ -4039,7 +4039,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cbwaw",
  "clap",
