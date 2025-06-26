@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "cbwaw"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "argon2",
  "blake2",
@@ -2437,7 +2437,7 @@ checksum = "a8d1add55171497b4705a648c6b583acafb01d58050a51727785f0b2c8e0a2b2"
 
 [[package]]
 name = "gobetween"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytes",
  "configinator",
@@ -2464,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "godfather"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "hammertime"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "bytesize",
  "clap",
@@ -3031,7 +3031,7 @@ dependencies = [
 
 [[package]]
 name = "insightful"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytes",
  "flexbuffers",
@@ -3119,7 +3119,7 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 
 [[package]]
 name = "itsalive"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "configinator",
  "reqwest",
@@ -3515,7 +3515,7 @@ dependencies = [
 
 [[package]]
 name = "morrr"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "configinator",
  "notatype",
@@ -4039,7 +4039,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "cbwaw",
  "clap",
@@ -5348,7 +5348,7 @@ checksum = "56199f7ddabf13fe5074ce809e7d3f42b42ae711800501b5b16ea82ad029c39d"
 
 [[package]]
 name = "skyhook"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "axum-extra",
@@ -5500,7 +5500,7 @@ checksum = "a8f112729512f8e442d81f95a8a7ddf2b7c6b8a1a6f509a95864142b30cab2d3"
 
 [[package]]
 name = "startmeup"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "bytes",
  "cbwaw",
@@ -5527,7 +5527,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stencilr"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "cbwaw",
@@ -5546,7 +5546,7 @@ dependencies = [
 
 [[package]]
 name = "stewball"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytes",
  "cbwaw",

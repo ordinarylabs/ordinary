@@ -4,6 +4,25 @@ A web server, deployment environment, load balancer, reverse proxy, auth provide
 
 "Build, measure, learn" with an intuitive design studio, developer CLI, and anonymized application insights.
 
+## Getting Started
+
+First install the Rust and WebAssembly components.
+
+```sh
+## install Rust
+curl https://sh.rustup.rs -sSf | sh
+
+## add WebAssembly targets
+rustup target add wasm32-wasip1 wasm32-unknown-unknown
+```
+
+Now you can install the `ordinary` CLI.
+
+```sh
+## install CLI
+cargo install ordinary
+```
+
 ## Structure
 
 ```sh

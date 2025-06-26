@@ -12,22 +12,22 @@ members = [
 resolver = "3"
 
 [workspace.dependencies]
-notatype = { path = "./packages/types", version = "0.1.0" }
-configinator = { path = "./packages/config", version = "0.1.1" }
+notatype = { path = "./packages/types", version = "0.1.1" }
+configinator = { path = "./packages/config", version = "0.1.2" }
 
-skyhook = { path = "./servers/app", version = "0.1.1" }
-godfather = { path = "./servers/deploy", version = "0.0.0" }
+skyhook = { path = "./servers/app", version = "0.1.2" }
+godfather = { path = "./servers/deploy", version = "0.0.1" }
 
-cbwaw = { path = "./services/auth", version = "0.4.0" }
-stewball = { path = "./services/storage", version = "0.2.0" }
-startmeup = { path = "./services/action", version = "0.0.3" }
-stencilr = { path = "./services/template", version = "0.1.0" }
-insightful = { path = "./services/monitor", version = "0.0.1" }
-gobetween = { path = "./services/integration", version = "0.0.1" }
+cbwaw = { path = "./services/auth", version = "0.4.2" }
+stewball = { path = "./services/storage", version = "0.2.1" }
+startmeup = { path = "./services/action", version = "0.0.4" }
+stencilr = { path = "./services/template", version = "0.1.1" }
+insightful = { path = "./services/monitor", version = "0.0.2" }
+gobetween = { path = "./services/integration", version = "0.0.2" }
 
-hammertime = { path = "./tools/build", version = "0.0.0" }
-morrr = { path = "./tools/download", version = "0.0.0" }
-itsalive = { path = "./tools/new", version = "0.0.0" }
+hammertime = { path = "./tools/build", version = "0.0.1" }
+morrr = { path = "./tools/download", version = "0.0.1" }
+itsalive = { path = "./tools/new", version = "0.0.1" }
 
 blake2 = "0.10.6"
 bytes = "1.7.2"
