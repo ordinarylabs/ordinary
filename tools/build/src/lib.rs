@@ -301,8 +301,13 @@ extensions = ["js", "json"]
         "client",
     ]);
 
+    wasm_pack::PBAR.set_quiet(true);
+
     unsafe {
-        set_var("RUSTFLAGS", r#"--cfg getrandom_backend="wasm_js""#);
+        set_var(
+            "RUSTFLAGS",
+            r#"--cfg getrandom_backend="wasm_js" -Awarnings"#,
+        );
     }
 
     wasm_pack::command::run_wasm_pack(wasm_pack_args.cmd)?;
