@@ -24,7 +24,7 @@ features = ["js"]
 
 [dependencies.getrandom03]
 package = "getrandom"
-version = "0.3.2"
+version = "0.3.3"
 features = ["wasm_js"]
 
 [profile.release]
@@ -38,3 +38,6 @@ crate-type = ["cdylib", "rlib"]
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = false
+
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="wasm_js"']

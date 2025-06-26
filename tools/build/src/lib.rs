@@ -1,10 +1,12 @@
 use std::{
     collections::BTreeMap,
-    env::set_current_dir,
+    env::{set_current_dir, set_var},
     fs::{File, create_dir_all},
     io::Write,
     path::Path,
 };
+
+use clap::Parser;
 
 // use serde::Serialize;
 
@@ -157,21 +159,6 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                     None => &template_config.name,
                 };
 
-                let file_path = templates_dir_path.join(&file_name);
-
-                // todo: will need to compared minified outputs when minification is set up.
-                if file_path.exists() && std::fs::read_to_string(&file_path)? == template_str {
-                    println!(
-                        "template '{}' has not changed; skipping.",
-                        template_config.name
-                    );
-                    continue;
-                }
-
-                let mut file = File::create(file_path)?;
-
-                file.write_all(template_str.as_bytes())?;
-
                 let mut global_vars = BTreeMap::new();
 
                 if let Some(globals) = config.globals.clone() {
@@ -194,7 +181,22 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
                 client_file = format!("{}\n{}", client_file, client);
 
+                let file_path = templates_dir_path.join(&file_name);
+
+                // todo: will need to compared minified outputs when minification is set up.
+                if file_path.exists() && std::fs::read_to_string(&file_path)? == template_str {
+                    println!(
+                        "template '{}' has not changed; skipping.",
+                        template_config.name
+                    );
+                    continue;
+                }
+
                 // server
+                let mut file = File::create(file_path)?;
+
+                file.write_all(template_str.as_bytes())?;
+
                 std::fs::create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
 
                 let server_main_rs = server_dir_path
@@ -287,45 +289,42 @@ extensions = ["js", "json"]
 
     std::process::Command::new("cargo").args(["fmt"]).output()?;
 
-    let output = std::process::Command::new("wasm-pack")
-        .args([
-            "build",
-            "--target",
-            "web",
-            "--release",
-            "--out-dir",
-            "./wasm",
-            "--out-name",
-            "client",
-        ])
-        .env("RUSTFLAGS", r#"--cfg getrandom_backend="wasm_js""#)
-        .output()?;
+    let wasm_pack_args = wasm_pack::Cli::parse_from([
+        "wasm-pack",
+        "build",
+        "--target",
+        "web",
+        "--release",
+        "--out-dir",
+        "./wasm",
+        "--out-name",
+        "client",
+    ]);
 
-    if !output.status.success() {
-        println!(
-            "failed to build client\n\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    } else {
-        std::env::set_current_dir(&project_dir)?;
-
-        create_dir_all("./.ordinary/gen/client/js")?;
-
-        let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
-        core_js_file.write_all(CORE_JS.as_bytes())?;
-
-        let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
-
-        if !client_js.contains(&APPEND_WASM_JS) {
-            let final_js = format!("{}\n{}", client_js, APPEND_WASM_JS);
-
-            let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
-            client_js_file.write_all(final_js.as_bytes())?;
-        }
-
-        let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
-        js_only_client.write_all(JS_ONLY_JS.as_bytes())?;
+    unsafe {
+        set_var("RUSTFLAGS", r#"--cfg getrandom_backend="wasm_js""#);
     }
+
+    wasm_pack::command::run_wasm_pack(wasm_pack_args.cmd)?;
+
+    std::env::set_current_dir(&project_dir)?;
+
+    create_dir_all("./.ordinary/gen/client/js")?;
+
+    let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
+    core_js_file.write_all(CORE_JS.as_bytes())?;
+
+    let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
+
+    if !client_js.contains(&APPEND_WASM_JS) {
+        let final_js = format!("{}\n{}", client_js, APPEND_WASM_JS);
+
+        let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
+        client_js_file.write_all(final_js.as_bytes())?;
+    }
+
+    let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
+    js_only_client.write_all(JS_ONLY_JS.as_bytes())?;
 
     set_current_dir(start_dir)?;
 
