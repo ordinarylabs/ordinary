@@ -25,12 +25,14 @@
 
         showNewContentModal.show = false;
     }
+
+    const formId = "new-content";
 </script>
 
 <Wrapper title={`New ${def.name}`}>
-    <form onsubmit={handleSubmit}>
+    <form id={formId} onsubmit={handleSubmit}>
         {#each fields as [field], i}
-            <FieldInput {field} bind:value={fields[i][1]} />
+            <FieldInput {field} {formId} bind:value={fields[i][1]} />
         {/each}
 
         <input type="submit" value="Create" />

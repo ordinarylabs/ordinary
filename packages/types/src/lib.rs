@@ -179,7 +179,7 @@ pub enum Kind {
     /// text/string/characters.
     String,
     // todo: Json,
-    // todo: Markdown,
+    Markdown,
     /// array of values.
     List {
         /// the type for the values stored in the list.
@@ -310,6 +310,10 @@ impl Kind {
                 let val = src.as_str();
                 dest.push(val);
             }
+            Self::Markdown => {
+                let val = src.as_str();
+                dest.push(val);
+            }
             Self::List { kind } => {
                 let mut list = dest.start_vector();
 
@@ -366,6 +370,7 @@ impl Kind {
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => ("Vec<u8>".to_string(), None),
             Self::String => ("String".to_string(), None),
+            Self::Markdown => ("String".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type(prefix);
                 (format!("Vec<{}>", kind), fields)
@@ -406,6 +411,7 @@ impl Kind {
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => (format!("&'{} [u8]", lifetime), None),
             Self::String => (format!("&'{} str", lifetime), None),
+            Self::Markdown => (format!("&'{} str", lifetime), None),
             Self::Enum { name: _, opts: _ } => ("u8".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime);
@@ -456,6 +462,7 @@ impl Kind {
             ),
             Self::Blob => Some(".as_blob()"),
             Self::String => Some(".as_str()"),
+            Self::Markdown => Some(".as_str()"),
             Self::Enum { name: _, opts: _ } => Some(".as_u8()"),
             Self::List { kind } => None,
             Self::Object { name, fields } => None,
@@ -596,6 +603,9 @@ pub fn json_to_flexbuffer_vec(
             Kind::String => {
                 vec.push(v.as_str());
             }
+            Kind::Markdown => {
+                vec.push(v.as_str());
+            }
             Kind::Uuid => {
                 let uuid = uuid::Uuid::from_str(v.as_str())?;
                 vec.push(&uuid.as_bytes()[..]);
@@ -722,6 +732,7 @@ pub fn flexbuffer_reader_to_json(
                 .collect(),
         ),
         Kind::String => Value::String(val.as_str().into()),
+        Kind::Markdown => Value::String(val.as_str().into()),
         Kind::Enum { name: _, opts } => {
             let opt_idx = val.as_u8();
 

@@ -263,19 +263,6 @@
                     // todo: check whether this is Get/Query/Search
                     targetHandle: "Query",
                 });
-
-                ref.fields.forEach((field) => {
-                    if (field.bind?.Content) {
-                        const content = contentByName[field.bind?.Content.name];
-
-                        edges.push({
-                            id: `model-${model.idx}-content-${content.idx}`,
-                            source: `model-${model.idx}`,
-                            target: `content-${content.idx}`,
-                            animated: true,
-                        });
-                    }
-                });
             });
 
             template.content?.forEach((ref) => {
@@ -286,11 +273,6 @@
                     source: `template-${template.idx}`,
                     target: `content-${content.idx}`,
                     animated: true,
-                });
-
-                ref.fields.forEach((field) => {
-                    if (field.bind?.Content) {
-                    }
                 });
             });
 

@@ -48,6 +48,7 @@ export type Kind =
     | 'Uuid'
     | 'Blob'
     | 'String'
+    | 'Markdown'
     | { Enum: { name: string, opts: EnumOpt[] }, List: null, Object: null, Timestamp: null, Ref: null }
     | { List: { kind: Kind }, Enum: null, Object: null, Timestamp: null, Ref: null }
     | { Object: { name: string, fields: Field[] }, Enum: null, List: null, Timestamp: null, Ref: null };
@@ -166,18 +167,12 @@ export type TemplateRefFieldBind = {
         field: string,
     },
     Segment: null,
-    Content: null,
 } | {
     Segment: {
         name: string,
     },
     Token: null,
-    Content: null,
 } | {
-    Content: {
-        name: string,
-        field: string,
-    }
     Token: null,
     Segment: null,
 }
@@ -188,8 +183,10 @@ export interface TemplateRefField {
 }[]
 
 export interface TemplateRef {
+    idx: number,
     name: string,
     fields: TemplateRefField[],
+    all?: string,
 }
 
 export interface TemplateConfig {

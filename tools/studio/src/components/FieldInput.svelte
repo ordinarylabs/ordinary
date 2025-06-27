@@ -3,7 +3,11 @@
     import type { Field } from "../types";
     import Self from "./FieldInput.svelte";
 
-    let { field, value = $bindable() }: { field: Field; value: any } = $props();
+    let {
+        field,
+        formId,
+        value = $bindable(),
+    }: { field: Field; value: any; formId: string } = $props();
 
     let list: [Field, any][] = $state([]);
     let object: [Field, any][] = $state([]);
@@ -80,6 +84,8 @@
             <input type="text" disabled bind:value />
         {:else if field.kind == "String"}
             <input type="text" bind:value />
+        {:else if field.kind == "Markdown"}
+            <textarea form={formId} bind:value></textarea>
         {/if}
     </label>
 {:else if field.kind.Timestamp}
@@ -100,7 +106,7 @@
     <section class="outline">
         {#each list as [nestedField], i}
             <div class="list-element">
-                <Self field={nestedField} bind:value={list[i][1]} />
+                <Self field={nestedField} {formId} bind:value={list[i][1]} />
                 <button
                     onclick={(e) => {
                         e.preventDefault();
@@ -114,7 +120,7 @@
     <h4>{field.name}</h4>
     <section class="outline">
         {#each object as [nestedField], i}
-            <Self field={nestedField} bind:value={object[i][1]} />
+            <Self field={nestedField} {formId} bind:value={object[i][1]} />
         {/each}
     </section>
 {/if}

@@ -6,21 +6,32 @@ A web server, deployment environment, load balancer, reverse proxy, auth provide
 
 ## Getting Started
 
-First install the Rust and WebAssembly components.
+Install the Rust and WebAssembly components.
 
 ```sh
-## install Rust
 curl https://sh.rustup.rs -sSf | sh
+```
 
-## add WebAssembly targets
+```sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ```
 
-Now you can install the `ordinary` CLI.
+Next, install the `ordinary` CLI.
 
 ```sh
-## install CLI
 cargo install ordinary
+```
+
+Build the example project.
+
+```sh
+ordinary build ./example
+```
+
+Run the example standalone.
+
+```sh
+ordinary preview ./example
 ```
 
 ## Structure

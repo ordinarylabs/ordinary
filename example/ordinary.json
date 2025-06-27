@@ -147,7 +147,7 @@
                     {
                         "idx": 2,
                         "name": "body",
-                        "kind": "String"
+                        "kind": "Markdown"
                     },
                     {
                         "idx": 3,
