@@ -66,6 +66,17 @@ input[type="submit"] {
   margin: 0 2px;
 }
 
+input[type="text"],
+input[type="password"],
+input[type="number"],
+textarea {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid lightgrey;
+  margin: 10px 0;
+  resize: none;
+}
+
 header>div {
   display: flex;
   align-items: center;

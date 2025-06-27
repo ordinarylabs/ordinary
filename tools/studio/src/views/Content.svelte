@@ -175,21 +175,22 @@
 <section class="right">
     <div class="right-header">
         <h3>Fields</h3>
+        <button><Edit /></button>
     </div>
     <section>
         {#each content.def?.fields ?? [] as field}
-            <div>
-                <input type="text" value={field.name} />
+            <div class="field">
+                <strong>{field.name}</strong>
                 {#if typeof field.kind == "string"}
                     {field.kind}
                 {:else if field.kind.Timestamp}
-                    Timestamp ({field.kind.Timestamp.unit})
+                    Timestamp
                 {:else if field.kind.Enum}
-                    Enum {field.kind.Enum.name}
+                    {field.kind.Enum.name} Enum
                 {:else if field.kind.Object}
                     Object
                 {:else if field.kind.List}
-                    List ({field.kind.List.kind})
+                    {field.kind.List.kind} List
                 {/if}
             </div>
         {/each}
@@ -254,5 +255,12 @@
         -o-transform-origin: 0 0;
         -webkit-transform: scale(0.5);
         -webkit-transform-origin: 0 0;
+    }
+
+    .field {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        padding: 10px;
     }
 </style>
