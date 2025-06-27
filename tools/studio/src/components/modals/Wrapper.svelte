@@ -4,14 +4,21 @@
     let {
         title,
         children,
+        onclose,
     }: {
         title: string;
         children: Snippet;
+        onclose: () => void;
     } = $props();
 </script>
 
 <section>
-    <h2>{title}</h2>
+    <span>
+        <h2>{title}</h2>
+        <span>
+            <button onclick={onclose}>Close</button>
+        </span>
+    </span>
 
     {#if children}
         {@render children()}
@@ -33,5 +40,11 @@
         z-index: 100;
         background-color: white;
         overflow: auto;
+    }
+
+    section > span {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
     }
 </style>

@@ -29,7 +29,10 @@
     const formId = "new-content";
 </script>
 
-<Wrapper title={`New ${def.name}`}>
+<Wrapper
+    title={`New ${def.name}`}
+    onclose={() => (showNewContentModal.show = false)}
+>
     <form id={formId} onsubmit={handleSubmit}>
         {#each fields as [field], i}
             <FieldInput {field} {formId} bind:value={fields[i][1]} />
@@ -38,3 +41,9 @@
         <input type="submit" value="Create" />
     </form>
 </Wrapper>
+
+<style>
+    input[type="submit"] {
+        margin-top: 10px;
+    }
+</style>

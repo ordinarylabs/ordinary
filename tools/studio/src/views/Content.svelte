@@ -3,15 +3,15 @@
     import type {
         ContentDefinition,
         ContentObject,
-        Kind,
         ParentView,
         Project,
         TemplateConfig,
     } from "../types";
     import { getFileAsString } from "../bridge";
     import NewContent from "../components/modals/NewContent.svelte";
-    import Edit from "../components/icons/edit.svelte";
-    import Delete from "../components/icons/delete.svelte";
+    import EditContent from "../components/modals/EditContent.svelte";
+    import Edit from "../components/icons/Edit.svelte";
+    import Delete from "../components/icons/Delete.svelte";
 
     let { view }: { view: { view: [ParentView, string] } } = getContext("view");
     let project: { project: Project } = getContext("project");
@@ -106,52 +106,75 @@
     function addContent() {
         showNewContentModal.show = true;
     }
+
+    let editContentIdx: { idx: number | null } = $state({ idx: null });
+
+    function editContent(idx: number) {
+        editContentIdx.idx = idx;
+    }
 </script>
 
 {#if showNewContentModal.show && content.def}
     <NewContent bind:showNewContentModal def={content.def}></NewContent>
 {/if}
 
+{#if editContentIdx.idx !== null && content.def}
+    <EditContent
+        bind:editContentIdx
+        def={content.def}
+        objects={objects.list.filter((v) => v.instance_of == content.def?.name)}
+    />
+{/if}
+
 <section class="center">
-    <h1>{content.def?.name}</h1>
+    <span
+        ><h1>{content.def?.name}</h1>
+        <button onclick={addContent}>Add +</button></span
+    >
     {#each objects.list.filter((v) => v.instance_of == content.def?.name) as object, i}
         <details class="content-object">
             <summary>
                 <div>
                     <strong>{object.instance_of} {i + 1}</strong>
-                    <span class="content-object-actions"
-                        ><Delete /><Edit /></span
-                    >
+                    <span class="content-object-actions">
+                        <button><Delete /></button>
+                        <button onclick={() => editContent(i)}><Edit /></button>
+                    </span>
                 </div>
             </summary>
 
-            {#each templates.routes as { templateName, fieldName, cb }}
-                {#if fieldName == "all"}
-                    <strong>{templateName}</strong>
-                    <iframe
-                        title="preview"
-                        src={`http://localhost:${project.project.port}${cb("")}`}
-                    ></iframe>
-                {:else}
-                    {#each object.fields as field}
-                        {#if fieldName == field.name}
-                            <strong>{templateName}</strong>
+            <!-- todo: should be OG previews instead of iframes -->
+            <!-- ?? can click the OG preview to view the page in a browser -->
+            <section class="previews">
+                {#each templates.routes as { templateName, fieldName, cb }}
+                    <span>
+                        {#if fieldName == "all"}
+                            <h4>{templateName}</h4>
                             <iframe
                                 title="preview"
-                                src={`http://localhost:${project.project.port}${cb(field.value)}`}
+                                src={`http://localhost:${project.project.port}${cb("")}`}
                             ></iframe>
+                        {:else}
+                            {#each object.fields as field}
+                                {#if fieldName == field.name}
+                                    <h4>{templateName}</h4>
+                                    <iframe
+                                        title="preview"
+                                        src={`http://localhost:${project.project.port}${cb(field.value)}`}
+                                    ></iframe>
+                                {/if}
+                            {/each}
                         {/if}
-                    {/each}
-                {/if}
-            {/each}
+                    </span>
+                {/each}
+            </section>
         </details>
     {/each}
 </section>
 
 <section class="right">
     <div class="right-header">
-        <h4>{content.def?.name}</h4>
-        <button onclick={addContent}>Add +</button>
+        <h3>Fields</h3>
     </div>
     <section>
         {#each content.def?.fields ?? [] as field}
@@ -174,9 +197,15 @@
 </section>
 
 <style>
+    .center > span {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px;
+    }
+
     h1 {
         text-transform: capitalize;
-        margin-left: 10px;
     }
     .content-object {
         padding: 10px;
@@ -189,6 +218,7 @@
     .content-object > summary > div {
         display: flex;
         justify-content: space-between;
+        align-items: center;
     }
 
     .content-object > summary > div > strong {
@@ -200,8 +230,29 @@
         gap: 10px;
     }
 
-    iframe {
+    .previews {
+        display: flex;
         width: 100%;
-        height: 600px;
+    }
+
+    .previews > span {
+        width: 100%;
+        height: 100%;
+    }
+
+    iframe {
+        width: calc(100% * 2);
+        height: calc(100% * 2);
+
+        -ms-zoom: 0.5;
+        zoom: 0.5;
+        -moz-transform: scale(0.5);
+        transform: scale(0.5);
+        -moz-transform-origin: 0 0;
+        transform-origin: 0 0;
+        -o-transform: scale(0.5);
+        -o-transform-origin: 0 0;
+        -webkit-transform: scale(0.5);
+        -webkit-transform-origin: 0 0;
     }
 </style>

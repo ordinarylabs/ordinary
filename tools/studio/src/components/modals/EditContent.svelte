@@ -1,0 +1,59 @@
+<script lang="ts">
+    import { onMount } from "svelte";
+    import type { ContentDefinition, ContentObject, Field } from "../../types";
+    import FieldInput from "../FieldInput.svelte";
+    import Wrapper from "./Wrapper.svelte";
+
+    let {
+        editContentIdx = $bindable(),
+        def,
+        objects,
+    }: {
+        editContentIdx: { idx: number | null };
+        def: ContentDefinition;
+        objects: ContentObject[];
+    } = $props();
+
+    let fields: [Field, any][] = $state([]);
+
+    onMount(() => {
+        const object = objects[editContentIdx.idx ?? 0];
+
+        const fieldsMap: Record<string, any> = {};
+
+        object.fields.forEach((field) => {
+            fieldsMap[field.name] = field.value;
+        });
+
+        def.fields.forEach((field) => {
+            const value = fieldsMap[field.name];
+            fields.push([field, value]);
+        });
+    });
+
+    async function handleSubmit(e: SubmitEvent) {
+        e.preventDefault();
+        editContentIdx.idx = null;
+    }
+
+    const formId = "edit-content";
+</script>
+
+<Wrapper
+    title={`Edit ${def.name} ${(editContentIdx.idx ?? 0) + 1}`}
+    onclose={() => (editContentIdx.idx = null)}
+>
+    <form id={formId} onsubmit={handleSubmit}>
+        {#each fields as [field], i}
+            <FieldInput {field} {formId} bind:value={fields[i][1]} />
+        {/each}
+
+        <input type="submit" value="Submit" />
+    </form>
+</Wrapper>
+
+<style>
+    input[type="submit"] {
+        margin-top: 10px;
+    }
+</style>

@@ -16,10 +16,25 @@
         if (typeof field.kind != "string" && field.kind.Object) {
             field.kind.Object.fields.sort((a, b) => a.idx - b.idx);
             field.kind.Object.fields.forEach((field) => {
-                object.push([field, null]);
+                object.push([field, value?.[field.name] ?? null]);
+            });
+        } else if (typeof field.kind != "string" && field.kind.List) {
+            const kind = field.kind.List.kind;
+
+            (value ?? []).forEach((val: any) => {
+                list.push([
+                    {
+                        idx: 0, // unused
+                        name: "",
+                        kind,
+                    },
+                    val,
+                ]);
             });
         } else if (typeof field.kind == "string" && field.kind == "Uuid") {
-            value = crypto.randomUUID();
+            if (value == null) {
+                value = crypto.randomUUID();
+            }
         }
     });
 
@@ -142,5 +157,15 @@
         border: 1px solid lightgrey;
         padding: 10px;
         border-radius: 10px;
+        margin-bottom: 20px;
+    }
+
+    label {
+        font-weight: bold;
+    }
+
+    textarea {
+        height: 200px;
+        margin-top: 8px;
     }
 </style>
