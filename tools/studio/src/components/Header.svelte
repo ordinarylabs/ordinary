@@ -5,6 +5,10 @@
     import { download } from "../bridge";
     import NewProject from "./modals/NewProject.svelte";
     import { setNewProject } from "../utils/setNewProject";
+    import Publish from "./icons/Publish.svelte";
+    import Download from "./icons/Download.svelte";
+    import New from "./icons/New.svelte";
+    import Open from "./icons/Open.svelte";
 
     const { setProject, project } = getContext("project") as {
         project: Project;
@@ -171,13 +175,17 @@
                 </g>
             </g>
         </svg>
-        <button id="open-btn" class="outline" onclick={() => openProject()}
-            >Open</button
-        >
-        <button onclick={() => newProjectHandle()}>New +</button>
     </div>
     <div>
-        <button onclick={() => downloadProject()}>Download</button>
-        <button class="outline" onclick={handlePublish}>Publish</button>
+        <button class="outline" onclick={() => newProjectHandle()}
+            ><New /></button
+        >
+        <button id="open-btn" class="outline" onclick={() => openProject()}
+            ><Open /></button
+        >
+        <button class="outline" onclick={() => downloadProject()}
+            ><Download /></button
+        >
+        <button onclick={handlePublish}><Publish /></button>
     </div>
 </header>

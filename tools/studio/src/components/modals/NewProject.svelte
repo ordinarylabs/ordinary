@@ -53,7 +53,7 @@
 <!-- todo: should have option to pick from a "catalog" of sample projects
      todo: or copy from a git repo. -->
 
-<Wrapper title="New Project">
+<Wrapper title="New Project" onclose={() => (showNewProjectModal.show = false)}>
     <form onsubmit={handleSubmit}>
         <label>
             Name:
