@@ -369,7 +369,7 @@
 
 <style>
     section {
-        width: calc(100vw - 255px);
+        width: 100vw;
         height: calc(100vh - 41px);
     }
 </style>

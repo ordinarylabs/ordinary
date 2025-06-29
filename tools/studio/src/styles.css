@@ -30,21 +30,6 @@ label {
   font-size: 14px;
 }
 
-details>ul {
-  font-size: 14px;
-  margin-top: 6px;
-}
-
-details>ul>li {
-  padding: 3px 6px;
-}
-
-details>ul>li.selected {
-  background-color: lightgrey;
-  width: unset;
-  border-radius: 5px;
-}
-
 summary>button {
   float: right;
   background-color: transparent;
@@ -218,29 +203,8 @@ summary:hover {
   height: 125px;
 }
 
-.center {
-  width: calc(100vw - 450px);
-  height: calc(100vh - 41px);
-}
-
-.right {
-  width: 225px;
-  height: calc(100vh - 41px);
-  overflow-y: auto;
-  border-left: 1px solid lightgrey;
-}
-
-.right-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 4px;
-}
-
 button.nostyle {
   background-color: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: black;
-  font-size: 14px;
-  padding: 0;
 }

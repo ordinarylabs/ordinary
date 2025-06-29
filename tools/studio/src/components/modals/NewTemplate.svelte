@@ -34,7 +34,10 @@
     }
 </script>
 
-<Wrapper title="New Template">
+<Wrapper
+    title="New Template"
+    onclose={() => (showNewTemplateModal.show = false)}
+>
     <form onsubmit={handleSubmit}>
         <label>
             Name:

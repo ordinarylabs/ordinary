@@ -1,11 +1,16 @@
 <script lang="ts">
   import Header from "../components/Header.svelte";
-  import Tree from "../components/Tree.svelte";
 
   import { onMount, setContext } from "svelte";
 
   import { getSetProjPath } from "../state";
-  import type { AppConfig, ParentView, Project } from "../types";
+  import type {
+    InteractionChildren,
+    ParentView,
+    PresentationChildren,
+    Project,
+    StaticChildren,
+  } from "../types";
   import {
     build,
     deploy,
@@ -28,11 +33,44 @@
   import System from "../views/Explorer.svelte";
   import Templates from "../views/Templates.svelte";
   import Themes from "../views/Themes.svelte";
+  import Dock from "../components/Dock.svelte";
+  import PresentationTree from "../components/trees/Presentation.svelte";
+  import StaticTree from "../components/trees/Static.svelte";
+  import InteractionTree from "../components/trees/Interaction.svelte";
+  import Settings from "../views/Settings.svelte";
+  import Components from "../views/Components.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
   let projectPaths = $state<{ paths: string[] }>({ paths: [] });
   let assetPaths = $state<{ paths: string[] }>({ paths: [] });
-  let view = $state<{ view: [ParentView, string] | null }>({ view: null });
+
+  let view = $state<{
+    parent: ParentView;
+    presentation: PresentationChildren;
+    template: string | null;
+    theme: string | null;
+    component: string | null;
+    static: StaticChildren;
+    content: string | null;
+    asset: string | null;
+    interaction: InteractionChildren;
+    action: string | null;
+    model: string | null;
+    integration: string | null;
+  }>({
+    parent: "presentation",
+    presentation: "templates",
+    template: null,
+    theme: null,
+    component: null,
+    static: "assets",
+    content: null,
+    asset: null,
+    interaction: "actions",
+    action: null,
+    model: null,
+    integration: null,
+  });
 
   function setProject(newProject: Project) {
     const [path, paths] = getSetProjPath(newProject.path ?? undefined);
@@ -44,14 +82,37 @@
     projectPaths.paths = paths as string[];
   }
 
-  function setView(newView: [ParentView, string]) {
-    view.view = newView;
+  function setParent(parent: ParentView) {
+    view.parent = parent;
+  }
+
+  function setPresentationChild(child: PresentationChildren) {
+    view.presentation = child;
+  }
+
+  function setStaticChild(child: StaticChildren) {
+    view.static = child;
+  }
+
+  function setInteractionChild(child: InteractionChildren) {
+    view.interaction = child;
+  }
+
+  function setTemplate(template: string) {
+    view.template = template;
   }
 
   setContext("project", { project, setProject });
   setContext("projectPaths", projectPaths);
   setContext("assetPaths", assetPaths);
-  setContext("view", { view, setView });
+  setContext("view", {
+    view,
+    setParent,
+    setPresentationChild,
+    setTemplate,
+    setStaticChild,
+    setInteractionChild,
+  });
 
   onMount(async () => {
     await login();
@@ -93,27 +154,40 @@
 
 <main>
   {#if project.path}
-    <Tree />
-    {#if view?.view?.[0] == "actions"}
-      <Actions />
-    {:else if view?.view?.[0] == "assets"}
-      <Assets />
-    {:else if view?.view?.[0] == "templates"}
-      <Templates />
-    {:else if view?.view?.[0] == "themes"}
-      <Themes />
-    {:else if view?.view?.[0] == "integrations"}
-      <Integrations />
-    {:else if view?.view?.[0] == "models"}
-      <Models />
-    {:else if view?.view?.[0] == "explorer"}
-      <System />
-    {:else if view?.view?.[0] == "content"}
-      <Content />
-    {:else if view?.view?.[0] == "identity"}
+    {#if view.parent == "presentation"}
+      <PresentationTree />
+      {#if view.presentation == "templates"}
+        <Templates />
+      {:else if view.presentation == "themes"}
+        <Themes />
+      {:else if view.presentation == "components"}
+        <Components />
+      {/if}
+    {:else if view.parent == "static"}
+      <StaticTree />
+      {#if view.static == "assets"}
+        <Assets />
+      {:else if view.static == "content"}
+        <Content />
+      {/if}
+    {:else if view.parent == "interaction"}
+      <InteractionTree />
+      {#if view.interaction == "actions"}
+        <Actions />
+      {:else if view.interaction == "models"}
+        <Models />
+      {:else if view.interaction == "integrations"}
+        <Integrations />
+      {/if}
+    {:else if view.parent == "identity"}
       <Identity />
+    {:else if view.parent == "settings"}
+      <Settings />
+    {:else if view.parent == "overview"}
+      <System />
     {/if}
   {:else}
     <Projects />
   {/if}
+  <Dock />
 </main>

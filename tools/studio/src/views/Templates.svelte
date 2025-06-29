@@ -19,14 +19,14 @@
         editor.setTheme("ace/theme/monokai");
     });
 
-    let { view }: { view: { view: [ParentView, string] } } = getContext("view");
+    let view: { view: { template: string | null } } = getContext("view");
     let project: { project: Project } = getContext("project");
 
     let template: { config: TemplateConfig | null } = $derived.by(() => {
         let tc: TemplateConfig | null = null;
 
         project.project.config?.templates?.forEach((template) => {
-            if (template.name == view.view[1]) {
+            if (template.name == view.view.template) {
                 tc = template;
             }
         });
@@ -94,7 +94,7 @@
 
 <section id="templates-right" class="right">
     <div class="right-header">
-        <h4>Template</h4>
+        <!--  -->
     </div>
     <section id="template-config">
         <!-- should display the number of bytes transferred, and other locally attainable page speed insights. -->
@@ -205,5 +205,24 @@
         width: 100%;
         border: none;
         margin: 0;
+    }
+
+    .center {
+        width: calc(100vw - 475px);
+        height: calc(100vh - 41px);
+    }
+
+    .right {
+        width: 225px;
+        height: calc(100vh - 41px);
+        overflow-y: auto;
+        border-left: 1px solid lightgrey;
+    }
+
+    .right-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 4px;
     }
 </style>

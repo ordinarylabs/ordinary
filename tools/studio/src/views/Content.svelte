@@ -198,6 +198,25 @@
 </section>
 
 <style>
+    .center {
+        width: calc(100vw - 450px);
+        height: calc(100vh - 41px);
+    }
+
+    .right {
+        width: 225px;
+        height: calc(100vh - 41px);
+        overflow-y: auto;
+        border-left: 1px solid lightgrey;
+    }
+
+    .right-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 4px;
+    }
+
     .center > span {
         display: flex;
         justify-content: space-between;

@@ -18,6 +18,11 @@
 </section>
 
 <style>
+    .center {
+        width: calc(100vw - 475px);
+        height: calc(100vh - 41px);
+    }
+
     #actions-center {
         display: flex;
         overflow: hidden;

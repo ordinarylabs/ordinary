@@ -5,15 +5,26 @@ export interface Project {
 }
 
 export type ParentView =
-    | "assets"
+    | "presentation"
+    | "static"
+    | "interaction"
+    | "identity"
+    | "settings"
+    | "overview";
+
+export type PresentationChildren =
     | "templates"
     | "themes"
+    | "components";
+
+export type StaticChildren =
     | "content"
-    | "models"
+    | "assets";
+
+export type InteractionChildren =
     | "actions"
-    | "integrations"
-    | "identity"
-    | "explorer";
+    | "models"
+    | "integrations";
 
 export interface Field {
     idx: number,

@@ -84,7 +84,7 @@
 {/if}
 
 <header>
-    <div>
+    <div class="left">
         <svg
             id="logo"
             data-name="Layer 2"
@@ -176,16 +176,42 @@
             </g>
         </svg>
     </div>
-    <div>
-        <button class="outline" onclick={() => newProjectHandle()}
-            ><New /></button
-        >
-        <button id="open-btn" class="outline" onclick={() => openProject()}
-            ><Open /></button
-        >
-        <button class="outline" onclick={() => downloadProject()}
-            ><Download /></button
-        >
-        <button onclick={handlePublish}><Publish /></button>
+    <strong class="center">
+        {project.config?.domain}
+    </strong>
+    <div class="right">
+        <button class="outline" onclick={newProjectHandle}>
+            New &nbsp;<New />
+        </button>
+        <button id="open-btn" class="outline" onclick={openProject}>
+            Open &nbsp;<Open />
+        </button>
+        <button class="outline" onclick={downloadProject}>
+            Download &nbsp;<Download />
+        </button>
+        <button onclick={handlePublish}>
+            Publish &nbsp;<Publish />
+        </button>
     </div>
 </header>
+
+<style>
+    .left,
+    .center,
+    .right {
+        width: 33%;
+        display: flex;
+    }
+
+    .center {
+        justify-content: center;
+    }
+    .right {
+        justify-content: flex-end;
+    }
+
+    button {
+        display: flex;
+        align-items: center;
+    }
+</style>

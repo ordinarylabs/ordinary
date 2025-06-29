@@ -27,10 +27,20 @@
 </section>
 
 <style>
+    .center {
+        width: calc(100vw - 450px);
+        height: calc(100vh - 41px);
+    }
+
     #asset-preview {
         display: flex;
         align-items: center;
         justify-content: center;
         height: 100%;
+    }
+
+    img {
+        max-width: 100%;
+        max-height: 100%;
     }
 </style>
