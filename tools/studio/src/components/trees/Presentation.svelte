@@ -54,7 +54,6 @@
                 >
                     <button
                         onclick={() => {
-                            console.log(template.mime);
                             view.setTemplate(template.name);
                         }}
                         class="nostyle"

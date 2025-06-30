@@ -7,7 +7,7 @@
     import Edit from "../components/icons/Edit.svelte";
     import Delete from "../components/icons/Delete.svelte";
 
-    let view: { view: { content: string } } = getContext("view");
+    let view: { view: { content: string | null } } = getContext("view");
     let project: { project: Project } = getContext("project");
 
     let content: { def: ContentDefinition | null; path: string | null } =

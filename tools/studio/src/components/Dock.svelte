@@ -68,6 +68,7 @@
         width: 500px;
 
         position: fixed;
+        z-index: 1000;
         bottom: 20px;
         left: calc(50% - 250px);
 

@@ -35,8 +35,6 @@
     });
 
     $effect(() => {
-        console.log(template.config?.name);
-
         if (template.config && project.project.path) {
             const ext = template.config.path.split(".").at(-1);
 
