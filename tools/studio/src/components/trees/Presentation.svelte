@@ -1,6 +1,8 @@
 <script lang="ts">
     import { getContext } from "svelte";
+    import type { Component } from "svelte";
     import type { PresentationChildren, Project } from "../../types";
+    import Brackets from "../icons/Brackets.svelte";
 
     const view: {
         view: { presentation: PresentationChildren; template: string };
@@ -9,6 +11,10 @@
     } = getContext("view");
 
     let project: { project: Project } = getContext("project");
+
+    const MIME_ICONS: Record<string, Component<any, any>> = {
+        "text/html": Brackets,
+    };
 </script>
 
 <section id="left">
@@ -47,10 +53,20 @@
                         : undefined}
                 >
                     <button
-                        onclick={() => view.setTemplate(template.name)}
+                        onclick={() => {
+                            console.log(template.mime);
+                            view.setTemplate(template.name);
+                        }}
                         class="nostyle"
                     >
-                        {template.name}
+                        {#if MIME_ICONS[template.mime]}
+                            <svelte:component
+                                this={MIME_ICONS[template.mime]}
+                            />
+                        {/if}
+                        <span>
+                            {template.name}
+                        </span>
                     </button>
                 </li>
             {/each}
@@ -90,5 +106,11 @@
         background-color: lightgrey;
         width: unset;
         border-radius: 5px;
+    }
+
+    li > button {
+        display: flex;
+        align-items: center;
+        gap: 4px;
     }
 </style>

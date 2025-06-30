@@ -29,16 +29,16 @@
         <Static />
     </button>
     <button
-        onclick={() => view.setParent("interaction")}
-        class={view.view.parent == "interaction" ? undefined : "nostyle"}
-    >
-        <Interaction />
-    </button>
-    <button
         onclick={() => view.setParent("identity")}
         class={view.view.parent == "identity" ? undefined : "nostyle"}
     >
         <Identity />
+    </button>
+    <button
+        onclick={() => view.setParent("interaction")}
+        class={view.view.parent == "interaction" ? undefined : "nostyle"}
+    >
+        <Interaction />
     </button>
     <button
         onclick={() => view.setParent("settings")}

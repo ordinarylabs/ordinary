@@ -1,19 +1,13 @@
 <script lang="ts">
     import { getContext, onMount } from "svelte";
-    import type {
-        ContentDefinition,
-        ContentObject,
-        ParentView,
-        Project,
-        TemplateConfig,
-    } from "../types";
+    import type { ContentDefinition, ContentObject, Project } from "../types";
     import { getFileAsString } from "../bridge";
     import NewContent from "../components/modals/NewContent.svelte";
     import EditContent from "../components/modals/EditContent.svelte";
     import Edit from "../components/icons/Edit.svelte";
     import Delete from "../components/icons/Delete.svelte";
 
-    let { view }: { view: { view: [ParentView, string] } } = getContext("view");
+    let view: { view: { content: string } } = getContext("view");
     let project: { project: Project } = getContext("project");
 
     let content: { def: ContentDefinition | null; path: string | null } =
@@ -21,7 +15,9 @@
             let cd: ContentDefinition | null = null;
 
             project.project.config?.content?.definitions?.forEach((def) => {
-                if (def.name == view.view[1]) {
+                console.log("def", def.name);
+                if (def.name == view.view.content) {
+                    console.log("hits");
                     cd = def;
                 }
             });

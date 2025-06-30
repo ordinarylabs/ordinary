@@ -1,9 +1,50 @@
+<script lang="ts">
+    import { getContext } from "svelte";
+    import type { StaticChildren, Project } from "../../types";
+
+    const view: {
+        view: { static: StaticChildren; content: string };
+        setStaticChild(params: StaticChildren): void;
+        setContent(content: string): void;
+    } = getContext("view");
+
+    let project: { project: Project } = getContext("project");
+</script>
+
 <section id="left">
     <h4>Static</h4>
-    <div>
-        <button>Content</button>
-        <button class="nostyle">Assets</button>
-    </div>
+    <nav>
+        <button
+            onclick={() => view.setStaticChild("content")}
+            class={view.view.static == "content" ? undefined : "nostyle"}
+        >
+            Content
+        </button>
+        <button
+            onclick={() => view.setStaticChild("assets")}
+            class={view.view.static == "assets" ? undefined : "nostyle"}
+        >
+            Assets
+        </button>
+    </nav>
+    {#if view.view.static == "content"}
+        <ul>
+            {#each project.project.config?.content?.definitions ?? [] as content}
+                <li
+                    class={content.name == view.view.content
+                        ? "selected"
+                        : undefined}
+                >
+                    <button
+                        onclick={() => view.setContent(content.name)}
+                        class="nostyle"
+                    >
+                        {content.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
+    {/if}
 </section>
 
 <style>
@@ -13,7 +54,7 @@
         border-right: 1px solid lightgrey;
         overflow-y: scroll;
     }
-    #left > div {
+    nav {
         display: flex;
         padding: 8px 4px;
         border-bottom: 1px solid lightgrey;
@@ -24,7 +65,21 @@
         margin-left: 4px;
     }
 
-    button {
+    nav > button {
         font-size: 11px;
+    }
+
+    ul {
+        margin: 10px 4px;
+    }
+
+    li {
+        padding: 3px 6px;
+    }
+
+    li.selected {
+        background-color: lightgrey;
+        width: unset;
+        border-radius: 5px;
     }
 </style>

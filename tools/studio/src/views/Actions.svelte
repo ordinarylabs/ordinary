@@ -7,8 +7,8 @@
     let editorElement: HTMLElement;
 
     onMount(() => {
-        const templateEditor = ace.edit(editorElement);
-        templateEditor.setTheme("ace/theme/monokai");
+        const actionEditor = ace.edit(editorElement);
+        actionEditor.setTheme("ace/theme/monokai");
     });
 </script>
 

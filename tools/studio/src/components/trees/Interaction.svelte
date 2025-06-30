@@ -1,10 +1,58 @@
+<script lang="ts">
+    import { getContext } from "svelte";
+    import type { InteractionChildren, Project } from "../../types";
+
+    const view: {
+        view: { interaction: InteractionChildren; action: string };
+        setInteractionChild(params: InteractionChildren): void;
+        setAction(action: string): void;
+    } = getContext("view");
+
+    let project: { project: Project } = getContext("project");
+</script>
+
 <section id="left">
     <h4>Interaction</h4>
-    <div>
-        <button>Actions</button>
-        <button class="nostyle">Models</button>
-        <button class="nostyle">Integrations</button>
-    </div>
+    <nav>
+        <button
+            onclick={() => view.setInteractionChild("actions")}
+            class={view.view.interaction == "actions" ? undefined : "nostyle"}
+        >
+            Actions
+        </button>
+        <button
+            onclick={() => view.setInteractionChild("models")}
+            class={view.view.interaction == "models" ? undefined : "nostyle"}
+        >
+            Models
+        </button>
+        <button
+            onclick={() => view.setInteractionChild("integrations")}
+            class={view.view.interaction == "integrations"
+                ? undefined
+                : "nostyle"}
+        >
+            Integrations
+        </button>
+    </nav>
+    {#if view.view.interaction == "actions"}
+        <ul>
+            {#each project.project.config?.actions ?? [] as action}
+                <li
+                    class={action.name == view.view.action
+                        ? "selected"
+                        : undefined}
+                >
+                    <button
+                        onclick={() => view.setAction(action.name)}
+                        class="nostyle"
+                    >
+                        {action.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
+    {/if}
 </section>
 
 <style>
@@ -14,7 +62,7 @@
         border-right: 1px solid lightgrey;
         overflow-y: scroll;
     }
-    #left > div {
+    nav {
         display: flex;
         padding: 8px 4px;
         border-bottom: 1px solid lightgrey;
@@ -25,7 +73,21 @@
         margin-left: 4px;
     }
 
-    button {
+    nav > button {
         font-size: 11px;
+    }
+
+    ul {
+        margin: 10px 4px;
+    }
+
+    li {
+        padding: 3px 6px;
+    }
+
+    li.selected {
+        background-color: lightgrey;
+        width: unset;
+        border-radius: 5px;
     }
 </style>

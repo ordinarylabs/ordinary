@@ -63,7 +63,7 @@
     template: null,
     theme: null,
     component: null,
-    static: "assets",
+    static: "content",
     content: null,
     asset: null,
     interaction: "actions",
@@ -102,6 +102,14 @@
     view.template = template;
   }
 
+  function setContent(content: string) {
+    view.content = content;
+  }
+
+  function setAction(action: string) {
+    view.action = action;
+  }
+
   setContext("project", { project, setProject });
   setContext("projectPaths", projectPaths);
   setContext("assetPaths", assetPaths);
@@ -111,7 +119,9 @@
     setPresentationChild,
     setTemplate,
     setStaticChild,
+    setContent,
     setInteractionChild,
+    setAction,
   });
 
   onMount(async () => {
