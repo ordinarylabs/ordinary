@@ -6,8 +6,9 @@
     import type { ActionConfig, Project } from "../types";
     import Editor from "../components/Editor.svelte";
     import { getFileAsString } from "../bridge";
+    import Edit from "../components/icons/Edit.svelte";
 
-    let leftPane: { val: "dependencies" | "output" } = $state({
+    let rightPane: { val: "dependencies" | "build" | "tests" } = $state({
         val: "dependencies",
     });
 
@@ -76,26 +77,59 @@
         <Editor bind:editor={code.editor} />
     </section>
 
-    {#if leftPane.val == "dependencies"}
+    {#if rightPane.val == "dependencies"}
         <section id="action-dependencies">
             <span>
                 <button>Dependencies</button>
                 <button
                     class="nostyle"
-                    onclick={() => (leftPane.val = "output")}>Output</button
+                    onclick={() => (rightPane.val = "build")}
                 >
+                    Build
+                </button>
+                <button
+                    class="nostyle"
+                    onclick={() => (rightPane.val = "tests")}
+                >
+                    Tests
+                </button>
             </span>
             <Editor bind:editor={dependencies.editor} />
         </section>
-    {:else if leftPane.val == "output"}
-        <section id="action-output">
+    {:else if rightPane.val == "build"}
+        <section id="action-build">
             <span>
                 <button
                     class="nostyle"
-                    onclick={() => (leftPane.val = "dependencies")}
-                    >Dependencies</button
+                    onclick={() => (rightPane.val = "dependencies")}
                 >
-                <button>Output</button>
+                    Dependencies
+                </button>
+                <button>Build</button>
+                <button
+                    class="nostyle"
+                    onclick={() => (rightPane.val = "tests")}
+                >
+                    Tests
+                </button>
+            </span>
+        </section>
+    {:else if rightPane.val == "tests"}
+        <section id="action-tests">
+            <span>
+                <button
+                    class="nostyle"
+                    onclick={() => (rightPane.val = "dependencies")}
+                >
+                    Dependencies
+                </button>
+                <button
+                    class="nostyle"
+                    onclick={() => (rightPane.val = "build")}
+                >
+                    Build
+                </button>
+                <button>Tests</button>
             </span>
         </section>
     {/if}
@@ -104,6 +138,61 @@
 <section id="action-config" class="right">
     <div class="right-header">
         <h5>Config</h5>
+        <button><Edit /></button>
+    </div>
+    <div class="config-item">
+        <strong>Language</strong>
+        <span>{action.config?.lang}</span>
+    </div>
+    <div class="config-item">
+        <strong>Directory</strong>
+        <span>{action.config?.dir_path}</span>
+    </div>
+    <div class="config-item">
+        <strong>Access</strong>
+    </div>
+    {#each action.config?.access ?? [] as access}
+        {#if access.Action}
+            <div class="config-item">
+                <strong>Action</strong>
+                <span>{access.Action.name}</span>
+            </div>
+        {:else if access.Auth}
+            <div class="config-item">
+                <strong>Auth</strong>
+            </div>
+            {#each access.Auth.ops as op}
+                <div class="config-item">
+                    <strong>operation</strong>
+                    <span>{op}</span>
+                </div>
+            {/each}
+        {:else if access.Content}
+            <div class="config-item">
+                <strong>Content</strong>
+                <span>{access.Content.name}</span>
+            </div>
+        {:else if access.Model}
+            <div class="config-item">
+                <strong>Model</strong>
+            </div>
+            {#each access.Model.ops as op}
+                <div class="config-item">
+                    <strong>operation</strong>
+                    <span>{op}</span>
+                </div>
+            {/each}
+        {:else if access.Integration}
+            <div class="config-item">
+                <strong>Integration</strong>
+                <span>{access.Integration.name}</span>
+            </div>
+        {/if}
+    {/each}
+
+    <div class="config-item">
+        <strong>Protected</strong>
+        <span>{action.config?.protected ? true : false}</span>
     </div>
 </section>
 
@@ -119,7 +208,8 @@
     }
 
     #action-editor,
-    #action-output,
+    #action-build,
+    #action-tests,
     #action-dependencies {
         width: 50%;
         height: 100%;
@@ -137,5 +227,14 @@
         justify-content: space-between;
         align-items: center;
         padding: 4px;
+        border-bottom: 1px solid lightgrey;
+    }
+
+    .config-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 16px 10px 4px;
+        font-size: 12px;
     }
 </style>

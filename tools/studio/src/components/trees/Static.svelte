@@ -26,9 +26,16 @@
         >
             Assets
         </button>
+        <button
+            onclick={() => view.setStaticChild("flags")}
+            class={view.view.static == "flags" ? undefined : "nostyle"}
+        >
+            Flags
+        </button>
     </nav>
     {#if view.view.static == "content"}
         <ul>
+            <li><button class="outline">+ New</button></li>
             {#each project.project.config?.content?.definitions ?? [] as content}
                 <li
                     class={content.name == view.view.content
@@ -59,10 +66,11 @@
         padding: 8px 4px;
         border-bottom: 1px solid lightgrey;
         border-top: 1px solid lightgrey;
+        justify-content: space-between;
     }
 
     h4 {
-        margin-left: 4px;
+        margin-left: 12px;
     }
 
     nav > button {

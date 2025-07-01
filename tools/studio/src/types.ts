@@ -19,7 +19,8 @@ export type PresentationChildren =
 
 export type StaticChildren =
     | "content"
-    | "assets";
+    | "assets"
+    | "flags";
 
 export type InteractionChildren =
     | "actions"

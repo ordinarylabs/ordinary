@@ -46,6 +46,7 @@
 
     {#if view.view.presentation == "templates"}
         <ul>
+            <li><button class="outline">+ New</button></li>
             {#each project.project.config?.templates ?? [] as template}
                 <li
                     class={template.name == view.view.template
@@ -81,13 +82,14 @@
         overflow-y: scroll;
     }
     h4 {
-        margin-left: 4px;
+        margin-left: 12px;
     }
     nav {
         display: flex;
         padding: 8px 4px;
         border-bottom: 1px solid lightgrey;
         border-top: 1px solid lightgrey;
+        justify-content: space-between;
     }
     nav > button {
         font-size: 11px;

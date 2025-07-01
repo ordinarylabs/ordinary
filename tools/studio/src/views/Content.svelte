@@ -170,7 +170,7 @@
 
 <section class="right">
     <div class="right-header">
-        <h3>Fields</h3>
+        <h5>Fields</h5>
         <button><Edit /></button>
     </div>
     <section>
@@ -217,12 +217,17 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 10px;
+        padding: 12px;
     }
 
     h1 {
         text-transform: capitalize;
     }
+
+    h5 {
+        margin-left: 8px;
+    }
+
     .content-object {
         padding: 10px;
         border: 1px solid lightgrey;
@@ -276,6 +281,6 @@
         display: flex;
         justify-content: space-between;
         font-size: 12px;
-        padding: 10px;
+        padding: 12px;
     }
 </style>

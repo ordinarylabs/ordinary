@@ -37,6 +37,7 @@
     </nav>
     {#if view.view.interaction == "actions"}
         <ul>
+            <li><button class="outline">+ New</button></li>
             {#each project.project.config?.actions ?? [] as action}
                 <li
                     class={action.name == view.view.action
@@ -67,10 +68,11 @@
         padding: 8px 4px;
         border-bottom: 1px solid lightgrey;
         border-top: 1px solid lightgrey;
+        justify-content: space-between;
     }
 
     h4 {
-        margin-left: 4px;
+        margin-left: 12px;
     }
 
     nav > button {
