@@ -77,6 +77,10 @@
         padding: 4px;
     }
 
+    h5 {
+        margin-left: 8px;
+    }
+
     .field {
         display: flex;
         justify-content: space-between;

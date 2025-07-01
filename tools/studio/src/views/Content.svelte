@@ -211,19 +211,15 @@
         padding: 4px;
     }
 
+    h5 {
+        margin-left: 8px;
+    }
+
     .center > span {
         display: flex;
         justify-content: space-between;
         align-items: center;
         padding: 12px;
-    }
-
-    h1 {
-        text-transform: capitalize;
-    }
-
-    h5 {
-        margin-left: 8px;
     }
 
     .content-object {
@@ -238,10 +234,6 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-    }
-
-    .content-object > summary > div > strong {
-        text-transform: capitalize;
     }
 
     .content-object-actions {

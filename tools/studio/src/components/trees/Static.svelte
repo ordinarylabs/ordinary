@@ -2,11 +2,18 @@
     import { getContext } from "svelte";
     import type { StaticChildren, Project } from "../../types";
 
-    const view: {
-        view: { static: StaticChildren; content: string };
+    let view: {
+        view: {
+            static: StaticChildren;
+            content: string | null;
+            asset: string | null;
+        };
         setStaticChild(params: StaticChildren): void;
         setContent(content: string): void;
+        setAsset(asset: string): void;
     } = getContext("view");
+
+    let assetPaths: { paths: string[] } = getContext("assetPaths");
 
     let project: { project: Project } = getContext("project");
 </script>
@@ -47,6 +54,17 @@
                         class="nostyle"
                     >
                         {content.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
+    {:else if view.view.static == "assets"}
+        <ul>
+            <li><button class="outline">+ Upload</button></li>
+            {#each assetPaths.paths ?? [] as path}
+                <li class={path == view.view.asset ? "selected" : undefined}>
+                    <button onclick={() => view.setAsset(path)} class="nostyle">
+                        {path}
                     </button>
                 </li>
             {/each}

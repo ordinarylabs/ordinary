@@ -39,6 +39,7 @@
   import InteractionTree from "../components/trees/Interaction.svelte";
   import Settings from "../views/Settings.svelte";
   import Components from "../views/Components.svelte";
+  import Flags from "../views/Flags.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
   let projectPaths = $state<{ paths: string[] }>({ paths: [] });
@@ -106,6 +107,10 @@
     view.content = content;
   }
 
+  function setAsset(asset: string) {
+    view.asset = asset;
+  }
+
   function setAction(action: string) {
     view.action = action;
   }
@@ -124,6 +129,7 @@
     setTemplate,
     setStaticChild,
     setContent,
+    setAsset,
     setInteractionChild,
     setAction,
     setModel,
@@ -150,7 +156,9 @@
           );
 
           const newAssetPaths: string[] = JSON.parse(assetPathsJson);
-          assetPaths.paths = newAssetPaths;
+          assetPaths.paths = newAssetPaths.map((path) => {
+            return path.replace(projPath + "/./assets/", "");
+          });
         }
 
         await update(projPath);
@@ -184,6 +192,8 @@
         <Assets />
       {:else if view.static == "content"}
         <Content />
+      {:else if view.static == "flags"}
+        <Flags />
       {/if}
     {:else if view.parent == "interaction"}
       <InteractionTree />
