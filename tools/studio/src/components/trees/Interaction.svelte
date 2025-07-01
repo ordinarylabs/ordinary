@@ -3,9 +3,14 @@
     import type { InteractionChildren, Project } from "../../types";
 
     const view: {
-        view: { interaction: InteractionChildren; action: string };
+        view: {
+            interaction: InteractionChildren;
+            action: string | null;
+            model: string | null;
+        };
         setInteractionChild(params: InteractionChildren): void;
         setAction(action: string): void;
+        setModel(model: string): void;
     } = getContext("view");
 
     let project: { project: Project } = getContext("project");
@@ -49,6 +54,24 @@
                         class="nostyle"
                     >
                         {action.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
+    {:else if view.view.interaction == "models"}
+        <ul>
+            <li><button class="outline">+ New</button></li>
+            {#each project.project.config?.models ?? [] as model}
+                <li
+                    class={model.name == view.view.model
+                        ? "selected"
+                        : undefined}
+                >
+                    <button
+                        onclick={() => view.setModel(model.name)}
+                        class="nostyle"
+                    >
+                        {model.name}
                     </button>
                 </li>
             {/each}

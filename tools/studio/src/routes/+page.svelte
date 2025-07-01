@@ -110,6 +110,10 @@
     view.action = action;
   }
 
+  function setModel(model: string) {
+    view.model = model;
+  }
+
   setContext("project", { project, setProject });
   setContext("projectPaths", projectPaths);
   setContext("assetPaths", assetPaths);
@@ -122,6 +126,7 @@
     setContent,
     setInteractionChild,
     setAction,
+    setModel,
   });
 
   onMount(async () => {

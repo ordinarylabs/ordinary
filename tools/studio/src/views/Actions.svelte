@@ -8,7 +8,7 @@
     import { getFileAsString } from "../bridge";
     import Edit from "../components/icons/Edit.svelte";
 
-    let rightPane: { val: "dependencies" | "build" | "tests" } = $state({
+    let rightPane: { val: "dependencies" | "build" | "test" } = $state({
         val: "dependencies",
     });
 
@@ -89,9 +89,9 @@
                 </button>
                 <button
                     class="nostyle"
-                    onclick={() => (rightPane.val = "tests")}
+                    onclick={() => (rightPane.val = "test")}
                 >
-                    Tests
+                    Test
                 </button>
             </span>
             <Editor bind:editor={dependencies.editor} />
@@ -108,14 +108,14 @@
                 <button>Build</button>
                 <button
                     class="nostyle"
-                    onclick={() => (rightPane.val = "tests")}
+                    onclick={() => (rightPane.val = "test")}
                 >
-                    Tests
+                    Test
                 </button>
             </span>
         </section>
-    {:else if rightPane.val == "tests"}
-        <section id="action-tests">
+    {:else if rightPane.val == "test"}
+        <section id="action-test">
             <span>
                 <button
                     class="nostyle"
@@ -129,7 +129,7 @@
                 >
                     Build
                 </button>
-                <button>Tests</button>
+                <button>Test</button>
             </span>
         </section>
     {/if}
@@ -209,7 +209,7 @@
 
     #action-editor,
     #action-build,
-    #action-tests,
+    #action-test,
     #action-dependencies {
         width: 50%;
         height: 100%;

@@ -15,9 +15,7 @@
             let cd: ContentDefinition | null = null;
 
             project.project.config?.content?.definitions?.forEach((def) => {
-                console.log("def", def.name);
                 if (def.name == view.view.content) {
-                    console.log("hits");
                     cd = def;
                 }
             });

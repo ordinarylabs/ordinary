@@ -21,16 +21,16 @@
             Content
         </button>
         <button
-            onclick={() => view.setStaticChild("assets")}
-            class={view.view.static == "assets" ? undefined : "nostyle"}
-        >
-            Assets
-        </button>
-        <button
             onclick={() => view.setStaticChild("flags")}
             class={view.view.static == "flags" ? undefined : "nostyle"}
         >
             Flags
+        </button>
+        <button
+            onclick={() => view.setStaticChild("assets")}
+            class={view.view.static == "assets" ? undefined : "nostyle"}
+        >
+            Assets
         </button>
     </nav>
     {#if view.view.static == "content"}
