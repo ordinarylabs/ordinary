@@ -38,7 +38,7 @@ ordinary preview ./example
 
 ```sh
 ## infrastructure
-| deployment server 🌐
+| ordinaryd 🌐
     | auth 🔒
     | monitors 📊
     | hosts many: apps 🕸️
@@ -47,7 +47,7 @@ ordinary preview ./example
 | admin console 💻
     | auth 🔒
     | template 📄
-    | interacts with one: deployment server 🌐
+    | interface for: ordinaryd 🌐
     
 ## applications
 | app 🕸️
@@ -62,7 +62,7 @@ ordinary preview ./example
     | templates 📄
     | monitors 📊
     | serves one: app client 📱
-    | runs on one or many: deployment servers 🌐
+    | runs on one or a cluster of many: ordinaryd 🌐
 
 | app client 📱
     | auth 🔒

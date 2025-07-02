@@ -27,6 +27,12 @@ export type InteractionChildren =
     | "models"
     | "integrations";
 
+export type IdentityChildren =
+    | "password"
+    | "mfa"
+    | "tokens";
+
+
 export interface Field {
     idx: number,
     name: string,

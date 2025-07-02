@@ -5,6 +5,7 @@
 
   import { getSetProjPath } from "../state";
   import type {
+    IdentityChildren,
     InteractionChildren,
     ParentView,
     PresentationChildren,
@@ -37,6 +38,7 @@
   import PresentationTree from "../components/trees/Presentation.svelte";
   import StaticTree from "../components/trees/Static.svelte";
   import InteractionTree from "../components/trees/Interaction.svelte";
+  import IdentityTree from "../components/trees/Identity.svelte";
   import Settings from "../views/Settings.svelte";
   import Components from "../views/Components.svelte";
   import Flags from "../views/Flags.svelte";
@@ -58,6 +60,7 @@
     action: string | null;
     model: string | null;
     integration: string | null;
+    identity: IdentityChildren;
   }>({
     parent: "presentation",
     presentation: "templates",
@@ -71,6 +74,7 @@
     action: null,
     model: null,
     integration: null,
+    identity: "password",
   });
 
   function setProject(newProject: Project) {
@@ -97,6 +101,10 @@
 
   function setInteractionChild(child: InteractionChildren) {
     view.interaction = child;
+  }
+
+  function setIdentityChild(child: IdentityChildren) {
+    view.identity = child;
   }
 
   function setTemplate(template: string) {
@@ -133,6 +141,7 @@
     setInteractionChild,
     setAction,
     setModel,
+    setIdentityChild,
   });
 
   onMount(async () => {
@@ -205,6 +214,7 @@
         <Integrations />
       {/if}
     {:else if view.parent == "identity"}
+      <IdentityTree />
       <Identity />
     {:else if view.parent == "settings"}
       <Settings />
