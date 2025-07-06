@@ -242,7 +242,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             println!("{}", mfa_url);
         }
-        Commands::Start { environment } => cmd::start::start(environment).await?,
+        Commands::Start { environment } => {
+            let admin = Admin::new(environment)?;
+            admin.start().await?;
+        }
 
         // commands for interacting with deployment server
         Commands::Login {

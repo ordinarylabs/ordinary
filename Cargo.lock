@@ -4059,6 +4059,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ordinaryd"
+version = "0.0.0"
+dependencies = [
+ "cbwaw",
+ "configinator",
+ "ed25519-dalek",
+ "godfather",
+ "hammertime",
+ "itsalive",
+ "morrr",
+ "notatype",
+ "qrcodegen",
+ "reqwest",
+ "serde_json",
+ "skyhook",
+ "stewball",
+ "tokio",
+]
+
+[[package]]
 name = "os_info"
 version = "3.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

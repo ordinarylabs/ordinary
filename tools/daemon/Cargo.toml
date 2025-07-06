@@ -1,0 +1,30 @@
+[package]
+name = "ordinaryd"
+version = "0.0.0"
+edition = "2024"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "Ordinary daemon."
+license = "AGPL-3.0-only"
+readme = "../../README.md"
+categories = []
+
+[dependencies]
+godfather.workspace = true
+tokio.workspace = true
+hammertime.workspace = true
+configinator.workspace = true
+serde_json.workspace = true
+stewball.workspace = true
+notatype.workspace = true
+skyhook.workspace = true
+reqwest.workspace = true
+morrr.workspace = true
+itsalive.workspace = true
+
+qrcodegen = "1.8.0"
+cbwaw.workspace = true
+ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }

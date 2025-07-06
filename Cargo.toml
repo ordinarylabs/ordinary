@@ -6,6 +6,7 @@ members = [
     "tools/studio/src-tauri",
     "tools/cli",
     "tools/build",
+    "tools/daemon",
     "tools/download",
     "tools/new",
 ]

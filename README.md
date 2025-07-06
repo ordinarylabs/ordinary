@@ -38,7 +38,7 @@ ordinary preview ./example
 
 ```sh
 ## infrastructure
-| ordinaryd 🌐
+| daemon 🌐
     | auth 🔒
     | monitors 📊
     | hosts many: apps 🕸️
@@ -47,7 +47,7 @@ ordinary preview ./example
 | admin console 💻
     | auth 🔒
     | template 📄
-    | interface for: ordinaryd 🌐
+    | interface for: daemon 🌐
     
 ## applications
 | app 🕸️
@@ -62,7 +62,7 @@ ordinary preview ./example
     | templates 📄
     | monitors 📊
     | serves one: app client 📱
-    | runs on one or a cluster of many: ordinaryd 🌐
+    | runs on one or a cluster of many: daemon(s) 🌐
 
 | app client 📱
     | auth 🔒
