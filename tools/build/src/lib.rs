@@ -13,6 +13,7 @@ use clap::Parser;
 mod generate;
 
 use configinator::AppConfig;
+use minify_html::{Cfg, minify};
 
 use crate::generate::action::generate_action_bindings;
 
@@ -149,7 +150,30 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         for template_config in templates {
             if let Some(template_path) = &template_config.path {
                 let path = project_dir.join(template_path);
-                let template_str = std::fs::read_to_string(&path)?;
+
+                let template_bytes = std::fs::read(&path)?;
+
+                let template_final = if template_config.minify == Some(true) {
+                    if template_config.mime == "text/html"
+                        || template_config.mime == "text/html; charset=utf-8"
+                    {
+                        let mut cfg = Cfg::new();
+
+                        cfg.keep_closing_tags = true;
+                        cfg.keep_html_and_head_opening_tags = true;
+                        cfg.allow_noncompliant_unquoted_attribute_values = false;
+
+                        cfg.minify_js = true;
+                        cfg.minify_css = true;
+
+                        minify(&template_bytes, &cfg)
+                    } else {
+                        // todo: support minification for additional MIME types
+                        template_bytes
+                    }
+                } else {
+                    template_bytes
+                };
 
                 let file_name = match path.extension() {
                     Some(ext) => match ext.to_str() {
@@ -184,7 +208,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 let file_path = templates_dir_path.join(&file_name);
 
                 // todo: will need to compared minified outputs when minification is set up.
-                if file_path.exists() && std::fs::read_to_string(&file_path)? == template_str {
+                if file_path.exists() && std::fs::read(&file_path)? == template_final {
                     println!(
                         "template '{}' has not changed; skipping.",
                         template_config.name
@@ -195,7 +219,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 // server
                 let mut file = File::create(file_path)?;
 
-                file.write_all(template_str.as_bytes())?;
+                file.write_all(&template_final)?;
 
                 std::fs::create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
 
@@ -251,7 +275,7 @@ extensions = ["js", "json"]
                         "template '{}', mime: {}, source size: {}, bin size: {}",
                         template_config.name,
                         template_config.mime,
-                        bytesize::ByteSize(template_str.len() as u64),
+                        bytesize::ByteSize(template_final.len() as u64),
                         bytesize::ByteSize(template_bytes.len() as u64),
                     );
                 }

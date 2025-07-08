@@ -74,7 +74,7 @@ pub struct Storage {
     content_db: Arc<Database<'static>>,
 
     /// used for encryption at rest/server-side encryption
-    encryption_key: [u8; 32],
+    _encryption_key: [u8; 32],
 
     model_configs: Vec<ModelConfig>,
     model_config_map: BTreeMap<String, ModelConfig>,
@@ -210,8 +210,8 @@ impl Storage {
                 match &field.kind {
                     Kind::Ref {
                         model,
-                        field: ref_field,
-                        many,
+                        field: _ref_field,
+                        many: _many,
                     } => {
                         for ref_config in &model_configs {
                             if ref_config.name == *model {
@@ -220,7 +220,7 @@ impl Storage {
                                         Kind::Ref {
                                             model: back_ref_model,
                                             many: back_ref_many,
-                                            field: back_ref_field,
+                                            field: _back_ref_field,
                                         } => {
                                             if *back_ref_model == config.name {
                                                 cross_refs.insert(
@@ -261,7 +261,7 @@ impl Storage {
             // todo: action was somehow able to determine the key
             // todo: for a given model it has access to, it could not for
             // todo: all other models).
-            encryption_key,
+            _encryption_key: encryption_key,
 
             item_db,
             index_db,
@@ -1224,10 +1224,10 @@ impl Storage {
     // todo: add a 'filter' param
     pub fn search(
         &self,
-        kind: u8,
-        searchable_fields: &[u8],
-        value: &[u8],
-        ref_depth: &RefDepth,
+        _kind: u8,
+        _searchable_fields: &[u8],
+        _value: &[u8],
+        _ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         Ok(Bytes::new())
     }

@@ -234,7 +234,6 @@ pub struct Template {
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
 
-    auth: Arc<Auth>,
     storage: Arc<Storage>,
 
     queries: Option<Vec<(Query, QueryKind, Vec<Include>)>>,
@@ -487,7 +486,6 @@ impl Template {
             config,
             engine,
             module,
-            auth,
             storage,
 
             queries: if queries.len() > 0 {
@@ -520,9 +518,9 @@ impl Template {
         if let Some(queries) = &self.queries {
             let segments: Vec<&str> = path.split("/").collect();
 
-            let params_map = match params {
-                Some(params) => {
-                    let mut params_map: BTreeMap<String, String> = BTreeMap::new();
+            let _params_map = match params {
+                Some(_params) => {
+                    let params_map: BTreeMap<String, String> = BTreeMap::new();
                     // todo: update params map
                     Some(params_map)
                 }
@@ -542,7 +540,7 @@ impl Template {
                             return Err("position out of bounds for route".into());
                         }
                     }
-                    QueryKind::Token(field) => {
+                    QueryKind::Token(_field) => {
                         // todo: handle token fields
                         String::new()
                     }

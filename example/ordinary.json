@@ -786,6 +786,7 @@
             "name": "post",
             "path": "./templates/post.html",
             "mime": "text/html",
+            "minify": true,
             "route": "/posts/{slug}",
             "cache": "Static",
             "actions": [
@@ -952,6 +953,7 @@
             "mime": "text/html",
             "route": "/register",
             "cache": "Static",
+            "minify": true,
             "fields": [
                 {
                     "name": "description",
@@ -978,6 +980,7 @@
             "mime": "text/html",
             "route": "/login",
             "cache": "Static",
+            "minify": true,
             "fields": [
                 {
                     "name": "description",
