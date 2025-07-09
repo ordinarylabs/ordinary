@@ -1,6 +1,7 @@
 <script lang="ts">
     import { getContext } from "svelte";
     import type { InteractionChildren, Project } from "../../types";
+    import Rust from "../icons/Rust.svelte";
 
     const view: {
         view: {
@@ -58,13 +59,13 @@
                         ? "selected"
                         : undefined}
                 >
-                    {#if action.lang == "Rust"}
-                        .rs
-                    {/if}
                     <button
                         onclick={() => view.setAction(action.name)}
                         class="nostyle"
                     >
+                        {#if action.lang == "Rust"}
+                            <Rust></Rust>
+                        {/if}
                         {action.name}
                     </button>
                 </li>
@@ -149,5 +150,11 @@
         background-color: lightgrey;
         width: unset;
         border-radius: 5px;
+    }
+
+    li > button {
+        display: flex;
+        align-items: center;
+        gap: 4px;
     }
 </style>

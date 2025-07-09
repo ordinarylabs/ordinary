@@ -18,6 +18,8 @@
         "text/html; charset=utf-8": Document,
         "text/xml": Brackets,
         "application/rss+xml": Brackets,
+        "text/plain": Brackets,
+        "application/json": Brackets,
     };
 </script>
 
@@ -76,6 +78,8 @@
                             <svelte:component
                                 this={MIME_ICONS[template.mime]}
                             />
+                        {:else}
+                            <Brackets />
                         {/if}
                         <span>
                             {template.name}

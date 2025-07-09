@@ -42,6 +42,19 @@
             switch (ext) {
                 case "html": {
                     editor.session.setMode("ace/mode/html");
+                    break;
+                }
+                case "json": {
+                    editor.session.setMode("ace/mode/json");
+                    break;
+                }
+                case "xml": {
+                    editor.session.setMode("ace/mode/xml");
+                    break;
+                }
+                case "txt": {
+                    editor.session.setMode("ace/mode/txt");
+                    break;
                 }
             }
 
