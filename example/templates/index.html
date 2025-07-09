@@ -37,8 +37,8 @@
         </nav>
         <!-- todo: only display if not logged in -->
         <nav>
-            <a href="/register">Register</a>
-            <a href="/login">Log in</a>
+            <a class="join" href="/register">Join</a>
+            <a class="login" href="/login">Login</a>
         </nav>
     </header>
     <main>
@@ -63,6 +63,23 @@
             <div class="relationships">
                 <a href="/"><strong>50</strong> following</a>
                 <a href="/"><strong>20</strong> followers</a>
+            </div>
+            <div class="stories">
+                <div class="live">
+                    <img src="/assets/avatar.png"
+                        alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+                </div>
+                <div class="separator"></div>
+                <div class="past">
+                    <img src="/assets/avatar.png" class="not-viewed"
+                        alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+                    <img src="/assets/avatar.png"
+                        alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+                    <img src="/assets/avatar.png"
+                        alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+                    <img src="/assets/avatar.png"
+                        alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+                </div>
             </div>
             <section class="profile-tabs">
                 <details name="tab" open>
@@ -135,7 +152,7 @@
             <nav>
                 <a href="/chat">Chat</a>
                 <a href="/forum">Forum</a>
-                <a href="mailto:{{ globals.creator_email }}">Email</a>
+                <a href="/">Newsletter</a>
                 <a href="/feed">RSS</a>
             </nav>
         </aside>
