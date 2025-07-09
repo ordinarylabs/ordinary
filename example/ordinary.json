@@ -683,6 +683,7 @@
             "mime": "text/html",
             "route": "/",
             "cache": "Static",
+            "minify": true,
             "globals": [
                 "year",
                 "site_name",

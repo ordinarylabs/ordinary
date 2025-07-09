@@ -2,7 +2,7 @@
     import ace from "ace-builds";
     import "ace-builds/esm-resolver";
     import { getContext, onMount } from "svelte";
-    import type { ParentView, Project, TemplateConfig } from "../types";
+    import type { Project, TemplateConfig } from "../types";
     import {
         build,
         getFileAsString,
@@ -93,7 +93,7 @@
 
 <section id="templates-right" class="right">
     <div class="right-header">
-        <h5>Config</h5>
+        <h5>Configuration</h5>
         <button><Edit /></button>
     </div>
     <div class="config-item">
@@ -111,6 +111,10 @@
     <div class="config-item">
         <strong>MIME</strong>
         <span>{template.config?.mime}</span>
+    </div>
+    <div class="config-item">
+        <strong>Minify</strong>
+        <span>{template.config?.minify}</span>
     </div>
     <div class="config-item">
         <strong>Fields</strong>

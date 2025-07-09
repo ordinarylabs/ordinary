@@ -42,16 +42,22 @@
 
 <body>
     <header>
-        <div>
+        <nav>
             <a href="/">
                 <img id="logo" src="/assets/logo.png"
                     alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
             </a>
-        </div>
-        <div>
-            <!-- todo: only display if not logged in -->
-            <a href="/register">Register</a> | <a href="/login">Log in</a>
-        </div>
+            <a href="/">Hosting</a>
+            <a href="/">Projects</a>
+            <a href="/">Forum</a>
+            <a href="/">About</a>
+            <a href="/">Shop</a>
+        </nav>
+        <!-- todo: only display if not logged in -->
+        <nav>
+            <a class="login" href="/login">Login</a>
+            <a class="join" href="/register">Join</a>
+        </nav>
     </header>
     <main>
         <!-- action for noscript -->

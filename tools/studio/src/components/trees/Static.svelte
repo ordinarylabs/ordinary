@@ -42,7 +42,16 @@
     </nav>
     {#if view.view.static == "content"}
         <ul>
-            <li><button class="outline">+ New</button></li>
+            <li class="content-header">
+                <strong>Definitions</strong>
+                <button
+                    aria-label="Add Definition"
+                    title="Add Definition"
+                    class="nostyle add"
+                >
+                    +
+                </button>
+            </li>
             {#each project.project.config?.content?.definitions ?? [] as content}
                 <li
                     class={content.name == view.view.content
@@ -77,7 +86,7 @@
         width: 225px;
         height: calc(100vh - 41px);
         border-right: 1px solid lightgrey;
-        overflow-y: scroll;
+        overflow-y: auto;
     }
     nav {
         display: flex;
@@ -101,6 +110,19 @@
 
     li {
         padding: 3px 6px;
+    }
+
+    li.content-header {
+        margin-bottom: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    button.add {
+        font-size: 16px;
+        padding: 0;
+        padding-bottom: 4px;
     }
 
     li.selected {

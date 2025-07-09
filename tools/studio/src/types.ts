@@ -214,6 +214,7 @@ export interface TemplateConfig {
     cache: string,
     mime: string,
     route: string,
+    minify?: boolean,
     fields?: TemplateField[],
     globals?: string[],
     models?: TemplateRef[],

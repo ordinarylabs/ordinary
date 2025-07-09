@@ -19,31 +19,41 @@
     <button
         onclick={() => view.setParent("presentation")}
         class={view.view.parent == "presentation" ? undefined : "nostyle"}
+        aria-label="Presentation"
+        title="Presentation"
     >
         <Presentation />
     </button>
     <button
         onclick={() => view.setParent("static")}
         class={view.view.parent == "static" ? undefined : "nostyle"}
+        aria-label="Static"
+        title="Static"
     >
         <Static />
     </button>
     <button
-        onclick={() => view.setParent("identity")}
-        class={view.view.parent == "identity" ? undefined : "nostyle"}
-    >
-        <Identity />
-    </button>
-    <button
         onclick={() => view.setParent("interaction")}
         class={view.view.parent == "interaction" ? undefined : "nostyle"}
+        aria-label="Interaction"
+        title="Interaction"
     >
         <Interaction />
+    </button>
+    <button
+        onclick={() => view.setParent("identity")}
+        class={view.view.parent == "identity" ? undefined : "nostyle"}
+        aria-label="Identity"
+        title="Identity"
+    >
+        <Identity />
     </button>
     <button
         onclick={() => view.setParent("settings")}
         class={view.view.parent == "settings" ? undefined : "nostyle"}
         id="settings"
+        aria-label="Settings"
+        title="Settings"
     >
         <Settings />
     </button>
@@ -52,6 +62,8 @@
         <button
             onclick={() => view.setParent("overview")}
             class={view.view.parent == "overview" ? undefined : "nostyle"}
+            aria-label="Overview"
+            title="Overview"
         >
             <Overview />
         </button>

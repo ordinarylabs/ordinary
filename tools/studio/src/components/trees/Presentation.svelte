@@ -3,6 +3,7 @@
     import type { Component } from "svelte";
     import type { PresentationChildren, Project } from "../../types";
     import Brackets from "../icons/Brackets.svelte";
+    import Document from "../icons/Document.svelte";
 
     const view: {
         view: { presentation: PresentationChildren; template: string };
@@ -13,7 +14,10 @@
     let project: { project: Project } = getContext("project");
 
     const MIME_ICONS: Record<string, Component<any, any>> = {
-        "text/html": Brackets,
+        "text/html": Document,
+        "text/html; charset=utf-8": Document,
+        "text/xml": Brackets,
+        "application/rss+xml": Brackets,
     };
 </script>
 
@@ -46,7 +50,16 @@
 
     {#if view.view.presentation == "templates"}
         <ul>
-            <li><button class="outline">+ New</button></li>
+            <li class="templates-header">
+                <strong>Templates</strong>
+                <button
+                    aria-label="Add Template"
+                    title="Add Template"
+                    class="nostyle add"
+                >
+                    +
+                </button>
+            </li>
             {#each project.project.config?.templates ?? [] as template}
                 <li
                     class={template.name == view.view.template
@@ -79,7 +92,7 @@
         width: 250px;
         height: calc(100vh - 41px);
         border-right: 1px solid lightgrey;
-        overflow-y: scroll;
+        overflow-y: auto;
     }
     h4 {
         margin-left: 12px;
@@ -101,6 +114,19 @@
 
     li {
         padding: 3px 6px;
+    }
+
+    li.templates-header {
+        margin-bottom: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    button.add {
+        font-size: 16px;
+        padding: 0;
+        padding-bottom: 4px;
     }
 
     li.selected {

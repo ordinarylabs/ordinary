@@ -58,8 +58,8 @@ button.share-icon>svg {
 
 .join,
 .login {
-    border: 2px solid black;
-    padding: 7px 13px;
+    border: 1px solid black;
+    padding: 8px 14px;
     border-radius: 6px;
     text-decoration: none;
     font-size: 12px;
@@ -134,10 +134,11 @@ a {
     align-items: center;
     height: fit-content;
     gap: 6px;
+    margin-top: 8px;
 }
 
 .relationships {
-    margin-top: 35px;
+    margin-top: 45px;
     width: 500px;
     margin-left: calc(50% - 250px);
 }

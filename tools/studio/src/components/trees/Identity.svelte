@@ -41,7 +41,7 @@
         width: 250px;
         height: calc(100vh - 41px);
         border-right: 1px solid lightgrey;
-        overflow-y: scroll;
+        overflow-y: auto;
     }
     nav {
         display: flex;

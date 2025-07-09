@@ -42,13 +42,25 @@
     </nav>
     {#if view.view.interaction == "actions"}
         <ul>
-            <li><button class="outline">+ New</button></li>
+            <li class="actions-header">
+                <strong>Actions</strong>
+                <button
+                    aria-label="Add Action"
+                    title="Add Action"
+                    class="nostyle add"
+                >
+                    +
+                </button>
+            </li>
             {#each project.project.config?.actions ?? [] as action}
                 <li
                     class={action.name == view.view.action
                         ? "selected"
                         : undefined}
                 >
+                    {#if action.lang == "Rust"}
+                        .rs
+                    {/if}
                     <button
                         onclick={() => view.setAction(action.name)}
                         class="nostyle"
@@ -60,7 +72,16 @@
         </ul>
     {:else if view.view.interaction == "models"}
         <ul>
-            <li><button class="outline">+ New</button></li>
+            <li class="models-header">
+                <strong>Definitions</strong>
+                <button
+                    aria-label="Add Definition"
+                    title="Add Definition"
+                    class="nostyle add"
+                >
+                    +
+                </button>
+            </li>
             {#each project.project.config?.models ?? [] as model}
                 <li
                     class={model.name == view.view.model
@@ -84,7 +105,7 @@
         width: 250px;
         height: calc(100vh - 41px);
         border-right: 1px solid lightgrey;
-        overflow-y: scroll;
+        overflow-y: auto;
     }
     nav {
         display: flex;
@@ -108,6 +129,20 @@
 
     li {
         padding: 3px 6px;
+    }
+
+    li.actions-header,
+    li.models-header {
+        margin-bottom: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    button.add {
+        font-size: 16px;
+        padding: 0;
+        padding-bottom: 4px;
     }
 
     li.selected {
