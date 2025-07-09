@@ -14,7 +14,7 @@ header {
 header>nav {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
 }
 
 header>nav>a>img {
@@ -32,9 +32,28 @@ button {
     text-decoration: none;
 }
 
+button.outline {
+    background-color: white;
+    color: black;
+}
+
+button.share-icon {
+    padding: 5px 6px;
+    margin-bottom: -1px;
+}
+
+button.share-icon>svg {
+    height: 17px;
+}
+
+.login {
+    margin-right: -9px;
+}
+
 .join {
     background-color: black;
     color: white;
+    margin-right: -9px;
 }
 
 .join,
@@ -79,7 +98,7 @@ a {
 }
 
 .profile {
-    margin-top: 20px;
+    margin-top: 35px;
 }
 
 .profile-header {
@@ -110,8 +129,15 @@ a {
     border-radius: 100%;
 }
 
+.profile-actions {
+    display: flex;
+    align-items: center;
+    height: fit-content;
+    gap: 6px;
+}
+
 .relationships {
-    margin-top: 30px;
+    margin-top: 35px;
     width: 500px;
     margin-left: calc(50% - 250px);
 }
@@ -130,7 +156,7 @@ a {
     margin-left: calc(50% - 250px);
     display: flex;
     align-items: center;
-    margin-top: 35px;
+    margin-top: 40px;
     gap: 24px;
     overflow-x: auto;
 }
@@ -162,12 +188,11 @@ a {
 }
 
 .profile-tabs {
-    margin-top: 25px;
+    margin-top: 40px;
     width: 500px;
     margin-left: calc(50% - 250px);
     display: flex;
     justify-content: space-between;
-    border-bottom: 1px solid darkgrey;
 }
 
 .profile-tabs h4 {
@@ -188,6 +213,14 @@ a {
     list-style: none;
     cursor: pointer;
     color: darkgrey;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+}
+
+.profile-tabs details>summary>svg {
+    height: 18px;
 }
 
 .profile-tabs details>summary::-webkit-details-marker {
@@ -195,12 +228,23 @@ a {
 }
 
 .profile-tabs ul {
-    position: absolute;
+    position: relative;
     width: 500px;
-    left: calc(50% - 250px);
     list-style: none;
     margin: 0;
     padding: 0;
+}
+
+.profile-tabs ul.blog {
+    /* left: calc(50% - 250px + 33%); */
+}
+
+.profile-tabs ul.feed {
+    left: calc(50% - 250px);
+}
+
+.profile-tabs ul.media {
+    left: calc(-51% - 250px);
 }
 
 .post-preview {
@@ -271,18 +315,6 @@ a {
 .media-preview .media {
     width: 100%;
 }
-
-.engagement {
-    float: right;
-}
-
-.engagement>nav {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    margin-right: 60px;
-}
-
 
 #register-form,
 #mfa-confirm-form,

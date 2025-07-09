@@ -162,6 +162,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                         cfg.keep_closing_tags = true;
                         cfg.keep_html_and_head_opening_tags = true;
                         cfg.allow_noncompliant_unquoted_attribute_values = false;
+                        cfg.keep_input_type_text_attr = true;
 
                         cfg.minify_js = true;
                         cfg.minify_css = true;
