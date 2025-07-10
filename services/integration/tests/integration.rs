@@ -2,8 +2,8 @@ use configinator::{IntegrationConfig, IntegrationProtocol};
 use gobetween::Integration;
 use notatype::Kind;
 
-#[tokio::test]
-async fn all() -> Result<(), Box<dyn std::error::Error>> {
+#[test]
+fn all() -> Result<(), Box<dyn std::error::Error>> {
     let integration = Integration::new(IntegrationConfig {
         idx: 0,
         name: "test".into(),
@@ -21,7 +21,16 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         },
     })?;
 
-    let result = integration.json(String::new()).await?;
+    let mut send_builder = flexbuffers::Builder::default();
+    let mut send_builder_vec = send_builder.start_vector();
+
+    send_builder_vec.push("one");
+    send_builder_vec.push("two");
+    send_builder_vec.push("three");
+
+    send_builder_vec.end_vector();
+
+    integration.exec(send_builder.view())?;
 
     Ok(())
 }

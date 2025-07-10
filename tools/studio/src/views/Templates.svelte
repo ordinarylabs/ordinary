@@ -10,6 +10,9 @@
         writeStringToFile,
     } from "../bridge";
     import Edit from "../components/icons/Edit.svelte";
+    import Mobile from "../components/icons/Mobile.svelte";
+    import Tablet from "../components/icons/Tablet.svelte";
+    import Desktop from "../components/icons/Desktop.svelte";
 
     let editorElement: HTMLElement;
     let iframeElement: HTMLIFrameElement;
@@ -100,6 +103,17 @@
 <section id="templates-center" class="center">
     <section id="template-editor" bind:this={editorElement}></section>
     <section id="template-preview">
+        <div class="preview-header">
+            <button>
+                <Desktop />
+            </button>
+            <button class="nostyle">
+                <Mobile />
+            </button>
+            <button class="nostyle">
+                <Tablet />
+            </button>
+        </div>
         <iframe title="preview" bind:this={iframeElement}></iframe>
     </section>
 </section>
@@ -158,10 +172,19 @@
         height: 100%;
     }
 
-    iframe {
-        height: calc(100% - 0px);
+    .preview-header {
+        height: 50px;
+        display: flex;
         width: 100%;
-        border: none;
+        align-items: center;
+        justify-content: center;
+        gap: 30px;
+    }
+
+    iframe {
+        height: calc(100% - 54px);
+        width: calc(100% - 4px);
+        border: 2px solid darkgrey;
         margin: 0;
     }
 

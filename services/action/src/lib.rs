@@ -345,27 +345,56 @@ impl Action {
                 "host_content_get_object",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        //     storage.get_content_object(def_idx, field_idx, field_value);
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let def_idx = root.as_vector().idx(0).as_u8();
 
-                        //     if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                        //         return res;
-                        //     }
+                            if allowed_content_defs.contains(&def_idx) {
+                                let key_or_idx_value = root
+                                    .as_vector()
+                                    .idx(1)
+                                    .as_vector()
+                                    .iter()
+                                    .map(|v| v.as_u8())
+                                    .collect::<Vec<u8>>();
+
+                                let field_idx = root.as_vector().idx(2).as_u8();
+
+                                if let Ok(val) = storage.get_content_object(
+                                    &def_idx,
+                                    &field_idx,
+                                    &key_or_idx_value,
+                                ) {
+                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        return res;
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     0
                 },
             )?;
 
+            let storage = self.storage.clone();
+            let allowed_content_defs = self.allowed_content_defs.clone();
+
             linker.func_wrap(
                 "env",
                 "host_content_get_objects",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        //     storage.get_content_objects(def_idx);
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let def_idx = root.as_vector().idx(0).as_u8();
 
-                        //     if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                        //         return res;
-                        //     }
+                            if allowed_content_defs.contains(&def_idx) {
+                                if let Ok(val) = storage.get_content_objects(&def_idx) {
+                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        return res;
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     0
@@ -606,7 +635,7 @@ impl Action {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let model_idx = root.as_vector().idx(0).as_u8();
 
-                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                            if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Query = op {
                                         let queryable_field = root.as_vector().idx(1).as_u8();
@@ -663,7 +692,7 @@ impl Action {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let model_idx = root.as_vector().idx(0).as_u8();
 
-                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                            if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Search = op {
                                         let searchable_fields = root
@@ -721,22 +750,30 @@ impl Action {
                 "host_integration",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        let idx = payload[0];
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let idx = root.as_vector().idx(0).as_u8();
 
-                        if allowed_integrations.contains(&idx) {
-                            if let Some(integration) = integrations.get(idx as usize) {
-                                let payload = Bytes::copy_from_slice(&payload[1..]);
+                            if allowed_integrations.contains(&idx) {
+                                if let Some(integration) = integrations.get(idx as usize) {
+                                    let payload = root
+                                        .as_vector()
+                                        .idx(1)
+                                        .as_vector()
+                                        .iter()
+                                        .map(|v| v.as_u8())
+                                        .collect::<Vec<u8>>();
 
-                                // if let Ok(val) = integration.flexbuffer(&payload) {
-                                //     if let Some(res) = write_wasm_mem(&mut caller, &val[..]) {
-                                //         return res;
-                                //     }
-                                // }
+                                    if let Ok(val) = integration.exec(&payload) {
+                                        if let Some(res) = write_wasm_mem(&mut caller, &val[..]) {
+                                            return res;
+                                        }
+                                    }
+                                } else {
+                                    println!("no integration at index {}", idx);
+                                }
                             } else {
-                                println!("no integration at index {}", idx);
+                                println!("attempted to access integration not in perms.");
                             }
-                        } else {
-                            println!("attempted to access integration not in perms.");
                         }
                     }
 
