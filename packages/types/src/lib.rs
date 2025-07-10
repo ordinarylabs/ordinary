@@ -29,7 +29,7 @@ pub struct ContentObject {
 
 /// Fields are used to describe properties on a model,
 /// IO for actions/integrations and content definitions.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Field {
     /// The index used for compact, vector based serialization.
     /// The index is preserved even if the property name changes.
@@ -108,19 +108,19 @@ pub struct Field {
     pub encrypted: Option<bool>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum TimeUnit {
     Seconds,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct EnumOpt {
     idx: u8,
     name: String,
 }
 
 /// Defines the types recognized by this framework.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum Kind {
     /// In the case of one-to-many the deletion of the
     /// parent reference causes a cascading delete (i.e if you have a user, chat, message

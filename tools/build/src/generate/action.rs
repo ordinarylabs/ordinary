@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
 
 use configinator::{
     ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ActionTrigger,
@@ -95,7 +96,7 @@ fn flex_to_struct_fill(
     mut fields: Vec<Field>,
     model_map: &BTreeMap<String, ModelConfig>,
     include_refs: bool,
-) -> String {
+) -> Result<String, Box<dyn Error>> {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     let mut struct_fill = String::new();
@@ -115,7 +116,7 @@ fn flex_to_struct_fill(
                             ref_model.fields.clone(),
                             model_map,
                             false,
-                        );
+                        )?;
 
                         // todo: handle lists with many
                         struct_fill =
@@ -124,7 +125,7 @@ fn flex_to_struct_fill(
                 }
             }
             _ => {
-                let (_, nested_struct) = field.kind.to_stringified_type(&name);
+                let (_, nested_struct) = field.kind.to_stringified_type(&name.to_pascal_case());
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
                     let filled_struct = flex_to_struct_fill(
@@ -133,20 +134,43 @@ fn flex_to_struct_fill(
                         nested_fields,
                         model_map,
                         false,
-                    );
+                    )?;
 
                     // todo: handle lists
                     struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct)
                 } else {
-                    let accessor = field.kind.to_flexbuffer_accessor().unwrap();
-                    struct_fill = format!(
-                        "{}  {}: {}.as_vector().idx({}){}.into(),\n",
-                        struct_fill,
-                        field.name,
-                        if arg { "args" } else { "claims" },
-                        field.idx,
-                        accessor
-                    )
+                    // todo: handle lists
+                    if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
+                        struct_fill = format!(
+                            "{}  {}: {}.as_vector().idx({}){}.into(),\n",
+                            struct_fill,
+                            field.name,
+                            if arg { "args" } else { "claims" },
+                            field.idx,
+                            accessor
+                        )
+                    } else {
+                        match field.kind {
+                            Kind::List { kind } => {
+                                if let Some(accessor) = kind.to_flexbuffer_accessor() {
+                                    struct_fill = format!(
+                                        "{}  {}: {}.as_vector().idx({}).as_vector().iter().map(|v| v{}.into()).collect::<Vec<{}>>(),\n",
+                                        struct_fill,
+                                        field.name,
+                                        if arg { "args" } else { "claims" },
+                                        field.idx,
+                                        accessor,
+                                        kind.to_stringified_type("").0,
+                                    )
+                                } else {
+                                    // todo: handle lists of lists
+                                }
+                            }
+                            _ => {
+                                return Err("all other kinds should've been handled".into());
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -154,7 +178,7 @@ fn flex_to_struct_fill(
 
     struct_fill = format!("{} {{\n{}}}\n", name.to_pascal_case(), struct_fill);
 
-    struct_fill
+    Ok(struct_fill)
 }
 
 fn fields_to_struct(
@@ -201,7 +225,8 @@ fn fields_to_struct(
                 }
             }
             _ => {
-                let (type_name, nested_struct) = field.kind.to_stringified_type(&name);
+                let (type_name, nested_struct) =
+                    field.kind.to_stringified_type(&name.to_pascal_case());
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
                     let (nested_struct_def, double_nested_defs) =
@@ -290,8 +315,9 @@ fn fields_to_struct_lifetime(
                 }
             }
             _ => {
-                let (type_name, nested_struct) =
-                    field.kind.to_stringified_type_w_lifetime(&name, "a");
+                let (type_name, nested_struct) = field
+                    .kind
+                    .to_stringified_type_w_lifetime(&name.to_pascal_case(), "a");
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
                     let (nested_struct_def, double_nested_defs) = fields_to_struct_lifetime(
@@ -334,8 +360,10 @@ pub fn generate_action_bindings(
     model_map: &BTreeMap<String, ModelConfig>,
     content_map: &BTreeMap<String, ContentDefinition>,
     auth_config: &Option<AuthConfig>,
-) -> String {
+) -> Result<String, Box<dyn Error>> {
     let mut defined_models = BTreeSet::new();
+    let mut defined_content = BTreeSet::new();
+
     let mut block_defs = vec![];
 
     let mut ffi_block = format!(
@@ -370,36 +398,37 @@ pub fn generate_action_bindings(
             auth_config.access_token.claims.clone(),
             model_map,
             false,
-        )
+        )?
     }
 
     if action_config.protected.is_some() {
         let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
 
-        let (accepts_input_name, accepts_accessor) =
-            if let Some((struct_name, struct_fields)) = accepts_struct_def {
-                let (top, nested) =
-                    fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
+        let (accepts_input_name, accepts_accessor) = if let Some((struct_name, struct_fields)) =
+            accepts_struct_def
+        {
+            let (top, nested) =
+                fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
 
-                block_defs.push(top);
+            block_defs.push(top);
 
-                for nest in nested {
-                    block_defs.push(nest);
-                }
+            for nest in nested {
+                block_defs.push(nest);
+            }
 
-                let fill =
-                    flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false);
+            let fill =
+                flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false)?;
 
-                (struct_name, fill)
-            } else {
-                (
-                    accepts_type_name,
-                    format!(
-                        "args{}.into()",
-                        action_config.accepts.to_flexbuffer_accessor().unwrap()
-                    ),
-                )
-            };
+            (struct_name, fill)
+        } else {
+            (
+                accepts_type_name,
+                format!(
+                    "args{}.into()",
+                    action_config.accepts.to_flexbuffer_accessor().unwrap()
+                ),
+            )
+        };
 
         let block = format!(
             r#"pub fn recv_in() -> Result<({}, Claims), Box<dyn Error>> {{
@@ -426,30 +455,31 @@ pub fn generate_action_bindings(
     } else {
         let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
 
-        let (accepts_input_name, accepts_accessor) =
-            if let Some((struct_name, struct_fields)) = accepts_struct_def {
-                let (top, nested) =
-                    fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
+        let (accepts_input_name, accepts_accessor) = if let Some((struct_name, struct_fields)) =
+            accepts_struct_def
+        {
+            let (top, nested) =
+                fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
 
-                block_defs.push(top);
+            block_defs.push(top);
 
-                for nest in nested {
-                    block_defs.push(nest);
-                }
+            for nest in nested {
+                block_defs.push(nest);
+            }
 
-                let fill =
-                    flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false);
+            let fill =
+                flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false)?;
 
-                (struct_name, fill)
-            } else {
-                (
-                    accepts_type_name,
-                    format!(
-                        "args{}.into()",
-                        action_config.accepts.to_flexbuffer_accessor().unwrap()
-                    ),
-                )
-            };
+            (struct_name, fill)
+        } else {
+            (
+                accepts_type_name,
+                format!(
+                    "args{}.into()",
+                    action_config.accepts.to_flexbuffer_accessor().unwrap()
+                ),
+            )
+        };
 
         let block = format!(
             r#"pub fn recv_in() -> Result<{}, Box<dyn Error>> {{
@@ -517,14 +547,19 @@ pub fn generate_action_bindings(
 
     for trigger in action_config.triggered_by {
         match trigger {
-            ActionTrigger::Registration => {
-                // validate the input is of single
-                // type string (for username).
-            }
+            ActionTrigger::Registration => match action_config.accepts {
+                Kind::String => (),
+                _ => {
+                    return Err("triggered by 'Registration' must accept kind String".into());
+                }
+            },
             ActionTrigger::Login => {}
-            ActionTrigger::Job { expression } => {
-                // validated that input type is Void
-            }
+            ActionTrigger::Job { expression: _ } => match action_config.accepts {
+                Kind::Void => (),
+                _ => {
+                    return Err("triggered by 'Job' must accept kind Void".into());
+                }
+            },
             ActionTrigger::Ordinary => {
                 //
             }
@@ -541,12 +576,63 @@ pub fn generate_action_bindings(
             ActionTrigger::Grpc => {}
 
             ActionTrigger::Content { name } => {
-                //
+                if let Some(content_def) = content_map.get(&name) {
+                    let mut content_fields_map = BTreeMap::new();
+
+                    for field in &content_def.fields {
+                        content_fields_map.insert(field.name.clone(), field.kind.clone());
+                    }
+
+                    match &action_config.accepts {
+                        Kind::Object { name: _, fields } => {
+                            if fields.len() != 2 {
+                                return Err("triggered by 'Content' must accept kind Object with exactly two fields".into());
+                            }
+
+                            for field in fields {
+                                match &field.kind {
+                                    Kind::List { kind } => match &**kind {
+                                        Kind::Object { name: _, fields } => {
+                                            for field in fields {
+                                                if let Some(kind) =
+                                                    content_fields_map.get(&field.name)
+                                                {
+                                                    if kind != &field.kind {
+                                                        return Err(format!(
+                                                            "field '{}' is not of kind '{}'",
+                                                            field.name,
+                                                            kind.to_stringified_type("").0
+                                                        )
+                                                        .into());
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        _ => {
+                                            return Err(format!(
+                                                "List '{}' is not of kind Object.",
+                                                field.name
+                                            )
+                                            .into());
+                                        }
+                                    },
+                                    _ => {
+                                        return Err(format!(
+                                            "field '{}' is not of kind List.",
+                                            field.name
+                                        )
+                                        .into());
+                                    }
+                                }
+                            }
+                        }
+                        _ => return Err("triggered by 'Content' must accept kind Object".into()),
+                    }
+                }
             }
-            ActionTrigger::Model { name, op } => {
-                // validate the input type is object
-                // and that its fields overlap and can
-                // be mapped to from the source model.
+            ActionTrigger::Model { name: _, op: _ } => {
+                // verify that the accepts is consistent with the model definition's fields
+                // and whether a "before/after" is necessary based on op.
             }
         }
     }
@@ -612,7 +698,6 @@ pub fn generate_action_bindings(
                 for op in ops {
                     match op {
                         ActionAccessModelOps::Insert => {
-                            //
                             ffi_block = format!(
                                 "{}\nfn host_storage_insert(ptr: i32, len: i32) -> i64;",
                                 ffi_block
@@ -705,7 +790,131 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                 }
             }
             ActionAccessPermission::Content { name } => {
-                //
+                if defined_content.len() < 1 {
+                    ffi_block = format!(
+                        "{}\nfn host_content_get_object(ptr: i32, len: i32) -> i64;\nfn host_content_get_objects(ptr: i32, len: i32) -> i64;",
+                        ffi_block
+                    );
+                }
+
+                if let Some(content_def) = content_map.get(&name) {
+                    let mut block = String::new();
+
+                    if !defined_content.contains(&content_def.name) {
+                        let (top, nested) = fields_to_struct(
+                            content_def.name.clone(),
+                            content_def.fields.clone(),
+                            model_map,
+                            true,
+                        );
+
+                        defined_content.insert(content_def.name.clone());
+
+                        block = top;
+
+                        for nest in nested {
+                            block = format!("{}\n{}", block, nest);
+                        }
+                    }
+
+                    block = format!(
+                        r#"{}
+pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::default();
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let objects = unsafe {{ host_content_get_objects(ptr as i32, len as i32) }};
+
+    if objects == 0 {{
+        return Err("failed to insert".into());
+    }}
+
+    let objects_ptr = (objects >> 32) as i32;
+    let objects_len = objects as i32;
+
+    let objects =
+    unsafe {{ Vec::from_raw_parts(objects_ptr as *mut u8, objects_len as usize, objects_len as usize) }};
+
+    let root = flexbuffers::Reader::get_root(&objects[..])?;
+
+    let out = root.as_vector().iter().map(|args| {{
+        {}
+    }}).collect::<Vec<{}>>();
+
+    Ok(out)
+}}
+
+// todo: input should be a struct/enum and cleaner
+pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::default();
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.push(value);
+    req.push(field);
+
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let objects = unsafe {{ host_content_get_object(ptr as i32, len as i32) }};
+
+    if objects == 0 {{
+        return Err("failed to insert".into());
+    }}
+
+    let objects_ptr = (objects >> 32) as i32;
+    let objects_len = objects as i32;
+
+    let objects =
+    unsafe {{ Vec::from_raw_parts(objects_ptr as *mut u8, objects_len as usize, objects_len as usize) }};
+
+    let args = flexbuffers::Reader::get_root(&objects[..])?;
+
+    Ok({})
+}}"#,
+                        block,
+                        content_def.name,
+                        content_def.name.to_pascal_case(),
+                        content_def.idx,
+                        flex_to_struct_fill(
+                            true,
+                            content_def.name.clone(),
+                            content_def.fields.clone(),
+                            model_map,
+                            false,
+                        )?,
+                        content_def.name.to_pascal_case(),
+                        // split
+                        content_def.name,
+                        content_def.name.to_pascal_case(),
+                        content_def.idx,
+                        flex_to_struct_fill(
+                            true,
+                            content_def.name.clone(),
+                            content_def.fields.clone(),
+                            model_map,
+                            false,
+                        )?,
+                    );
+
+                    block_defs.push(block);
+                }
             }
             ActionAccessPermission::Integration { name } => {}
             ActionAccessPermission::Action { name } => {}
@@ -722,5 +931,5 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
         generated_file = format!("{}{}", generated_file, block_def);
     }
 
-    generated_file
+    Ok(generated_file)
 }

@@ -114,7 +114,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
             let lib = action_dir_path.join("src").join("lib.rs");
             let mut lib_file = File::create(lib)?;
-            lib_file.write_all(generated_code.as_bytes())?;
+            lib_file.write_all(generated_code?.as_bytes())?;
 
             let path = project_dir.join(action_config.dir_path);
             std::env::set_current_dir(path)?;
