@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 /// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
 /// ((field idx, limit, cursor), next depth)
+#[derive(Clone, Debug)]
 pub struct RefDepth(pub Vec<((u8, u8, Option<[u8; 16]>), RefDepth)>);
 
 /// used for queryable fields.
@@ -443,12 +444,18 @@ impl Storage {
 
         let mut object_cursor = txn.cursor(self.content_db.clone())?;
 
-        let (_, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[*def_idx])?;
+        let (k, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[*def_idx])?;
 
         objects_vector.push(v);
 
+        let initial_field = k[1];
+
         loop {
             if let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
+                if k[1] != initial_field {
+                    break;
+                }
+
                 if &k[0] == def_idx {
                     objects_vector.push(v);
                 } else {

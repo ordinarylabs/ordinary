@@ -1105,6 +1105,16 @@
                         {
                             "idx": 2,
                             "name": "body"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "author",
+                            "fields": [
+                                {
+                                    "idx": 0,
+                                    "name": "username"
+                                }
+                            ]
                         }
                     ]
                 }
@@ -1145,9 +1155,6 @@
             "mime": "text/html",
             "route": "/status/{uuid}",
             "cache": "Static",
-            "actions": [
-                "make_comment"
-            ],
             "globals": [
                 "image",
                 "year",
@@ -1248,9 +1255,6 @@
             "mime": "text/html",
             "route": "/media/{uuid}",
             "cache": "Static",
-            "actions": [
-                "make_comment"
-            ],
             "globals": [
                 "image",
                 "year",

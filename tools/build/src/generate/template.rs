@@ -19,6 +19,7 @@ fn build_ref_fields(
     fields: &Vec<Field>,
     idx_chain: Vec<u8>,
     base_access: &String,
+    model_map: &BTreeMap<String, ModelConfig>,
 ) -> (String, String, Vec<String>) {
     let mut field_map = BTreeMap::new();
 
@@ -49,6 +50,7 @@ fn build_ref_fields(
                                     &fields,
                                     vec![],
                                     &format!("{}.as_vector()", &name),
+                                    model_map,
                                 );
 
                             for additional_struct in sub_additional_structs {
@@ -94,6 +96,7 @@ fn build_ref_fields(
                                 &fields,
                                 idx_chain,
                                 &base_access,
+                                model_map,
                             );
 
                         for additional_struct in sub_additional_structs {
@@ -117,6 +120,57 @@ struct {}<'a> {{{}
 }},"#,
                             instance_fields, field.name, struct_name, sub_instance_fields,
                         );
+                    }
+                    Kind::Ref {
+                        model,
+                        field: _,
+                        many,
+                    } => {
+                        let struct_name = format!("{}_{}", base_name, model).to_pascal_case();
+
+                        if let Some(ref_model) = model_map.get(model) {
+                            let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
+                                build_ref_fields(
+                                    &struct_name,
+                                    &sub_fields,
+                                    &ref_model.fields,
+                                    idx_chain,
+                                    &base_access,
+                                    model_map,
+                                );
+
+                            for additional_struct in sub_additional_structs {
+                                additional_structs.push(additional_struct);
+                            }
+
+                            let struct_def = format!(
+                                r#"#[derive(Serialize)]
+    struct {}<'a> {{{}
+    }}"#,
+                                struct_name, sub_def_fields
+                            );
+
+                            additional_structs.push(struct_def);
+
+                            if many == &Some(true) {
+                                def_fields = format!(
+                                    "{}\n  {}: Vec<{}<'a>>,",
+                                    def_fields, field.name, struct_name
+                                );
+                            } else {
+                                def_fields = format!(
+                                    "{}\n  {}: {}<'a>,",
+                                    def_fields, field.name, struct_name
+                                );
+                            }
+
+                            instance_fields = format!(
+                                r#"{}
+        {}: {} {{{}
+    }},"#,
+                                instance_fields, field.name, struct_name, sub_instance_fields,
+                            );
+                        }
                     }
                     _ => {
                         // todo: error
@@ -197,6 +251,7 @@ fn build_content_struct_for_ref(
                 &content_def.fields,
                 idx_chain,
                 &format!("{}.as_vector()", &template_ref.name),
+                &BTreeMap::new(),
             ),
             None => build_ref_fields(
                 &struct_name,
@@ -204,6 +259,7 @@ fn build_content_struct_for_ref(
                 &content_def.fields,
                 idx_chain,
                 base_access,
+                &BTreeMap::new(),
             ),
         };
 
@@ -290,6 +346,7 @@ fn build_model_struct_for_ref(
             &model_fields,
             idx_chain,
             &format!("{}.as_vector()", &template_ref.name),
+            model_config_map,
         ),
         false => build_ref_fields(
             &struct_name,
@@ -297,6 +354,7 @@ fn build_model_struct_for_ref(
             &model_fields,
             idx_chain,
             base_access,
+            model_config_map,
         ),
     };
 

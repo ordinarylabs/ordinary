@@ -77,6 +77,8 @@ impl Include {
     fn build_for_field(
         field: &Field,
         ref_field: &TemplateRefField,
+        model_map: &BTreeMap<String, &ModelConfig>,
+        ref_depth: &mut RefDepth,
     ) -> Result<Self, Box<dyn Error>> {
         let field_idx = field.idx;
 
@@ -104,6 +106,19 @@ impl Include {
                             nested_field_map.insert(nested_field.name.clone(), nested_field);
                         }
                     }
+                    Kind::Ref {
+                        model,
+                        field: _,
+                        many: _,
+                    } => {
+                        if let Some(model) = model_map.get(model) {
+                            for nested_field in &model.fields {
+                                nested_field_map.insert(nested_field.name.clone(), nested_field);
+                            }
+
+                            ref_depth.0.push(((field.idx, 1, None), RefDepth(vec![])));
+                        }
+                    }
                     _ => return Err("cannot have nested fields on non object".into()),
                 }
 
@@ -112,7 +127,12 @@ impl Include {
 
                 for nested_ref_field in fields_clone {
                     if let Some(nested_field) = nested_field_map.get(&nested_ref_field.name) {
-                        nested.push(Self::build_for_field(nested_field, &nested_ref_field)?);
+                        nested.push(Self::build_for_field(
+                            nested_field,
+                            &nested_ref_field,
+                            model_map,
+                            ref_depth,
+                        )?);
                     }
                 }
 
@@ -138,7 +158,12 @@ impl Include {
 
         for field in fields_clone {
             if let Some(def_field) = content_def_field_map.get(&field.name) {
-                let include = Self::build_for_field(def_field, &field)?;
+                let include = Self::build_for_field(
+                    def_field,
+                    &field,
+                    &BTreeMap::new(),
+                    &mut RefDepth(vec![]),
+                )?;
                 include_fields.push(include);
             }
         }
@@ -149,7 +174,8 @@ impl Include {
     fn build_for_model(
         model_config: &ModelConfig,
         template_ref: &TemplateRef,
-    ) -> Result<Vec<Self>, Box<dyn Error>> {
+        model_map: &BTreeMap<String, &ModelConfig>,
+    ) -> Result<(Vec<Self>, RefDepth), Box<dyn Error>> {
         let mut include_fields = vec![];
 
         let mut fields_clone = template_ref.fields.clone();
@@ -159,15 +185,16 @@ impl Include {
         for field in &model_config.fields {
             model_config_field_map.insert(field.name.clone(), field);
         }
+        let mut ref_depth = RefDepth(vec![]);
 
         for field in fields_clone {
             if let Some(def_field) = model_config_field_map.get(&field.name) {
-                let include = Self::build_for_field(def_field, &field)?;
+                let include = Self::build_for_field(def_field, &field, model_map, &mut ref_depth)?;
                 include_fields.push(include);
             }
         }
 
-        Ok(include_fields)
+        Ok((include_fields, ref_depth))
     }
 
     fn marry(
@@ -218,7 +245,13 @@ enum QueryKind {
 #[derive(Clone, Debug)]
 enum Query {
     /// model kind, field idx, type
-    Model(u8, u8, Kind, Option<stewball::QueryExpression>),
+    Model(
+        u8,
+        u8,
+        Kind,
+        stewball::RefDepth,
+        Option<stewball::QueryExpression>,
+    ),
     /// def idx, field idx, type
     Content(u8, u8, Kind),
 
@@ -378,7 +411,8 @@ impl Template {
                         model_config_fields_map.insert(field.name.clone(), field);
                     }
 
-                    let include_fields = Include::build_for_model(&model_config, &model_ref)?;
+                    let (include_fields, ref_depth) =
+                        Include::build_for_model(&model_config, &model_ref, &model_map)?;
 
                     for ref_field in &model_ref.fields {
                         if let Some(config_field) = model_config_fields_map.get(&ref_field.name) {
@@ -418,6 +452,7 @@ impl Template {
                                                     model_config.idx,
                                                     config_field.idx,
                                                     config_field.kind.clone(),
+                                                    ref_depth.clone(),
                                                     exp,
                                                 ),
                                                 QueryKind::Segment(path_pos),
@@ -461,6 +496,7 @@ impl Template {
                                                     model_config.idx,
                                                     config_field.idx,
                                                     config_field.kind.clone(),
+                                                    ref_depth.clone(),
                                                     exp,
                                                 ),
                                                 QueryKind::Token(idx),
@@ -601,7 +637,7 @@ impl Template {
 
                         object_vector.end_vector();
                     }
-                    Query::Model(model_kind, field_idx, kind, expression) => {
+                    Query::Model(model_kind, field_idx, kind, ref_depth, expression) => {
                         let lookup = match kind {
                             Kind::Uuid => {
                                 let uuid = uuid::Uuid::from_str(&indexed_val)?;
@@ -617,7 +653,7 @@ impl Template {
                                 *field_idx,
                                 exp.as_byte(),
                                 &lookup,
-                                &RefDepth(vec![]), // todo
+                                &ref_depth,
                             )?;
 
                             let root = flexbuffers::Reader::get_root(&items[..])?;
@@ -636,12 +672,9 @@ impl Template {
 
                             item_builder.end_vector();
                         } else {
-                            let model_item = self.storage.get(
-                                *model_kind,
-                                *field_idx,
-                                &lookup,
-                                &RefDepth(vec![]), // todo
-                            )?;
+                            let model_item =
+                                self.storage
+                                    .get(*model_kind, *field_idx, &lookup, &ref_depth)?;
 
                             let root = flexbuffers::Reader::get_root(&model_item[..])?;
 
