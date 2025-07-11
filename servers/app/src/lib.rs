@@ -27,6 +27,9 @@ use stencilr::Template;
 use stewball::Storage;
 
 use stewball::saferlmdb::{self, EnvBuilder};
+use tower::ServiceBuilder;
+use tower_http::compression::CompressionLayer;
+use tower_http::decompression::RequestDecompressionLayer;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
@@ -41,7 +44,7 @@ struct AppState {
     config: Arc<AppConfig>,
 
     auth: Arc<Auth>,
-    monitor: Arc<Monitor>,
+    _monitor: Arc<Monitor>,
     storage: Arc<Storage>,
     templates: Vec<Template>,
     actions: Arc<Vec<Action>>,
@@ -255,7 +258,7 @@ impl App {
                 config,
                 reflection,
                 auth,
-                monitor,
+                _monitor: monitor,
                 storage,
                 templates,
                 template_route_map,
@@ -468,9 +471,13 @@ impl App {
                 )
             });
 
-        let service = router.with_state(self.state.clone());
+        let service = router.with_state(self.state.clone()).layer(
+            ServiceBuilder::new()
+                .layer(RequestDecompressionLayer::new())
+                .layer(CompressionLayer::new()),
+        );
+
         // todo: add graceful shut down with a kill function
-        // .layer(TimeoutLayer::new(Duration::from_secs(10)));
         axum::serve(listener, service).await?;
 
         Ok(())
