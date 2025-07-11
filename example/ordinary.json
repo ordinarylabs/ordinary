@@ -211,7 +211,8 @@
                     {
                         "idx": 8,
                         "name": "uuid",
-                        "kind": "Uuid"
+                        "kind": "Uuid",
+                        "indexed": true
                     }
                 ]
             },
@@ -564,11 +565,6 @@
                 {
                     "Content": {
                         "name": "post"
-                    }
-                },
-                {
-                    "Content": {
-                        "name": "status"
                     }
                 }
             ],
