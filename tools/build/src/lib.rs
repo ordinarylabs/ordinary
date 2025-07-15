@@ -95,12 +95,22 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    let mut integration_config_map = BTreeMap::new();
+
+    if let Some(integrations) = config.integrations {
+        for integration_config in integrations {
+            integration_config_map
+                .insert(integration_config.name.clone(), integration_config.clone());
+        }
+    }
+
     if let Some(actions) = config.actions.clone() {
         for action_config in actions {
             let generated_code = generate_action_bindings(
                 action_config.clone(),
                 &model_config_map,
                 &content_def_map,
+                &integration_config_map,
                 &config.auth,
             );
 

@@ -3,7 +3,7 @@ use std::error::Error;
 
 use configinator::{
     ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ActionTrigger,
-    AuthConfig, ContentDefinition, ModelConfig,
+    AuthConfig, ContentDefinition, IntegrationConfig, ModelConfig,
 };
 
 use heck::ToPascalCase;
@@ -40,11 +40,11 @@ fn struct_to_vec_push(
         match field.kind {
             notatype::Kind::Ref {
                 model: ref_model,
-                field: ref_field,
+                field: _ref_field,
                 many,
             } => {
                 if include_refs {
-                    if let Some(ref_model) = model_map.get(&ref_model) {
+                    if let Some(_ref_model) = model_map.get(&ref_model) {
                         // will always be IDs
                         if many.is_some() {
                             block = format!(
@@ -68,9 +68,9 @@ fn struct_to_vec_push(
                     }
                 }
             }
-            notatype::Kind::Object { name, fields } => {}
-            notatype::Kind::List { kind } => {}
-            notatype::Kind::Enum { name: _, opts } => {
+            notatype::Kind::Object { name: _, fields: _ } => {}
+            notatype::Kind::List { kind: _ } => {}
+            notatype::Kind::Enum { name: _, opts: _ } => {
                 block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
             }
             notatype::Kind::Uuid => {
@@ -105,8 +105,8 @@ fn flex_to_struct_fill(
         match field.kind {
             Kind::Ref {
                 model,
-                field: ref_field,
-                many,
+                field: _ref_field,
+                many: _many,
             } => {
                 if include_refs {
                     if let Some(ref_model) = model_map.get(&model) {
@@ -200,8 +200,8 @@ fn fields_to_struct(
         match field.kind {
             Kind::Ref {
                 model,
-                field: ref_field,
-                many,
+                field: _ref_field,
+                many: _many,
             } => {
                 if include_refs {
                     if let Some(ref_model) = model_map.get(&model) {
@@ -247,7 +247,8 @@ fn fields_to_struct(
     }
 
     struct_def = format!(
-        "pub struct {} {{\n{}}}\n",
+        "#[derive(Debug)]
+pub struct {} {{\n{}}}\n",
         name.to_pascal_case(),
         struct_def
     );
@@ -272,7 +273,7 @@ fn fields_to_struct_lifetime(
         match field.kind {
             Kind::Ref {
                 model,
-                field: ref_field,
+                field: _ref_field,
                 many,
             } => {
                 if is_write {
@@ -347,7 +348,8 @@ fn fields_to_struct_lifetime(
     }
 
     struct_def = format!(
-        "pub struct {}{} {{\n{}}}\n",
+        "#[derive(Debug)]
+pub struct {}{} {{\n{}}}\n",
         name.to_pascal_case(),
         if needs_lifetime { "<'a>" } else { "" },
         struct_def
@@ -359,6 +361,7 @@ pub fn generate_action_bindings(
     action_config: ActionConfig,
     model_map: &BTreeMap<String, ModelConfig>,
     content_map: &BTreeMap<String, ContentDefinition>,
+    integrations_map: &BTreeMap<String, IntegrationConfig>,
     auth_config: &Option<AuthConfig>,
 ) -> Result<String, Box<dyn Error>> {
     let mut defined_models = BTreeSet::new();
@@ -510,12 +513,40 @@ pub fn generate_action_bindings(
 
     let (returns_name, returns_builder) =
         if let Some((struct_name, struct_fields)) = returns_struct_def {
-            (struct_name, "")
+            let (top, nested) = fields_to_struct_lifetime(
+                struct_name.clone(),
+                struct_fields.clone(),
+                model_map,
+                false,
+                false,
+            );
+
+            block_defs.push(top);
+
+            for nest in nested {
+                block_defs.push(nest);
+            }
+
+            let fill = struct_to_vec_push(
+                "builder".into(),
+                "output".to_string(),
+                struct_fields,
+                model_map,
+                true,
+            );
+
+            (struct_name, fill)
         } else {
             if let Kind::Uuid = action_config.returns {
-                (returns_type_name, "builder.build_singleton(&output[..]);")
+                (
+                    returns_type_name,
+                    "builder.build_singleton(&output[..]);".to_string(),
+                )
             } else {
-                (returns_type_name, "builder.build_singleton(output);")
+                (
+                    returns_type_name,
+                    "builder.build_singleton(output);".to_string(),
+                )
             }
         };
 
@@ -564,13 +595,16 @@ pub fn generate_action_bindings(
                 //
             }
             ActionTrigger::Form {
-                route,
-                method,
-                redirect,
+                route: _,
+                method: _,
+                redirect: _,
             } => {
                 //
             }
-            ActionTrigger::Rest { route, method } => {
+            ActionTrigger::Rest {
+                route: _,
+                method: _,
+            } => {
                 //
             }
             ActionTrigger::Grpc => {}
@@ -638,6 +672,7 @@ pub fn generate_action_bindings(
     }
 
     let mut auth_has_been_def = false;
+    let mut integration_has_been_def = false;
 
     for access in action_config.access {
         match access {
@@ -836,7 +871,7 @@ pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
     let objects = unsafe {{ host_content_get_objects(ptr as i32, len as i32) }};
 
     if objects == 0 {{
-        return Err("failed to insert".into());
+        return Err("failed to get objects".into());
     }}
 
     let objects_ptr = (objects >> 32) as i32;
@@ -875,7 +910,7 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
     let objects = unsafe {{ host_content_get_object(ptr as i32, len as i32) }};
 
     if objects == 0 {{
-        return Err("failed to insert".into());
+        return Err("failed to get object".into());
     }}
 
     let objects_ptr = (objects >> 32) as i32;
@@ -916,8 +951,141 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                     block_defs.push(block);
                 }
             }
-            ActionAccessPermission::Integration { name } => {}
-            ActionAccessPermission::Action { name } => {}
+            ActionAccessPermission::Integration { name } => {
+                if !integration_has_been_def {
+                    ffi_block = format!(
+                        "{}\nfn host_integration(ptr: i32, len: i32) -> i64;",
+                        ffi_block
+                    );
+
+                    integration_has_been_def = true;
+                }
+
+                if let Some(integration_config) = integrations_map.get(&name) {
+                    let (send_type_name, send_struct_def) = integration_config
+                        .send
+                        .to_stringified_type_w_lifetime("", "a");
+
+                    let (send_name, send_builder) =
+                        if let Some((struct_name, struct_fields)) = send_struct_def {
+                            let (top, nested) = fields_to_struct_lifetime(
+                                struct_name.clone(),
+                                struct_fields.clone(),
+                                model_map,
+                                false,
+                                false,
+                            );
+
+                            block_defs.push(top);
+
+                            for nest in nested {
+                                block_defs.push(nest);
+                            }
+
+                            let fill = format!(
+                                "let mut req = builder.start_vector();
+                                req.push({});\n{}\n{}",
+                                integration_config.idx,
+                                struct_to_vec_push(
+                                    "req".into(),
+                                    "send".to_string(),
+                                    struct_fields,
+                                    model_map,
+                                    true
+                                ),
+                                "req.end_vector();"
+                            );
+
+                            (struct_name, fill)
+                        } else {
+                            if let Kind::Uuid = integration_config.send {
+                                (
+                                    send_type_name,
+                                    "builder.build_singleton(&output[..]);".to_string(),
+                                )
+                            } else {
+                                (
+                                    send_type_name,
+                                    "builder.build_singleton(output);".to_string(),
+                                )
+                            }
+                        };
+
+                    let (recv_type_name, recv_struct_def) =
+                        integration_config.recv.to_stringified_type("");
+
+                    let (recv_name, recv_accessor) =
+                        if let Some((struct_name, struct_fields)) = recv_struct_def {
+                            let (top, nested) = fields_to_struct(
+                                struct_name.clone(),
+                                struct_fields.clone(),
+                                model_map,
+                                false,
+                            );
+
+                            block_defs.push(top);
+
+                            for nest in nested {
+                                block_defs.push(nest);
+                            }
+
+                            let fill = flex_to_struct_fill(
+                                true,
+                                struct_name.clone(),
+                                struct_fields,
+                                model_map,
+                                false,
+                            )?;
+
+                            (struct_name, fill)
+                        } else {
+                            (
+                                recv_type_name,
+                                format!(
+                                    "args{}.into()",
+                                    integration_config.recv.to_flexbuffer_accessor().unwrap()
+                                ),
+                            )
+                        };
+
+                    let block = format!(
+                        r#"pub fn {}<'a>(send: {}) -> Result<{}, Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::default();
+
+    {}
+
+    let mut send = builder.view().to_vec();
+
+
+    let send_len = send.len();
+    let send_ptr = send.as_mut_ptr();
+
+    std::mem::forget(send);
+    let res = unsafe {{ host_integration(send_ptr as i32, send_len as i32) }};
+
+    if res == 0 {{
+        return Err("failed to call integration".into());
+    }}
+
+    let res_ptr = (res >> 32) as i32;
+    let res_len = res as i32;
+
+    let res =
+    unsafe {{ Vec::from_raw_parts(res_ptr as *mut u8, res_len as usize, res_len as usize) }};
+
+    let root = flexbuffers::Reader::get_root(&res[..])?;
+                
+    let args = root.as_vector().idx(0);
+
+    Ok({})
+}}"#,
+                        integration_config.name, send_name, recv_name, send_builder, recv_accessor
+                    );
+
+                    block_defs.push(block);
+                }
+            }
+            ActionAccessPermission::Action { name: _ } => {}
         }
     }
 

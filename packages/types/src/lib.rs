@@ -335,9 +335,10 @@ impl Kind {
             }
             Self::Object { name: _, fields } => {
                 let mut obj = dest.start_vector();
+                let src_vec = src.as_vector();
 
                 for field in fields {
-                    let item = src.as_vector().idx(field.idx as usize);
+                    let item = src_vec.idx(field.idx as usize);
                     field.kind.copy_to(item, &mut obj);
                 }
 
@@ -348,7 +349,11 @@ impl Kind {
 
     pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<Field>)>) {
         match self {
-            Self::Ref { model, field, many } => {
+            Self::Ref {
+                model: _,
+                field: _,
+                many: _,
+            } => {
                 // todo
                 ("()".to_string(), None)
             }
@@ -389,7 +394,11 @@ impl Kind {
         lifetime: &str,
     ) -> (String, Option<(String, Vec<Field>)>) {
         match self {
-            Self::Ref { model, field, many } => {
+            Self::Ref {
+                model: _,
+                field: _,
+                many: _,
+            } => {
                 // todo
                 ("()".to_string(), None)
             }
@@ -427,7 +436,11 @@ impl Kind {
     /// based on https://docs.rs/flexbuffers/latest/flexbuffers/struct.Reader.html
     pub fn to_flexbuffer_accessor(&self) -> Option<&'static str> {
         match self {
-            Self::Ref { model, field, many } => None,
+            Self::Ref {
+                model: _,
+                field: _,
+                many: _,
+            } => None,
             Self::Void => None,
             Self::Bool => Some(".as_bool()"),
             Self::I8 => Some(".as_i8()"),
@@ -464,8 +477,8 @@ impl Kind {
             Self::String => Some(".as_str()"),
             Self::Markdown => Some(".as_str()"),
             Self::Enum { name: _, opts: _ } => Some(".as_u8()"),
-            Self::List { kind } => None,
-            Self::Object { name, fields } => None,
+            Self::List { kind: _ } => None,
+            Self::Object { name: _, fields: _ } => None,
         }
     }
 }
@@ -691,7 +704,11 @@ pub fn flexbuffer_reader_to_json(
     val: flexbuffers::Reader<&[u8]>,
 ) -> serde_json::Value {
     match kind {
-        Kind::Ref { model, field, many } => {
+        Kind::Ref {
+            model: _,
+            field: _,
+            many: _,
+        } => {
             // todo
             Value::Null
         }

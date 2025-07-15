@@ -298,17 +298,6 @@ struct {}<'a> {{{}
     (struct_name, str_struct_defs, struct_instantiation)
 }
 
-fn build_link_fields(
-    template_ref: &TemplateRef,
-    model_config_map: &BTreeMap<String, ModelConfig>,
-) -> (String, String, Vec<String>) {
-    let mut def_fields = String::new();
-    let mut instance_fields = String::new();
-    let mut additional_struct_defs = vec![];
-
-    (def_fields, instance_fields, additional_struct_defs)
-}
-
 fn build_model_struct_for_ref(
     template_name: &String,
     template_ref: &TemplateRef,
@@ -362,38 +351,29 @@ fn build_model_struct_for_ref(
         str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
     }
 
-    let (link_def_fields, link_instance_fields, link_additional_struct_defs) =
-        build_link_fields(template_ref, model_config_map);
-
-    for struct_def in link_additional_struct_defs {
-        str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
-    }
-
     let struct_def = format!(
         r#"#[derive(Serialize)]
-struct {}<'a> {{{}{}
+struct {}<'a> {{{}
 }}"#,
-        struct_name, struct_def_fields, link_def_fields
+        struct_name, struct_def_fields
     );
 
     let struct_instantiation = match is_multi {
         true => format!(
-            r#" {}s: {}.iter().map(|{}| {} {{{}{}
+            r#" {}s: {}.iter().map(|{}| {} {{{}
 }}).collect(),"#,
             &template_ref.name,
             base_access,
             &template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields,
-            link_instance_fields,
         ),
         false => format!(
-            r#" {}: {} {{{}{}
+            r#" {}: {} {{{}
         }},"#,
             template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields,
-            link_instance_fields,
         ),
     };
 

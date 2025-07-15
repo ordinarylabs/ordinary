@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, error::Error};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
-use notatype::Field;
+use notatype::{Field, Kind};
 use parking_lot::{Mutex, RwLock};
 
 use configinator::{
@@ -85,7 +85,7 @@ pub struct Action {
     integrations: Arc<Vec<Integration>>,
 
     has_integrations: bool,
-    allowed_integrations: Arc<BTreeSet<u8>>,
+    allowed_integrations: Arc<BTreeMap<u8, Kind>>,
     has_actions: bool,
     allowed_actions: Arc<BTreeSet<u8>>,
 
@@ -124,7 +124,7 @@ impl Action {
         };
 
         let mut has_integrations = false;
-        let mut allowed_integrations = BTreeSet::new();
+        let mut allowed_integrations = BTreeMap::new();
 
         let mut has_actions = false;
         let mut allowed_actions = BTreeSet::new();
@@ -160,7 +160,8 @@ impl Action {
 
                     for integration in integrations.iter() {
                         if integration.config.name == *name {
-                            allowed_integrations.insert(integration.config.idx);
+                            allowed_integrations
+                                .insert(integration.config.idx, integration.config.send.clone());
                         }
                     }
                 }
@@ -753,17 +754,18 @@ impl Action {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
                             let idx = root.as_vector().idx(0).as_u8();
 
-                            if allowed_integrations.contains(&idx) {
+                            if let Some(send_kind) = allowed_integrations.get(&idx) {
                                 if let Some(integration) = integrations.get(idx as usize) {
-                                    let payload = root
-                                        .as_vector()
-                                        .idx(1)
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<Vec<u8>>();
+                                    let payload = root.as_vector().idx(1);
 
-                                    if let Ok(val) = integration.exec(&payload) {
+                                    let mut builder = flexbuffers::Builder::default();
+                                    let mut item = builder.start_vector();
+
+                                    send_kind.copy_to(payload, &mut item);
+
+                                    item.end_vector();
+
+                                    if let Ok(val) = integration.exec(&builder.view()) {
                                         if let Some(res) = write_wasm_mem(&mut caller, &val[..]) {
                                             return res;
                                         }

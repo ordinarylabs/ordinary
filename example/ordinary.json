@@ -555,6 +555,11 @@
             "protected": {},
             "access": [
                 {
+                    "Integration": {
+                        "name": "placeholder_post"
+                    }
+                },
+                {
                     "Model": {
                         "name": "comment",
                         "ops": [
@@ -613,7 +618,13 @@
             "name": "broadcast_post",
             "lang": "Rust",
             "dir_path": "./actions/broadcast_post",
-            "access": [],
+            "access": [
+                {
+                    "Integration": {
+                        "name": "placeholder_post"
+                    }
+                }
+            ],
             "triggered_by": [
                 {
                     "Content": {
@@ -669,6 +680,73 @@
                 }
             },
             "returns": "Void"
+        }
+    ],
+    "integrations": [
+        {
+            "idx": 0,
+            "name": "placeholder_post",
+            "protocol": {
+                "Rest": {
+                    "method": "POST",
+                    "headers": [
+                        [
+                            "Content-type",
+                            "application/json; charset=UTF-8"
+                        ]
+                    ]
+                }
+            },
+            "endpoint": "https://jsonplaceholder.typicode.com/posts",
+            "send": {
+                "Object": {
+                    "name": "send_post",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "title",
+                            "kind": "String"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "body",
+                            "kind": "String"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "userId",
+                            "kind": "U32"
+                        }
+                    ]
+                }
+            },
+            "recv": {
+                "Object": {
+                    "name": "recv_post",
+                    "fields": [
+                        {
+                            "idx": 0,
+                            "name": "title",
+                            "kind": "String"
+                        },
+                        {
+                            "idx": 1,
+                            "name": "body",
+                            "kind": "String"
+                        },
+                        {
+                            "idx": 2,
+                            "name": "userId",
+                            "kind": "U32"
+                        },
+                        {
+                            "idx": 3,
+                            "name": "id",
+                            "kind": "U32"
+                        }
+                    ]
+                }
+            }
         }
     ],
     "templates": [

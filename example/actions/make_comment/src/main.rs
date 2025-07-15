@@ -1,8 +1,19 @@
-use ordinary::{Claims, Comment, Params, get_post_object, insert_comment, recv_in, send_out};
+use ordinary::{
+    Claims, Comment, Params, SendPost, get_post_object, insert_comment, placeholder_post, recv_in,
+    send_out,
+};
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let (Params { post_uuid, body }, Claims { user, role: _ }) = recv_in()?;
+
+    let res = placeholder_post(SendPost {
+        title: "asdf",
+        body: "asdfasdfasdfasdf",
+        userId: 2,
+    })?;
+
+    println!("inside: {:?}", res);
 
     if let Ok(post) = get_post_object(8, &post_uuid) {
         if post.uuid == post_uuid {
