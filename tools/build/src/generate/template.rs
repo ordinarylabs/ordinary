@@ -867,7 +867,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
             "let root = match args {
         Some(args) => args,
         None => {
-            let root = flexbuffers::Builder::default();
+            let root = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             root.view().to_vec()
         }
     };
@@ -893,7 +893,7 @@ pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
     let root = match args {{
         Some(args) => args,
         None => {{
-            let root = flexbuffers::Builder::default();
+            let root = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             root.view().to_vec()
         }}
     }};

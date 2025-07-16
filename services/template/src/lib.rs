@@ -548,7 +548,7 @@ impl Template {
         // svg qr_code and username
         totp: Option<(String, String)>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        let mut builder = flexbuffers::Builder::default();
+        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
         if let Some(queries) = &self.queries {

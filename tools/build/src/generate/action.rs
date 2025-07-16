@@ -552,7 +552,7 @@ pub fn generate_action_bindings(
 
     let block = format!(
         r#"pub fn send_out<'a>(output: {}) -> Result<(), Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::default();
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
 
     {}
 
@@ -692,7 +692,7 @@ pub fn generate_action_bindings(
                                     let block = format!(
                                         r#"
     pub fn set_token_claims(username: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
-        let mut builder = flexbuffers::Builder::default();
+        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut req = builder.start_vector();
     
         req.push(username);
@@ -762,7 +762,7 @@ pub fn generate_action_bindings(
                                 block = format!(
                                     r#"{}
 pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::default();
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -855,7 +855,7 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                     block = format!(
                         r#"{}
 pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::default();
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -891,7 +891,7 @@ pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
 
 // todo: input should be a struct/enum and cleaner
 pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::default();
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -1050,7 +1050,7 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
 
                     let block = format!(
                         r#"pub fn {}<'a>(send: {}) -> Result<{}, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::default();
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
 
     {}
 

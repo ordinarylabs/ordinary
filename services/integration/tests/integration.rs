@@ -21,7 +21,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         },
     })?;
 
-    let mut send_builder = flexbuffers::Builder::default();
+    let mut send_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut send_builder_vec = send_builder.start_vector();
 
     send_builder_vec.push("one");

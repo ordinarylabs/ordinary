@@ -389,7 +389,7 @@ impl Storage {
                     }
                 });
 
-                let mut object_builder = flexbuffers::Builder::default();
+                let mut object_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut object_vector = object_builder.start_vector();
 
                 for field in sorted_fields {
@@ -436,7 +436,7 @@ impl Storage {
     // ?? content is also going to need to be searchable.
     // !! this should be converted to "search content objects?"
     pub fn get_content_objects(&self, def_idx: &u8) -> Result<Bytes, Box<dyn Error>> {
-        let mut objects_builder = flexbuffers::Builder::default();
+        let mut objects_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut objects_vector = objects_builder.start_vector();
 
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -582,7 +582,7 @@ impl Storage {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
 
-            let mut builder = flexbuffers::Builder::default();
+            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
             let uuid = match &model.uuid {
@@ -706,7 +706,7 @@ impl Storage {
 
                                         let root_vec =
                                             flexbuffers::Reader::get_root(ref_item)?.as_vector();
-                                        let mut builder = flexbuffers::Builder::default();
+                                        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                                         let mut builder_vec = builder.start_vector();
 
                                         builder_vec.push(&uuid_bytes[..]);
@@ -779,7 +779,7 @@ impl Storage {
 
                                     let root_vec =
                                         flexbuffers::Reader::get_root(ref_item)?.as_vector();
-                                    let mut builder = flexbuffers::Builder::default();
+                                    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                                     let mut builder_vec = builder.start_vector();
 
                                     builder_vec.push(&uuid_bytes[..]);
@@ -878,7 +878,7 @@ impl Storage {
                                     }
                                 }
 
-                                let mut builder = flexbuffers::Builder::default();
+                                let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                                 let mut builder_vec = builder.start_vector();
 
                                 // todo: this should be based on an order-by for this index
@@ -944,7 +944,7 @@ impl Storage {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let root_vec = flexbuffers::Reader::get_root(&payload[17..])?.as_vector();
 
-            let mut builder = flexbuffers::Builder::default();
+            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
             item.push(&uuid[..]);
@@ -1145,7 +1145,7 @@ impl Storage {
 
             let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
 
-            let mut result_builder = flexbuffers::Builder::default();
+            let mut result_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item_vec = result_builder.start_vector();
 
             self.build_item(model_config, &access, item_key, &mut item_vec, ref_depth)?;
@@ -1177,7 +1177,7 @@ impl Storage {
             query_key.put_u8(queryable_field);
             query_key.put(value);
 
-            let mut builder = flexbuffers::Builder::default();
+            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut result = builder.start_vector();
 
             match expression {

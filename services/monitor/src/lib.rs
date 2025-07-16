@@ -64,7 +64,7 @@ impl Monitor {
         lvl: u8,
         msg: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let mut builder = flexbuffers::Builder::default();
+        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_span = builder.start_vector();
 
         let mut event = BytesMut::with_capacity(msg.len() + 10);

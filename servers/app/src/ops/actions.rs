@@ -8,6 +8,7 @@ use axum::{Form, Json};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::Cookie;
 use configinator::ActionTrigger;
+use flexbuffers::BuilderOptions;
 use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
@@ -16,16 +17,59 @@ use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    if let Some(idx) = body.get(0) {
-        if let Some(action) = state.actions.get(*idx as usize) {
-            if let Ok(res) = action.invoke(
-                if body.len() > 1 { &body[1..] } else { &[] },
-                &state.actions,
-            ) {
+    if let Ok(root) = flexbuffers::Reader::get_root(&body[..]) {
+        let payload = root.as_vector();
+
+        let idx = payload.idx(0).as_u8();
+
+        if let Some(action) = state.actions.get(idx as usize) {
+            let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
+            let mut payload_vec = builder.start_vector();
+
+            action
+                .config
+                .accepts
+                .copy_to(payload.idx(1), &mut payload_vec);
+
+            if let Some(_check) = &action.config.protected {
+                let token = payload
+                    .idx(2)
+                    .as_vector()
+                    .iter()
+                    .map(|v| v.as_u8())
+                    .collect::<Vec<u8>>();
+                match state.auth.verify_access_token(&token) {
+                    Ok(real_claims) => {
+                        if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
+                            let mut claims_vec = payload_vec.start_vector();
+
+                            for field in &state.auth.config.access_token.claims {
+                                // todo: use the check to validate any claims
+
+                                field.kind.copy_to(
+                                    claims_root.as_vector().idx(field.idx as usize),
+                                    &mut claims_vec,
+                                );
+                            }
+
+                            claims_vec.end_vector();
+                        }
+                    }
+                    Err(err) => {
+                        println!("{err}");
+                        return (StatusCode::UNAUTHORIZED, Bytes::new());
+                    }
+                }
+            }
+
+            payload_vec.end_vector();
+
+            if let Ok(res) = action.invoke(builder.view(), &state.actions) {
                 return (StatusCode::OK, res);
             }
         }
     }
+
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
@@ -40,7 +84,7 @@ pub async fn form(
 
     if let Some(idx) = state.action_route_map.get(path.as_str()) {
         if let Some(action) = state.actions.get(*idx) {
-            let mut builder = flexbuffers::Builder::default();
+            let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
             let mut payload_vec = builder.start_vector();
 
             if let Err(err) =
@@ -52,7 +96,7 @@ pub async fn form(
 
             let mut jar = jar;
 
-            if let Some(check) = &action.config.protected {
+            if let Some(_check) = &action.config.protected {
                 let token = if let Some(token) = jar.get("access_token") {
                     if let Ok(token) = b64.decode(token.value()) {
                         token
@@ -112,7 +156,7 @@ pub async fn form(
 
             match action.invoke(builder.view(), &state.actions) {
                 Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
-                    Ok(root) => {
+                    Ok(_root) => {
                         // todo: this redirect value should be a `form_redirect` field
                         // todo: on the Action struct that gets setup on
                         // todo: new() and not done at runtime.
@@ -151,7 +195,7 @@ pub async fn rest(
 
     if let Some(idx) = state.action_route_map.get(path.as_str()) {
         if let Some(action) = state.actions.get(*idx) {
-            let mut builder = flexbuffers::Builder::default();
+            let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
             let mut payload_vec = builder.start_vector();
 
             if let Err(err) =
@@ -161,7 +205,7 @@ pub async fn rest(
                 return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());
             }
 
-            if let Some(check) = &action.config.protected {
+            if let Some(_check) = &action.config.protected {
                 if let Some(val) = headers.get("authorization") {
                     if let Ok(str_val) = val.to_str() {
                         if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {

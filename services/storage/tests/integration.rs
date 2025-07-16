@@ -177,7 +177,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let mut user_uuids = vec![];
 
     for username in vec!["first_user", "second_user", "third_user"] {
-        let mut user_buffer = flexbuffers::Builder::default();
+        let mut user_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut user_buffer_vec = user_buffer.start_vector();
 
         user_buffer_vec.push(username);
@@ -197,7 +197,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let mut chat_uuids = vec![];
 
     for chat in vec!["chat_1", "chat_2", "chat_3", "chat_4"] {
-        let mut chat_buffer = flexbuffers::Builder::default();
+        let mut chat_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut chat_buffer_vec = chat_buffer.start_vector();
 
         chat_buffer_vec.push(chat);
@@ -249,7 +249,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             };
 
             for chat_uuid in curr_chat_uuids {
-                let mut message_buffer = flexbuffers::Builder::default();
+                let mut message_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut message_buffer_vec = message_buffer.start_vector();
 
                 message_buffer_vec.push(message);

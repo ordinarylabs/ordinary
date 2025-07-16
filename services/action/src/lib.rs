@@ -313,7 +313,7 @@ impl Action {
                             let username = root.as_vector().idx(0).as_str().as_bytes();
                             let src_claims = root.as_vector().idx(1).as_vector();
 
-                            let mut builder = flexbuffers::Builder::default();
+                            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut claims_builder = builder.start_vector();
 
                             for claim in &auth.config.access_token.claims {
@@ -420,7 +420,7 @@ impl Action {
                                     if let ActionAccessModelOps::Insert = op {
                                         let payload = root.as_vector().idx(1).as_vector();
 
-                                        let mut builder = flexbuffers::Builder::default();
+                                        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                                         let mut item = builder.start_vector();
 
                                         for field in fields {
@@ -488,7 +488,7 @@ impl Action {
 
                                         let payload = root.as_vector().idx(2).as_vector();
 
-                                        let mut builder = flexbuffers::Builder::default();
+                                        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                                         let mut item = builder.start_vector();
 
                                         for field in fields {
@@ -758,7 +758,7 @@ impl Action {
                                 if let Some(integration) = integrations.get(idx as usize) {
                                     let payload = root.as_vector().idx(1);
 
-                                    let mut builder = flexbuffers::Builder::default();
+                                    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                                     let mut item = builder.start_vector();
 
                                     send_kind.copy_to(payload, &mut item);

@@ -469,7 +469,7 @@ impl Auth {
 
     pub fn set_token_claims(&self, username: &[u8], claims: &[u8]) -> Result<(), Box<dyn Error>> {
         let claims_root = flexbuffers::Reader::get_root(claims)?;
-        let mut claims_builder = flexbuffers::Builder::default();
+        let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut dest = claims_builder.start_vector();
 
         for claim in &self.config.access_token.claims {

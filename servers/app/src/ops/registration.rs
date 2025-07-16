@@ -26,7 +26,8 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
     match state.auth.registration_finish(body) {
         Ok((v, username_bytes)) => {
             if let Ok(username) = std::str::from_utf8(&username_bytes) {
-                let mut builder = flexbuffers::Builder::default();
+                let mut builder =
+                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut vec_builder = builder.start_vector();
                 vec_builder.push(username);
 
@@ -101,7 +102,8 @@ pub async fn form(
                 Ok((private_key, req)) => match state.auth.registration_finish(req) {
                     Ok((res, username_bytes)) => {
                         if let Ok(username) = std::str::from_utf8(&username_bytes) {
-                            let mut builder = flexbuffers::Builder::default();
+                            let mut builder =
+                                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut vec_builder = builder.start_vector();
                             vec_builder.push(username);
 
@@ -205,7 +207,9 @@ pub async fn hash_only(
                     Ok((private_key, req)) => match state.auth.registration_finish(req) {
                         Ok((res, username_bytes)) => {
                             if let Ok(username) = std::str::from_utf8(&username_bytes) {
-                                let mut builder = flexbuffers::Builder::default();
+                                let mut builder = flexbuffers::Builder::new(
+                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                );
                                 let mut vec_builder = builder.start_vector();
                                 vec_builder.push(username);
 

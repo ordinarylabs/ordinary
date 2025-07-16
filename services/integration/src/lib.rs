@@ -21,7 +21,8 @@ impl Integration {
 
                 let res = self.rest(method, headers, json.to_string())?;
 
-                let mut builder = flexbuffers::Builder::default();
+                let mut builder =
+                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut builder_vec = builder.start_vector();
 
                 json_to_flexbuffer_vec(&self.config.recv, &res, &mut builder_vec)?;
