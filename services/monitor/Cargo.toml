@@ -14,7 +14,7 @@ categories = []
 
 [dependencies]
 bytes.workspace = true
-flexbuffers = "25.2.10"
+flexbuffers.workspace = true
 saferlmdb.workspace = true
 serde.workspace = true
 uuid.workspace = true

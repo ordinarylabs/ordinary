@@ -15,7 +15,7 @@ categories = []
 [dependencies]
 bytes = { workspace = true }
 cbwaw = { workspace = true }
-flexbuffers = "25.2.10"
+flexbuffers.workspace = true
 heck.workspace = true
 notatype.workspace = true
 parking_lot = { workspace = true }
