@@ -5,8 +5,6 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
-
 #[axum::debug_handler]
 pub async fn access_get(
     State(state): State<Arc<crate::AppState>>,

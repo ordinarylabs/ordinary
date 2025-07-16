@@ -1,4 +1,4 @@
-use cbwaw::{Auth, AuthClient, OsRng};
+use cbwaw::{Auth, AuthClient};
 use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
@@ -109,7 +109,7 @@ impl Admin {
     pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let state = Arc::new(server::ServerState {
             auth: self.auth.clone(),
-            monitor: Arc::new(Monitor::new(MonitorConfig {}, self.env.clone())?),
+            _monitor: Arc::new(Monitor::new(MonitorConfig {}, self.env.clone())?),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
         });
 

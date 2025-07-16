@@ -10,7 +10,7 @@ use serde::Serialize;
 // todo: https://docs.rs/openidconnect/latest/openidconnect/#openid-connect-provider-server-interface
 
 #[axum::debug_handler]
-pub async fn configuration(State(state): State<Arc<crate::AppState>>) -> impl IntoResponse {
+pub async fn configuration(State(_state): State<Arc<crate::AppState>>) -> impl IntoResponse {
     (StatusCode::OK, ())
 }
 
@@ -45,6 +45,6 @@ pub async fn jwks(State(state): State<Arc<crate::AppState>>) -> impl IntoRespons
 }
 
 #[axum::debug_handler]
-pub async fn oauth_authorization(State(state): State<Arc<crate::AppState>>) -> impl IntoResponse {
+pub async fn oauth_authorization(State(_state): State<Arc<crate::AppState>>) -> impl IntoResponse {
     (StatusCode::OK, ())
 }

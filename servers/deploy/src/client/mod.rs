@@ -1,4 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use cbwaw::token::check_exp;
 use configinator::AppConfig;
 use std::fs::DirEntry;
 use std::path::PathBuf;
@@ -71,9 +72,17 @@ impl AdminClient {
         let access_token = std::fs::read(format!("./.ordinary/clients/{}/access_token", domain));
 
         if if let Ok(access_token) = &access_token {
-            // todo: check if access token is expired
-            println!("access token expired; refetching...");
-            true
+            if access_token.len() < 4 {
+                println!("access token doesn't have expiration; fetching...");
+                true
+            } else {
+                if check_exp(&access_token)? == false {
+                    println!("access token expired; refetching...");
+                    true
+                } else {
+                    false
+                }
+            }
         } else {
             println!("access token not present; fetching...");
             true
@@ -339,8 +348,7 @@ impl AdminClient {
 
             let client = reqwest::Client::new();
 
-            // todo: this should be based on an idx property
-            for (i, template) in templates.iter().enumerate() {
+            for template in templates {
                 if template.name == template_name {
                     let bin_path = Path::new(proj_path)
                         .join(".ordinary/gen/server")
@@ -351,10 +359,13 @@ impl AdminClient {
 
                     println!(
                         "uploading template '{}' to {} with idx {}...",
-                        template.name, config.domain, i
+                        template.name, config.domain, template.idx
                     );
                     client
-                        .put(format!("{domain}/template_upload/{}/{}", config.domain, i))
+                        .put(format!(
+                            "{domain}/template_upload/{}/{}",
+                            config.domain, template.idx
+                        ))
                         .body(template_bytes)
                         .header("authorization", b64.encode(&access_token))
                         .send()
@@ -388,8 +399,7 @@ impl AdminClient {
 
             let client = reqwest::Client::new();
 
-            // todo: this should be based on an idx property
-            for (i, template) in templates.iter().enumerate() {
+            for template in templates {
                 let bin_path = Path::new(proj_path)
                     .join(".ordinary/gen/server")
                     .join(&template.name)
@@ -399,10 +409,13 @@ impl AdminClient {
 
                 println!(
                     "uploading template '{}' to {} with idx {}...",
-                    template.name, config.domain, i
+                    template.name, config.domain, template.idx
                 );
                 client
-                    .put(format!("{domain}/template_upload/{}/{}", config.domain, i,))
+                    .put(format!(
+                        "{domain}/template_upload/{}/{}",
+                        config.domain, template.idx
+                    ))
                     .body(template_bytes)
                     .header("authorization", b64.encode(&access_token))
                     .send()
@@ -437,8 +450,7 @@ impl AdminClient {
 
             let client = reqwest::Client::new();
 
-            // todo: this should be based on an idx property
-            for (i, action) in actions.iter().enumerate() {
+            for action in actions {
                 if action.name == action_name {
                     let bin_path = Path::new(proj_path)
                         .join(&action.dir_path)
@@ -450,11 +462,14 @@ impl AdminClient {
 
                     println!(
                         "installing action '{}' to {} with idx {}...",
-                        action.name, config.domain, i
+                        action.name, config.domain, action.idx
                     );
 
                     client
-                        .put(format!("{domain}/action_install/{}/{}", config.domain, i,))
+                        .put(format!(
+                            "{domain}/action_install/{}/{}",
+                            config.domain, action.idx
+                        ))
                         .body(action_bytes)
                         .header("authorization", b64.encode(&access_token))
                         .send()
@@ -489,8 +504,7 @@ impl AdminClient {
 
             let client = reqwest::Client::new();
 
-            // todo: this should be based on an idx property
-            for (i, action) in actions.iter().enumerate() {
+            for action in actions {
                 let bin_path = Path::new(proj_path)
                     .join(&action.dir_path)
                     .join("target/wasm32-wasip1/release/action.wasm");
@@ -499,10 +513,13 @@ impl AdminClient {
 
                 println!(
                     "installing action '{}' to {} with idx {}...",
-                    action.name, config.domain, i
+                    action.name, config.domain, action.idx
                 );
                 client
-                    .put(format!("{domain}/action_install/{}/{}", config.domain, i))
+                    .put(format!(
+                        "{domain}/action_install/{}/{}",
+                        config.domain, action.idx
+                    ))
                     .body(action_bytes)
                     .header("authorization", b64.encode(&access_token))
                     .send()

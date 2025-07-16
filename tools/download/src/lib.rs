@@ -75,7 +75,10 @@ pub async fn download(
                     for ref_field in content_ref.fields {
                         if let Some(binding) = ref_field.bind {
                             match binding {
-                                TemplateRefFieldBind::Segment { name, expression } => {
+                                TemplateRefFieldBind::Segment {
+                                    name,
+                                    expression: _,
+                                } => {
                                     has_bindings = true;
 
                                     if let Some(vals) = indexed_vals.get(&content_ref.name) {
@@ -94,7 +97,7 @@ pub async fn download(
                                 }
                                 TemplateRefFieldBind::Token {
                                     field: _,
-                                    expression,
+                                    expression: _,
                                 } => {
                                     println!(
                                         "cannot generate for templates whose content binds to token fields"

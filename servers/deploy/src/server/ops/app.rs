@@ -94,7 +94,7 @@ pub async fn migrate(
 
     let apps = state.apps.lock();
 
-    if let Some((port, _, app)) = apps.get(&domain) {
+    if let Some((_port, _, _app)) = apps.get(&domain) {
         // todo: update the app config
     }
 
@@ -103,32 +103,32 @@ pub async fn migrate(
 
 #[axum::debug_handler]
 pub async fn list(
-    State(state): State<Arc<crate::server::ServerState>>,
-    body: Bytes,
+    State(_state): State<Arc<crate::server::ServerState>>,
+    _body: Bytes,
 ) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
 pub async fn bridge(
-    State(state): State<Arc<crate::server::ServerState>>,
-    body: Bytes,
+    State(_state): State<Arc<crate::server::ServerState>>,
+    _body: Bytes,
 ) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
 pub async fn kill(
-    State(state): State<Arc<crate::server::ServerState>>,
-    body: Bytes,
+    State(_state): State<Arc<crate::server::ServerState>>,
+    _body: Bytes,
 ) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
 #[axum::debug_handler]
 pub async fn erase(
-    State(state): State<Arc<crate::server::ServerState>>,
-    body: Bytes,
+    State(_state): State<Arc<crate::server::ServerState>>,
+    _body: Bytes,
 ) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }

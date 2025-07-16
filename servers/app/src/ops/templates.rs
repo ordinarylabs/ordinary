@@ -21,7 +21,7 @@ pub async fn render(
 
     if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
         if let Some(template) = state.templates.get(*idx) {
-            if let Some(check) = &template.config.protected {
+            if let Some(_check) = &template.config.protected {
                 // todo: check cookies
             }
 
@@ -65,7 +65,7 @@ pub async fn query(
     // !! and join them after the query.
 
     if let Some(template) = state.templates.get(idx as usize) {
-        if let Some(check) = &template.config.protected {
+        if let Some(_check) = &template.config.protected {
             if let Some(val) = req.headers().get("authorization") {
                 if let Ok(str_val) = val.to_str() {
                     if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {

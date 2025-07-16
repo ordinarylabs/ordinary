@@ -49,8 +49,8 @@ pub async fn access_get(
 
 #[axum::debug_handler]
 pub async fn logout(
-    State(state): State<Arc<super::super::ServerState>>,
-    body: Bytes,
+    State(_state): State<Arc<super::super::ServerState>>,
+    _body: Bytes,
 ) -> impl IntoResponse {
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }

@@ -33,7 +33,7 @@ const PUBLIC_ASSETS_LOGO_PNG: &'static [u8] = include_bytes!(concat!(
 
 pub struct ServerState {
     pub auth: Arc<Auth>,
-    pub monitor: Arc<Monitor>,
+    pub _monitor: Arc<Monitor>,
     pub apps: Arc<Mutex<BTreeMap<String, (u16, JoinHandle<()>, Arc<App>)>>>,
 }
 
@@ -98,6 +98,7 @@ pub async fn server(
         .route("/config_put", put(ops::config::put))
         // app ops
         .route("/app_deploy", put(ops::app::deploy))
+        .route("/app_migrate", put(ops::app::migrate))
         .route("/app_list", put(ops::app::list))
         .route("/app_bridge", put(ops::app::bridge))
         .route("/app_kill", put(ops::app::kill))

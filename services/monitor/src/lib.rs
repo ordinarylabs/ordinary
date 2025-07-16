@@ -15,7 +15,7 @@ use uuid::Uuid;
 pub struct MonitorConfig {}
 
 pub struct Monitor {
-    config: MonitorConfig,
+    _config: MonitorConfig,
 
     env: Arc<Environment>,
     span_db: Arc<Database<'static>>,
@@ -33,7 +33,7 @@ impl Monitor {
         )?);
 
         Ok(Monitor {
-            config,
+            _config: config,
 
             env,
             span_db,
@@ -62,7 +62,7 @@ impl Monitor {
         loc: u8,
         idx: u8,
         lvl: u8,
-        msg: &str,
+        msg: &[u8],
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_span = builder.start_vector();
@@ -77,7 +77,7 @@ impl Monitor {
         event.put_u8(idx);
         event.put_u8(lvl);
         event.put_u64(timestamp as u64);
-        event.put(msg.as_bytes());
+        event.put(msg);
 
         builder_span.push(&event[..]);
 

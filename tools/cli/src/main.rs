@@ -256,21 +256,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             AdminClient::login(domain, username, password, mfa_code).await?;
         }
-        Commands::Logout { domain } => {}
+        Commands::Logout { domain: _ } => {}
 
-        Commands::User { domain, command } => match command {
+        Commands::User { domain: _, command } => match command {
             UserSubcommands::List => {}
-            UserSubcommands::Create { username, password } => {}
-            UserSubcommands::Add { username, app } => {}
+            UserSubcommands::Create {
+                username: _,
+                password: _,
+            } => {}
+            UserSubcommands::Add {
+                username: _,
+                app: _,
+            } => {}
             UserSubcommands::Assign {
-                app,
-                username,
-                permission,
+                app: _,
+                username: _,
+                permission: _,
             } => {}
             UserSubcommands::Remove {
-                app,
-                username,
-                permission,
+                app: _,
+                username: _,
+                permission: _,
             } => {}
         },
 
@@ -278,19 +284,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let port = AdminClient::deploy(domain, app).await?;
             println!("running on port: {port}");
         }
-        Commands::Migrate { domain, app } => {}
-        Commands::List { domain } => {}
+        Commands::Migrate { domain: _, app: _ } => {}
+        Commands::List { domain: _ } => {}
         Commands::Bridge {
-            domain,
+            domain: _,
             app,
             remote,
         } => {
             println!("bridge {app} to {remote}");
         }
-        Commands::Kill { domain, app } => {
+        Commands::Kill { domain: _, app } => {
             println!("kill {app}");
         }
-        Commands::Erase { domain, app } => {
+        Commands::Erase { domain: _, app } => {
             println!("erase {app}");
         }
         Commands::Install {
