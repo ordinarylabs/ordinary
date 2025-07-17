@@ -1,5 +1,11 @@
 function main(params, claims) {
-    console.log("params: ", params, ", claims: ", claims);
+    console.log("params: ", JSON.stringify(params), ", claims: ", JSON.stringify(claims));
 
-    return new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    const uuid = Ordinary.insertComment({
+        reference: params.post_uuid,
+        body: params.body,
+        author: claims.user
+    });
+
+    return uuid;
 }

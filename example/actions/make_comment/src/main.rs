@@ -1,6 +1,6 @@
 use ordinary::{
-    Claims, Comment, Params, SendPost, get_post_object, insert_comment, placeholder_post, recv_in,
-    send_out,
+    get_post_object, insert_comment, placeholder_post, recv_in, send_out, Claims, Comment, Params,
+    SendPost,
 };
 use std::error::Error;
 

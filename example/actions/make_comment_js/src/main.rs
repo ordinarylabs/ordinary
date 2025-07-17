@@ -3,8 +3,8 @@ use ordinary::{
     send_out,
 };
 
-use rquickjs::{Array, ArrayBuffer, Context, Ctx, Function, Result, Runtime, Value};
-use serde::Serializer;
+use rquickjs::{Context, Ctx, Function, Result, Runtime, Value};
+use serde::{Deserialize, Serializer};
 
 const JS: &'static str = concat!(
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/index.js")),
@@ -40,14 +40,13 @@ globalThis.console = {
             "__insertComment",
             Function::new(ctx.clone(), |ctx: Ctx, val: Value| -> Result<()> {
                 let mut d = rquickjs_serde::Deserializer::from(val);
-                let comment: Comment = serde::Deserialize::deserialize(&mut d)
-                    .expect("failed to deserialize comment.");
+                let comment = Comment::deserialize(&mut d).expect("failed to deserialize comment");
 
                 if let Ok(uuid) = insert_comment(comment) {
                     let mut s = rquickjs_serde::Serializer::from_context(ctx.clone())
-                        .expect("failed to create serializer.");
+                        .expect("failed to create serializer");
                     s.serialize_bytes(&uuid[..])
-                        .expect("failed to serialize bytes.");
+                        .expect("failed to serialize bytes");
 
                     let global = ctx.globals();
 
@@ -61,7 +60,7 @@ globalThis.console = {
 
         ctx.eval::<(), _>(
             r#"
-globalThis.ordinary = {
+globalThis.Ordinary = {
   insertComment(comment) {
     globalThis.__insertComment(comment);
     return globalThis.__insertCommentResult;
