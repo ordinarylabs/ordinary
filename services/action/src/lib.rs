@@ -260,8 +260,7 @@ impl Action {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
-        // todo: remove `inherit_stdio`
-        let wasi = WasiCtxBuilder::new().inherit_stdio().build();
+        let wasi = WasiCtxBuilder::new().build();
 
         let mut store = Store::new(&self.engine, wasi);
 
@@ -301,6 +300,33 @@ impl Action {
             },
         )?;
 
+        let name = self.config.name.clone();
+
+        linker.func_wrap(
+            "env",
+            "host_trace",
+            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
+                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                        let level = root.as_vector().idx(0).as_u8();
+                        let content = root.as_vector().idx(1).as_str();
+
+                        match level {
+                            0 => tracing::debug!(action = name, "{}", content),
+                            1 => tracing::info!(action = name, "{}", content),
+                            2 => tracing::warn!(action = name, "{}", content),
+                            3 => tracing::error!(action = name, "{}", content),
+                            _ => (),
+                        }
+
+                        return 1;
+                    }
+                }
+
+                0
+            },
+        )?;
+
         if self.can_auth_set_token_fields {
             let auth = self.auth.clone();
 
@@ -313,7 +339,8 @@ impl Action {
                             let username = root.as_vector().idx(0).as_str().as_bytes();
                             let src_claims = root.as_vector().idx(1).as_vector();
 
-                            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                            let mut builder =
+                                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut claims_builder = builder.start_vector();
 
                             for claim in &auth.config.access_token.claims {
@@ -327,7 +354,7 @@ impl Action {
 
                             match auth.set_token_claims(username, builder.view()) {
                                 Ok(_) => return 1,
-                                Err(err) => println!("{err}"),
+                                Err(err) => tracing::error!("{err}"),
                             }
                         }
                     }
@@ -420,7 +447,9 @@ impl Action {
                                     if let ActionAccessModelOps::Insert = op {
                                         let payload = root.as_vector().idx(1).as_vector();
 
-                                        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                                        let mut builder = flexbuffers::Builder::new(
+                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                        );
                                         let mut item = builder.start_vector();
 
                                         for field in fields {
@@ -440,7 +469,7 @@ impl Action {
                                                 }
                                             }
                                             Err(err) => {
-                                                println!("{err}");
+                                                tracing::error!("{err}");
                                                 return 0;
                                             }
                                         }
@@ -488,7 +517,9 @@ impl Action {
 
                                         let payload = root.as_vector().idx(2).as_vector();
 
-                                        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                                        let mut builder = flexbuffers::Builder::new(
+                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                        );
                                         let mut item = builder.start_vector();
 
                                         for field in fields {
@@ -505,7 +536,7 @@ impl Action {
                                                 return 1;
                                             }
                                             Err(err) => {
-                                                println!("{err}");
+                                                tracing::error!("{err}");
                                                 return 0;
                                             }
                                         }
@@ -556,7 +587,7 @@ impl Action {
                                                 return 1;
                                             }
                                             Err(err) => {
-                                                println!("{err}");
+                                                tracing::error!("{err}");
                                                 return 0;
                                             }
                                         }
@@ -609,7 +640,7 @@ impl Action {
                                                 }
                                             }
                                             Err(err) => {
-                                                println!("{err}");
+                                                tracing::error!("{err}");
                                                 return 0;
                                             }
                                         }
@@ -666,7 +697,7 @@ impl Action {
                                                 }
                                             }
                                             Err(err) => {
-                                                println!("{err}");
+                                                tracing::error!("{err}");
                                                 return 0;
                                             }
                                         }
@@ -727,7 +758,7 @@ impl Action {
                                                 }
                                             }
                                             Err(err) => {
-                                                println!("{err}");
+                                                tracing::error!("{err}");
                                                 return 0;
                                             }
                                         }
@@ -758,7 +789,9 @@ impl Action {
                                 if let Some(integration) = integrations.get(idx as usize) {
                                     let payload = root.as_vector().idx(1);
 
-                                    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                                    let mut builder = flexbuffers::Builder::new(
+                                        flexbuffers::BuilderOptions::SHARE_NONE,
+                                    );
                                     let mut item = builder.start_vector();
 
                                     send_kind.copy_to(payload, &mut item);
@@ -771,10 +804,10 @@ impl Action {
                                         }
                                     }
                                 } else {
-                                    println!("no integration at index {}", idx);
+                                    tracing::error!("no integration at index {}", idx);
                                 }
                             } else {
-                                println!("attempted to access integration not in perms.");
+                                tracing::error!("attempted to access integration not in perms.");
                             }
                         }
                     }
@@ -802,10 +835,10 @@ impl Action {
                                         }
                                     }
                                 } else {
-                                    println!("action does not exist at index {}", &idx);
+                                    tracing::error!("action does not exist at index {}", &idx);
                                 }
                             } else {
-                                println!("attempted to access action not in perms");
+                                tracing::error!("attempted to access action not in perms");
                             }
                         }
                     }

@@ -14,7 +14,7 @@ pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
     match state.auth.registration_start(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
-            println!("{e}");
+            tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
@@ -38,7 +38,7 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
                 for action in &state.registration_actions {
                     if let Some(action) = state.actions.get(*action as usize) {
                         if let Err(err) = action.invoke(builder.view(), &state.actions) {
-                            println!("{err}");
+                            tracing::error!("{err}");
                         }
                     }
                 }
@@ -47,7 +47,7 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
             (StatusCode::OK, v)
         }
         Err(e) => {
-            println!("{e}");
+            tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
@@ -115,7 +115,7 @@ pub async fn form(
                                 if let Some(action) = state.actions.get(*action as usize) {
                                     if let Err(err) = action.invoke(builder.view(), &state.actions)
                                     {
-                                        println!("{err}");
+                                        tracing::error!("{err}");
                                     }
                                 }
                             }
@@ -145,10 +145,10 @@ pub async fn form(
                                                             res,
                                                         );
                                                     }
-                                                    Err(err) => println!("{err}"),
+                                                    Err(err) => tracing::error!("{err}"),
                                                 }
                                             }
-                                            Err(err) => println!("{err}"),
+                                            Err(err) => tracing::error!("{err}"),
                                         }
                                     }
                                 }
@@ -159,16 +159,16 @@ pub async fn form(
                                     Bytes::copy_from_slice(qr_code.as_bytes()),
                                 );
                             }
-                            Err(err) => println!("{err}"),
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
-                    Err(err) => println!("{err}"),
+                    Err(err) => tracing::error!("{err}"),
                 },
-                Err(err) => println!("{err}"),
+                Err(err) => tracing::error!("{err}"),
             },
-            Err(err) => println!("{err}"),
+            Err(err) => tracing::error!("{err}"),
         },
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     }
 
     (
@@ -222,7 +222,7 @@ pub async fn hash_only(
                                         if let Err(err) =
                                             action.invoke(builder.view(), &state.actions)
                                         {
-                                            println!("{err}");
+                                            tracing::error!("{err}");
                                         }
                                     }
                                 }
@@ -240,17 +240,17 @@ pub async fn hash_only(
                                             qr_code,
                                         );
                                     }
-                                    Err(err) => println!("{err}"),
+                                    Err(err) => tracing::error!("{err}"),
                                 }
                             }
                         }
-                        Err(err) => println!("{err}"),
+                        Err(err) => tracing::error!("{err}"),
                     },
-                    Err(err) => println!("{err}"),
+                    Err(err) => tracing::error!("{err}"),
                 },
-                Err(err) => println!("{err}"),
+                Err(err) => tracing::error!("{err}"),
             },
-            Err(err) => println!("{err}"),
+            Err(err) => tracing::error!("{err}"),
         }
     }
 

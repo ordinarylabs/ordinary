@@ -30,3 +30,6 @@ clap = { version = "4.5.35", features = ["derive"] }
 qrcodegen = "1.8.0"
 cbwaw.workspace = true
 ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
+
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

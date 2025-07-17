@@ -335,10 +335,19 @@ fn fields_to_struct_lifetime(
                         nested_structs.push(double_nest);
                     }
 
-                    struct_def =
-                        format!("{}  pub {}: {}<'a>,\n", struct_def, field.name, nested_name)
+                    struct_def = format!(
+                        "{}  #[serde(borrow)]\n    pub {}: {}<'a>,\n",
+                        struct_def, field.name, nested_name
+                    )
                 } else {
-                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
+                    if type_name.contains("&'a") {
+                        struct_def = format!(
+                            "{}  #[serde(borrow)]\n  pub {}: {},\n",
+                            struct_def, field.name, type_name
+                        )
+                    } else {
+                        struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
+                    }
                 }
             }
         }
@@ -374,6 +383,8 @@ pub fn generate_action_bindings(
         r#"unsafe extern "C" {{
     fn host_get_input() -> i64;
     fn host_set_output(ptr: i32, len: i32) -> i32;
+
+    fn host_trace(ptr: i32, len: i32) -> i32;
 "#
     );
 
@@ -559,7 +570,6 @@ pub fn generate_action_bindings(
 
     let mut output = builder.view().to_vec();
 
-
     let output_len = output.len();
     let output_ptr = output.as_mut_ptr();
 
@@ -573,6 +583,34 @@ pub fn generate_action_bindings(
     }}
 }}"#,
         returns_name, returns_builder
+    );
+
+    block_defs.push(block);
+
+    let block = format!(
+        r#"pub fn trace(level: u8, val: &str) -> Result<(), Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut log = builder.start_vector();
+
+    log.push(level);
+    log.push(val);
+
+    log.end_vector();
+
+    let mut output = builder.view().to_vec();
+
+    let output_len = output.len();
+    let output_ptr = output.as_mut_ptr();
+
+    std::mem::forget(output);
+    let res = unsafe {{ host_trace(output_ptr as i32, output_len as i32) }};
+
+    if res == 1 {{
+        Ok(())
+    }} else {{
+        Err("failed to write trace".into())
+    }}
+}}"#,
     );
 
     block_defs.push(block);

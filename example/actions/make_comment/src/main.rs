@@ -7,13 +7,13 @@ use std::error::Error;
 fn main() -> Result<(), Box<dyn Error>> {
     let (Params { post_uuid, body }, Claims { user, role: _ }) = recv_in()?;
 
-    // let res = placeholder_post(SendPost {
-    //     title: "asdf",
-    //     body: "asdfasdfasdfasdf",
-    //     userId: 2,
-    // })?;
+    let res = placeholder_post(SendPost {
+        title: "asdf",
+        body: "asdfasdfasdfasdf",
+        userId: 2,
+    })?;
 
-    // println!("inside: {:?}", res);
+    ordinary::trace(1, &format!("inside: {:?}", res));
 
     if let Ok(post) = get_post_object(8, &post_uuid) {
         if post.uuid == post_uuid {

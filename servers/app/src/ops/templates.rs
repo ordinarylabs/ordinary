@@ -27,11 +27,11 @@ pub async fn render(
 
             match template.render(req.uri().path().into(), params.clone(), None, None) {
                 Ok((mime, res)) => return (StatusCode::OK, [(CONTENT_TYPE, mime)], res),
-                Err(err) => println!("{err}"),
+                Err(err) => tracing::error!("{err}"),
             }
         }
     } else {
-        println!("no template for route '{:?}'", matched_path);
+        tracing::warn!("no template for route '{:?}'", matched_path);
     }
 
     if let Some(idx) = state.error_template_idx {
@@ -43,7 +43,7 @@ pub async fn render(
                 None,
             ) {
                 Ok((mime, res)) => return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res),
-                Err(err) => println!("{err}"),
+                Err(err) => tracing::error!("{err}"),
             }
         }
     }
@@ -82,7 +82,7 @@ pub async fn query(
                                     }
                                 }
                                 Err(err) => {
-                                    println!("{err}");
+                                    tracing::error!("{err}");
                                     return (
                                         StatusCode::UNAUTHORIZED,
                                         Bytes::copy_from_slice(b"unauthorized"),
@@ -103,11 +103,11 @@ pub async fn query(
         match template.query(path, params, None, None) {
             Ok(res) => return (StatusCode::OK, res),
             Err(err) => {
-                println!("{err}")
+                tracing::error!("{err}")
             }
         }
     } else {
-        println!("no template for index '{idx}'");
+        tracing::warn!("no template for index '{idx}'");
     }
     (StatusCode::NOT_FOUND, Bytes::copy_from_slice(b"not found"))
 }

@@ -17,7 +17,7 @@ pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
     match state.auth.login_start(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
-            println!("{e}");
+            tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
@@ -28,7 +28,7 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
     match state.auth.login_finish(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
-            println!("{e}");
+            tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }
@@ -95,16 +95,16 @@ pub async fn form(
                                     Redirect::to("/"),
                                 ));
                             }
-                            Err(err) => println!("{err}"),
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
-                    Err(err) => println!("{err}"),
+                    Err(err) => tracing::error!("{err}"),
                 },
-                Err(err) => println!("{err}"),
+                Err(err) => tracing::error!("{err}"),
             },
-            Err(err) => println!("{err}"),
+            Err(err) => tracing::error!("{err}"),
         },
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     }
 
     Err(StatusCode::INTERNAL_SERVER_ERROR)
@@ -139,15 +139,15 @@ pub async fn hash_only(
                                 Ok(token) => {
                                     return (StatusCode::OK, token);
                                 }
-                                Err(err) => println!("{err}"),
+                                Err(err) => tracing::error!("{err}"),
                             },
-                            Err(err) => println!("{err}"),
+                            Err(err) => tracing::error!("{err}"),
                         },
-                        Err(err) => println!("{err}"),
+                        Err(err) => tracing::error!("{err}"),
                     },
-                    Err(err) => println!("{err}"),
+                    Err(err) => tracing::error!("{err}"),
                 },
-                Err(err) => println!("{err}"),
+                Err(err) => tracing::error!("{err}"),
             }
         }
     }

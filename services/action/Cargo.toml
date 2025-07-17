@@ -29,3 +29,4 @@ notatype.workspace = true
 configinator.workspace = true
 flexbuffers.workspace = true
 cbwaw.workspace = true
+tracing = "0.1.41"

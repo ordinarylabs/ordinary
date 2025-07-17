@@ -30,6 +30,8 @@ use stewball::saferlmdb::{self, EnvBuilder};
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
+use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
+use tracing::Level;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
@@ -113,7 +115,7 @@ impl App {
 
             for (i, config) in integration_configs.iter().enumerate() {
                 if i != config.idx as usize {
-                    println!("gap in action indexes");
+                    tracing::error!("gap in action indexes");
                 }
 
                 if let Ok(integration) = Integration::new(config.clone()) {
@@ -151,7 +153,7 @@ impl App {
 
             for (i, action_config) in action_configs.iter().enumerate() {
                 if i != action_config.idx as usize {
-                    println!("gap in action indexes");
+                    tracing::error!("gap in action indexes");
                 }
 
                 for trigger in &action_config.triggered_by {
@@ -176,7 +178,7 @@ impl App {
                 let src = match storage.get_artifact(action_config.idx, ArtifactKind::Action) {
                     Ok(val) => Some(val),
                     Err(err) => {
-                        println!("{err}");
+                        tracing::error!("{err}");
                         None
                     }
                 };
@@ -205,7 +207,7 @@ impl App {
 
             for (i, template_config) in template_configs.iter().enumerate() {
                 if i != template_config.idx as usize {
-                    println!("gap in template indexes");
+                    tracing::error!("gap in template indexes");
                 }
 
                 template_route_map
@@ -214,7 +216,7 @@ impl App {
                 let src = match storage.get_artifact(template_config.idx, ArtifactKind::Template) {
                     Ok(val) => Some(val),
                     Err(err) => {
-                        println!("template '{}' not stored - {err}", template_config.name);
+                        tracing::warn!("template '{}' not stored - {err}", template_config.name);
                         None
                     }
                 };
@@ -245,7 +247,7 @@ impl App {
 
                         templates.push(template);
                     }
-                    Err(err) => println!("{err}"),
+                    Err(err) => tracing::error!("{err}"),
                 }
             }
         }
@@ -459,7 +461,7 @@ impl App {
                             Ok((mime, res)) => {
                                 return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res);
                             }
-                            Err(err) => println!("{err}"),
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
                 }
@@ -471,10 +473,28 @@ impl App {
                 )
             });
 
-        let service = router.with_state(self.state.clone()).layer(
-            ServiceBuilder::new()
-                .layer(RequestDecompressionLayer::new())
-                .layer(CompressionLayer::new()),
+        let service = router
+            .with_state(self.state.clone())
+            .layer(
+                ServiceBuilder::new()
+                    .layer(RequestDecompressionLayer::new())
+                    .layer(CompressionLayer::new()),
+            )
+            .layer(
+                TraceLayer::new_for_http()
+                    .make_span_with(DefaultMakeSpan::new().include_headers(false))
+                    .on_request(DefaultOnRequest::new().level(Level::DEBUG))
+                    .on_response(
+                        DefaultOnResponse::new()
+                            .level(Level::INFO)
+                            .latency_unit(tower_http::LatencyUnit::Micros),
+                    ),
+            );
+
+        tracing::debug!(
+            "{} listening on {}",
+            self.config.domain,
+            listener.local_addr()?
         );
 
         // todo: add graceful shut down with a kill function

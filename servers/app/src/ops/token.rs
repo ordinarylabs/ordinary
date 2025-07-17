@@ -13,7 +13,7 @@ pub async fn access_get(
     match state.auth.access_get(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
-            println!("{e}");
+            tracing::warn!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     }

@@ -12,7 +12,7 @@ const JS: &'static str = concat!(
 );
 
 fn print(s: String) {
-    println!("{s}");
+    ordinary::trace(1, &s).unwrap();
 }
 
 fn main() -> Result<()> {
@@ -81,7 +81,7 @@ globalThis.Ordinary = {
         if let Ok(ret) = ctx.eval::<Value<'_>, _>(JS) {
             if let Ok(out) = rquickjs_serde::from_value::<[u8; 16]>(ret) {
                 if let Err(err) = send_out(out) {
-                    println!("{err}");
+                    ordinary::trace(3, &err.to_string()).unwrap();
                 }
             }
         }

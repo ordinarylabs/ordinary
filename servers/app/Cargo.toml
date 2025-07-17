@@ -35,11 +35,13 @@ axum-extra = { version = "0.10.1", features = ["cookie"] }
 
 tower = "0.5.2"
 tower-http = { version = "0.6.1", features = [
+    "trace",
     "compression-full",
     "decompression-full",
 ] }
 
-log = "0.4.22"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 tokio.workspace = true
 uuid = { version = "1.11.0", features = ["serde"] }

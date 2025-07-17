@@ -56,7 +56,7 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
                         }
                     }
                     Err(err) => {
-                        println!("{err}");
+                        tracing::error!("{err}");
                         return (StatusCode::UNAUTHORIZED, Bytes::new());
                     }
                 }
@@ -90,7 +90,7 @@ pub async fn form(
             if let Err(err) =
                 json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
             {
-                println!("{err}");
+                tracing::error!("{err}");
                 return Err(StatusCode::INTERNAL_SERVER_ERROR);
             }
 
@@ -146,7 +146,7 @@ pub async fn form(
                         }
                     }
                     Err(err) => {
-                        println!("{err}");
+                        tracing::error!("{err}");
                         return Err(StatusCode::UNAUTHORIZED);
                     }
                 }
@@ -172,10 +172,10 @@ pub async fn form(
                             }
                         }
                     }
-                    Err(err) => println!("{err}"),
+                    Err(err) => tracing::error!("{err}"),
                 },
                 Err(err) => {
-                    println!("{err}");
+                    tracing::error!("{err}");
                 }
             }
         }
@@ -201,7 +201,7 @@ pub async fn rest(
             if let Err(err) =
                 json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
             {
-                println!("{err}");
+                tracing::error!("{err}");
                 return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());
             }
 
@@ -230,7 +230,7 @@ pub async fn rest(
                                         }
                                     }
                                     Err(err) => {
-                                        println!("{err}");
+                                        tracing::error!("{err}");
                                         return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                                     }
                                 }
@@ -257,10 +257,10 @@ pub async fn rest(
 
                         return (StatusCode::OK, json_res.to_string());
                     }
-                    Err(err) => println!("{err}"),
+                    Err(err) => tracing::error!("{err}"),
                 },
                 Err(err) => {
-                    println!("{err}");
+                    tracing::error!("{err}");
                 }
             }
         }

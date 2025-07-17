@@ -2,6 +2,9 @@ use clap::{Parser, Subcommand};
 use godfather::{Admin, AdminClient};
 use qrcodegen::{QrCode, QrCodeEcc};
 
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
 mod cmd;
 
 #[derive(Parser)]
@@ -213,6 +216,18 @@ pub enum UserSubcommands {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                format!(
+                    "ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                )
+                .into()
+            }),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
     let cli = Cli::parse();
 
     match &cli.command {

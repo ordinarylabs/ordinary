@@ -14,7 +14,6 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let config_str = std::fs::read_to_string(path.join("./ordinary.json"))?;
 
     let config: AppConfig = serde_json::from_str(&config_str).unwrap();
-    let name = config.domain.clone();
 
     let app = Arc::new(App::new(
         config.clone(),
@@ -83,12 +82,6 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();
-
-    println!(
-        "{} running on port: {}",
-        name,
-        listener.local_addr().unwrap()
-    );
 
     app.start(listener).await?;
 
