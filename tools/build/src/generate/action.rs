@@ -13,6 +13,7 @@ const BINDINGS: &'static str = r#"
 /// generated
 
 use std::error::Error;
+use serde::{Serialize, Deserialize};
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
@@ -247,7 +248,7 @@ fn fields_to_struct(
     }
 
     struct_def = format!(
-        "#[derive(Debug)]
+        "#[derive(Debug, Serialize, Deserialize)]
 pub struct {} {{\n{}}}\n",
         name.to_pascal_case(),
         struct_def
@@ -348,7 +349,7 @@ fn fields_to_struct_lifetime(
     }
 
     struct_def = format!(
-        "#[derive(Debug)]
+        "#[derive(Debug, Serialize, Deserialize)]
 pub struct {}{} {{\n{}}}\n",
         name.to_pascal_case(),
         if needs_lifetime { "<'a>" } else { "" },

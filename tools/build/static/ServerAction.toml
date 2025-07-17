@@ -7,3 +7,4 @@ edition = "2024"
 
 [dependencies]
 flexbuffers = "25.2.10"
+serde = { version = "1", features = ["derive"] }

@@ -2,6 +2,8 @@
 
 A web server, deployment environment, load balancer, reverse proxy, auth provider, CMS, asset manager, content cache, relational database, ORM, edge runtime, and observability platform, all rolled into one.
 
+*(or at least that's the goal...)*
+
 "Build, measure, learn" with an intuitive design studio, developer CLI, and anonymized application insights.
 
 ## Getting Started

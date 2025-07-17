@@ -94,6 +94,7 @@ name = "ordinary"
 version = "0.0.0"
 dependencies = [
  "flexbuffers",
+ "serde",
 ]
 
 [[package]]
