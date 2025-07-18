@@ -2,6 +2,7 @@
     import { getContext } from "svelte";
     import type { InteractionChildren, Project } from "../../types";
     import Rust from "../icons/Rust.svelte";
+    import JavaScript from "../icons/JavaScript.svelte";
 
     const view: {
         view: {
@@ -64,7 +65,9 @@
                         class="nostyle"
                     >
                         {#if action.lang == "Rust"}
-                            <Rust></Rust>
+                            <Rust />
+                        {:else if action.lang == "JavaScript"}
+                            <JavaScript />
                         {/if}
                         {action.name}
                     </button>

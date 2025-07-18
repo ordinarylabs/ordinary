@@ -63,6 +63,31 @@
                             dependencies.editor?.setValue(cargoToml);
                         });
                     }
+                    break;
+                }
+                case "JavaScript": {
+                    if (code.editor) {
+                        code.editor.session.setMode("ace/mode/javascript");
+
+                        getFileAsString(
+                            project.project.path,
+                            `${action.config.dir_path}/index.js`,
+                        ).then((mainRs) => {
+                            code.editor?.removeAllListeners("change");
+                            code.editor?.setValue(mainRs);
+                        });
+                    }
+                    if (dependencies.editor) {
+                        dependencies.editor.session.setMode("ace/mode/json");
+
+                        getFileAsString(
+                            project.project.path,
+                            `${action.config.dir_path}/package.json`,
+                        ).then((cargoToml) => {
+                            dependencies.editor?.removeAllListeners("change");
+                            dependencies.editor?.setValue(cargoToml);
+                        });
+                    }
                 }
             }
         }
@@ -72,7 +97,13 @@
 <section id="actions-center" class="center">
     <section id="action-editor">
         <span>
-            <button>main.rs</button>
+            <button>
+                {#if action.config?.lang == "Rust"}
+                    main.rs
+                {:else if action.config?.lang == "JavaScript"}
+                    index.js
+                {/if}
+            </button>
         </span>
         <Editor bind:editor={code.editor} />
     </section>

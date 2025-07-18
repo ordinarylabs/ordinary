@@ -130,7 +130,7 @@ export interface ModelConfig {
     fields: Field[],
 }
 
-export type ActionLang = 'Rust';
+export type ActionLang = 'Rust' | 'JavaScript';
 
 type AuthOp = 'SetTokenFields';
 
