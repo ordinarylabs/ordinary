@@ -106,13 +106,24 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(actions) = config.actions.clone() {
         for action_config in actions {
-            let generated_code = generate_action_bindings(
+            let (generated_code, extras) = generate_action_bindings(
                 action_config.clone(),
                 &model_config_map,
                 &content_def_map,
                 &integration_config_map,
                 &config.auth,
-            );
+            )?;
+
+            if let Some((main_rs, cargo_toml)) = extras {
+                let path = project_dir.join(&action_config.dir_path);
+                std::fs::create_dir_all(path.join("src"))?;
+
+                let mut cargo_file = File::create(path.join("Cargo.toml"))?;
+                cargo_file.write_all(cargo_toml.as_bytes())?;
+
+                let mut main_file = File::create(path.join("src").join("main.rs"))?;
+                main_file.write_all(main_rs.as_bytes())?;
+            }
 
             let action_dir_path = gen_dir_path.join("actions").join(&action_config.name);
 
@@ -124,7 +135,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
             let lib = action_dir_path.join("src").join("lib.rs");
             let mut lib_file = File::create(lib)?;
-            lib_file.write_all(generated_code?.as_bytes())?;
+            lib_file.write_all(generated_code.as_bytes())?;
 
             let path = project_dir.join(action_config.dir_path);
             std::env::set_current_dir(path)?;

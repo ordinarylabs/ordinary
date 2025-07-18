@@ -550,7 +550,7 @@
         {
             "idx": 1,
             "name": "make_comment",
-            "lang": "Rust",
+            "lang": "JavaScript",
             "dir_path": "./actions/make_comment_js",
             "protected": {},
             "access": [

@@ -497,6 +497,8 @@ pub struct IntegrationConfig {
 pub enum ActionLang {
     /// Action is written in the Rust programming language.
     Rust,
+    /// Action is written in JavaScript.
+    JavaScript,
 }
 
 /// Model operations that an action is allowed to make.

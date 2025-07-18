@@ -2,12 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
 use configinator::{
-    ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ActionTrigger,
-    AuthConfig, ContentDefinition, IntegrationConfig, ModelConfig,
+    ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ActionLang,
+    ActionTrigger, AuthConfig, ContentDefinition, IntegrationConfig, ModelConfig,
 };
 
 use heck::ToPascalCase;
 use notatype::{Field, Kind};
+
+const BASE_JAVASCRIPT_TOML: &'static str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/JavaScriptAction.toml"
+));
 
 const BINDINGS: &'static str = r#"
 /// generated
@@ -373,7 +378,55 @@ pub fn generate_action_bindings(
     content_map: &BTreeMap<String, ContentDefinition>,
     integrations_map: &BTreeMap<String, IntegrationConfig>,
     auth_config: &Option<AuthConfig>,
-) -> Result<String, Box<dyn Error>> {
+) -> Result<(String, Option<(String, String)>), Box<dyn Error>> {
+    let mut js_base = String::new();
+    let mut js_body = String::new();
+
+    match action_config.lang {
+        ActionLang::Rust => {}
+        ActionLang::JavaScript => {
+            js_base = r#"const JS: &'static str = concat!(
+    r#"globalThis.console = {
+  debug(...v) {
+    globalThis.__print(0, `${v.join(" ")}`);
+  },
+  log(...v) {
+    globalThis.__print(1, `${v.join(" ")}`);
+  },
+  info(...v) {
+    globalThis.__print(1, `${v.join(" ")}`);
+  },
+  warn(...v) {
+    globalThis.__print(2, `${v.join(" ")}`);
+  },
+  error(...v) {
+    globalThis.__print(3, `${v.join(" ")}`);
+  },
+};
+globalThis.Ordinary = {"#
+                .to_string();
+
+            js_body = r#"use rquickjs::{Context, Ctx, Function, Result, Runtime, Value};
+
+fn print(lvl: u8, s: String) {
+    ordinary::trace(lvl, &s).unwrap();
+}
+
+fn main() -> Result<()> {
+    let rt = Runtime::new()?;
+    let ctx = Context::full(&rt)?;
+
+    ctx.with(|ctx| -> Result<()> {
+        let global = ctx.globals();
+
+        global.set(
+            "__print",
+            Function::new(ctx.clone(), print)?.with_name("__print")?,
+        )?;"#
+                .to_string();
+        }
+    };
+
     let mut defined_models = BTreeSet::new();
     let mut defined_content = BTreeSet::new();
 
@@ -467,6 +520,20 @@ pub fn generate_action_bindings(
         );
 
         block_defs.push(block);
+
+        js_body = format!(
+            r#"{}
+        if let Ok((params, claims)) = ordinary::recv_in() {{
+            if let Ok(params) = rquickjs_serde::to_value(ctx.clone(), params) {{
+                global.set("__params", params)?;
+            }}
+            if let Ok(claims) = rquickjs_serde::to_value(ctx.clone(), claims) {{
+                global.set("__claims", claims)?;
+            }}
+        }}
+        "#,
+            js_body
+        );
     } else {
         let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
 
@@ -517,6 +584,17 @@ pub fn generate_action_bindings(
         );
 
         block_defs.push(block);
+
+        js_body = format!(
+            r#"{}
+        if let Ok(params) = ordinary::recv_in() {{
+            if let Ok(params) = rquickjs_serde::to_value(ctx.clone(), params) {{
+                global.set("__params", params)?;
+            }}
+        }}
+        "#,
+            js_body
+        );
     }
 
     let (returns_type_name, returns_struct_def) = action_config
@@ -849,11 +927,47 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                 );
 
                                 block_defs.push(block);
-                            }
 
-                            // create the model struct
-                            // create the function definition
-                            // push to block defs
+                                js_base = format!(
+                                    r#"{}
+  insert{}(obj) {{
+    // todo: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+    globalThis.__insert{}(JSON.stringify(obj));
+    return globalThis.__insert{}Result;
+  }},
+                                "#,
+                                    js_base,
+                                    model_config.name.to_pascal_case(),
+                                    model_config.name.to_pascal_case(),
+                                    model_config.name.to_pascal_case()
+                                );
+
+                                js_body = format!(
+                                    r#"{}
+        global.set(
+            "__insert{}",
+            Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {{
+                // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+                let object: ordinary::{} =
+                    serde_json::from_str(&val).expect("failed to deserialize object.");
+
+                if let Ok(uuid) = ordinary::insert_{}(object) {{
+                    let global = ctx.globals();
+                    global.set("__insert{}Result", uuid.to_vec())?;
+                }}
+
+                Ok(())
+            }})?
+            .with_name("__insertComment"),
+        )?;
+                                "#,
+                                    js_body,
+                                    model_config.name.to_pascal_case(),
+                                    model_config.name.to_pascal_case(),
+                                    model_config.name,
+                                    model_config.name.to_pascal_case()
+                                );
+                            }
                         }
                         ActionAccessModelOps::Query => {}
                         ActionAccessModelOps::Search => {}
@@ -988,6 +1102,45 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                     );
 
                     block_defs.push(block);
+
+                    js_base = format!(
+                        r#"{}
+  get{}Object(field, value) {{
+    globalThis.__get{}Object(field, value);
+    return globalThis.__get{}ObjectResult;
+  }},"#,
+                        js_base,
+                        content_def.name.to_pascal_case(),
+                        content_def.name.to_pascal_case(),
+                        content_def.name.to_pascal_case()
+                    );
+
+                    js_body = format!(
+                        r#"{}
+        global.set(
+            "__get{}Object",
+            Function::new(
+                ctx.clone(),
+                |ctx: Ctx, field: u8, val: Vec<u8>| -> Result<()> {{
+                    if let Ok(obj) = ordinary::get_{}_object(field, &val) {{
+                        let global = ctx.globals();
+
+                        if let Ok(obj) = rquickjs_serde::to_value(ctx.clone(), obj) {{
+                            global.set("__get{}ObjectResult", obj)?;
+                        }}
+                    }}
+
+                    Ok(())
+                }},
+            )?
+            .with_name("__get{}Object"),
+        )?;"#,
+                        js_body,
+                        content_def.name.to_pascal_case(),
+                        content_def.name,
+                        content_def.name.to_pascal_case(),
+                        content_def.name.to_pascal_case()
+                    )
                 }
             }
             ActionAccessPermission::Integration { name } => {
@@ -1138,5 +1291,47 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
         generated_file = format!("{}{}", generated_file, block_def);
     }
 
-    Ok(generated_file)
+    let extras = match action_config.lang {
+        ActionLang::Rust => None,
+        ActionLang::JavaScript => {
+            js_base = format!(
+                r##"{}
+}};"#,
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/index.js")),
+    "main(globalThis.__params, globalThis.__claims)"
+);
+"##,
+                js_base
+            );
+
+            js_body = format!(
+                r#"{}
+        if let Ok(ret) = ctx.eval::<Value<'_>, _>(JS) {{
+            if let Ok(out) = rquickjs_serde::from_value::<{}>(ret) {{
+                if let Err(err) = ordinary::send_out(out) {{
+                    ordinary::trace(3, &err.to_string()).unwrap();
+                }}
+            }}
+        }}
+
+        Ok(())
+    }})?;
+
+    Ok(())
+}}"#,
+                js_body, returns_name
+            );
+
+            let main_rs = format!("{}\n{}", js_base, js_body);
+            let cargo_toml = format!(
+                r#"{}
+ordinary = {{ path = "../../.ordinary/gen/actions/{}" }}"#,
+                BASE_JAVASCRIPT_TOML, action_config.name
+            );
+
+            Some((main_rs, cargo_toml))
+        }
+    };
+
+    Ok((generated_file, extras))
 }
