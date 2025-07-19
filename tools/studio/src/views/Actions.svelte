@@ -5,7 +5,12 @@
     import { getContext } from "svelte";
     import type { ActionConfig, Project } from "../types";
     import Editor from "../components/Editor.svelte";
-    import { getFileAsString } from "../bridge";
+    import {
+        build,
+        getFileAsString,
+        install,
+        writeStringToFile,
+    } from "../bridge";
     import Edit from "../components/icons/Edit.svelte";
 
     let rightPane: { val: "dependencies" | "build" | "test" } = $state({
@@ -39,6 +44,35 @@
         }
 
         if (action.config && project.project.path) {
+            function setup(value: string, file: string, editor: ace.Editor) {
+                editor.removeAllListeners("change");
+                editor.setValue(value);
+
+                let debounce: number | null;
+
+                editor.addEventListener("change", () => {
+                    if (debounce) clearTimeout(debounce);
+
+                    debounce = setTimeout(async () => {
+                        if (action.config && project.project.path) {
+                            const value = editor.getValue() ?? "";
+                            await writeStringToFile(
+                                project.project.path,
+                                file,
+                                value,
+                            );
+
+                            await build(project.project.path);
+
+                            await install(
+                                project.project.path,
+                                action.config.name,
+                            );
+                        }
+                    }, 1000);
+                });
+            }
+
             switch (action.config.lang) {
                 case "Rust": {
                     if (code.editor) {
@@ -48,8 +82,13 @@
                             project.project.path,
                             `${action.config.dir_path}/src/main.rs`,
                         ).then((mainRs) => {
-                            code.editor?.removeAllListeners("change");
-                            code.editor?.setValue(mainRs);
+                            if (code.editor && action.config) {
+                                setup(
+                                    mainRs,
+                                    `${action.config.dir_path}/src/main.rs`,
+                                    code.editor,
+                                );
+                            }
                         });
                     }
                     if (dependencies.editor) {
@@ -59,8 +98,13 @@
                             project.project.path,
                             `${action.config.dir_path}/Cargo.toml`,
                         ).then((cargoToml) => {
-                            dependencies.editor?.removeAllListeners("change");
-                            dependencies.editor?.setValue(cargoToml);
+                            if (dependencies.editor && action.config) {
+                                setup(
+                                    cargoToml,
+                                    `${action.config.dir_path}/Cargo.toml`,
+                                    dependencies.editor,
+                                );
+                            }
                         });
                     }
                     break;
@@ -72,9 +116,14 @@
                         getFileAsString(
                             project.project.path,
                             `${action.config.dir_path}/index.js`,
-                        ).then((mainRs) => {
-                            code.editor?.removeAllListeners("change");
-                            code.editor?.setValue(mainRs);
+                        ).then((indexJs) => {
+                            if (code.editor && action.config) {
+                                setup(
+                                    indexJs,
+                                    `${action.config.dir_path}/index.js`,
+                                    code.editor,
+                                );
+                            }
                         });
                     }
                     if (dependencies.editor) {
@@ -83,9 +132,14 @@
                         getFileAsString(
                             project.project.path,
                             `${action.config.dir_path}/package.json`,
-                        ).then((cargoToml) => {
-                            dependencies.editor?.removeAllListeners("change");
-                            dependencies.editor?.setValue(cargoToml);
+                        ).then((packageJson) => {
+                            if (dependencies.editor && action.config) {
+                                setup(
+                                    packageJson,
+                                    `${action.config.dir_path}/package.json`,
+                                    dependencies.editor,
+                                );
+                            }
                         });
                     }
                 }
