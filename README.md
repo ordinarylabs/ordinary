@@ -146,3 +146,24 @@ Application monitoring is event/behavior oriented, meaning that each time a user
 ## Obfuscation
 
 Obfuscation allows you to configure fields or entire models to be sent and stored in such a way that they are opaque to the host/application owner. It is the intention to support `libsignal` and `rgp` for this purpose.
+
+
+## Publish All 
+
+```sh
+cargo publish -p notatype --allow-dirty
+cargo publish -p configinator --allow-dirty
+cargo publish -p cbwaw --allow-dirty
+cargo publish -p gobetween --allow-dirty
+cargo publish -p hammertime --allow-dirty
+cargo publish -p insightful --allow-dirty
+cargo publish -p stewball --allow-dirty
+cargo publish -p startmeup --allow-dirty
+cargo publish -p stencilr --allow-dirty
+cargo publish -p skyhook --allow-dirty
+cargo publish -p godfather --allow-dirty
+cargo publish -p itsalive --allow-dirty
+cargo publish -p morrr --allow-dirty
+cargo publish -p ordinary --allow-dirty
+cargo publish -p krystalship --allow-dirty
+```
