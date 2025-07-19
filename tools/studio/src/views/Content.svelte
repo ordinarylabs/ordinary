@@ -194,12 +194,12 @@
 <style>
     .center {
         width: calc(100vw - 450px);
-        height: calc(100vh - 41px);
+        height: calc(100vh - 66px);
     }
 
     .right {
         width: 225px;
-        height: calc(100vh - 41px);
+        height: calc(100vh - 66px);
         overflow-y: auto;
         border-left: 1px solid lightgrey;
     }

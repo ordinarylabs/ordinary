@@ -94,7 +94,7 @@
 <style>
     #left {
         width: 250px;
-        height: calc(100vh - 41px);
+        height: calc(100vh - 66px);
         border-right: 1px solid lightgrey;
         overflow-y: auto;
     }

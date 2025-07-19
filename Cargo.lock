@@ -3485,6 +3485,7 @@ dependencies = [
  "godfather",
  "itsalive",
  "morrr",
+ "objc2-app-kit",
  "serde",
  "serde_json",
  "skyhook",

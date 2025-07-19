@@ -10,7 +10,8 @@ homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 description = "CLI tool for the Ordinary ecosystem."
 license = "AGPL-3.0-only"
 readme = "../../README.md"
-categories = []
+keywords = ["framework"]
+categories = ["command-line-utilities", "web-programming", "wasm"]
 
 [dependencies]
 godfather.workspace = true

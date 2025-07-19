@@ -256,9 +256,23 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     String::new()
 }
 
+use tauri::{TitleBarStyle, WebviewUrl, WebviewWindowBuilder};
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .title("Ordinary Studio")
+                .inner_size(1600.0, 1000.0);
+
+            #[cfg(target_os = "macos")]
+            let win_builder = win_builder.title_bar_style(TitleBarStyle::Overlay);
+
+            win_builder.build().unwrap();
+
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![

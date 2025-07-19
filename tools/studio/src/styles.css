@@ -63,14 +63,6 @@ textarea {
   resize: none;
 }
 
-header>div {
-  display: flex;
-  align-items: center;
-}
-
-header>div>select {
-  margin: 0 2px;
-}
 
 #logo {
   height: 30px;
@@ -166,15 +158,6 @@ ul {
   list-style: none;
   padding: 0;
   margin: 2px 20px;
-}
-
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 40px;
-  border-bottom: 1px solid lightgrey;
-  padding: 0 4px;
 }
 
 summary:hover {

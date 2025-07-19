@@ -1,6 +1,6 @@
 <script lang="ts">
     import { open } from "@tauri-apps/plugin-dialog";
-    import { getContext } from "svelte";
+    import { getContext, onMount } from "svelte";
     import type { Project } from "../types";
     import { download } from "../bridge";
     import NewProject from "./modals/NewProject.svelte";
@@ -9,6 +9,7 @@
     import Download from "./icons/Download.svelte";
     import New from "./icons/New.svelte";
     import Open from "./icons/Open.svelte";
+    import { getCurrentWindow } from "@tauri-apps/api/window";
 
     const { setProject, project } = getContext("project") as {
         project: Project;
@@ -77,13 +78,28 @@
         //
         // ?? should also be able to "publish as sample" to a sample catalog
     }
+
+    let headerElement: HTMLHeadElement;
+
+    onMount(() => {
+        const appWindow = getCurrentWindow();
+
+        headerElement.addEventListener("mousedown", (e) => {
+            if (e.buttons === 1) {
+                e.detail === 2
+                    ? appWindow.toggleMaximize()
+                    : appWindow.startDragging();
+            }
+        });
+    });
 </script>
 
 {#if showNewProjectModal.show}
     <NewProject bind:showNewProjectModal></NewProject>
 {/if}
 
-<header>
+<header bind:this={headerElement}>
+    <div data-tauri-drag-region></div>
     <div class="left">
         <strong>{project.config?.domain}</strong>
     </div>
@@ -105,6 +121,24 @@
 </header>
 
 <style>
+    header > div {
+        display: flex;
+        align-items: center;
+    }
+
+    header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        height: 65px;
+        border-bottom: 1px solid lightgrey;
+        padding: 0 4px;
+    }
+
+    .left {
+        padding-top: 30px;
+    }
+
     .left,
     .center,
     .right {
@@ -113,7 +147,7 @@
     }
 
     strong {
-        margin-left: 8px;
+        margin-left: 4px;
     }
 
     .center {
