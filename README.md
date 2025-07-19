@@ -165,5 +165,4 @@ cargo publish -p godfather --allow-dirty
 cargo publish -p itsalive --allow-dirty
 cargo publish -p morrr --allow-dirty
 cargo publish -p ordinary --allow-dirty
-cargo publish -p krystalship --allow-dirty
 ```
