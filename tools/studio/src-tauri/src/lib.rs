@@ -256,7 +256,7 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     String::new()
 }
 
-use tauri::{TitleBarStyle, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Position, TitleBarStyle, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -267,7 +267,13 @@ pub fn run() {
                 .inner_size(1600.0, 1000.0);
 
             #[cfg(target_os = "macos")]
-            let win_builder = win_builder.title_bar_style(TitleBarStyle::Overlay);
+            let win_builder = {
+                use tauri::PhysicalPosition;
+
+                win_builder
+                    .title_bar_style(TitleBarStyle::Overlay)
+                    .traffic_light_position(Position::Physical(PhysicalPosition::new(25, 35)))
+            };
 
             win_builder.build().unwrap();
 

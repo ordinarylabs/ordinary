@@ -99,7 +99,9 @@
 {/if}
 
 <header bind:this={headerElement}>
-    <div data-tauri-drag-region></div>
+    <div class="mac-traffic-lights">
+        <span></span><span></span><span></span>
+    </div>
     <div class="left">
         <strong>{project.config?.domain}</strong>
     </div>
@@ -135,6 +137,19 @@
         padding: 0 4px;
     }
 
+    .mac-traffic-lights {
+        position: fixed;
+        top: 13px;
+        left: 13px;
+    }
+    .mac-traffic-lights > span {
+        width: 13px;
+        height: 13px;
+        border-radius: 100%;
+        background-color: lightgrey;
+        margin-right: 7px;
+    }
+
     .left {
         padding-top: 30px;
     }
@@ -147,7 +162,7 @@
     }
 
     strong {
-        margin-left: 4px;
+        margin-left: 8px;
     }
 
     .center {
