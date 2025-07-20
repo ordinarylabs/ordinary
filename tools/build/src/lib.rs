@@ -358,6 +358,10 @@ extensions = ["js", "json"]
 
     wasm_pack::command::run_wasm_pack(wasm_pack_args.cmd)?;
 
+    unsafe {
+        set_var("RUSTFLAGS", "");
+    }
+
     std::env::set_current_dir(&project_dir)?;
 
     create_dir_all("./.ordinary/gen/client/js")?;
