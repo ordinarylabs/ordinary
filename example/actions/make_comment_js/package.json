@@ -1,5 +1,10 @@
 {
   "name": "action",
   "version": "0.1.0",
-  "main": "index.js"
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "types": "client.d.ts"
 }

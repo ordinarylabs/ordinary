@@ -1,3 +1,4 @@
+/// generated
 const JS: &'static str = concat!(
     r#"globalThis.console = {
   debug(...v) {
@@ -17,12 +18,16 @@ const JS: &'static str = concat!(
   },
 };
 globalThis.Ordinary = {
+  placeholderPost(send) {
+    // todo start: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+    globalThis.__placeholderPost(JSON.stringify(send));
+    return globalThis.__placeholderPostResult;
+  },
   insertComment(obj) {
     // todo: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
     globalThis.__insertComment(JSON.stringify(obj));
     return globalThis.__insertCommentResult;
   },
-                                
   getPostObject(field, value) {
     globalThis.__getPostObject(field, value);
     return globalThis.__getPostObjectResult;
@@ -57,7 +62,26 @@ fn main() -> Result<()> {
                 global.set("__claims", claims)?;
             }
         }
-        
+
+        global.set(
+            "__placeholderPost",
+            Function::new(ctx.clone(), |ctx: Ctx, send: String| -> Result<()> {
+                // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+                let send: ordinary::SendPost =
+                    serde_json::from_str(&send).expect("failed to deserialize send.");
+
+                if let Ok(recv) = ordinary::placeholder_post(send) {
+                    let global = ctx.globals();
+
+                    if let Ok(recv) = rquickjs_serde::to_value(ctx.clone(), recv) {
+                        global.set("__placeholderPostResult", recv)?;
+                    }
+                }
+
+                Ok(())
+            })?
+            .with_name("__placeholderPost"),
+        )?;
         global.set(
             "__insertComment",
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {
@@ -74,7 +98,6 @@ fn main() -> Result<()> {
             })?
             .with_name("__insertComment"),
         )?;
-                                
         global.set(
             "__getPostObject",
             Function::new(

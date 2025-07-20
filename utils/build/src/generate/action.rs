@@ -6,7 +6,7 @@ use configinator::{
     ActionTrigger, AuthConfig, ContentDefinition, IntegrationConfig, ModelConfig,
 };
 
-use heck::ToPascalCase;
+use heck::{ToLowerCamelCase, ToPascalCase};
 use notatype::{Field, Kind};
 
 const BASE_JAVASCRIPT_TOML: &'static str = include_str!(concat!(
@@ -385,7 +385,8 @@ pub fn generate_action_bindings(
     match action_config.lang {
         ActionLang::Rust => {}
         ActionLang::JavaScript => {
-            js_base = r#"const JS: &'static str = concat!(
+            js_base = r#"/// generated
+const JS: &'static str = concat!(
     r#"globalThis.console = {
   debug(...v) {
     globalThis.__print(0, `${v.join(" ")}`);
@@ -521,19 +522,24 @@ fn main() -> Result<()> {
 
         block_defs.push(block);
 
-        js_body = format!(
-            r#"{}
-        if let Ok((params, claims)) = ordinary::recv_in() {{
-            if let Ok(params) = rquickjs_serde::to_value(ctx.clone(), params) {{
-                global.set("__params", params)?;
-            }}
-            if let Ok(claims) = rquickjs_serde::to_value(ctx.clone(), claims) {{
-                global.set("__claims", claims)?;
-            }}
-        }}
-        "#,
-            js_body
-        );
+        match action_config.lang {
+            ActionLang::Rust => {}
+            ActionLang::JavaScript => {
+                js_body = format!(
+                    r#"{}
+                if let Ok((params, claims)) = ordinary::recv_in() {{
+                    if let Ok(params) = rquickjs_serde::to_value(ctx.clone(), params) {{
+                        global.set("__params", params)?;
+                    }}
+                    if let Ok(claims) = rquickjs_serde::to_value(ctx.clone(), claims) {{
+                        global.set("__claims", claims)?;
+                    }}
+                }}
+                "#,
+                    js_body
+                );
+            }
+        };
     } else {
         let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
 
@@ -585,16 +591,21 @@ fn main() -> Result<()> {
 
         block_defs.push(block);
 
-        js_body = format!(
-            r#"{}
+        match action_config.lang {
+            ActionLang::Rust => {}
+            ActionLang::JavaScript => {
+                js_body = format!(
+                    r#"{}
         if let Ok(params) = ordinary::recv_in() {{
             if let Ok(params) = rquickjs_serde::to_value(ctx.clone(), params) {{
                 global.set("__params", params)?;
             }}
         }}
         "#,
-            js_body
-        );
+                    js_body
+                );
+            }
+        };
     }
 
     let (returns_type_name, returns_struct_def) = action_config
@@ -928,22 +939,24 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
 
                                 block_defs.push(block);
 
-                                js_base = format!(
-                                    r#"{}
+                                match action_config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        js_base = format!(
+                                            r#"{}
   insert{}(obj) {{
     // todo: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
     globalThis.__insert{}(JSON.stringify(obj));
     return globalThis.__insert{}Result;
-  }},
-                                "#,
-                                    js_base,
-                                    model_config.name.to_pascal_case(),
-                                    model_config.name.to_pascal_case(),
-                                    model_config.name.to_pascal_case()
-                                );
+  }},"#,
+                                            js_base,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
 
-                                js_body = format!(
-                                    r#"{}
+                                        js_body = format!(
+                                            r#"{}
         global.set(
             "__insert{}",
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {{
@@ -959,14 +972,15 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                 Ok(())
             }})?
             .with_name("__insertComment"),
-        )?;
-                                "#,
-                                    js_body,
-                                    model_config.name.to_pascal_case(),
-                                    model_config.name.to_pascal_case(),
-                                    model_config.name,
-                                    model_config.name.to_pascal_case()
-                                );
+        )?;"#,
+                                            js_body,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name,
+                                            model_config.name.to_pascal_case()
+                                        );
+                                    }
+                                };
                             }
                         }
                         ActionAccessModelOps::Query => {}
@@ -1103,20 +1117,23 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
 
                     block_defs.push(block);
 
-                    js_base = format!(
-                        r#"{}
+                    match action_config.lang {
+                        ActionLang::Rust => {}
+                        ActionLang::JavaScript => {
+                            js_base = format!(
+                                r#"{}
   get{}Object(field, value) {{
     globalThis.__get{}Object(field, value);
     return globalThis.__get{}ObjectResult;
   }},"#,
-                        js_base,
-                        content_def.name.to_pascal_case(),
-                        content_def.name.to_pascal_case(),
-                        content_def.name.to_pascal_case()
-                    );
+                                js_base,
+                                content_def.name.to_pascal_case(),
+                                content_def.name.to_pascal_case(),
+                                content_def.name.to_pascal_case()
+                            );
 
-                    js_body = format!(
-                        r#"{}
+                            js_body = format!(
+                                r#"{}
         global.set(
             "__get{}Object",
             Function::new(
@@ -1135,12 +1152,14 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
             )?
             .with_name("__get{}Object"),
         )?;"#,
-                        js_body,
-                        content_def.name.to_pascal_case(),
-                        content_def.name,
-                        content_def.name.to_pascal_case(),
-                        content_def.name.to_pascal_case()
-                    )
+                                js_body,
+                                content_def.name.to_pascal_case(),
+                                content_def.name,
+                                content_def.name.to_pascal_case(),
+                                content_def.name.to_pascal_case()
+                            );
+                        }
+                    };
                 }
             }
             ActionAccessPermission::Integration { name } => {
@@ -1275,6 +1294,56 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                     );
 
                     block_defs.push(block);
+
+                    match action_config.lang {
+                        ActionLang::Rust => {}
+                        ActionLang::JavaScript => {
+                            js_base = format!(
+                                r#"{}
+  {}(send) {{
+    // todo start: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+    globalThis.__{}(JSON.stringify(send));
+    return globalThis.__{}Result;
+  }},"#,
+                                js_base,
+                                integration_config.name.to_lower_camel_case(),
+                                integration_config.name.to_lower_camel_case(),
+                                integration_config.name.to_lower_camel_case()
+                            );
+
+                            js_body = format!(
+                                r#"{}
+        global.set(
+            "__{}",
+            Function::new(
+                ctx.clone(),
+                |ctx: Ctx, send: String| -> Result<()> {{
+                    // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+                    let send: ordinary::{} =
+                        serde_json::from_str(&send).expect("failed to deserialize send.");
+
+                    if let Ok(recv) = ordinary::{}(send) {{
+                        let global = ctx.globals();
+
+                        if let Ok(recv) = rquickjs_serde::to_value(ctx.clone(), recv) {{
+                            global.set("__{}Result", recv)?;
+                        }}
+                    }}
+
+                    Ok(())
+                }},
+            )?
+            .with_name("__{}"),
+        )?;"#,
+                                js_body,
+                                integration_config.name.to_lower_camel_case(),
+                                send_name,
+                                integration_config.name,
+                                integration_config.name.to_lower_camel_case(),
+                                integration_config.name.to_lower_camel_case()
+                            );
+                        }
+                    };
                 }
             }
             ActionAccessPermission::Action { name: _ } => {}
