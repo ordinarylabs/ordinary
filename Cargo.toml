@@ -3,12 +3,10 @@ members = [
     "services/*",
     "servers/*",
     "packages/*",
-    "tools/studio/src-tauri",
-    "tools/cli",
-    "tools/build",
-    "tools/daemon",
-    "tools/download",
-    "tools/new",
+    "utils/*",
+    "executables/studio/src-tauri",
+    "executables/cli",
+    "executables/daemon",
 ]
 resolver = "3"
 
@@ -26,9 +24,9 @@ stencilr = { path = "./services/template", version = "0.1.2" }
 insightful = { path = "./services/monitor", version = "0.0.3" }
 gobetween = { path = "./services/integration", version = "0.0.3" }
 
-hammertime = { path = "./tools/build", version = "0.0.3" }
-morrr = { path = "./tools/download", version = "0.0.2" }
-itsalive = { path = "./tools/new", version = "0.0.2" }
+hammertime = { path = "./utils/build", version = "0.0.3" }
+morrr = { path = "./utils/download", version = "0.0.2" }
+itsalive = { path = "./utils/new", version = "0.0.2" }
 
 blake2 = "0.10.6"
 bytes = "1.7.2"
