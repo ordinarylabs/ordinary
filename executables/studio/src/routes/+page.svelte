@@ -31,7 +31,7 @@
   import Identity from "../views/Identity.svelte";
   import Integrations from "../views/Integrations.svelte";
   import Models from "../views/Models.svelte";
-  import System from "../views/Explorer.svelte";
+  import Overview from "../views/Overview.svelte";
   import Templates from "../views/Templates.svelte";
   import Themes from "../views/Themes.svelte";
   import Dock from "../components/Dock.svelte";
@@ -219,7 +219,7 @@
     {:else if view.parent == "settings"}
       <Settings />
     {:else if view.parent == "overview"}
-      <System />
+      <Overview />
     {/if}
     <Dock />
   {:else}

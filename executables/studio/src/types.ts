@@ -130,6 +130,24 @@ export interface ModelConfig {
     fields: Field[],
 }
 
+type IntegrationProtocol =
+    | {
+        Rest: {
+            method: string,
+            headers: [string, string][],
+        }, Grpc: null
+    }
+    | { Grpc: {}, Rest: null }
+
+export interface IntegrationConfig {
+    idx: number,
+    name: string,
+    protocol: IntegrationProtocol,
+    endpoint: string,
+    send: Kind,
+    recv: Kind,
+}
+
 export type ActionLang = 'Rust' | 'JavaScript';
 
 type AuthOp = 'SetTokenFields';
@@ -269,6 +287,7 @@ export interface AppConfig {
     assets?: AssetsConfig,
     models?: ModelConfig[],
     actions?: ActionConfig[],
+    integrations?: IntegrationConfig[],
     templates?: TemplateConfig[],
     globals?: Global[],
     flags?: Flag[],

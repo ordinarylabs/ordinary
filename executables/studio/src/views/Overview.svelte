@@ -13,6 +13,7 @@
     import type {
         ActionConfig,
         ContentDefinition,
+        IntegrationConfig,
         ModelConfig,
         Project,
         TemplateConfig,
@@ -26,6 +27,7 @@
     import ContentNode from "../components/nodes/ContentNode.svelte";
     import AuthNode from "../components/nodes/AuthNode.svelte";
     import AgentNode from "../components/nodes/AgentNode.svelte";
+    import IntegrationNode from "../components/nodes/Integration.svelte";
 
     const dagreGraph = new dagre.graphlib.Graph();
     dagreGraph.setDefaultEdgeLabel(() => ({}));
@@ -91,6 +93,7 @@
 
         const contentByName: { [key: string]: ContentDefinition } = {};
         const modelByName: { [key: string]: ModelConfig } = {};
+        const integrationByName: { [key: string]: IntegrationConfig } = {};
         const actionByName: { [key: string]: ActionConfig } = {};
         const templateByName: { [key: string]: TemplateConfig } = {};
 
@@ -114,6 +117,17 @@
             });
 
             modelByName[model.name] = model;
+        });
+
+        project.project.config?.integrations?.forEach((integration) => {
+            nodes.push({
+                id: `integration-${integration.idx}`,
+                position: { x: 0, y: 0 },
+                type: "integration",
+                data: { config: integration },
+            });
+
+            integrationByName[integration.name] = integration;
         });
 
         const edgeMap: Record<string, Edge> = {};
@@ -209,6 +223,16 @@
                         id: `action-${action.idx}-content-${content.idx}`,
                         source: `action-${action.idx}`,
                         target: `content-${content.idx}`,
+                        animated: true,
+                    });
+                } else if (access.Integration) {
+                    const integration =
+                        integrationByName[access.Integration.name];
+
+                    edges.push({
+                        id: `action-${action.idx}-integration-${integration.idx}`,
+                        source: `action-${action.idx}`,
+                        target: `integration-${integration.idx}`,
                         animated: true,
                     });
                 }
@@ -352,6 +376,7 @@
         agent: AgentNode,
         action: ActionNode,
         model: ModelNode,
+        integration: IntegrationNode,
         template: TemplateNode,
         content: ContentNode,
         auth: AuthNode,

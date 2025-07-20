@@ -5,10 +5,10 @@
         type NodeProps,
         type Node,
     } from "@xyflow/svelte";
-    import type { ModelConfig } from "../../types";
+    import type { ActionConfig } from "../../types";
     import Wrapper from "./Wrapper.svelte";
 
-    let { data }: NodeProps<Node<{ config: ModelConfig }>> = $props();
+    let { data }: NodeProps<Node<{ config: ActionConfig }>> = $props();
 </script>
 
 <Wrapper title="Action" bgColor="red" color="white" name={data.config.name}>
