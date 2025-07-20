@@ -9,6 +9,9 @@ use configinator::AppConfig;
 use godfather::AdminClient;
 use totp_rs::{Algorithm, Secret, TOTP};
 
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
 // todo: add a "build single template/asset"
 #[tauri::command]
 async fn build(proj_path: &str) -> Result<(), ()> {
@@ -260,6 +263,18 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                format!(
+                    "ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                )
+                .into()
+            }),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
     tauri::Builder::default()
         .setup(|app| {
             let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
