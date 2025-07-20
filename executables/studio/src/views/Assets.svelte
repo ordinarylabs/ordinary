@@ -5,25 +5,48 @@
     import Edit from "../components/icons/Edit.svelte";
 
     let view: { view: { asset: string | null } } = getContext("view");
+
     let {
         project: { path: projPath, config },
     }: { project: Project } = getContext("project");
 
     let src = $derived.by(async () => {
-        console.log(view.view.asset);
-        const b64 = await getFileAsB64(
-            projPath ?? "",
-            config?.assets?.dir_path + "/" + view.view.asset,
-        );
+        if (config?.assets?.dir_path && view.view.asset) {
+            const b64 = await getFileAsB64(
+                projPath ?? "",
+                config?.assets?.dir_path + "/" + view.view.asset,
+            );
 
-        return `data:image/png;base64, ${b64}`;
+            const ext = view.view.asset.split(".").at(-1);
+
+            switch (ext) {
+                case "gif":
+                    return `data:image/gif;base64, ${b64}`;
+                case "svg":
+                    return `data:image/png;base64, ${b64}`;
+                case "jpg":
+                    return `data:image/jpeg;base64, ${b64}`;
+                case "jpeg":
+                    return `data:image/jpeg;base64, ${b64}`;
+                case "png":
+                    return `data:image/png;base64, ${b64}`;
+                case "webp":
+                    return `data:image/webp;base64, ${b64}`;
+                default:
+                    return null;
+            }
+        } else {
+            return null;
+        }
     });
 </script>
 
 <section id="assets-center" class="center">
     <section id="asset-preview">
         {#await src then src}
-            <img {src} alt="preview" />
+            {#if src !== null}
+                <img {src} alt="preview" />
+            {/if}
         {/await}
     </section>
 </section>

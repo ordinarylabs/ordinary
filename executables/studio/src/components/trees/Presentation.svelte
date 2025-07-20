@@ -4,6 +4,8 @@
     import type { PresentationChildren, Project } from "../../types";
     import Brackets from "../icons/Brackets.svelte";
     import Document from "../icons/Document.svelte";
+    import Braces from "../icons/Braces.svelte";
+    import Text from "../icons/Text.svelte";
 
     const view: {
         view: { presentation: PresentationChildren; template: string };
@@ -18,8 +20,9 @@
         "text/html; charset=utf-8": Document,
         "text/xml": Brackets,
         "application/rss+xml": Brackets,
-        "text/plain": Brackets,
-        "application/json": Brackets,
+        "text/plain": Text,
+        "application/json": Braces,
+        "application/jrd+json": Braces,
     };
 </script>
 

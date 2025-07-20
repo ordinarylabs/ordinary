@@ -1,6 +1,7 @@
 <script lang="ts">
     import { getContext } from "svelte";
     import type { StaticChildren, Project } from "../../types";
+    import Upload from "../icons/Upload.svelte";
 
     let view: {
         view: {
@@ -14,6 +15,24 @@
     } = getContext("view");
 
     let assetPaths: { paths: string[] } = getContext("assetPaths");
+
+    let filteredPaths = $derived.by(() => {
+        return assetPaths.paths.filter((path) => {
+            let ext = path.split(".").at(-1);
+
+            switch (ext) {
+                // todo: support more media types
+                case "gif":
+                case "svg":
+                case "jpg":
+                case "jpeg":
+                case "png":
+                case "webp": {
+                    return true;
+                }
+            }
+        });
+    });
 
     let project: { project: Project } = getContext("project");
 </script>
@@ -69,8 +88,17 @@
         </ul>
     {:else if view.view.static == "assets"}
         <ul>
-            <li><button class="outline">+ Upload</button></li>
-            {#each assetPaths.paths ?? [] as path}
+            <li class="asset-header">
+                <strong>Assets</strong>
+                <button
+                    aria-label="Upload Asset"
+                    title="Upload Asset"
+                    class="nostyle add"
+                >
+                    <Upload />
+                </button>
+            </li>
+            {#each filteredPaths as path}
                 <li class={path == view.view.asset ? "selected" : undefined}>
                     <button onclick={() => view.setAsset(path)} class="nostyle">
                         {path}
@@ -112,7 +140,8 @@
         padding: 3px 6px;
     }
 
-    li.content-header {
+    li.content-header,
+    li.asset-header {
         margin-bottom: 10px;
         display: flex;
         justify-content: space-between;
