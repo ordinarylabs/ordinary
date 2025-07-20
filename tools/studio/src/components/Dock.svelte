@@ -81,13 +81,13 @@
 
         position: fixed;
         z-index: 1000;
-        bottom: 20px;
+        bottom: 30px;
         left: calc(50% - 250px);
 
         display: flex;
         align-items: center;
         justify-content: space-around;
-        padding: 4px 10px;
+        padding: 6px 0;
     }
 
     .right {
@@ -97,14 +97,14 @@
     }
 
     .right > span {
-        margin-right: 30px;
+        margin-right: 20px;
     }
 
     #settings {
-        margin-right: -15px;
+        margin-right: -20px;
     }
 
     button {
-        margin: 10px 0;
+        margin: 4px 0;
     }
 </style>

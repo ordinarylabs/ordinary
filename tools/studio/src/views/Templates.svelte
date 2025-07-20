@@ -14,14 +14,14 @@
     import Tablet from "../components/icons/Tablet.svelte";
     import Desktop from "../components/icons/Desktop.svelte";
 
+    import iframeResize from "@iframe-resizer/parent";
+
     let editorElement: HTMLElement;
-    let iframeElement: HTMLIFrameElement;
     let editor: ace.Editor;
 
-    onMount(() => {
-        editor = ace.edit(editorElement);
-        editor.setTheme("ace/theme/monokai");
-    });
+    let desktopIframe: HTMLIFrameElement;
+    let tabletIframe: HTMLIFrameElement;
+    let mobileIframe: HTMLIFrameElement;
 
     let view: { view: { template: string | null } } = getContext("view");
     let project: { project: Project } = getContext("project");
@@ -38,8 +38,28 @@
         return { config: tc };
     });
 
+    onMount(() => {
+        editor = ace.edit(editorElement);
+        editor.setTheme("ace/theme/monokai");
+
+        const options: any = {
+            license: "GPLv3",
+            log: "collapsed",
+            waitForLoad: true,
+            checkOrigin: [`http://localhost:${project.project.port}`],
+        };
+
+        iframeResize(options, desktopIframe);
+        iframeResize(options, tabletIframe);
+        iframeResize(options, mobileIframe);
+    });
+
     $effect(() => {
         if (template.config && project.project.path) {
+            desktopIframe.src = `http://localhost:${project.project.port}${template.config.route}`;
+            tabletIframe.src = `http://localhost:${project.project.port}${template.config.route}`;
+            mobileIframe.src = `http://localhost:${project.project.port}${template.config.route}`;
+
             const ext = template.config.path.split(".").at(-1);
 
             switch (ext) {
@@ -60,8 +80,6 @@
                     break;
                 }
             }
-
-            iframeElement.src = `http://localhost:${project.project.port}${template.config.route}`;
 
             getFileAsString(project.project.path, template.config.path).then(
                 (templateFile) => {
@@ -88,7 +106,9 @@
                                     template.config.name,
                                 );
 
-                                iframeElement.src = iframeElement.src;
+                                desktopIframe.src = desktopIframe.src;
+                                tabletIframe.src = tabletIframe.src;
+                                mobileIframe.src = mobileIframe.src;
 
                                 templateDebounce = null;
                             }
@@ -103,18 +123,39 @@
 <section id="templates-center" class="center">
     <section id="template-editor" bind:this={editorElement}></section>
     <section id="template-preview">
-        <div class="preview-header">
-            <button>
-                <Desktop />
-            </button>
-            <button class="nostyle">
-                <Mobile />
-            </button>
-            <button class="nostyle">
-                <Tablet />
-            </button>
+        <div id="desktop-wrapper">
+            <div><strong><Desktop /> Desktop</strong></div>
+            <iframe
+                id="desktop"
+                title="preview"
+                bind:this={desktopIframe}
+                frameborder="0"
+                style="border-style: none; border-width: 0px;"
+            >
+            </iframe>
         </div>
-        <iframe title="preview" bind:this={iframeElement}></iframe>
+        <div id="tablet-wrapper">
+            <div><strong><Tablet /> Tablet</strong></div>
+            <iframe
+                id="tablet"
+                title="preview"
+                bind:this={tabletIframe}
+                frameborder="0"
+                style="border-style: none; border-width: 0px;"
+            >
+            </iframe>
+        </div>
+        <div id="mobile-wrapper">
+            <div><strong><Mobile /> Mobile</strong></div>
+            <iframe
+                id="mobile"
+                title="preview"
+                bind:this={mobileIframe}
+                frameborder="0"
+                style="border-style: none; border-width: 0px;"
+            >
+            </iframe>
+        </div>
     </section>
 </section>
 
@@ -166,26 +207,70 @@
         overflow: hidden;
     }
 
-    #template-editor,
-    #template-preview {
+    #template-editor {
         width: 50%;
         height: 100%;
     }
 
-    .preview-header {
-        height: 50px;
+    #template-preview {
+        overflow-y: scroll;
+        overflow-x: scroll;
+
+        background-color: black;
+        padding: 150px 100px;
+        height: calc(100% - 300px);
+        width: calc(50% - 200px);
         display: flex;
-        width: 100%;
+    }
+
+    #desktop-wrapper {
+        margin-right: -500px;
+    }
+
+    #desktop-wrapper > div {
+        width: calc((1200px / 2) - 20px);
+    }
+
+    #tablet-wrapper {
+        margin-right: -305px;
+    }
+
+    #tablet-wrapper > div {
+        width: calc((810px / 2) - 20px);
+    }
+
+    #mobile-wrapper > div {
+        width: calc((375px / 2) - 20px);
+    }
+
+    #template-preview > div > div {
+        padding: 8px 10px;
+        background-color: white;
+        border-radius: 10px;
+    }
+
+    #template-preview > div > div > strong {
+        display: flex;
         align-items: center;
-        justify-content: center;
-        gap: 30px;
+        gap: 8px;
+    }
+
+    iframe#desktop {
+        width: 1200px;
+    }
+
+    iframe#tablet {
+        width: 810px;
+    }
+    iframe#mobile {
+        width: 375px;
     }
 
     iframe {
-        height: calc(100% - 54px);
-        width: calc(100% - 4px);
-        border: 2px solid darkgrey;
-        margin: 0;
+        margin-top: 14px;
+        background-color: white;
+        transform: scale(0.5);
+        transform-origin: 0 0;
     }
 
     .center {

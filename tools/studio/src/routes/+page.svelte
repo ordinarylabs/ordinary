@@ -221,8 +221,8 @@
     {:else if view.parent == "overview"}
       <System />
     {/if}
+    <Dock />
   {:else}
     <Projects />
   {/if}
-  <Dock />
 </main>
