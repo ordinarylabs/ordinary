@@ -3,16 +3,20 @@
     import type { InteractionChildren, Project } from "../../types";
     import Rust from "../icons/Rust.svelte";
     import JavaScript from "../icons/JavaScript.svelte";
+    import Rest from "../icons/Rest.svelte";
+    import Grpc from "../icons/Grpc.svelte";
 
     const view: {
         view: {
             interaction: InteractionChildren;
             action: string | null;
             model: string | null;
+            integration: string | null;
         };
         setInteractionChild(params: InteractionChildren): void;
         setAction(action: string): void;
         setModel(model: string): void;
+        setIntegration(integration: string): void;
     } = getContext("view");
 
     let project: { project: Project } = getContext("project");
@@ -101,6 +105,38 @@
                 </li>
             {/each}
         </ul>
+    {:else if view.view.interaction == "integrations"}
+        <ul>
+            <li class="integrations-header">
+                <strong>Integrations</strong>
+                <button
+                    aria-label="Add Integration"
+                    title="Add Integration"
+                    class="nostyle add"
+                >
+                    +
+                </button>
+            </li>
+            {#each project.project.config?.integrations ?? [] as integration}
+                <li
+                    class={integration.name == view.view.integration
+                        ? "selected"
+                        : undefined}
+                >
+                    <button
+                        onclick={() => view.setIntegration(integration.name)}
+                        class="nostyle"
+                    >
+                        {#if integration.protocol.Rest}
+                            <Rest />
+                        {:else if integration.protocol.Grpc}
+                            <Grpc />
+                        {/if}
+                        {integration.name}
+                    </button>
+                </li>
+            {/each}
+        </ul>
     {/if}
 </section>
 
@@ -136,7 +172,8 @@
     }
 
     li.actions-header,
-    li.models-header {
+    li.models-header,
+    li.integrations-header {
         margin-bottom: 10px;
         display: flex;
         justify-content: space-between;

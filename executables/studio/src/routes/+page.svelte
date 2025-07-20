@@ -127,6 +127,10 @@
     view.model = model;
   }
 
+  function setIntegration(integration: string) {
+    view.integration = integration;
+  }
+
   setContext("project", { project, setProject });
   setContext("projectPaths", projectPaths);
   setContext("assetPaths", assetPaths);
@@ -141,6 +145,7 @@
     setInteractionChild,
     setAction,
     setModel,
+    setIntegration,
     setIdentityChild,
   });
 

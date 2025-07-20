@@ -44,6 +44,9 @@
                     Object
                 {:else if field.kind.List}
                     {field.kind.List.kind} List
+                {:else if field.kind.Ref}
+                    (Ref) {field.kind.Ref.model +
+                        (field.kind.Ref.many ? "[]" : "")}
                 {/if}
             </div>
         {/each}

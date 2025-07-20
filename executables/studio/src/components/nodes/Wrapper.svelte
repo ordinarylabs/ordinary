@@ -7,7 +7,8 @@
         | "Template"
         | "Model"
         | "Identity"
-        | "Content";
+        | "Content"
+        | "Integration";
 
     let {
         title,

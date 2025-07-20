@@ -11,7 +11,12 @@
     let { data }: NodeProps<Node<{ config: IntegrationConfig }>> = $props();
 </script>
 
-<Wrapper title="Action" bgColor="orange" color="white" name={data.config.name}>
+<Wrapper
+    title="Integration"
+    bgColor="orange"
+    color="white"
+    name={data.config.name}
+>
     <div class="node">
         <Handle type="target" position={Position.Left} />
         <Handle type="source" position={Position.Right} />
