@@ -15,6 +15,9 @@
     import Desktop from "../components/icons/Desktop.svelte";
 
     import iframeResize from "@iframe-resizer/parent";
+    import Close from "../components/icons/Close.svelte";
+    import Brackets from "../components/icons/Brackets.svelte";
+    import Play from "../components/icons/Play.svelte";
 
     let editorElement: HTMLElement;
     let editor: ace.Editor;
@@ -118,13 +121,52 @@
             );
         }
     });
+
+    let editorIsOpen = $state({ open: false });
 </script>
 
 <section id="templates-center" class="center">
-    <section id="template-editor" bind:this={editorElement}></section>
-    <section id="template-preview">
+    <section
+        id="template-editor"
+        style={editorIsOpen.open ? "width: 50%;" : "width: 0px;"}
+        bind:this={editorElement}
+    ></section>
+    <section
+        id="template-preview"
+        style={editorIsOpen.open
+            ? "width: calc(50% - 200px);"
+            : "width: calc(100% - 200px);"}
+    >
+        <button
+            id="close-btn"
+            onclick={() => (editorIsOpen.open = !editorIsOpen.open)}
+        >
+            {#if editorIsOpen.open}
+                <Close />
+            {:else}
+                <Brackets />
+            {/if}
+        </button>
         <div id="desktop-wrapper">
-            <div><strong><Desktop /> Desktop</strong></div>
+            <div>
+                <div>
+                    <Desktop />
+                    <span>
+                        <strong>Desktop</strong><span>1200</span>
+                    </span>
+                </div>
+                <div>
+                    <a
+                        title="View in browser"
+                        style="height: 16px;"
+                        target="_blank"
+                        href="http://localhost:{project.project.port}{template
+                            .config?.route}"
+                    >
+                        <Play />
+                    </a>
+                </div>
+            </div>
             <iframe
                 id="desktop"
                 title="preview"
@@ -135,7 +177,25 @@
             </iframe>
         </div>
         <div id="tablet-wrapper">
-            <div><strong><Tablet /> Tablet</strong></div>
+            <div>
+                <div>
+                    <Tablet />
+                    <span>
+                        <strong>Tablet</strong><span>810</span>
+                    </span>
+                </div>
+                <div>
+                    <a
+                        title="View in browser"
+                        style="height: 16px;"
+                        target="_blank"
+                        href="http://localhost:{project.project.port}{template
+                            .config?.route}"
+                    >
+                        <Play />
+                    </a>
+                </div>
+            </div>
             <iframe
                 id="tablet"
                 title="preview"
@@ -146,7 +206,25 @@
             </iframe>
         </div>
         <div id="mobile-wrapper">
-            <div><strong><Mobile /> Mobile</strong></div>
+            <div>
+                <div>
+                    <Mobile />
+                    <span>
+                        <strong>Mobile</strong><span>375</span>
+                    </span>
+                </div>
+                <div>
+                    <a
+                        title="View in browser"
+                        style="height: 16px;"
+                        target="_blank"
+                        href="http://localhost:{project.project.port}{template
+                            .config?.route}"
+                    >
+                        <Play />
+                    </a>
+                </div>
+            </div>
             <iframe
                 id="mobile"
                 title="preview"
@@ -202,14 +280,30 @@
 </section>
 
 <style>
+    a {
+        color: black;
+    }
+
     #templates-center {
         display: flex;
         overflow: hidden;
     }
 
     #template-editor {
-        width: 50%;
         height: 100%;
+    }
+
+    #close-btn {
+        position: relative;
+        background-color: white;
+        border-color: white;
+        color: black;
+        top: -150px;
+        left: -102px;
+        height: fit-content;
+        width: fit-content;
+        border-bottom-left-radius: 0;
+        border-top-left-radius: 0;
     }
 
     #template-preview {
@@ -219,7 +313,6 @@
         background-color: black;
         padding: 150px 100px;
         height: calc(100% - 300px);
-        width: calc(50% - 200px);
         display: flex;
     }
 
@@ -247,12 +340,20 @@
         padding: 8px 10px;
         background-color: white;
         border-radius: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
     }
 
-    #template-preview > div > div > strong {
+    #template-preview > div > div > div {
         display: flex;
         align-items: center;
         gap: 8px;
+        font-size: 12px;
+    }
+
+    #template-preview > div > div > div > span > strong {
+        margin-right: 6px;
     }
 
     iframe#desktop {
