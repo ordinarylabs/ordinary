@@ -522,8 +522,8 @@
         {
             "idx": 0,
             "name": "create_user",
-            "lang": "Rust",
-            "dir_path": "./actions/create_user",
+            "lang": "JavaScript",
+            "dir_path": "./actions/create_user_js",
             "access": [
                 {
                     "Auth": {

@@ -54,32 +54,35 @@ fn main() -> Result<()> {
             "__print",
             Function::new(ctx.clone(), print)?.with_name("__print")?,
         )?;
-        if let Ok((params, claims)) = ordinary::recv_in() {
-            if let Ok(params) = rquickjs_serde::to_value(ctx.clone(), params) {
-                global.set("__params", params)?;
-            }
-            if let Ok(claims) = rquickjs_serde::to_value(ctx.clone(), claims) {
-                global.set("__claims", claims)?;
-            }
-        }
-
-        global.set(
-            "__placeholderPost",
-            Function::new(ctx.clone(), |ctx: Ctx, send: String| -> Result<()> {
-                // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
-                let send: ordinary::SendPost =
-                    serde_json::from_str(&send).expect("failed to deserialize send.");
-
-                if let Ok(recv) = ordinary::placeholder_post(send) {
-                    let global = ctx.globals();
-
-                    if let Ok(recv) = rquickjs_serde::to_value(ctx.clone(), recv) {
-                        global.set("__placeholderPostResult", recv)?;
+                if let Ok((params, claims)) = ordinary::recv_in() {
+                    if let Ok(params) = rquickjs_serde::to_value(ctx.clone(), params) {
+                        global.set("__params", params)?;
+                    }
+                    if let Ok(claims) = rquickjs_serde::to_value(ctx.clone(), claims) {
+                        global.set("__claims", claims)?;
                     }
                 }
+                
+        global.set(
+            "__placeholderPost",
+            Function::new(
+                ctx.clone(),
+                |ctx: Ctx, send: String| -> Result<()> {
+                    // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+                    let send: ordinary::SendPost =
+                        serde_json::from_str(&send).expect("failed to deserialize send");
 
-                Ok(())
-            })?
+                    if let Ok(recv) = ordinary::placeholder_post(send) {
+                        let global = ctx.globals();
+
+                        if let Ok(recv) = rquickjs_serde::to_value(ctx.clone(), recv) {
+                            global.set("__placeholderPostResult", recv)?;
+                        }
+                    }
+
+                    Ok(())
+                },
+            )?
             .with_name("__placeholderPost"),
         )?;
         global.set(
@@ -87,7 +90,7 @@ fn main() -> Result<()> {
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                 let object: ordinary::Comment =
-                    serde_json::from_str(&val).expect("failed to deserialize object.");
+                    serde_json::from_str(&val).expect("failed to deserialize object");
 
                 if let Ok(uuid) = ordinary::insert_comment(object) {
                     let global = ctx.globals();

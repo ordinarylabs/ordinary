@@ -851,6 +851,41 @@ fn main() -> Result<()> {
                                     );
 
                                     block_defs.push(block);
+
+                                    match action_config.lang {
+                                        ActionLang::Rust => {}
+                                        ActionLang::JavaScript => {
+                                            js_base = format!(
+                                                r#"{}
+                  setTokenClaims(username, claims) {{
+                    // todo start: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+                    globalThis.__setTokenClaims(username, JSON.stringify(claims));
+                  }},"#,
+                                                js_base,
+                                            );
+
+                                            js_body = format!(
+                                                r#"{}
+                        global.set(
+                            "__setTokenClaims",
+                            Function::new(
+                                ctx.clone(),
+                                |_ctx: Ctx, username: String, claims: String| -> Result<()> {{
+                                    // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
+                                    let claims: ordinary::Claims =
+                                        serde_json::from_str(&claims).expect("failed to deserialize claims");
+                
+                                    ordinary::set_token_claims(&username, claims).expect("claims not set");
+                
+                                    Ok(())
+                                }},
+                            )?
+                            .with_name("__setTokenClaims"),
+                        )?;"#,
+                                                js_body,
+                                            );
+                                        }
+                                    };
                                 }
                             }
                         }
@@ -962,7 +997,7 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {{
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                 let object: ordinary::{} =
-                    serde_json::from_str(&val).expect("failed to deserialize object.");
+                    serde_json::from_str(&val).expect("failed to deserialize object");
 
                 if let Ok(uuid) = ordinary::insert_{}(object) {{
                     let global = ctx.globals();
@@ -1320,7 +1355,7 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                 |ctx: Ctx, send: String| -> Result<()> {{
                     // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                     let send: ordinary::{} =
-                        serde_json::from_str(&send).expect("failed to deserialize send.");
+                        serde_json::from_str(&send).expect("failed to deserialize send");
 
                     if let Ok(recv) = ordinary::{}(send) {{
                         let global = ctx.globals();
