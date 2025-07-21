@@ -1,1377 +1,1377 @@
 {
-    "domain": "ordinary.so",
-    "version": "0.1.0",
-    "port": 8080,
-    "error": {
-        "template": "error"
+  "domain": "ordinary.so",
+  "version": "0.1.0",
+  "port": 8080,
+  "error": {
+    "template": "error"
+  },
+  "auth": {
+    "password": {
+      "protocol": "Opaque",
+      "client_hash": "Sha256"
     },
-    "auth": {
-        "password": {
-            "protocol": "Opaque",
-            "client_hash": "Sha256"
+    "mfa": {
+      "totp": {
+        "algorithm": "Sha1",
+        "template": "confirm"
+      }
+    },
+    "refresh_token": {
+      "algorithm": "DsaEd25519",
+      "lifetime": 86400,
+      "rotation": 604800
+    },
+    "access_token": {
+      "algorithm": "HmacBlake2b256",
+      "lifetime": 86400,
+      "rotation": 604800,
+      "claims": [
+        {
+          "idx": 0,
+          "name": "user",
+          "kind": "Uuid"
         },
-        "mfa": {
-            "totp": {
-                "algorithm": "Sha1",
-                "template": "confirm"
+        {
+          "idx": 1,
+          "name": "role",
+          "kind": {
+            "Enum": {
+              "name": "role",
+              "opts": [
+                {
+                  "idx": 0,
+                  "name": "admin"
+                },
+                {
+                  "idx": 1,
+                  "name": "user"
+                }
+              ]
             }
-        },
-        "refresh_token": {
-            "algorithm": "DsaEd25519",
-            "lifetime": 86400,
-            "rotation": 604800
-        },
-        "access_token": {
-            "algorithm": "HmacBlake2b256",
-            "lifetime": 86400,
-            "rotation": 604800,
-            "claims": [
-                {
-                    "idx": 0,
-                    "name": "user",
-                    "kind": "Uuid"
-                },
-                {
-                    "idx": 1,
-                    "name": "role",
-                    "kind": {
-                        "Enum": {
-                            "name": "role",
-                            "opts": [
-                                {
-                                    "idx": 0,
-                                    "name": "admin"
-                                },
-                                {
-                                    "idx": 1,
-                                    "name": "user"
-                                }
-                            ]
-                        }
-                    }
-                }
-            ]
+          }
         }
-    },
-    "assets": {
-        "dir_path": "./assets"
-    },
-    "flags": [
+      ]
+    }
+  },
+  "assets": {
+    "dir_path": "./assets"
+  },
+  "flags": [
+    {
+      "idx": 0,
+      "name": "flavor",
+      "options": [
         {
+          "idx": 0,
+          "name": "wasm",
+          "percentage": 35
+        },
+        {
+          "idx": 1,
+          "name": "js",
+          "percentage": 35
+        },
+        {
+          "idx": 2,
+          "name": "noscript",
+          "percentage": 30
+        }
+      ]
+    }
+  ],
+  "globals": [
+    {
+      "name": "year",
+      "kind": "String",
+      "value": "2025"
+    },
+    {
+      "name": "site_name",
+      "kind": "String",
+      "value": "Ordinary"
+    },
+    {
+      "name": "creator_handle",
+      "kind": "String",
+      "value": "ordinary"
+    },
+    {
+      "name": "creator_name",
+      "kind": "String",
+      "value": "Ordinary Labs"
+    },
+    {
+      "name": "creator_email",
+      "kind": "String",
+      "value": "ordinary@ordinary.so"
+    },
+    {
+      "name": "description",
+      "kind": "String",
+      "value": "A fully-featured Ordinary application example."
+    },
+    {
+      "name": "icon",
+      "kind": "String",
+      "value": "/assets/avatar.png"
+    },
+    {
+      "name": "image",
+      "kind": "String",
+      "value": "/assets/logo.png"
+    },
+    {
+      "name": "alt",
+      "kind": "String",
+      "value": "Ordinary hexagon with colorful lines flowing through it, and 'ordinary' spelled out in lowercase letters."
+    }
+  ],
+  "content": {
+    "file_path": "./content.json",
+    "definitions": [
+      {
+        "idx": 0,
+        "name": "post",
+        "fields": [
+          {
             "idx": 0,
-            "name": "flavor",
-            "options": [
-                {
-                    "idx": 0,
-                    "name": "wasm",
-                    "percentage": 35
-                },
-                {
-                    "idx": 1,
-                    "name": "js",
-                    "percentage": 35
-                },
-                {
-                    "idx": 2,
-                    "name": "noscript",
-                    "percentage": 30
-                }
-            ]
-        }
-    ],
-    "globals": [
-        {
-            "name": "year",
+            "name": "slug",
             "kind": "String",
-            "value": "2025"
-        },
-        {
-            "name": "site_name",
-            "kind": "String",
-            "value": "Ordinary"
-        },
-        {
-            "name": "creator_handle",
-            "kind": "String",
-            "value": "ordinary"
-        },
-        {
-            "name": "creator_name",
-            "kind": "String",
-            "value": "Ordinary Labs"
-        },
-        {
-            "name": "creator_email",
-            "kind": "String",
-            "value": "ordinary@ordinary.so"
-        },
-        {
-            "name": "description",
-            "kind": "String",
-            "value": "A fully-featured Ordinary application example."
-        },
-        {
-            "name": "icon",
-            "kind": "String",
-            "value": "/assets/avatar.png"
-        },
-        {
-            "name": "image",
-            "kind": "String",
-            "value": "/assets/logo.png"
-        },
-        {
-            "name": "alt",
-            "kind": "String",
-            "value": "Ordinary hexagon with colorful lines flowing through it, and 'ordinary' spelled out in lowercase letters."
-        }
-    ],
-    "content": {
-        "file_path": "./content.json",
-        "definitions": [
-            {
-                "idx": 0,
-                "name": "post",
-                "fields": [
-                    {
-                        "idx": 0,
-                        "name": "slug",
-                        "kind": "String",
-                        "indexed": true
-                    },
-                    {
-                        "idx": 1,
-                        "name": "title",
-                        "kind": "String"
-                    },
-                    {
-                        "idx": 2,
-                        "name": "body",
-                        "kind": "Markdown"
-                    },
-                    {
-                        "idx": 3,
-                        "name": "categories",
-                        "kind": {
-                            "List": {
-                                "kind": "String"
-                            }
-                        }
-                    },
-                    {
-                        "idx": 4,
-                        "name": "date",
-                        "kind": {
-                            "Timestamp": {
-                                "unit": "Seconds"
-                            }
-                        }
-                    },
-                    {
-                        "idx": 5,
-                        "name": "description",
-                        "kind": "String"
-                    },
-                    {
-                        "idx": 6,
-                        "name": "priority",
-                        "kind": "F32"
-                    },
-                    {
-                        "idx": 7,
-                        "name": "featured",
-                        "kind": {
-                            "Object": {
-                                "name": "image",
-                                "fields": [
-                                    {
-                                        "idx": 0,
-                                        "name": "path",
-                                        "kind": "String"
-                                    },
-                                    {
-                                        "idx": 1,
-                                        "name": "alt",
-                                        "kind": "String"
-                                    },
-                                    {
-                                        "idx": 2,
-                                        "name": "len",
-                                        "kind": "U32"
-                                    },
-                                    {
-                                        "idx": 3,
-                                        "name": "mime_type",
-                                        "kind": "String"
-                                    }
-                                ]
-                            }
-                        }
-                    },
-                    {
-                        "idx": 8,
-                        "name": "uuid",
-                        "kind": "Uuid",
-                        "indexed": true
-                    }
-                ]
-            },
-            {
-                "idx": 1,
-                "name": "status",
-                "fields": [
-                    {
-                        "idx": 0,
-                        "name": "uuid",
-                        "kind": "Uuid",
-                        "indexed": true
-                    },
-                    {
-                        "idx": 1,
-                        "name": "subject",
-                        "kind": "String"
-                    },
-                    {
-                        "idx": 2,
-                        "name": "body",
-                        "kind": "String"
-                    },
-                    {
-                        "idx": 3,
-                        "name": "timestamp",
-                        "kind": {
-                            "Timestamp": {
-                                "unit": "Seconds"
-                            }
-                        }
-                    }
-                ]
-            },
-            {
-                "idx": 2,
-                "name": "media",
-                "fields": [
-                    {
-                        "idx": 0,
-                        "name": "uuid",
-                        "kind": "Uuid",
-                        "indexed": true
-                    },
-                    {
-                        "idx": 1,
-                        "name": "path",
-                        "kind": "String"
-                    },
-                    {
-                        "idx": 2,
-                        "name": "alt",
-                        "kind": "String"
-                    },
-                    {
-                        "idx": 3,
-                        "name": "summary",
-                        "kind": "String"
-                    },
-                    {
-                        "idx": 4,
-                        "name": "created_at",
-                        "kind": {
-                            "Timestamp": {
-                                "unit": "Seconds"
-                            }
-                        }
-                    }
-                ]
-            },
-            {
-                "idx": 3,
-                "name": "list",
-                "fields": [
-                    {
-                        "idx": 0,
-                        "name": "category",
-                        "kind": "String",
-                        "indexed": true
-                    },
-                    {
-                        "idx": 1,
-                        "name": "items",
-                        "kind": {
-                            "List": {
-                                "kind": {
-                                    "Object": {
-                                        "name": "item",
-                                        "fields": [
-                                            {
-                                                "idx": 0,
-                                                "name": "link",
-                                                "kind": "String"
-                                            },
-                                            {
-                                                "idx": 1,
-                                                "name": "reason",
-                                                "kind": "String"
-                                            }
-                                        ]
-                                    }
-                                }
-                            }
-                        }
-                    }
-                ]
-            },
-            {
-                "idx": 4,
-                "name": "user_agent",
-                "fields": [
-                    {
-                        "idx": 0,
-                        "name": "name",
-                        "kind": "String",
-                        "indexed": true
-                    },
-                    {
-                        "idx": 1,
-                        "name": "allow",
-                        "kind": {
-                            "List": {
-                                "kind": "String"
-                            }
-                        }
-                    },
-                    {
-                        "idx": 2,
-                        "name": "disallow",
-                        "kind": {
-                            "List": {
-                                "kind": "String"
-                            }
-                        }
-                    }
-                ]
-            }
-        ]
-    },
-    "models": [
-        {
-            "idx": 0,
-            "name": "user",
-            "fields": [
-                {
-                    "idx": 1,
-                    "name": "username",
-                    "kind": "String",
-                    "indexed": true
-                },
-                {
-                    "idx": 2,
-                    "name": "comments",
-                    "kind": {
-                        "Ref": {
-                            "model": "comment",
-                            "field": "author",
-                            "many": true
-                        }
-                    }
-                },
-                {
-                    "idx": 3,
-                    "name": "conversations",
-                    "kind": {
-                        "Ref": {
-                            "model": "conversation",
-                            "field": "users",
-                            "many": true
-                        }
-                    }
-                },
-                {
-                    "idx": 4,
-                    "name": "messages",
-                    "kind": {
-                        "Ref": {
-                            "model": "message",
-                            "field": "user",
-                            "many": true
-                        }
-                    }
-                }
-            ]
-        },
-        {
+            "indexed": true
+          },
+          {
             "idx": 1,
-            "name": "comment",
-            "uuid": "V7",
-            "fields": [
-                {
-                    "idx": 1,
-                    "name": "reference",
-                    "kind": "Uuid",
-                    "queryable": true
-                },
-                {
-                    "idx": 2,
-                    "name": "body",
-                    "kind": "String"
-                },
-                {
-                    "idx": 3,
-                    "name": "author",
-                    "kind": {
-                        "Ref": {
-                            "model": "user",
-                            "field": "comments"
-                        }
-                    }
-                }
-            ]
-        },
-        {
+            "name": "title",
+            "kind": "String"
+          },
+          {
             "idx": 2,
-            "name": "conversation",
-            "fields": [
-                {
-                    "idx": 1,
-                    "name": "title",
-                    "kind": "String"
-                },
-                {
-                    "idx": 2,
-                    "name": "image",
-                    "kind": "Blob"
-                },
-                {
-                    "idx": 3,
-                    "name": "users",
-                    "kind": {
-                        "Ref": {
-                            "model": "user",
-                            "field": "conversations",
-                            "many": true
-                        }
-                    }
-                },
-                {
-                    "idx": 4,
-                    "name": "messages",
-                    "kind": {
-                        "Ref": {
-                            "model": "message",
-                            "field": "conversation",
-                            "many": true
-                        }
-                    }
-                }
-            ]
-        },
-        {
+            "name": "body",
+            "kind": "Markdown"
+          },
+          {
             "idx": 3,
-            "name": "message",
-            "uuid": "V7",
-            "fields": [
-                {
-                    "idx": 1,
-                    "name": "body",
-                    "kind": "String"
-                },
-                {
-                    "idx": 2,
-                    "name": "attachments",
-                    "kind": {
-                        "List": {
-                            "kind": "Blob"
-                        }
-                    }
-                },
-                {
-                    "idx": 3,
-                    "name": "user",
-                    "kind": {
-                        "Ref": {
-                            "model": "user",
-                            "field": "messages"
-                        }
-                    }
-                },
-                {
-                    "idx": 4,
-                    "name": "conversation",
-                    "kind": {
-                        "Ref": {
-                            "model": "conversation",
-                            "field": "messages"
-                        }
-                    }
-                }
-            ]
-        },
-        {
-            "idx": 4,
-            "name": "project",
-            "fields": [
-                {
-                    "idx": 1,
-                    "name": "name",
-                    "kind": "String",
-                    "indexed": true
-                }
-            ]
-        }
-    ],
-    "actions": [
-        {
-            "idx": 0,
-            "name": "create_user",
-            "lang": "JavaScript",
-            "dir_path": "./actions/create_user_js",
-            "access": [
-                {
-                    "Auth": {
-                        "ops": [
-                            "SetTokenFields"
-                        ]
-                    }
-                },
-                {
-                    "Model": {
-                        "name": "user",
-                        "ops": [
-                            "Insert"
-                        ]
-                    }
-                }
-            ],
-            "triggered_by": [
-                "Registration"
-            ],
-            "accepts": "String",
-            "returns": "Void"
-        },
-        {
-            "idx": 1,
-            "name": "make_comment",
-            "lang": "JavaScript",
-            "dir_path": "./actions/make_comment_js",
-            "protected": {},
-            "access": [
-                {
-                    "Integration": {
-                        "name": "placeholder_post"
-                    }
-                },
-                {
-                    "Model": {
-                        "name": "comment",
-                        "ops": [
-                            "Insert"
-                        ]
-                    }
-                },
-                {
-                    "Content": {
-                        "name": "post"
-                    }
-                }
-            ],
-            "triggered_by": [
-                "Ordinary",
-                {
-                    "Form": {
-                        "route": "/make_comment",
-                        "method": "POST",
-                        "redirect": "posts/{post_uuid}/comments"
-                    }
-                },
-                {
-                    "Rest": {
-                        "route": "/make_comment",
-                        "method": "PUT"
-                    }
-                }
-            ],
-            "accepts": {
-                "Object": {
-                    "name": "params",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "post_uuid",
-                            "kind": "Uuid",
-                            "bind": {
-                                "Segment": {
-                                    "name": "post_uuid"
-                                }
-                            }
-                        },
-                        {
-                            "idx": 1,
-                            "name": "body",
-                            "kind": "String"
-                        }
-                    ]
-                }
-            },
-            "returns": "Uuid"
-        },
-        {
-            "idx": 2,
-            "name": "broadcast_post",
-            "lang": "Rust",
-            "dir_path": "./actions/broadcast_post",
-            "access": [
-                {
-                    "Integration": {
-                        "name": "placeholder_post"
-                    }
-                }
-            ],
-            "triggered_by": [
-                {
-                    "Content": {
-                        "name": "post"
-                    }
-                }
-            ],
-            "accepts": {
-                "Object": {
-                    "name": "params",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "prev",
-                            "kind": {
-                                "List": {
-                                    "kind": {
-                                        "Object": {
-                                            "name": "prev_post",
-                                            "fields": [
-                                                {
-                                                    "idx": 0,
-                                                    "name": "slug",
-                                                    "kind": "String"
-                                                }
-                                            ]
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        {
-                            "idx": 1,
-                            "name": "next",
-                            "kind": {
-                                "List": {
-                                    "kind": {
-                                        "Object": {
-                                            "name": "next_post",
-                                            "fields": [
-                                                {
-                                                    "idx": 0,
-                                                    "name": "slug",
-                                                    "kind": "String"
-                                                }
-                                            ]
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    ]
-                }
-            },
-            "returns": "Void"
-        }
-    ],
-    "integrations": [
-        {
-            "idx": 0,
-            "name": "placeholder_post",
-            "protocol": {
-                "Rest": {
-                    "method": "POST",
-                    "headers": [
-                        [
-                            "Content-type",
-                            "application/json; charset=UTF-8"
-                        ]
-                    ]
-                }
-            },
-            "endpoint": "https://jsonplaceholder.typicode.com/posts",
-            "send": {
-                "Object": {
-                    "name": "send_post",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "title",
-                            "kind": "String"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "body",
-                            "kind": "String"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "userId",
-                            "kind": "U32"
-                        }
-                    ]
-                }
-            },
-            "recv": {
-                "Object": {
-                    "name": "recv_post",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "title",
-                            "kind": "String"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "body",
-                            "kind": "String"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "userId",
-                            "kind": "U32"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "id",
-                            "kind": "U32"
-                        }
-                    ]
-                }
+            "name": "categories",
+            "kind": {
+              "List": {
+                "kind": "String"
+              }
             }
-        }
-    ],
-    "templates": [
-        {
-            "idx": 0,
-            "name": "home",
-            "path": "./templates/index.html",
-            "mime": "text/html",
-            "route": "/",
-            "cache": "Static",
-            "minify": true,
-            "globals": [
-                "year",
-                "site_name",
-                "description",
-                "creator_name",
-                "creator_email",
-                "image"
-            ],
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "post",
-                    "all": "posts",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "slug"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "title"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "featured",
-                            "fields": [
-                                {
-                                    "idx": 0,
-                                    "name": "path"
-                                },
-                                {
-                                    "idx": 1,
-                                    "name": "alt"
-                                }
-                            ]
-                        },
-                        {
-                            "idx": 3,
-                            "name": "description"
-                        },
-                        {
-                            "idx": 4,
-                            "name": "date"
-                        }
-                    ]
-                },
-                {
-                    "idx": 1,
-                    "name": "status",
-                    "all": "statuses",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "uuid"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "subject"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "body"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "timestamp"
-                        }
-                    ]
-                },
-                {
-                    "idx": 2,
-                    "name": "media",
-                    "all": "media",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "uuid"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "path"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "alt"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "summary"
-                        },
-                        {
-                            "idx": 4,
-                            "name": "created_at"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "idx": 1,
-            "name": "post",
-            "path": "./templates/post.html",
-            "mime": "text/html",
-            "minify": true,
-            "route": "/posts/{slug}",
-            "cache": "Static",
-            "actions": [
-                "make_comment"
-            ],
-            "globals": [
-                "year",
-                "site_name",
-                "creator_name"
-            ],
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "post",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "slug",
-                            "bind": {
-                                "Segment": {
-                                    "name": "slug"
-                                }
-                            }
-                        },
-                        {
-                            "idx": 1,
-                            "name": "title"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "body"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "description"
-                        },
-                        {
-                            "idx": 4,
-                            "name": "featured",
-                            "fields": [
-                                {
-                                    "idx": 0,
-                                    "name": "path"
-                                },
-                                {
-                                    "idx": 1,
-                                    "name": "alt"
-                                }
-                            ]
-                        },
-                        {
-                            "idx": 5,
-                            "name": "date"
-                        },
-                        {
-                            "idx": 6,
-                            "name": "uuid"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "idx": 2,
-            "name": "feed",
-            "path": "./templates/rss.xml",
-            "mime": "application/rss+xml",
-            "route": "/feed",
-            "cache": "Static",
-            "globals": [
-                "year",
-                "site_name",
-                "creator_name",
-                "creator_email",
-                "description",
-                "image",
-                "alt"
-            ],
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "post",
-                    "all": "posts",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "slug"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "title"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "description"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "categories"
-                        },
-                        {
-                            "idx": 4,
-                            "name": "date"
-                        },
-                        {
-                            "idx": 5,
-                            "name": "uuid"
-                        },
-                        {
-                            "idx": 6,
-                            "name": "featured",
-                            "fields": [
-                                {
-                                    "idx": 0,
-                                    "name": "path"
-                                },
-                                {
-                                    "idx": 1,
-                                    "name": "len"
-                                },
-                                {
-                                    "idx": 2,
-                                    "name": "mime_type"
-                                }
-                            ]
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "idx": 3,
-            "name": "sitemap",
-            "path": "./templates/sitemap.xml",
-            "mime": "text/xml",
-            "route": "/sitemap.xml",
-            "cache": "Static",
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "post",
-                    "all": "posts",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "slug"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "date"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "priority"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
+          },
+          {
             "idx": 4,
-            "name": "register",
-            "path": "./templates/register.html",
-            "mime": "text/html",
-            "route": "/register",
-            "cache": "Static",
-            "minify": true,
-            "fields": [
-                {
-                    "name": "description",
-                    "value": "Register for an account, so that you can comment and unlock access to exclusive content.",
-                    "kind": "String"
-                },
-                {
-                    "name": "image",
-                    "value": "/assets/avatar.png",
-                    "kind": "String"
-                }
-            ],
-            "globals": [
-                "site_name"
-            ],
-            "actions": [
-                "register"
-            ]
-        },
-        {
+            "name": "date",
+            "kind": {
+              "Timestamp": {
+                "unit": "Seconds"
+              }
+            }
+          },
+          {
             "idx": 5,
-            "name": "login",
-            "path": "./templates/login.html",
-            "mime": "text/html",
-            "route": "/login",
-            "cache": "Static",
-            "minify": true,
-            "fields": [
-                {
-                    "name": "description",
-                    "value": "Log in to your account, so that you can comment and unlock access to exclusive content.",
-                    "kind": "String"
-                },
-                {
-                    "name": "image",
-                    "value": "/assets/avatar.png",
-                    "kind": "String"
-                }
-            ],
-            "globals": [
-                "site_name"
-            ],
-            "actions": [
-                "login"
-            ]
-        },
-        {
+            "name": "description",
+            "kind": "String"
+          },
+          {
             "idx": 6,
-            "name": "lists",
-            "path": "./templates/lists.html",
-            "mime": "text/html",
-            "route": "/lists",
-            "cache": "Static",
-            "fields": [
-                {
-                    "name": "description",
-                    "value": "Lists of links to other resources, and the reasons for linking to them.",
+            "name": "priority",
+            "kind": "F32"
+          },
+          {
+            "idx": 7,
+            "name": "featured",
+            "kind": {
+              "Object": {
+                "name": "image",
+                "fields": [
+                  {
+                    "idx": 0,
+                    "name": "path",
                     "kind": "String"
+                  },
+                  {
+                    "idx": 1,
+                    "name": "alt",
+                    "kind": "String"
+                  },
+                  {
+                    "idx": 2,
+                    "name": "len",
+                    "kind": "U32"
+                  },
+                  {
+                    "idx": 3,
+                    "name": "mime_type",
+                    "kind": "String"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "idx": 8,
+            "name": "uuid",
+            "kind": "Uuid",
+            "indexed": true
+          }
+        ]
+      },
+      {
+        "idx": 1,
+        "name": "status",
+        "fields": [
+          {
+            "idx": 0,
+            "name": "uuid",
+            "kind": "Uuid",
+            "indexed": true
+          },
+          {
+            "idx": 1,
+            "name": "subject",
+            "kind": "String"
+          },
+          {
+            "idx": 2,
+            "name": "body",
+            "kind": "String"
+          },
+          {
+            "idx": 3,
+            "name": "timestamp",
+            "kind": {
+              "Timestamp": {
+                "unit": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "idx": 2,
+        "name": "media",
+        "fields": [
+          {
+            "idx": 0,
+            "name": "uuid",
+            "kind": "Uuid",
+            "indexed": true
+          },
+          {
+            "idx": 1,
+            "name": "path",
+            "kind": "String"
+          },
+          {
+            "idx": 2,
+            "name": "alt",
+            "kind": "String"
+          },
+          {
+            "idx": 3,
+            "name": "summary",
+            "kind": "String"
+          },
+          {
+            "idx": 4,
+            "name": "created_at",
+            "kind": {
+              "Timestamp": {
+                "unit": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "idx": 3,
+        "name": "list",
+        "fields": [
+          {
+            "idx": 0,
+            "name": "category",
+            "kind": "String",
+            "indexed": true
+          },
+          {
+            "idx": 1,
+            "name": "items",
+            "kind": {
+              "List": {
+                "kind": {
+                  "Object": {
+                    "name": "item",
+                    "fields": [
+                      {
+                        "idx": 0,
+                        "name": "link",
+                        "kind": "String"
+                      },
+                      {
+                        "idx": 1,
+                        "name": "reason",
+                        "kind": "String"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "idx": 4,
+        "name": "user_agent",
+        "fields": [
+          {
+            "idx": 0,
+            "name": "name",
+            "kind": "String",
+            "indexed": true
+          },
+          {
+            "idx": 1,
+            "name": "allow",
+            "kind": {
+              "List": {
+                "kind": "String"
+              }
+            }
+          },
+          {
+            "idx": 2,
+            "name": "disallow",
+            "kind": {
+              "List": {
+                "kind": "String"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "models": [
+    {
+      "idx": 0,
+      "name": "user",
+      "fields": [
+        {
+          "idx": 1,
+          "name": "username",
+          "kind": "String",
+          "indexed": true
+        },
+        {
+          "idx": 2,
+          "name": "comments",
+          "kind": {
+            "Ref": {
+              "model": "comment",
+              "field": "author",
+              "many": true
+            }
+          }
+        },
+        {
+          "idx": 3,
+          "name": "conversations",
+          "kind": {
+            "Ref": {
+              "model": "conversation",
+              "field": "users",
+              "many": true
+            }
+          }
+        },
+        {
+          "idx": 4,
+          "name": "messages",
+          "kind": {
+            "Ref": {
+              "model": "message",
+              "field": "user",
+              "many": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "idx": 1,
+      "name": "comment",
+      "uuid": "V7",
+      "fields": [
+        {
+          "idx": 1,
+          "name": "reference",
+          "kind": "Uuid",
+          "queryable": true
+        },
+        {
+          "idx": 2,
+          "name": "body",
+          "kind": "String"
+        },
+        {
+          "idx": 3,
+          "name": "author",
+          "kind": {
+            "Ref": {
+              "model": "user",
+              "field": "comments"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "idx": 2,
+      "name": "conversation",
+      "fields": [
+        {
+          "idx": 1,
+          "name": "title",
+          "kind": "String"
+        },
+        {
+          "idx": 2,
+          "name": "image",
+          "kind": "Blob"
+        },
+        {
+          "idx": 3,
+          "name": "users",
+          "kind": {
+            "Ref": {
+              "model": "user",
+              "field": "conversations",
+              "many": true
+            }
+          }
+        },
+        {
+          "idx": 4,
+          "name": "messages",
+          "kind": {
+            "Ref": {
+              "model": "message",
+              "field": "conversation",
+              "many": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "idx": 3,
+      "name": "message",
+      "uuid": "V7",
+      "fields": [
+        {
+          "idx": 1,
+          "name": "body",
+          "kind": "String"
+        },
+        {
+          "idx": 2,
+          "name": "attachments",
+          "kind": {
+            "List": {
+              "kind": "Blob"
+            }
+          }
+        },
+        {
+          "idx": 3,
+          "name": "user",
+          "kind": {
+            "Ref": {
+              "model": "user",
+              "field": "messages"
+            }
+          }
+        },
+        {
+          "idx": 4,
+          "name": "conversation",
+          "kind": {
+            "Ref": {
+              "model": "conversation",
+              "field": "messages"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "idx": 4,
+      "name": "project",
+      "fields": [
+        {
+          "idx": 1,
+          "name": "name",
+          "kind": "String",
+          "indexed": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "idx": 0,
+      "name": "create_user",
+      "lang": "JavaScript",
+      "dir_path": "./actions/create_user_js",
+      "access": [
+        {
+          "Auth": {
+            "ops": [
+              "SetTokenFields"
+            ]
+          }
+        },
+        {
+          "Model": {
+            "name": "user",
+            "ops": [
+              "Insert"
+            ]
+          }
+        }
+      ],
+      "triggered_by": [
+        "Registration"
+      ],
+      "accepts": "String",
+      "returns": "Void"
+    },
+    {
+      "idx": 1,
+      "name": "make_comment",
+      "lang": "JavaScript",
+      "dir_path": "./actions/make_comment_js",
+      "protected": {},
+      "access": [
+        {
+          "Integration": {
+            "name": "placeholder_post"
+          }
+        },
+        {
+          "Model": {
+            "name": "comment",
+            "ops": [
+              "Insert"
+            ]
+          }
+        },
+        {
+          "Content": {
+            "name": "post"
+          }
+        }
+      ],
+      "triggered_by": [
+        "Ordinary",
+        {
+          "Form": {
+            "route": "/make_comment",
+            "method": "POST",
+            "redirect": "posts/{post_uuid}/comments"
+          }
+        },
+        {
+          "Rest": {
+            "route": "/make_comment",
+            "method": "PUT"
+          }
+        }
+      ],
+      "accepts": {
+        "Object": {
+          "name": "params",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "post_uuid",
+              "kind": "Uuid",
+              "bind": {
+                "Segment": {
+                  "name": "post_uuid"
+                }
+              }
+            },
+            {
+              "idx": 1,
+              "name": "body",
+              "kind": "String"
+            }
+          ]
+        }
+      },
+      "returns": "Uuid"
+    },
+    {
+      "idx": 2,
+      "name": "broadcast_post",
+      "lang": "Rust",
+      "dir_path": "./actions/broadcast_post",
+      "access": [
+        {
+          "Integration": {
+            "name": "placeholder_post"
+          }
+        }
+      ],
+      "triggered_by": [
+        {
+          "Content": {
+            "name": "post"
+          }
+        }
+      ],
+      "accepts": {
+        "Object": {
+          "name": "params",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "prev",
+              "kind": {
+                "List": {
+                  "kind": {
+                    "Object": {
+                      "name": "prev_post",
+                      "fields": [
+                        {
+                          "idx": 0,
+                          "name": "slug",
+                          "kind": "String"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "idx": 1,
+              "name": "next",
+              "kind": {
+                "List": {
+                  "kind": {
+                    "Object": {
+                      "name": "next_post",
+                      "fields": [
+                        {
+                          "idx": 0,
+                          "name": "slug",
+                          "kind": "String"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "returns": "Void"
+    }
+  ],
+  "integrations": [
+    {
+      "idx": 0,
+      "name": "placeholder_post",
+      "protocol": {
+        "Rest": {
+          "method": "POST",
+          "headers": [
+            [
+              "Content-type",
+              "application/json; charset=UTF-8"
+            ]
+          ]
+        }
+      },
+      "endpoint": "https://jsonplaceholder.typicode.com/posts",
+      "send": {
+        "Object": {
+          "name": "send_post",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "title",
+              "kind": "String"
+            },
+            {
+              "idx": 1,
+              "name": "body",
+              "kind": "String"
+            },
+            {
+              "idx": 2,
+              "name": "userId",
+              "kind": "U32"
+            }
+          ]
+        }
+      },
+      "recv": {
+        "Object": {
+          "name": "recv_post",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "title",
+              "kind": "String"
+            },
+            {
+              "idx": 1,
+              "name": "body",
+              "kind": "String"
+            },
+            {
+              "idx": 2,
+              "name": "userId",
+              "kind": "U32"
+            },
+            {
+              "idx": 3,
+              "name": "id",
+              "kind": "U32"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "templates": [
+    {
+      "idx": 0,
+      "name": "home",
+      "path": "./templates/index.html",
+      "mime": "text/html",
+      "route": "/",
+      "cache": "Static",
+      "minify": true,
+      "globals": [
+        "year",
+        "site_name",
+        "description",
+        "creator_name",
+        "creator_email",
+        "image"
+      ],
+      "content": [
+        {
+          "idx": 0,
+          "name": "post",
+          "all": "posts",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "slug"
+            },
+            {
+              "idx": 1,
+              "name": "title"
+            },
+            {
+              "idx": 2,
+              "name": "featured",
+              "fields": [
+                {
+                  "idx": 0,
+                  "name": "path"
                 },
                 {
-                    "name": "image",
-                    "value": "/assets/avatar.png",
-                    "kind": "String"
+                  "idx": 1,
+                  "name": "alt"
                 }
-            ],
-            "globals": [
-                "site_name"
-            ],
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "list",
-                    "all": "lists",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "category"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "items",
-                            "fields": [
-                                {
-                                    "idx": 0,
-                                    "name": "link"
-                                },
-                                {
-                                    "idx": 1,
-                                    "name": "reason"
-                                }
-                            ]
-                        }
-                    ]
-                }
-            ]
+              ]
+            },
+            {
+              "idx": 3,
+              "name": "description"
+            },
+            {
+              "idx": 4,
+              "name": "date"
+            }
+          ]
         },
         {
-            "idx": 7,
-            "name": "robots",
-            "path": "./templates/robots.txt",
-            "mime": "text/plain",
-            "route": "/robots.txt",
-            "cache": "Static",
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "user_agent",
-                    "all": "user_agents",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "name"
-                        },
-                        {
-                            "idx": 1,
-                            "name": "allow"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "disallow"
-                        }
-                    ]
-                }
-            ]
+          "idx": 1,
+          "name": "status",
+          "all": "statuses",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "uuid"
+            },
+            {
+              "idx": 1,
+              "name": "subject"
+            },
+            {
+              "idx": 2,
+              "name": "body"
+            },
+            {
+              "idx": 3,
+              "name": "timestamp"
+            }
+          ]
         },
         {
-            "idx": 8,
-            "name": "comments",
-            "path": "./templates/comments.html",
-            "mime": "text/html",
-            "route": "/posts/{post_uuid}/comments",
-            "cache": "Never",
-            "models": [
-                {
-                    "idx": 0,
-                    "name": "comment",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "reference",
-                            "bind": {
-                                "Segment": {
-                                    "name": "post_uuid",
-                                    "expression": "Eq"
-                                }
-                            }
-                        },
-                        {
-                            "idx": 1,
-                            "name": "uuid"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "body"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "author",
-                            "fields": [
-                                {
-                                    "idx": 0,
-                                    "name": "username"
-                                }
-                            ]
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "idx": 9,
-            "name": "confirm",
-            "path": "./templates/confirm.html",
-            "mime": "text/html",
-            "route": "/confirm",
-            "cache": "Never"
-        },
-        {
-            "idx": 10,
-            "name": "error",
-            "path": "./templates/error.html",
-            "mime": "text/html",
-            "route": "/error",
-            "cache": "Never"
-        },
-        {
-            "idx": 11,
-            "name": "webfinger",
-            "path": "./templates/.well-known/webfinger.json",
-            "mime": "application/jrd+json",
-            "route": "/.well-known/webfinger",
-            "globals": [
-                "icon",
-                "creator_handle"
-            ],
-            "TODO": "handle the WebFinger query string params. currently it always returns the site creator, and if there are comment-users it should probably display them as well."
-        },
-        {
-            "idx": 12,
-            "name": "status",
-            "path": "./templates/status.html",
-            "mime": "text/html",
-            "route": "/status/{uuid}",
-            "cache": "Static",
-            "globals": [
-                "image",
-                "year",
-                "site_name",
-                "creator_name"
-            ],
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "status",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "uuid",
-                            "bind": {
-                                "Segment": {
-                                    "name": "uuid"
-                                }
-                            }
-                        },
-                        {
-                            "idx": 1,
-                            "name": "subject"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "body"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "timestamp"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "idx": 13,
-            "name": "project",
-            "path": "./templates/project.html",
-            "mime": "text/html",
-            "route": "/projects/{project_name}",
-            "cache": "Never",
-            "models": [
-                {
-                    "idx": 0,
-                    "name": "project",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "name",
-                            "bind": {
-                                "Segment": {
-                                    "name": "project_name"
-                                }
-                            }
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "idx": 14,
-            "name": "about",
-            "path": "./templates/about.html",
-            "mime": "text/html",
-            "route": "/about",
-            "cache": "Static"
-        },
-        {
-            "idx": 15,
-            "name": "hosting",
-            "path": "./templates/hosting.html",
-            "mime": "text/html",
-            "route": "/hosting",
-            "cache": "Static"
-        },
-        {
-            "idx": 16,
-            "name": "chat",
-            "path": "./templates/chat.html",
-            "mime": "text/html",
-            "route": "/chat",
-            "cache": "Static"
-        },
-        {
-            "idx": 17,
-            "name": "forum",
-            "path": "./templates/forum.html",
-            "mime": "text/html",
-            "route": "/forum",
-            "cache": "Static"
-        },
-        {
-            "idx": 18,
-            "name": "media",
-            "path": "./templates/media.html",
-            "mime": "text/html",
-            "route": "/media/{uuid}",
-            "cache": "Static",
-            "globals": [
-                "image",
-                "year",
-                "site_name",
-                "creator_name"
-            ],
-            "content": [
-                {
-                    "idx": 0,
-                    "name": "media",
-                    "fields": [
-                        {
-                            "idx": 0,
-                            "name": "uuid",
-                            "bind": {
-                                "Segment": {
-                                    "name": "uuid"
-                                }
-                            }
-                        },
-                        {
-                            "idx": 1,
-                            "name": "path"
-                        },
-                        {
-                            "idx": 2,
-                            "name": "alt"
-                        },
-                        {
-                            "idx": 3,
-                            "name": "summary"
-                        },
-                        {
-                            "idx": 4,
-                            "name": "created_at"
-                        }
-                    ]
-                }
-            ]
+          "idx": 2,
+          "name": "media",
+          "all": "media",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "uuid"
+            },
+            {
+              "idx": 1,
+              "name": "path"
+            },
+            {
+              "idx": 2,
+              "name": "alt"
+            },
+            {
+              "idx": 3,
+              "name": "summary"
+            },
+            {
+              "idx": 4,
+              "name": "created_at"
+            }
+          ]
         }
-    ]
+      ]
+    },
+    {
+      "idx": 1,
+      "name": "post",
+      "path": "./templates/post.html",
+      "mime": "text/html",
+      "minify": true,
+      "route": "/posts/{slug}",
+      "cache": "Static",
+      "actions": [
+        "make_comment"
+      ],
+      "globals": [
+        "year",
+        "site_name",
+        "creator_name"
+      ],
+      "content": [
+        {
+          "idx": 0,
+          "name": "post",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "slug",
+              "bind": {
+                "Segment": {
+                  "name": "slug"
+                }
+              }
+            },
+            {
+              "idx": 1,
+              "name": "title"
+            },
+            {
+              "idx": 2,
+              "name": "body"
+            },
+            {
+              "idx": 3,
+              "name": "description"
+            },
+            {
+              "idx": 4,
+              "name": "featured",
+              "fields": [
+                {
+                  "idx": 0,
+                  "name": "path"
+                },
+                {
+                  "idx": 1,
+                  "name": "alt"
+                }
+              ]
+            },
+            {
+              "idx": 5,
+              "name": "date"
+            },
+            {
+              "idx": 6,
+              "name": "uuid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 2,
+      "name": "feed",
+      "path": "./templates/rss.xml",
+      "mime": "application/rss+xml",
+      "route": "/feed",
+      "cache": "Static",
+      "globals": [
+        "year",
+        "site_name",
+        "creator_name",
+        "creator_email",
+        "description",
+        "image",
+        "alt"
+      ],
+      "content": [
+        {
+          "idx": 0,
+          "name": "post",
+          "all": "posts",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "slug"
+            },
+            {
+              "idx": 1,
+              "name": "title"
+            },
+            {
+              "idx": 2,
+              "name": "description"
+            },
+            {
+              "idx": 3,
+              "name": "categories"
+            },
+            {
+              "idx": 4,
+              "name": "date"
+            },
+            {
+              "idx": 5,
+              "name": "uuid"
+            },
+            {
+              "idx": 6,
+              "name": "featured",
+              "fields": [
+                {
+                  "idx": 0,
+                  "name": "path"
+                },
+                {
+                  "idx": 1,
+                  "name": "len"
+                },
+                {
+                  "idx": 2,
+                  "name": "mime_type"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 3,
+      "name": "sitemap",
+      "path": "./templates/sitemap.xml",
+      "mime": "text/xml",
+      "route": "/sitemap.xml",
+      "cache": "Static",
+      "content": [
+        {
+          "idx": 0,
+          "name": "post",
+          "all": "posts",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "slug"
+            },
+            {
+              "idx": 1,
+              "name": "date"
+            },
+            {
+              "idx": 2,
+              "name": "priority"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 4,
+      "name": "register",
+      "path": "./templates/register.html",
+      "mime": "text/html",
+      "route": "/register",
+      "cache": "Static",
+      "minify": true,
+      "fields": [
+        {
+          "name": "description",
+          "value": "Register for an account, so that you can comment and unlock access to exclusive content.",
+          "kind": "String"
+        },
+        {
+          "name": "image",
+          "value": "/assets/avatar.png",
+          "kind": "String"
+        }
+      ],
+      "globals": [
+        "site_name"
+      ],
+      "actions": [
+        "register"
+      ]
+    },
+    {
+      "idx": 5,
+      "name": "login",
+      "path": "./templates/login.html",
+      "mime": "text/html",
+      "route": "/login",
+      "cache": "Static",
+      "minify": true,
+      "fields": [
+        {
+          "name": "description",
+          "value": "Log in to your account, so that you can comment and unlock access to exclusive content.",
+          "kind": "String"
+        },
+        {
+          "name": "image",
+          "value": "/assets/avatar.png",
+          "kind": "String"
+        }
+      ],
+      "globals": [
+        "site_name"
+      ],
+      "actions": [
+        "login"
+      ]
+    },
+    {
+      "idx": 6,
+      "name": "lists",
+      "path": "./templates/lists.html",
+      "mime": "text/html",
+      "route": "/lists",
+      "cache": "Static",
+      "fields": [
+        {
+          "name": "description",
+          "value": "Lists of links to other resources, and the reasons for linking to them.",
+          "kind": "String"
+        },
+        {
+          "name": "image",
+          "value": "/assets/avatar.png",
+          "kind": "String"
+        }
+      ],
+      "globals": [
+        "site_name"
+      ],
+      "content": [
+        {
+          "idx": 0,
+          "name": "list",
+          "all": "lists",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "category"
+            },
+            {
+              "idx": 1,
+              "name": "items",
+              "fields": [
+                {
+                  "idx": 0,
+                  "name": "link"
+                },
+                {
+                  "idx": 1,
+                  "name": "reason"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 7,
+      "name": "robots",
+      "path": "./templates/robots.txt",
+      "mime": "text/plain",
+      "route": "/robots.txt",
+      "cache": "Static",
+      "content": [
+        {
+          "idx": 0,
+          "name": "user_agent",
+          "all": "user_agents",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "name"
+            },
+            {
+              "idx": 1,
+              "name": "allow"
+            },
+            {
+              "idx": 2,
+              "name": "disallow"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 8,
+      "name": "comments",
+      "path": "./templates/comments.html",
+      "mime": "text/html",
+      "route": "/posts/{post_uuid}/comments",
+      "cache": "Never",
+      "models": [
+        {
+          "idx": 0,
+          "name": "comment",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "reference",
+              "bind": {
+                "Segment": {
+                  "name": "post_uuid",
+                  "expression": "Eq"
+                }
+              }
+            },
+            {
+              "idx": 1,
+              "name": "uuid"
+            },
+            {
+              "idx": 2,
+              "name": "body"
+            },
+            {
+              "idx": 3,
+              "name": "author",
+              "fields": [
+                {
+                  "idx": 0,
+                  "name": "username"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 9,
+      "name": "confirm",
+      "path": "./templates/confirm.html",
+      "mime": "text/html",
+      "route": "/confirm",
+      "cache": "Never"
+    },
+    {
+      "idx": 10,
+      "name": "error",
+      "path": "./templates/error.html",
+      "mime": "text/html",
+      "route": "/error",
+      "cache": "Never"
+    },
+    {
+      "idx": 11,
+      "name": "webfinger",
+      "path": "./templates/.well-known/webfinger.json",
+      "mime": "application/jrd+json",
+      "route": "/.well-known/webfinger",
+      "globals": [
+        "icon",
+        "creator_handle"
+      ],
+      "TODO": "handle the WebFinger query string params. currently it always returns the site creator, and if there are comment-users it should probably display them as well."
+    },
+    {
+      "idx": 12,
+      "name": "status",
+      "path": "./templates/status.html",
+      "mime": "text/html",
+      "route": "/status/{uuid}",
+      "cache": "Static",
+      "globals": [
+        "image",
+        "year",
+        "site_name",
+        "creator_name"
+      ],
+      "content": [
+        {
+          "idx": 0,
+          "name": "status",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "uuid",
+              "bind": {
+                "Segment": {
+                  "name": "uuid"
+                }
+              }
+            },
+            {
+              "idx": 1,
+              "name": "subject"
+            },
+            {
+              "idx": 2,
+              "name": "body"
+            },
+            {
+              "idx": 3,
+              "name": "timestamp"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 13,
+      "name": "project",
+      "path": "./templates/project.html",
+      "mime": "text/html",
+      "route": "/projects/{project_name}",
+      "cache": "Never",
+      "models": [
+        {
+          "idx": 0,
+          "name": "project",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "name",
+              "bind": {
+                "Segment": {
+                  "name": "project_name"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "idx": 14,
+      "name": "about",
+      "path": "./templates/about.html",
+      "mime": "text/html",
+      "route": "/about",
+      "cache": "Static"
+    },
+    {
+      "idx": 15,
+      "name": "hosting",
+      "path": "./templates/hosting.html",
+      "mime": "text/html",
+      "route": "/hosting",
+      "cache": "Static"
+    },
+    {
+      "idx": 16,
+      "name": "chat",
+      "path": "./templates/chat.html",
+      "mime": "text/html",
+      "route": "/chat",
+      "cache": "Static"
+    },
+    {
+      "idx": 17,
+      "name": "forum",
+      "path": "./templates/forum.html",
+      "mime": "text/html",
+      "route": "/forum",
+      "cache": "Static"
+    },
+    {
+      "idx": 18,
+      "name": "media",
+      "path": "./templates/media.html",
+      "mime": "text/html",
+      "route": "/media/{uuid}",
+      "cache": "Static",
+      "globals": [
+        "image",
+        "year",
+        "site_name",
+        "creator_name"
+      ],
+      "content": [
+        {
+          "idx": 0,
+          "name": "media",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "uuid",
+              "bind": {
+                "Segment": {
+                  "name": "uuid"
+                }
+              }
+            },
+            {
+              "idx": 1,
+              "name": "path"
+            },
+            {
+              "idx": 2,
+              "name": "alt"
+            },
+            {
+              "idx": 3,
+              "name": "summary"
+            },
+            {
+              "idx": 4,
+              "name": "created_at"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }
