@@ -182,23 +182,23 @@ pub async fn patch(
     let mut apps = state.apps.lock();
     let dbs = state.dbs.lock();
 
-    // todo: attempt to reuse port
+    if let Some((_env, auth, storage)) = dbs.get(&domain) {
+        match start_app(config, auth.clone(), storage.clone()) {
+            Ok((port, app, kill_tx)) => {
+                apps.insert(domain, (port, app, kill_tx));
+
+                return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
+            },
+            Err(err) => tracing::error!("{err}"),
+        }
+    }
+
     if let Some((_port, app, kill_tx)) = apps.get(&domain) {
         if let Err(_) = kill_tx.send(()) {
-            tracing::error!("failed to kill {}", app.config.domain);
+            tracing::error!("failed to kill old {}", app.config.domain);
         } else {
-            tracing::info!("{} has been shut down. restarting...", app.config.domain);
+            tracing::info!("old {} has been shut down.", app.config.domain);
 
-            if let Some((_env, auth, storage)) = dbs.get(&domain) {
-                match start_app(config, auth.clone(), storage.clone()) {
-                    Ok((port, app, kill_tx)) => {
-                        apps.insert(domain, (port, app, kill_tx));
-    
-                        return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
-                    },
-                    Err(err) => tracing::error!("{err}"),
-                }
-            }
         }
     }
 

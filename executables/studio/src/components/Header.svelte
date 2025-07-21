@@ -61,6 +61,7 @@
     }
 
     async function handlePublish() {
+        await patch(project.path ?? "");
         // ?? if it is a git project, it will publish to a git repository,
         // ?? and the user will specify the branch before "publishing."
         // ?? it will also allow them to inspect upstream changes in a diff

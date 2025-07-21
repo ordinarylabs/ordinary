@@ -4,6 +4,7 @@ use std::{
     sync::Arc,
 };
 
+use cbwaw::Auth;
 use configinator::AppConfig;
 use skyhook::App;
 use stewball::saferlmdb::{self, EnvBuilder};
@@ -30,11 +31,31 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
-    let app = Arc::new(App::new(
-        config.clone(),
-        env,
-        [0u8; 32], // todo: replace
+    let encryption_key = [0u8; 32];
+
+    let auth = Arc::new(Auth::new(
+        config.domain.clone(),
+        config.auth.clone(),
+        encryption_key,
+        env.clone(),
     )?);
+
+    let storage = Arc::new(stewball::Storage::new(
+        if let Some(models) = &config.models {
+            models.clone()
+        } else {
+            vec![]
+        },
+        if let Some(content) = &config.content {
+            content.definitions.clone()
+        } else {
+            vec![]
+        },
+        [0u8; 32], // todo: replace with a kdf from the encryption key above
+        env.clone(),
+    )?);
+
+    let app = Arc::new(App::new(config.clone(), auth, storage)?);
 
     let app_clone = app.clone();
 
