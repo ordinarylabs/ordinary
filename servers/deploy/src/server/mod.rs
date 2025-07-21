@@ -18,6 +18,12 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+use tower::ServiceBuilder;
+use tower_http::compression::CompressionLayer;
+use tower_http::decompression::RequestDecompressionLayer;
+use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
+use tracing::Level;
+
 const INDEX_HTML: &'static str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/index.html"));
 const CLIENT_JS: &'static str =
@@ -98,6 +104,7 @@ pub async fn server(
         .route("/config_put", put(ops::config::put))
         // app ops
         .route("/app_deploy", put(ops::app::deploy))
+        .route("/app_patch", put(ops::app::patch))
         .route("/app_migrate", put(ops::app::migrate))
         .route("/app_list", put(ops::app::list))
         .route("/app_bridge", put(ops::app::bridge))
@@ -117,9 +124,24 @@ pub async fn server(
         )
         // content ops
         .route("/content_update/{domain}", put(ops::content::update))
-        .with_state(state);
+        .with_state(state)
+        .layer(
+            ServiceBuilder::new()
+                .layer(RequestDecompressionLayer::new())
+                .layer(CompressionLayer::new()),
+        )
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().include_headers(false))
+                .on_request(DefaultOnRequest::new().level(Level::DEBUG))
+                .on_response(
+                    DefaultOnResponse::new()
+                        .level(Level::INFO)
+                        .latency_unit(tower_http::LatencyUnit::Micros),
+                ),
+        );
 
-    println!("listening on http://0.0.0.0:{port}");
+    tracing::debug!("listening on http://0.0.0.0:{port}");
     let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
     axum::serve(listener, service).await?;
 

@@ -24,7 +24,6 @@ skyhook.workspace = true
 reqwest.workspace = true
 morrr.workspace = true
 itsalive.workspace = true
-
-qrcodegen = "1.8.0"
+qrcodegen.workspace = true
 cbwaw.workspace = true
-ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
+ed25519-dalek.workspace = true

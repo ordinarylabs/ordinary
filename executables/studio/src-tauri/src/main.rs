@@ -9,7 +9,22 @@ use std::{
 use godfather::Admin;
 use tauri::async_runtime::TokioRuntime;
 
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
 fn main() {
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                format!(
+                    "krystalship=debug,godfather=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                )
+                .into()
+            }),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
     std::thread::spawn(|| {
         match Admin::init("studio", "8080", "password") {
             Ok((_, secret)) => {

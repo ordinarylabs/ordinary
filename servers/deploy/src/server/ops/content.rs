@@ -15,11 +15,12 @@ pub async fn update(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    println!("{body}");
-
     if let Some(access_token) = headers.get("authorization") {
         if let Ok(access_token) = b64.decode(access_token) {
-            println!("{:?}", access_token);
+            if let Err(err) = state.auth.verify_access_token(&access_token) {
+                tracing::error!("{err}");
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
         }
     }
 
@@ -29,14 +30,15 @@ pub async fn update(
 
             if let Some((_, _, app)) = apps.get(&domain) {
                 if let Err(err) = app.update_content(objects) {
-                    println!("{err}");
+                    tracing::error!("{err}");
                 } else {
+                    tracing::info!("updated");
                     return (StatusCode::OK, Bytes::new());
                 }
             }
         }
         Err(err) => {
-            println!("{err}");
+            tracing::error!("{err}");
         }
     }
 

@@ -1,4 +1,6 @@
 use configinator::AppConfig;
+use notatype::ContentObject;
+use serde::Deserialize;
 use skyhook::App;
 use tokio::net::TcpListener;
 
@@ -19,7 +21,10 @@ pub async fn deploy(
 ) -> impl IntoResponse {
     if let Some(access_token) = headers.get("authorization") {
         if let Ok(access_token) = b64.decode(access_token) {
-            println!("{:?}", access_token);
+            if let Err(err) = state.auth.verify_access_token(&access_token) {
+                tracing::error!("{err}");
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
         }
     }
 
@@ -47,18 +52,18 @@ pub async fn deploy(
             if let Ok(rt) = tokio::runtime::Runtime::new() {
                 rt.block_on(async move {
                     if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:0")).await {
-                        println!(
+                        tracing::info!(
                             "{} running at: {}",
                             app_clone.config.domain,
                             listener.local_addr().unwrap()
                         );
 
                         if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
-                            println!("{err}")
+                            tracing::error!("{err}")
                         }
 
                         if let Err(err) = app_clone.start(listener).await {
-                            println!("{err}");
+                            tracing::error!("{err}");
                         }
                     }
                 });
@@ -78,14 +83,17 @@ pub async fn deploy(
 }
 
 #[axum::debug_handler]
-pub async fn migrate(
+pub async fn patch(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
     if let Some(access_token) = headers.get("authorization") {
         if let Ok(access_token) = b64.decode(access_token) {
-            println!("{:?}", access_token);
+            if let Err(err) = state.auth.verify_access_token(&access_token) {
+                tracing::error!("{err}");
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
         }
     }
 
@@ -96,6 +104,40 @@ pub async fn migrate(
 
     if let Some((_port, _, _app)) = apps.get(&domain) {
         // todo: update the app config
+    }
+
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}
+
+#[derive(Deserialize)]
+struct MigrateBody {
+    config: AppConfig,
+    _content: Vec<ContentObject>,
+}
+
+#[axum::debug_handler]
+pub async fn migrate(
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
+    body: String,
+) -> impl IntoResponse {
+    if let Some(access_token) = headers.get("authorization") {
+        if let Ok(access_token) = b64.decode(access_token) {
+            if let Err(err) = state.auth.verify_access_token(&access_token) {
+                tracing::error!("{err}");
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
+    }
+
+    let MigrateBody { config, _content }: MigrateBody = serde_json::from_str(&body).unwrap();
+    let domain = config.domain.clone();
+
+    let apps = state.apps.lock();
+
+    if let Some((_port, _, _app)) = apps.get(&domain) {
+        // todo: update the app config
+        // todo: and rip over all the models and content to reformat them
     }
 
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())

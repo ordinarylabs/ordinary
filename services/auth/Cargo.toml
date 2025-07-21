@@ -28,14 +28,12 @@ chacha20poly1305.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
 serde.workspace = true
-oneshot.workspace = true
-flume.workspace = true
 notatype.workspace = true
 configinator.workspace = true
 flexbuffers.workspace = true
+ed25519-dalek.workspace = true
+qrcodegen.workspace = true
 
 totp-rs = { version = "5.7.0", features = ["otpauth", "gen_secret"] }
 x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
-ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
 opaque-ke = { version = "3.0.0", features = ["argon2"] }
-qrcodegen = "1.8.0"

@@ -16,19 +16,21 @@ pub async fn upload(
 ) -> impl IntoResponse {
     if let Some(access_token) = headers.get("authorization") {
         if let Ok(access_token) = b64.decode(access_token) {
-            println!("{:?}", access_token);
+            if let Err(err) = state.auth.verify_access_token(&access_token) {
+                tracing::error!("{err}");
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
         }
     }
 
     if let Ok(idx) = path.parse::<u8>() {
-        println!("{idx}");
-
         let apps = state.apps.lock();
 
         if let Some((_, _, app)) = apps.get(&domain) {
             if let Err(err) = app.set_template(idx, &body[..]) {
-                println!("{err}");
+                tracing::error!("{err}");
             } else {
+                tracing::info!(idx, "installed");
                 return (StatusCode::OK, Bytes::new());
             }
         }

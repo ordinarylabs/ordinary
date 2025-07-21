@@ -9,15 +9,12 @@ use configinator::AppConfig;
 use godfather::AdminClient;
 use totp_rs::{Algorithm, Secret, TOTP};
 
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
-
 // todo: add a "build single template/asset"
 #[tauri::command]
 async fn build(proj_path: &str) -> Result<(), ()> {
     match AdminClient::build(proj_path).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -41,7 +38,7 @@ async fn login() {
                         AdminClient::login("http://localhost:8080", "root", "password", &mfa_code)
                             .await
                     {
-                        println!("{err}")
+                        tracing::error!("{err}")
                     }
                 }
             }
@@ -53,10 +50,7 @@ async fn login() {
 #[tauri::command]
 async fn deploy(proj_path: &str) -> Result<u16, String> {
     match AdminClient::deploy("http://localhost:8080", proj_path).await {
-        Ok(port) => {
-            println!("port {port}");
-            Ok(port)
-        }
+        Ok(port) => Ok(port),
         Err(err) => Err(format!("{err}").into()),
     }
 }
@@ -66,7 +60,7 @@ async fn deploy(proj_path: &str) -> Result<u16, String> {
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     match AdminClient::write("http://localhost:8080", proj_path, asset_path).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     }
 
     Ok(())
@@ -77,7 +71,7 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 async fn write_all(proj_path: &str) -> Result<(), ()> {
     match AdminClient::write_all("http://localhost:8080", proj_path).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     }
 
     Ok(())
@@ -88,7 +82,7 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     match AdminClient::upload("http://localhost:8080", proj_path, template_name).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -99,7 +93,7 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
     match AdminClient::upload_all("http://localhost:8080", proj_path).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -110,7 +104,7 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
     match AdminClient::install("http://localhost:8080", proj_path, action_name).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -121,7 +115,7 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 async fn install_all(proj_path: &str) -> Result<(), ()> {
     match AdminClient::install_all("http://localhost:8080", proj_path).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -132,7 +126,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 async fn update(proj_path: &str) -> Result<(), ()> {
     match AdminClient::update("http://localhost:8080", proj_path).await {
         Ok(_) => {}
-        Err(err) => println!("{err}"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -148,8 +142,8 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
     )
     .await
     {
-        Ok(_) => println!("downloaded!"),
-        Err(err) => println!("{err}"),
+        Ok(_) => tracing::info!("downloaded!"),
+        Err(err) => tracing::error!("{err}"),
     }
 
     Ok(())
@@ -158,8 +152,8 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 #[tauri::command]
 fn new_project(proj_path: &str, domain: &str) -> Result<(), ()> {
     match itsalive::project(&proj_path.to_string(), &domain.to_string()) {
-        Ok(_) => println!("new project created!"),
-        Err(err) => println!("{err}"),
+        Ok(_) => tracing::info!("new project created!"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -180,8 +174,8 @@ fn new_template(
         &mime.to_string(),
         &cache.to_string(),
     ) {
-        Ok(_) => println!("new template created!"),
-        Err(err) => println!("{err}"),
+        Ok(_) => tracing::info!("new template created!"),
+        Err(err) => tracing::error!("{err}"),
     };
 
     Ok(())
@@ -197,7 +191,7 @@ fn get_config(path: &str) -> String {
                     return config_json;
                 }
             }
-            Err(err) => println!("err: {}", err.to_string()),
+            Err(err) => tracing::error!("err: {}", err.to_string()),
         }
     }
 
@@ -245,7 +239,7 @@ fn get_file_as_string(proj_path: &str, file_path: &str) -> String {
 fn write_string_to_file(proj_path: &str, file_path: &str, value: &str) {
     let full_path = Path::new(proj_path).join(file_path);
     if let Err(err) = fs::write(full_path, value) {
-        println!("{err}");
+        tracing::error!("{err}");
     }
 }
 
@@ -263,18 +257,6 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                format!(
-                    "ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
-                )
-                .into()
-            }),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
     tauri::Builder::default()
         .setup(|app| {
             let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
