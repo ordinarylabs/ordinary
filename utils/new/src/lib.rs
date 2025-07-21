@@ -1,9 +1,11 @@
+use std::error::Error;
 use std::{io::Write, path::Path};
 
 use configinator::{AppConfig, TemplateCachePolicy, TemplateConfig};
+use heck::ToTitleCase;
 
-pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn std::error::Error>> {
-    println!("creating project at {path}");
+pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
+    tracing::info!("creating project at {path}");
     std::fs::create_dir_all(path)?;
 
     let app_config = AppConfig {
@@ -42,7 +44,7 @@ pub fn template(
     route: &String,
     mime: &String,
     cache: &String,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -76,7 +78,30 @@ pub fn template(
 
         let mut file = std::fs::File::create(proj_path.join(&file_path))?;
         // todo: have a default file for each extension/mime type
-        file.write_all(&[][..])?;
+
+        match mime.as_str() {
+            "text/html" => {
+                let default_html = format!(
+                    r#"<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+
+<body>
+    <h1>{}</h1>
+</body>
+"#,
+                    name.to_title_case()
+                );
+                file.write_all(default_html.as_bytes())?;
+            }
+            _ => {
+                file.write_all(&[][..])?;
+            }
+        }
 
         templates.push(TemplateConfig {
             idx: next_idx as u8,
@@ -105,7 +130,7 @@ pub fn template(
         let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
-        println!("cannot support more than 255 templates for a single project.")
+        tracing::error!("cannot support more than 255 templates for a single project.")
     }
 
     Ok(())

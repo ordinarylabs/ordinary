@@ -237,10 +237,6 @@ a {
     padding: 0;
 }
 
-.profile-tabs ul.blog {
-    /* left: calc(50% - 250px + 33%); */
-}
-
 .profile-tabs ul.feed {
     left: calc(50% - 250px);
 }

@@ -13,7 +13,9 @@ export async function setNewProject(newProjPath: string, port: number): Promise<
     const newConfig = await getConfig(newProjPath);
 
     update(newProjPath);
-    build(newProjPath);
+
+    await build(newProjPath);
+
     writeAll(newProjPath);
     uploadAll(newProjPath);
     installAll(newProjPath);

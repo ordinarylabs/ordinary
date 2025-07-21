@@ -3340,8 +3340,10 @@ name = "itsalive"
 version = "0.0.2"
 dependencies = [
  "configinator",
+ "heck 0.5.0",
  "reqwest",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
