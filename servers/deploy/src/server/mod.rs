@@ -1,8 +1,9 @@
 mod ops;
 
 use cbwaw::Auth;
-use insightful::Monitor;
 use skyhook::App;
+use stewball::Storage;
+use stewball::saferlmdb::Environment;
 use tokio::net::TcpListener;
 
 use axum::Router;
@@ -11,7 +12,6 @@ use axum::response::Html;
 use axum::routing::{get, put};
 
 use axum::http::StatusCode;
-use std::thread::JoinHandle;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -39,8 +39,8 @@ const PUBLIC_ASSETS_LOGO_PNG: &'static [u8] = include_bytes!(concat!(
 
 pub struct ServerState {
     pub auth: Arc<Auth>,
-    pub _monitor: Arc<Monitor>,
-    pub apps: Arc<Mutex<BTreeMap<String, (u16, JoinHandle<()>, Arc<App>)>>>,
+    pub apps: Arc<Mutex<BTreeMap<String, (u16, Arc<App>, tokio::sync::broadcast::Sender<()>)>>>,
+    pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
 }
 
 pub async fn server(
@@ -108,8 +108,8 @@ pub async fn server(
         .route("/app_migrate", put(ops::app::migrate))
         .route("/app_list", put(ops::app::list))
         .route("/app_bridge", put(ops::app::bridge))
-        .route("/app_kill", put(ops::app::kill))
-        .route("/app_erase", put(ops::app::erase))
+        .route("/app_kill/{domain}", put(ops::app::kill))
+        .route("/app_erase/{domain}", put(ops::app::erase))
         // assets ops
         .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
         // template ops

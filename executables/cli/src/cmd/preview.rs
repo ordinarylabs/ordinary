@@ -6,6 +6,7 @@ use std::{
 
 use configinator::AppConfig;
 use skyhook::App;
+use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
 pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
@@ -15,8 +16,23 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
 
     let config: AppConfig = serde_json::from_str(&config_str).unwrap();
 
+    let store_path = format!("./.ordinary/{}", config.domain);
+
+    std::fs::create_dir_all(&store_path)?;
+
+    let env = Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new().unwrap();
+        env_builder.set_maxreaders(126).unwrap();
+        env_builder.set_mapsize(10485760 * 2).unwrap();
+        env_builder.set_maxdbs(10).unwrap();
+        env_builder
+            .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
+            .unwrap()
+    });
+
     let app = Arc::new(App::new(
         config.clone(),
+        env,
         [0u8; 32], // todo: replace
     )?);
 

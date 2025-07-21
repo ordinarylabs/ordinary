@@ -19,19 +19,19 @@ use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
 use configinator::{ActionTrigger, AppConfig, HttpMethod};
-use insightful::{Monitor, MonitorConfig};
 use notatype::ContentObject;
 use serde::{Deserialize, Serialize};
 use startmeup::{Action, Engine};
 use stencilr::Template;
 use stewball::Storage;
 
-use stewball::saferlmdb::{self, EnvBuilder};
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
 use tracing::Level;
+
+use std::error::Error;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
@@ -46,7 +46,6 @@ struct AppState {
     config: Arc<AppConfig>,
 
     auth: Arc<Auth>,
-    _monitor: Arc<Monitor>,
     storage: Arc<Storage>,
     templates: Vec<Template>,
     actions: Arc<Vec<Action>>,
@@ -58,53 +57,13 @@ struct AppState {
     mfa_totp_template_idx: Option<u8>,
 }
 
-// todo: handle config updates.
-// ?? instead of using interior mutability, you can just
-// ?? replace the templates and actions at the index.
 impl App {
     pub fn new(
         config: AppConfig,
-        storage_encryption_key: [u8; 32],
-    ) -> Result<App, Box<dyn std::error::Error>> {
-        let store_path = format!("./.ordinary/{}", config.domain);
-
-        std::fs::create_dir_all(&store_path)?;
-
-        let env = Arc::new(unsafe {
-            let mut env_builder = EnvBuilder::new().unwrap();
-            env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(10485760 * 2).unwrap();
-            env_builder.set_maxdbs(10).unwrap();
-            env_builder
-                .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
-                .unwrap()
-        });
-
+        auth: Arc<Auth>,
+        storage: Arc<Storage>,
+    ) -> Result<App, Box<dyn Error>> {
         let mut registration_actions = vec![];
-
-        let auth = Arc::new(Auth::new(
-            config.domain.clone(),
-            config.auth.clone(),
-            storage_encryption_key,
-            env.clone(),
-        )?);
-
-        let storage = Arc::new(stewball::Storage::new(
-            if let Some(models) = &config.models {
-                models.clone()
-            } else {
-                vec![]
-            },
-            if let Some(content) = &config.content {
-                content.definitions.clone()
-            } else {
-                vec![]
-            },
-            [0u8; 32], // todo: replace
-            env.clone(),
-        )?);
-
-        let monitor = Arc::new(Monitor::new(MonitorConfig {}, env)?);
 
         let reflection = serde_json::to_string(&config)?;
 
@@ -178,7 +137,7 @@ impl App {
                 let src = match storage.get_artifact(action_config.idx, ArtifactKind::Action) {
                     Ok(val) => Some(val),
                     Err(err) => {
-                        tracing::error!("{err}");
+                        tracing::warn!("action '{}' not stored - {err}", action_config.name);
                         None
                     }
                 };
@@ -260,7 +219,6 @@ impl App {
                 config,
                 reflection,
                 auth,
-                _monitor: monitor,
                 storage,
                 templates,
                 template_route_map,
@@ -273,15 +231,12 @@ impl App {
         })
     }
 
-    pub fn update_content(
-        &self,
-        objects: Vec<ContentObject>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         self.state.storage.update_content(objects)?;
         Ok(())
     }
 
-    pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
         let asset = if let Some(ext) = Path::new(path).extension() {
             let mime = match ext.to_str() {
                 Some("txt") => mime::TEXT_PLAIN_UTF_8,
@@ -318,7 +273,7 @@ impl App {
         Ok(())
     }
 
-    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn Error>> {
         if let Some(template) = self.state.templates.get(pos as usize) {
             template.set_wasm(bin)?;
         }
@@ -326,7 +281,7 @@ impl App {
         Ok(())
     }
 
-    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn Error>> {
         if let Some(action) = self.state.actions.get(pos as usize) {
             action.set_wasm(bin)?;
         }
@@ -334,7 +289,7 @@ impl App {
         Ok(())
     }
 
-    pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn Error>> {
         let mut router = Router::new();
 
         router = router
@@ -395,7 +350,7 @@ impl App {
                 }),
             );
 
-        if let Some(action_configs) = &self.config.actions {
+        if let Some(action_configs) = &self.state.config.actions {
             for config in action_configs {
                 for trigger in &config.triggered_by {
                     match trigger {
@@ -437,7 +392,7 @@ impl App {
             }
         }
 
-        if let Some(template_configs) = &self.config.templates {
+        if let Some(template_configs) = &self.state.config.templates {
             for config in template_configs {
                 // templates
                 router = router.route(&config.route, get(ops::templates::render));
@@ -493,7 +448,7 @@ impl App {
 
         tracing::debug!(
             "{} listening on {}",
-            self.config.domain,
+            self.state.config.domain,
             listener.local_addr()?
         );
 

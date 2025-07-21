@@ -26,6 +26,14 @@ export async function deploy(projPath: string): Promise<number> {
     return await invoke('deploy', { projPath });
 }
 
+export async function patch(projPath: string): Promise<number> {
+    return await invoke('patch', { projPath });
+}
+
+export async function kill(projPath: string): Promise<number> {
+    return await invoke('kill', { projPath });
+}
+
 export async function write(projPath: string, assetPath: string): Promise<void> {
     await invoke('write', { projPath, assetPath });
 }

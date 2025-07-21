@@ -15,7 +15,6 @@ categories = []
 [dependencies]
 skyhook.workspace = true
 stewball.workspace = true
-insightful.workspace = true
 startmeup.workspace = true
 gobetween.workspace = true
 stencilr.workspace = true

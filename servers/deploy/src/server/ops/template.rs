@@ -26,7 +26,7 @@ pub async fn upload(
     if let Ok(idx) = path.parse::<u8>() {
         let apps = state.apps.lock();
 
-        if let Some((_, _, app)) = apps.get(&domain) {
+        if let Some((_, app, _)) = apps.get(&domain) {
             if let Err(err) = app.set_template(idx, &body[..]) {
                 tracing::error!("{err}");
             } else {

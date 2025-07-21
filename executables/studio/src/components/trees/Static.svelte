@@ -18,7 +18,7 @@
 
     let filteredPaths = $derived.by(() => {
         return assetPaths.paths.filter((path) => {
-            let ext = path.split(".").at(-1);
+            const ext = path.split(".").at(-1);
 
             switch (ext) {
                 // todo: support more media types

@@ -1,5 +1,4 @@
 use cbwaw::{Auth, AuthClient};
-use insightful::{Monitor, MonitorConfig};
 use serde::{Deserialize, Serialize};
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 
@@ -17,7 +16,7 @@ pub use client::AdminClient;
 
 pub struct Admin {
     auth: Arc<Auth>,
-    env: Arc<Environment>,
+    _env: Arc<Environment>,
     config: DeploymentEnvConfig,
 }
 
@@ -103,14 +102,18 @@ impl Admin {
             env.clone(),
         )?);
 
-        Ok(Admin { config, auth, env })
+        Ok(Admin {
+            config,
+            auth,
+            _env: env,
+        })
     }
 
     pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
         let state = Arc::new(server::ServerState {
             auth: self.auth.clone(),
-            _monitor: Arc::new(Monitor::new(MonitorConfig {}, self.env.clone())?),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
+            dbs: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
         server::server(state, self.config.port.clone()).await?;

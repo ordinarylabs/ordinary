@@ -25,7 +25,7 @@ pub async fn write(
 
     let apps = state.apps.lock();
 
-    if let Some((_, _, app)) = apps.get(&domain) {
+    if let Some((_, app, _)) = apps.get(&domain) {
         if let Err(err) = app.put_asset(&path, &body) {
             tracing::error!("{err}");
         } else {

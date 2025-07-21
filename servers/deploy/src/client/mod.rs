@@ -164,6 +164,65 @@ impl AdminClient {
         }
     }
 
+    /// patch app config on deployment server
+    pub async fn patch(domain: &str, proj_path: &str) -> Result<u16, Box<dyn std::error::Error>> {
+        tracing::info!("starting 'patch'...");
+
+        let client = reqwest::Client::new();
+
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
+
+        let access_token = Self::get_access(domain).await?;
+
+        tracing::info!("patching app...");
+        let patch_res = client
+            .put(format!("{domain}/app_patch"))
+            .body(config_json)
+            .header("authorization", b64.encode(access_token))
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        if patch_res.len() == 2 {
+            let port = u16::from_be_bytes([patch_res[0], patch_res[1]]);
+
+            tracing::info!("app patched; running on port :{}.", port);
+            Ok(port)
+        } else {
+            Err("response is not a port number".into())
+        }
+    }
+
+    /// kill app on deployment server
+    pub async fn kill(domain: &str, proj_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+        tracing::info!("starting 'kill'...");
+
+        let client = reqwest::Client::new();
+
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
+
+        let config: AppConfig = serde_json::from_str(&config_json)?;
+
+        let access_token = Self::get_access(domain).await?;
+
+        tracing::info!("killing app...");
+        client
+            .put(format!("{domain}/app_kill{}", config.domain))
+            .body(config_json)
+            .header("authorization", b64.encode(access_token))
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        tracing::info!("app killed.");
+
+        Ok(())
+    }
+
     /// write a single asset
     pub async fn write(
         domain: &str,

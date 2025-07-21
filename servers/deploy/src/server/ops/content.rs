@@ -28,7 +28,7 @@ pub async fn update(
         Ok(objects) => {
             let apps = state.apps.lock();
 
-            if let Some((_, _, app)) = apps.get(&domain) {
+            if let Some((_, app, _)) = apps.get(&domain) {
                 if let Err(err) = app.update_content(objects) {
                     tracing::error!("{err}");
                 } else {

@@ -118,7 +118,7 @@ impl Action {
         action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = if let Some(src) = src {
-            Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
+            Arc::new(RwLock::new(Some(Module::new(&engine, &src[..])?)))
         } else {
             Arc::new(RwLock::new(None))
         };

@@ -55,6 +55,24 @@ async fn deploy(proj_path: &str) -> Result<u16, String> {
     }
 }
 
+#[tauri::command]
+async fn patch(proj_path: &str) -> Result<u16, String> {
+    match AdminClient::patch("http://localhost:8080", proj_path).await {
+        Ok(port) => Ok(port),
+        Err(err) => Err(format!("{err}").into()),
+    }
+}
+
+#[tauri::command]
+async fn kill(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::kill("http://localhost:8080", proj_path).await {
+        Ok(_) => {}
+        Err(err) => tracing::error!("{err}"),
+    }
+
+    Ok(())
+}
+
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
@@ -284,6 +302,8 @@ pub fn run() {
             build,
             login,
             deploy,
+            patch,
+            kill,
             write,
             write_all,
             upload,

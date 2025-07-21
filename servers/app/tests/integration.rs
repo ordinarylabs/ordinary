@@ -1,34 +1,72 @@
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
+use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
-use cbwaw::AuthClient;
+use cbwaw::{Auth, AuthClient};
 
 use configinator::AppConfig;
 use skyhook::{self, App};
 
 async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
+    let config = AppConfig {
+        domain: "test.example.com".into(),
+        version: "0.1.0".into(),
+        port: Some(8080),
+        error: None,
+        auth: None,
+        globals: None,
+        models: None,
+        integrations: None,
+        actions: None,
+        assets: None,
+        templates: None,
+        content: None,
+        flags: None,
+    };
+
+    let encryption_key = [0u8; 32];
+
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
-    let app = App::new(
-        AppConfig {
-            domain: "test.example.com".into(),
-            version: "0.1.0".into(),
-            port: Some(8080),
-            error: None,
-            auth: None,
-            globals: None,
-            models: None,
-            integrations: None,
-            actions: None,
-            assets: None,
-            templates: None,
-            content: None,
-            flags: None,
+    let store_path = "./.ordinary/example.com";
+
+    std::fs::create_dir_all(&store_path)?;
+
+    let env = Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new().unwrap();
+        env_builder.set_maxreaders(126).unwrap();
+        env_builder.set_mapsize(10485760 * 2).unwrap();
+        env_builder.set_maxdbs(10).unwrap();
+        env_builder
+            .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
+            .unwrap()
+    });
+
+    let auth = Arc::new(Auth::new(
+        config.domain.clone(),
+        config.auth.clone(),
+        encryption_key,
+        env.clone(),
+    )?);
+
+    let storage = Arc::new(stewball::Storage::new(
+        if let Some(models) = &config.models {
+            models.clone()
+        } else {
+            vec![]
         },
-        [0u8; 32],
-    )?;
+        if let Some(content) = &config.content {
+            content.definitions.clone()
+        } else {
+            vec![]
+        },
+        [0u8; 32], // todo: replace with a kdf from the encryption key above
+        env.clone(),
+    )?);
+
+    let app = App::new(config, auth, storage)?;
 
     tokio::spawn(async move {
         app.start(listener).await.unwrap();
