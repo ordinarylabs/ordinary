@@ -21,9 +21,18 @@
         e.preventDefault();
 
         if (project.project.path && name && route && mime && cache) {
-            await newTemplate(project.project.path, name, route, mime, cache);
+            const port = await newTemplate(
+                project.project.path,
+                name,
+                route,
+                mime,
+                cache,
+            );
 
-            const updatedProject = await setNewProject(project.project.path);
+            const updatedProject = await setNewProject(
+                project.project.path,
+                port,
+            );
             project.setProject(updatedProject);
 
             showNewTemplateModal.show = false;

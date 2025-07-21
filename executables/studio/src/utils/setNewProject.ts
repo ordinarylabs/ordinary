@@ -9,10 +9,8 @@ import {
 } from "../bridge";
 import type { Project } from "../types";
 
-export async function setNewProject(newProjPath: string): Promise<Project> {
+export async function setNewProject(newProjPath: string, port: number): Promise<Project> {
     const newConfig = await getConfig(newProjPath);
-
-    const port = await deploy(newProjPath);
 
     update(newProjPath);
     build(newProjPath);

@@ -6,6 +6,7 @@
     import Document from "../icons/Document.svelte";
     import Braces from "../icons/Braces.svelte";
     import Text from "../icons/Text.svelte";
+    import NewTemplate from "../modals/NewTemplate.svelte";
 
     const view: {
         view: { presentation: PresentationChildren; template: string };
@@ -24,7 +25,13 @@
         "application/json": Braces,
         "application/jrd+json": Braces,
     };
+
+    let showNewTemplateModal = $state({ show: false });
 </script>
+
+{#if showNewTemplateModal.show}
+    <NewTemplate bind:showNewTemplateModal />
+{/if}
 
 <section id="left">
     <h4>Presentation</h4>
@@ -61,6 +68,7 @@
                     aria-label="Add Template"
                     title="Add Template"
                     class="nostyle add"
+                    onclick={() => (showNewTemplateModal.show = true)}
                 >
                     +
                 </button>
@@ -78,9 +86,8 @@
                         class="nostyle"
                     >
                         {#if MIME_ICONS[template.mime]}
-                            <svelte:component
-                                this={MIME_ICONS[template.mime]}
-                            />
+                            {@const Icon = MIME_ICONS[template.mime]}
+                            <Icon />
                         {:else}
                             <Brackets />
                         {/if}

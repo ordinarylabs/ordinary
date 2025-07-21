@@ -4,7 +4,7 @@ use configinator::{
     AuthConfig, ContentDefinition, ErrorConfig, ModelConfig, TemplateConfig, TemplateRef,
     TemplateRefField, TemplateRefFieldBind,
 };
-use heck::ToPascalCase;
+use heck::{ToPascalCase, ToSnakeCase};
 use notatype::{Field, Kind};
 
 const BASE_SERVER: &'static str = include_str!(concat!(
@@ -917,7 +917,7 @@ pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
         file_name,
         &template_config.name.to_pascal_case(),
         &top_level_interior,
-        &template_config.name,
+        &template_config.name.to_snake_case(),
         &str_filled_structs,
         &template_config.name.to_pascal_case(),
         &guts,

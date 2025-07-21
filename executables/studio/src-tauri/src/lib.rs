@@ -168,23 +168,26 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 }
 
 #[tauri::command]
-fn new_project(proj_path: &str, domain: &str) -> Result<(), ()> {
+async fn new_project(proj_path: &str, domain: &str) -> Result<u16, String> {
     match itsalive::project(&proj_path.to_string(), &domain.to_string()) {
         Ok(_) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     };
 
-    Ok(())
+    match AdminClient::deploy("http://localhost:8080", proj_path).await {
+        Ok(port) => Ok(port),
+        Err(err) => Err(format!("{err}").into()),
+    }
 }
 
 #[tauri::command]
-fn new_template(
+async fn new_template(
     proj_path: &str,
     name: &str,
     route: &str,
     mime: &str,
     cache: &str,
-) -> Result<(), ()> {
+) -> Result<u16, String> {
     match itsalive::template(
         &proj_path.to_string(),
         &name.to_string(),
@@ -196,7 +199,10 @@ fn new_template(
         Err(err) => tracing::error!("{err}"),
     };
 
-    Ok(())
+    match AdminClient::patch("http://localhost:8080", proj_path).await {
+        Ok(port) => Ok(port),
+        Err(err) => Err(format!("{err}").into()),
+    }
 }
 
 #[tauri::command]

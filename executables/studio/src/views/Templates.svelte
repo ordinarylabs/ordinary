@@ -18,6 +18,7 @@
     import Close from "../components/icons/Close.svelte";
     import Brackets from "../components/icons/Brackets.svelte";
     import Play from "../components/icons/Play.svelte";
+    import NewTemplate from "../components/modals/NewTemplate.svelte";
 
     let editorElement: HTMLElement;
     let editor: ace.Editor;

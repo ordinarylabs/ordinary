@@ -2,7 +2,7 @@
     import { open } from "@tauri-apps/plugin-dialog";
     import { getContext, onMount } from "svelte";
     import type { Project } from "../types";
-    import { download, patch } from "../bridge";
+    import { deploy, download, patch } from "../bridge";
     import NewProject from "./modals/NewProject.svelte";
     import { setNewProject } from "../utils/setNewProject";
     import Publish from "./icons/Publish.svelte";
@@ -33,7 +33,8 @@
 
         if (file) {
             const newProjPath = file.replace("/ordinary.json", "");
-            const project = await setNewProject(newProjPath);
+            const port = await deploy(newProjPath);
+            const project = await setNewProject(newProjPath, port);
             setProject(project);
         }
     }
@@ -61,7 +62,6 @@
     }
 
     async function handlePublish() {
-        await patch(project.path ?? "");
         // ?? if it is a git project, it will publish to a git repository,
         // ?? and the user will specify the branch before "publishing."
         // ?? it will also allow them to inspect upstream changes in a diff

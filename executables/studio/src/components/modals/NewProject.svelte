@@ -37,9 +37,9 @@
         } else {
             try {
                 const projPath = `${dest.path}/${name}`;
-                await newProject(projPath, domain);
+                const port = await newProject(projPath, domain);
 
-                const project = await setNewProject(projPath);
+                const project = await setNewProject(projPath, port);
                 setProject(project);
 
                 showNewProjectModal.show = false;
