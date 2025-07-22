@@ -27,9 +27,12 @@
     }
 
     const formId = "new-content";
+
+    let isLoading = $state({ loading: false });
 </script>
 
 <Wrapper
+    bind:isLoading
     title={`New ${def.name}`}
     onclose={() => (showNewContentModal.show = false)}
 >

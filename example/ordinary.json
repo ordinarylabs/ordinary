@@ -1387,6 +1387,14 @@
       "path": "./templates/my-second-template.html",
       "route": "/my-route-2",
       "cache": "Static"
+    },
+    {
+      "idx": 21,
+      "name": "my-third-template",
+      "mime": "text/html",
+      "path": "./templates/my-third-template.html",
+      "route": "/my-third-route",
+      "cache": "Static"
     }
   ]
 }

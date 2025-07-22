@@ -53,6 +53,7 @@
             checkOrigin: [`http://localhost:${project.project.port}`],
         };
 
+        // todo: these need to be reset when changing the src for the iframes
         iframeResize(options, desktopIframe);
         iframeResize(options, tabletIframe);
         iframeResize(options, mobileIframe);

@@ -5,6 +5,7 @@
 
   import { getSetProjPath } from "../state";
   import type {
+    ActionLang,
     IdentityChildren,
     InteractionChildren,
     ParentView,
@@ -42,6 +43,7 @@
   import Settings from "../views/Settings.svelte";
   import Components from "../views/Components.svelte";
   import Flags from "../views/Flags.svelte";
+  import AdditionalSoftware from "../components/modals/AdditionalSoftware.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
   let projectPaths = $state<{ paths: string[] }>({ paths: [] });
@@ -185,6 +187,15 @@
       projectPaths.paths = projPaths as string[];
     }
   });
+
+  let languageToolchainsToInstall: { langs: ActionLang[] } = $state({
+    langs: ["Rust", "JavaScript"],
+  });
+
+  $effect(() => {
+    // todo: check for rust toolchain
+    // todo: search through actions and check for language toolchains for each action
+  });
 </script>
 
 <Header />
@@ -227,6 +238,14 @@
       <Overview />
     {/if}
     <Dock />
+    {#each languageToolchainsToInstall.langs as lang}
+      <AdditionalSoftware
+        language={lang}
+        onclose={() =>
+          (languageToolchainsToInstall.langs =
+            languageToolchainsToInstall.langs.filter((val) => val != lang))}
+      />
+    {/each}
   {:else}
     <Projects />
   {/if}

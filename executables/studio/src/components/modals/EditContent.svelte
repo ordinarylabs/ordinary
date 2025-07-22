@@ -37,9 +37,12 @@
     }
 
     const formId = "edit-content";
+
+    let isLoading = $state({ loading: false });
 </script>
 
 <Wrapper
+    bind:isLoading
     title={`Edit ${def.name} ${(editContentIdx.idx ?? 0) + 1}`}
     onclose={() => (editContentIdx.idx = null)}
 >
