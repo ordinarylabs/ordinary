@@ -10,17 +10,23 @@
         setProject(params: Project): void;
     };
 
-    let { showNewTemplateModal = $bindable() } = $props();
+    let {
+        showNewTemplateModal = $bindable(),
+    }: { showNewTemplateModal: { show: boolean } } = $props();
 
     let name = $state("");
     let route = $state("");
     let mime = $state(undefined);
     let cache = $state(undefined);
 
+    let isLoading = $state({ loading: false });
+
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
 
         if (project.project.path && name && route && mime && cache) {
+            isLoading.loading = true;
+
             const port = await newTemplate(
                 project.project.path,
                 name,
@@ -35,6 +41,7 @@
             );
             project.setProject(updatedProject);
 
+            isLoading.loading = false;
             showNewTemplateModal.show = false;
         } else {
             // todo: display error message that items need be selected
@@ -44,6 +51,7 @@
 </script>
 
 <Wrapper
+    bind:isLoading
     title="New Template"
     onclose={() => (showNewTemplateModal.show = false)}
 >

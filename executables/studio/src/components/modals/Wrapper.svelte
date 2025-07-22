@@ -2,10 +2,12 @@
     import { type Snippet } from "svelte";
 
     let {
+        isLoading = $bindable(),
         title,
         children,
         onclose,
     }: {
+        isLoading: { loading: boolean };
         title: string;
         children: Snippet;
         onclose: () => void;
@@ -14,7 +16,10 @@
 
 <section>
     <span>
-        <h2>{title}</h2>
+        <h2>
+            {title}
+            {#if isLoading.loading}<div class="loader"></div>{/if}
+        </h2>
         <span>
             <button onclick={onclose}>Close</button>
         </span>
@@ -46,5 +51,39 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+    }
+
+    h2 {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .loader {
+        border: 2px solid lightgrey;
+        border-radius: 50%;
+        border-top: 2px solid black;
+        width: 14px;
+        height: 14px;
+        -webkit-animation: spin 1s linear infinite;
+        animation: spin 1s linear infinite;
+    }
+
+    @-webkit-keyframes spin {
+        0% {
+            -webkit-transform: rotate(0deg);
+        }
+        100% {
+            -webkit-transform: rotate(360deg);
+        }
+    }
+
+    @keyframes spin {
+        0% {
+            transform: rotate(0deg);
+        }
+        100% {
+            transform: rotate(360deg);
+        }
     }
 </style>

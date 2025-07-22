@@ -11,7 +11,9 @@
         setProject(params: Project): void;
     };
 
-    let { showNewProjectModal = $bindable() } = $props();
+    let {
+        showNewProjectModal = $bindable(),
+    }: { showNewProjectModal: { show: boolean } } = $props();
     let dest: { path: null | string } = $state({ path: null });
 
     let name = $state("");
@@ -28,6 +30,8 @@
         }
     }
 
+    let isLoading = $state({ loading: false });
+
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
 
@@ -35,6 +39,8 @@
             // todo: display error message that says user needs to
             // todo: select a destination.
         } else {
+            isLoading.loading = true;
+
             try {
                 const projPath = `${dest.path}/${name}`;
                 const port = await newProject(projPath, domain);
@@ -46,6 +52,9 @@
             } catch (err) {
                 console.log(err);
             }
+
+            isLoading.loading = false;
+            showNewProjectModal.show = false;
         }
     }
 </script>
@@ -53,7 +62,11 @@
 <!-- todo: should have option to pick from a "catalog" of sample projects
      todo: or copy from a git repo. -->
 
-<Wrapper title="New Project" onclose={() => (showNewProjectModal.show = false)}>
+<Wrapper
+    bind:isLoading
+    title="New Project"
+    onclose={() => (showNewProjectModal.show = false)}
+>
     <form onsubmit={handleSubmit}>
         <label>
             Name:

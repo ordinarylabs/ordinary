@@ -1371,6 +1371,22 @@
           "all": null
         }
       ]
+    },
+    {
+      "idx": 19,
+      "name": "my-template",
+      "mime": "text/html",
+      "path": "./templates/my-template.html",
+      "route": "/my-route",
+      "cache": "Static"
+    },
+    {
+      "idx": 20,
+      "name": "my-second-template",
+      "mime": "text/html",
+      "path": "./templates/my-second-template.html",
+      "route": "/my-route-2",
+      "cache": "Static"
     }
   ]
 }
