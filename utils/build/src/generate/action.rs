@@ -31,6 +31,35 @@ pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
 }
 "#;
 
+fn rust_type_to_ts_type(rs_type: &str) -> String {
+    if rs_type.contains("Vec<") {
+        let mut rs_type = rs_type.replace("Vec<", "");
+        rs_type = rs_type.replace(">", "");
+
+        return format!("{}[]", rs_type);
+    }
+
+    match rs_type {
+        "()" => "void".to_string(),
+        "bool" => "boolean".to_string(),
+        "u8" => "number".to_string(),
+        "i8" => "number".to_string(),
+        "u16" => "number".to_string(),
+        "i16" => "number".to_string(),
+        "u32" => "number".to_string(),
+        "i32" => "number".to_string(),
+        "u64" => "number".to_string(),
+        "i64" => "number".to_string(),
+        "f32" => "number".to_string(),
+        "f64" => "number".to_string(),
+        "[u8; 16]" => "number[]".to_string(),
+        "Vec<u8>" => "number[]".to_string(),
+        "String" => "string".to_string(),
+        "&'a str" => "string".to_string(),
+        _ => "void".to_string(),
+    }
+}
+
 fn struct_to_vec_push(
     parent_name: String,
     name: String,
@@ -188,6 +217,7 @@ fn flex_to_struct_fill(
 }
 
 fn fields_to_struct(
+    config: &ActionConfig,
     name: String,
     mut fields: Vec<Field>,
     model_map: &BTreeMap<String, ModelConfig>,
@@ -196,11 +226,14 @@ fn fields_to_struct(
     // !! as a full struct should be the option when reading.
     // ?? MutComment, Comment
     include_refs: bool,
-) -> (String, Vec<String>) {
+) -> (String, Vec<String>, String) {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     let mut struct_def = String::new();
     let mut nested_structs = vec![];
+
+    let mut type_def = String::new();
+    let mut type_defs = String::new();
 
     for field in fields {
         match field.kind {
@@ -211,14 +244,18 @@ fn fields_to_struct(
             } => {
                 if include_refs {
                     if let Some(ref_model) = model_map.get(&model) {
-                        let (nested_struct_def, double_nested_defs) = fields_to_struct(
-                            ref_model.name.clone(),
-                            ref_model.fields.clone(),
-                            model_map,
-                            false,
-                        );
+                        let (nested_struct_def, double_nested_defs, external_type_defs) =
+                            fields_to_struct(
+                                config,
+                                ref_model.name.clone(),
+                                ref_model.fields.clone(),
+                                model_map,
+                                false,
+                            );
 
                         nested_structs.push(nested_struct_def);
+
+                        type_defs = format!("{}\n{}", type_defs, external_type_defs);
 
                         for double_nest in double_nested_defs {
                             nested_structs.push(double_nest);
@@ -226,7 +263,15 @@ fn fields_to_struct(
 
                         // todo: handle lists (many)
                         struct_def =
-                            format!("{}  pub {}: {},\n", struct_def, field.name, ref_model.name)
+                            format!("{}  pub {}: {},\n", struct_def, field.name, ref_model.name);
+
+                        match config.lang {
+                            ActionLang::Rust => {}
+                            ActionLang::JavaScript => {
+                                type_def =
+                                    format!("{}  {}: {},\n", type_def, field.name, ref_model.name);
+                            }
+                        }
                     }
                 }
             }
@@ -235,18 +280,46 @@ fn fields_to_struct(
                     field.kind.to_stringified_type(&name.to_pascal_case());
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
-                    let (nested_struct_def, double_nested_defs) =
-                        fields_to_struct(nested_name.clone(), nested_fields, model_map, false);
+                    let (nested_struct_def, double_nested_defs, external_type_defs) =
+                        fields_to_struct(
+                            config,
+                            nested_name.clone(),
+                            nested_fields,
+                            model_map,
+                            false,
+                        );
+
                     nested_structs.push(nested_struct_def);
+
+                    type_defs = format!("{}\n{}", type_defs, external_type_defs);
 
                     for double_nest in double_nested_defs {
                         nested_structs.push(double_nest);
                     }
 
                     // todo: handle lists
-                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, nested_name)
+                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, nested_name);
+
+                    match config.lang {
+                        ActionLang::Rust => {}
+                        ActionLang::JavaScript => {
+                            type_def = format!("{} {}: {},\n", type_def, field.name, nested_name)
+                        }
+                    }
                 } else {
-                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
+                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name);
+
+                    match config.lang {
+                        ActionLang::Rust => {}
+                        ActionLang::JavaScript => {
+                            type_def = format!(
+                                "{} {}: {},\n",
+                                type_def,
+                                field.name,
+                                rust_type_to_ts_type(&type_name)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -258,20 +331,34 @@ pub struct {} {{\n{}}}\n",
         name.to_pascal_case(),
         struct_def
     );
-    (struct_def, nested_structs)
+
+    match config.lang {
+        ActionLang::Rust => {}
+        ActionLang::JavaScript => {
+            type_def = format!("interface {} {{\n{}}}\n", name.to_pascal_case(), type_def);
+
+            type_defs = format!("{}\n{}", type_defs, type_def);
+        }
+    }
+
+    (struct_def, nested_structs, type_defs)
 }
 
 fn fields_to_struct_lifetime(
+    config: &ActionConfig,
     name: String,
     mut fields: Vec<Field>,
     model_map: &BTreeMap<String, ModelConfig>,
     include_refs: bool,
     is_write: bool,
-) -> (String, Vec<String>) {
+) -> (String, Vec<String>, String) {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     let mut struct_def = String::new();
     let mut nested_structs = vec![];
+
+    let mut type_def = String::new();
+    let mut type_defs = String::new();
 
     let mut needs_lifetime = false;
 
@@ -286,21 +373,39 @@ fn fields_to_struct_lifetime(
                     if many.is_some() {
                         struct_def =
                             format!("{}  pub {}: Vec<[u8; 16]>,\n", struct_def, field.name);
+
+                        match config.lang {
+                            ActionLang::Rust => {}
+                            ActionLang::JavaScript => {
+                                type_def = format!("{}  {}: number[][],\n", type_def, field.name)
+                            }
+                        }
                     } else {
                         struct_def = format!("{}  pub {}: [u8; 16],\n", struct_def, field.name);
+
+                        match config.lang {
+                            ActionLang::Rust => {}
+                            ActionLang::JavaScript => {
+                                type_def = format!("{}  {}: number[],\n", type_def, field.name)
+                            }
+                        }
                     }
                 } else {
                     if include_refs {
                         if let Some(ref_model) = model_map.get(&model) {
-                            let (nested_struct_def, double_nested_defs) = fields_to_struct_lifetime(
-                                ref_model.name.clone(),
-                                ref_model.fields.clone(),
-                                model_map,
-                                false,
-                                is_write,
-                            );
+                            let (nested_struct_def, double_nested_defs, external_type_defs) =
+                                fields_to_struct_lifetime(
+                                    config,
+                                    ref_model.name.clone(),
+                                    ref_model.fields.clone(),
+                                    model_map,
+                                    false,
+                                    is_write,
+                                );
 
                             nested_structs.push(nested_struct_def);
+
+                            type_defs = format!("{}\n{}", type_defs, external_type_defs);
 
                             for double_nest in double_nested_defs {
                                 nested_structs.push(double_nest);
@@ -311,11 +416,31 @@ fn fields_to_struct_lifetime(
                                     "{}  pub {}: Vec<{}>,\n",
                                     struct_def, field.name, ref_model.name
                                 );
+
+                                match config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        type_def = format!(
+                                            "{}  {}: {}[],\n",
+                                            type_def, field.name, ref_model.name
+                                        )
+                                    }
+                                }
                             } else {
                                 struct_def = format!(
                                     "{}  pub {}: {},\n",
                                     struct_def, field.name, ref_model.name
                                 );
+
+                                match config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        type_def = format!(
+                                            "{}  {}: {},\n",
+                                            type_def, field.name, ref_model.name
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -327,14 +452,19 @@ fn fields_to_struct_lifetime(
                     .to_stringified_type_w_lifetime(&name.to_pascal_case(), "a");
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
-                    let (nested_struct_def, double_nested_defs) = fields_to_struct_lifetime(
-                        nested_name.clone(),
-                        nested_fields,
-                        model_map,
-                        false,
-                        is_write,
-                    );
+                    let (nested_struct_def, double_nested_defs, external_type_defs) =
+                        fields_to_struct_lifetime(
+                            config,
+                            nested_name.clone(),
+                            nested_fields,
+                            model_map,
+                            false,
+                            is_write,
+                        );
+
                     nested_structs.push(nested_struct_def);
+
+                    type_defs = format!("{}\n{}", type_defs, external_type_defs);
 
                     for double_nest in double_nested_defs {
                         nested_structs.push(double_nest);
@@ -343,15 +473,47 @@ fn fields_to_struct_lifetime(
                     struct_def = format!(
                         "{}  #[serde(borrow)]\n    pub {}: {}<'a>,\n",
                         struct_def, field.name, nested_name
-                    )
+                    );
+
+                    match config.lang {
+                        ActionLang::Rust => {}
+                        ActionLang::JavaScript => {
+                            type_def = format!("{}  {}: {},\n", type_def, field.name, nested_name)
+                        }
+                    }
                 } else {
                     if type_name.contains("&'a") {
                         struct_def = format!(
                             "{}  #[serde(borrow)]\n  pub {}: {},\n",
                             struct_def, field.name, type_name
-                        )
+                        );
+
+                        match config.lang {
+                            ActionLang::Rust => {}
+                            ActionLang::JavaScript => {
+                                type_def = format!(
+                                    "{}  {}: {},\n",
+                                    type_def,
+                                    field.name,
+                                    rust_type_to_ts_type(&type_name)
+                                )
+                            }
+                        }
                     } else {
-                        struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name)
+                        struct_def =
+                            format!("{}  pub {}: {},\n", struct_def, field.name, type_name);
+
+                        match config.lang {
+                            ActionLang::Rust => {}
+                            ActionLang::JavaScript => {
+                                type_def = format!(
+                                    "{}  {}: {},\n",
+                                    type_def,
+                                    field.name,
+                                    rust_type_to_ts_type(&type_name)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -369,7 +531,17 @@ pub struct {}{} {{\n{}}}\n",
         if needs_lifetime { "<'a>" } else { "" },
         struct_def
     );
-    (struct_def, nested_structs)
+
+    match config.lang {
+        ActionLang::Rust => {}
+        ActionLang::JavaScript => {
+            type_def = format!("interface {} {{\n{}}}\n", name.to_pascal_case(), type_def);
+
+            type_defs = format!("{}\n{}", type_defs, type_def);
+        }
+    }
+
+    (struct_def, nested_structs, type_defs)
 }
 
 pub fn generate_action_bindings(
@@ -378,9 +550,10 @@ pub fn generate_action_bindings(
     content_map: &BTreeMap<String, ContentDefinition>,
     integrations_map: &BTreeMap<String, IntegrationConfig>,
     auth_config: &Option<AuthConfig>,
-) -> Result<(String, Option<(String, String)>), Box<dyn Error>> {
+) -> Result<(String, Option<(String, String, String)>), Box<dyn Error>> {
     let mut js_base = String::new();
     let mut js_body = String::new();
+    let mut js_types = String::new();
 
     match action_config.lang {
         ActionLang::Rust => {}
@@ -425,6 +598,10 @@ fn main() -> Result<()> {
             Function::new(ctx.clone(), print)?.with_name("__print")?,
         )?;"#
                 .to_string();
+
+            js_types = r#"// generated
+declare namespace Ordinary {"#
+                .to_string();
         }
     };
 
@@ -445,13 +622,19 @@ fn main() -> Result<()> {
     let mut claims_struct_fill = String::new();
 
     if let Some(auth_config) = auth_config {
-        let (top, nested) = fields_to_struct_lifetime(
+        let (top, nested, external_type_defs) = fields_to_struct_lifetime(
+            &action_config,
             "claims".to_string(),
             auth_config.access_token.claims.clone(),
             model_map,
             false,
             false,
         );
+
+        match action_config.lang {
+            ActionLang::Rust => {}
+            ActionLang::JavaScript => js_types = format!("{}\n{}", js_types, external_type_defs),
+        }
 
         let mut block = top;
 
@@ -476,8 +659,20 @@ fn main() -> Result<()> {
         let (accepts_input_name, accepts_accessor) = if let Some((struct_name, struct_fields)) =
             accepts_struct_def
         {
-            let (top, nested) =
-                fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
+            let (top, nested, external_type_defs) = fields_to_struct(
+                &action_config,
+                struct_name.clone(),
+                struct_fields.clone(),
+                model_map,
+                false,
+            );
+
+            match action_config.lang {
+                ActionLang::Rust => {}
+                ActionLang::JavaScript => {
+                    js_types = format!("{}\n{}", js_types, external_type_defs)
+                }
+            }
 
             block_defs.push(top);
 
@@ -546,8 +741,20 @@ fn main() -> Result<()> {
         let (accepts_input_name, accepts_accessor) = if let Some((struct_name, struct_fields)) =
             accepts_struct_def
         {
-            let (top, nested) =
-                fields_to_struct(struct_name.clone(), struct_fields.clone(), model_map, false);
+            let (top, nested, external_type_defs) = fields_to_struct(
+                &&action_config,
+                struct_name.clone(),
+                struct_fields.clone(),
+                model_map,
+                false,
+            );
+
+            match action_config.lang {
+                ActionLang::Rust => {}
+                ActionLang::JavaScript => {
+                    js_types = format!("{}\n{}", js_types, external_type_defs)
+                }
+            }
 
             block_defs.push(top);
 
@@ -612,44 +819,51 @@ fn main() -> Result<()> {
         .returns
         .to_stringified_type_w_lifetime("", "a");
 
-    let (returns_name, returns_builder) =
-        if let Some((struct_name, struct_fields)) = returns_struct_def {
-            let (top, nested) = fields_to_struct_lifetime(
-                struct_name.clone(),
-                struct_fields.clone(),
-                model_map,
-                false,
-                false,
-            );
+    let (returns_name, returns_builder) = if let Some((struct_name, struct_fields)) =
+        returns_struct_def
+    {
+        let (top, nested, external_type_defs) = fields_to_struct_lifetime(
+            &action_config,
+            struct_name.clone(),
+            struct_fields.clone(),
+            model_map,
+            false,
+            false,
+        );
 
-            block_defs.push(top);
+        match action_config.lang {
+            ActionLang::Rust => {}
+            ActionLang::JavaScript => js_types = format!("{}\n{}", js_types, external_type_defs),
+        }
 
-            for nest in nested {
-                block_defs.push(nest);
-            }
+        block_defs.push(top);
 
-            let fill = struct_to_vec_push(
-                "builder".into(),
-                "output".to_string(),
-                struct_fields,
-                model_map,
-                true,
-            );
+        for nest in nested {
+            block_defs.push(nest);
+        }
 
-            (struct_name, fill)
+        let fill = struct_to_vec_push(
+            "builder".into(),
+            "output".to_string(),
+            struct_fields,
+            model_map,
+            true,
+        );
+
+        (struct_name, fill)
+    } else {
+        if let Kind::Uuid = action_config.returns {
+            (
+                returns_type_name,
+                "builder.build_singleton(&output[..]);".to_string(),
+            )
         } else {
-            if let Kind::Uuid = action_config.returns {
-                (
-                    returns_type_name,
-                    "builder.build_singleton(&output[..]);".to_string(),
-                )
-            } else {
-                (
-                    returns_type_name,
-                    "builder.build_singleton(output);".to_string(),
-                )
-            }
-        };
+            (
+                returns_type_name,
+                "builder.build_singleton(output);".to_string(),
+            )
+        }
+    };
 
     let block = format!(
         r#"pub fn send_out<'a>(output: {}) -> Result<(), Box<dyn Error>> {{
@@ -704,16 +918,16 @@ fn main() -> Result<()> {
 
     block_defs.push(block);
 
-    for trigger in action_config.triggered_by {
+    for trigger in &action_config.triggered_by {
         match trigger {
-            ActionTrigger::Registration => match action_config.accepts {
+            ActionTrigger::Registration => match &action_config.accepts {
                 Kind::String => (),
                 _ => {
                     return Err("triggered by 'Registration' must accept kind String".into());
                 }
             },
             ActionTrigger::Login => {}
-            ActionTrigger::Job { expression: _ } => match action_config.accepts {
+            ActionTrigger::Job { expression: _ } => match &action_config.accepts {
                 Kind::Void => (),
                 _ => {
                     return Err("triggered by 'Job' must accept kind Void".into());
@@ -738,7 +952,7 @@ fn main() -> Result<()> {
             ActionTrigger::Grpc => {}
 
             ActionTrigger::Content { name } => {
-                if let Some(content_def) = content_map.get(&name) {
+                if let Some(content_def) = content_map.get(name) {
                     let mut content_fields_map = BTreeMap::new();
 
                     for field in &content_def.fields {
@@ -802,7 +1016,7 @@ fn main() -> Result<()> {
     let mut auth_has_been_def = false;
     let mut integration_has_been_def = false;
 
-    for access in action_config.access {
+    for access in &action_config.access {
         match access {
             ActionAccessPermission::Auth { ops } => {
                 for op in ops {
@@ -852,7 +1066,7 @@ fn main() -> Result<()> {
 
                                     block_defs.push(block);
 
-                                    match action_config.lang {
+                                    match &action_config.lang {
                                         ActionLang::Rust => {}
                                         ActionLang::JavaScript => {
                                             js_base = format!(
@@ -884,6 +1098,12 @@ fn main() -> Result<()> {
                         )?;"#,
                                                 js_body,
                                             );
+
+                                            js_types = format!(
+                                                "{}
+        function setTokenClaims(username: string, claims: Claims): void;",
+                                                js_types,
+                                            );
                                         }
                                     };
                                 }
@@ -901,17 +1121,27 @@ fn main() -> Result<()> {
                                 ffi_block
                             );
 
-                            if let Some(model_config) = model_map.get(&name) {
+                            if let Some(model_config) = model_map.get(name) {
                                 let mut block = String::new();
 
                                 if !defined_models.contains(&model_config.name) {
-                                    let (top, nested) = fields_to_struct_lifetime(
-                                        model_config.name.clone(),
-                                        model_config.fields.clone(),
-                                        model_map,
-                                        true,
-                                        true,
-                                    );
+                                    let (top, nested, external_type_defs) =
+                                        fields_to_struct_lifetime(
+                                            &action_config,
+                                            model_config.name.clone(),
+                                            model_config.fields.clone(),
+                                            model_map,
+                                            true,
+                                            true,
+                                        );
+
+                                    match action_config.lang {
+                                        ActionLang::Rust => {}
+                                        ActionLang::JavaScript => {
+                                            js_types =
+                                                format!("{}\n{}", js_types, external_type_defs)
+                                        }
+                                    }
 
                                     defined_models.insert(model_config.name.clone());
 
@@ -1014,6 +1244,15 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                             model_config.name,
                                             model_config.name.to_pascal_case()
                                         );
+
+                                        js_types = format!(
+                                            "{}
+    function insert{}({}: {}): number[];",
+                                            js_types,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name,
+                                            model_config.name.to_pascal_case()
+                                        );
                                     }
                                 };
                             }
@@ -1034,16 +1273,24 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                     );
                 }
 
-                if let Some(content_def) = content_map.get(&name) {
+                if let Some(content_def) = content_map.get(name) {
                     let mut block = String::new();
 
                     if !defined_content.contains(&content_def.name) {
-                        let (top, nested) = fields_to_struct(
+                        let (top, nested, external_type_defs) = fields_to_struct(
+                            &action_config,
                             content_def.name.clone(),
                             content_def.fields.clone(),
                             model_map,
                             true,
                         );
+
+                        match action_config.lang {
+                            ActionLang::Rust => {}
+                            ActionLang::JavaScript => {
+                                js_types = format!("{}\n{}", js_types, external_type_defs)
+                            }
+                        }
 
                         defined_content.insert(content_def.name.clone());
 
@@ -1193,6 +1440,14 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                                 content_def.name.to_pascal_case(),
                                 content_def.name.to_pascal_case()
                             );
+
+                            js_types = format!(
+                                "{}
+function get{}Object(fieldIdx: number, value: number[]): {};",
+                                js_types,
+                                content_def.name.to_pascal_case(),
+                                content_def.name.to_pascal_case()
+                            );
                         }
                     };
                 }
@@ -1207,20 +1462,28 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                     integration_has_been_def = true;
                 }
 
-                if let Some(integration_config) = integrations_map.get(&name) {
+                if let Some(integration_config) = integrations_map.get(name) {
                     let (send_type_name, send_struct_def) = integration_config
                         .send
                         .to_stringified_type_w_lifetime("", "a");
 
                     let (send_name, send_builder) =
                         if let Some((struct_name, struct_fields)) = send_struct_def {
-                            let (top, nested) = fields_to_struct_lifetime(
+                            let (top, nested, external_type_defs) = fields_to_struct_lifetime(
+                                &action_config,
                                 struct_name.clone(),
                                 struct_fields.clone(),
                                 model_map,
                                 false,
                                 false,
                             );
+
+                            match action_config.lang {
+                                ActionLang::Rust => {}
+                                ActionLang::JavaScript => {
+                                    js_types = format!("{}\n{}", js_types, external_type_defs)
+                                }
+                            }
 
                             block_defs.push(top);
 
@@ -1262,12 +1525,20 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
 
                     let (recv_name, recv_accessor) =
                         if let Some((struct_name, struct_fields)) = recv_struct_def {
-                            let (top, nested) = fields_to_struct(
+                            let (top, nested, external_type_defs) = fields_to_struct(
+                                &action_config,
                                 struct_name.clone(),
                                 struct_fields.clone(),
                                 model_map,
                                 false,
                             );
+
+                            match action_config.lang {
+                                ActionLang::Rust => {}
+                                ActionLang::JavaScript => {
+                                    js_types = format!("{}\n{}", js_types, external_type_defs)
+                                }
+                            }
 
                             block_defs.push(top);
 
@@ -1426,6 +1697,12 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                 js_body, returns_name
             );
 
+            let type_defs = format!(
+                "{} 
+}}",
+                js_types
+            );
+
             let main_rs = format!("{}\n{}", js_base, js_body);
             let cargo_toml = format!(
                 r#"{}
@@ -1433,7 +1710,7 @@ ordinary = {{ path = "../../.ordinary/gen/actions/{}" }}"#,
                 BASE_JAVASCRIPT_TOML, action_config.name
             );
 
-            Some((main_rs, cargo_toml))
+            Some((main_rs, cargo_toml, type_defs))
         }
     };
 

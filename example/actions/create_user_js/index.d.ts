@@ -1,9 +1,19 @@
 // generated
-
 declare namespace Ordinary {
-    interface Post {
 
-    }
+interface Claims {
+  user: number[],
+  role: number,
+}
 
-    function getPostObject(fieldIdx: number, value: number[]): Post;
+        function setTokenClaims(username: string, claims: Claims): void;
+
+interface User {
+  username: string,
+  comments: number[][],
+  conversations: number[][],
+  messages: number[][],
+}
+
+    function insertUser(user: User): number[]; 
 }

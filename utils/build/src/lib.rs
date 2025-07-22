@@ -12,7 +12,7 @@ use clap::Parser;
 
 mod generate;
 
-use configinator::AppConfig;
+use configinator::{ActionLang, AppConfig};
 use minify_html::{Cfg, minify};
 
 use crate::generate::action::generate_action_bindings;
@@ -114,7 +114,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 &config.auth,
             )?;
 
-            if let Some((main_rs, cargo_toml)) = extras {
+            if let Some((main_rs, cargo_toml, type_defs)) = extras {
                 let path = project_dir.join(&action_config.dir_path);
                 std::fs::create_dir_all(path.join("src"))?;
 
@@ -123,6 +123,14 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
                 let mut main_file = File::create(path.join("src").join("main.rs"))?;
                 main_file.write_all(main_rs.as_bytes())?;
+
+                match action_config.lang {
+                    ActionLang::Rust => {}
+                    ActionLang::JavaScript => {
+                        let mut type_file = File::create(path.join("index.d.ts"))?;
+                        type_file.write_all(type_defs.as_bytes())?;
+                    }
+                }
             }
 
             let action_dir_path = gen_dir_path.join("actions").join(&action_config.name);
