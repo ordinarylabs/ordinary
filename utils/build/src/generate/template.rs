@@ -179,7 +179,7 @@ struct {}<'a> {{{}
             } else {
                 match &field.kind {
                     Kind::Object { name, fields: _ } => {
-                        println!("template must list fields for object '{name}'.")
+                        tracing::error!("template must list fields for object '{name}'.")
                     }
                     _ => {
                         let (t, _) = field.kind.to_stringified_type_w_lifetime(&base_name, "a");
@@ -415,7 +415,7 @@ struct {}<'a> {{"#,
             special_param_idx += 1;
 
             if idx_set.contains(&param_ref.idx) {
-                println!(
+                tracing::warn!(
                     "duplicate index '{}'. will cause errors at runtime",
                     param_ref.idx
                 );
@@ -460,7 +460,7 @@ struct {}<'a> {{"#,
             special_param_idx += 1;
 
             if idx_set.contains(&flag_ref.idx) {
-                println!(
+                tracing::warn!(
                     "duplicate index '{}'. will cause errors at runtime",
                     flag_ref.idx
                 );
@@ -506,7 +506,7 @@ struct {}<'a> {{"#,
             special_param_idx += 1;
 
             if idx_set.contains(&content_ref.idx) {
-                println!(
+                tracing::warn!(
                     "duplicate index '{}'. will cause errors at runtime",
                     content_ref.idx
                 );
@@ -570,7 +570,7 @@ struct {}<'a> {{"#,
             special_param_idx += 1;
 
             if idx_set.contains(&model_ref.idx) {
-                println!(
+                tracing::warn!(
                     "duplicate index '{}'. will cause errors at runtime",
                     model_ref.idx
                 );
@@ -713,7 +713,7 @@ struct {}<'a> {{"#,
             );
 
             if idx_set.contains(&special_param_idx) {
-                println!(
+                tracing::warn!(
                     "duplicate index '{}'. will cause errors at runtime",
                     special_param_idx
                 );
@@ -769,7 +769,7 @@ struct {}<'a> {{"#,
                 );
 
                 if idx_set.contains(&special_param_idx) {
-                    println!(
+                    tracing::warn!(
                         "duplicate index '{}'. will cause errors at runtime",
                         special_param_idx
                     );

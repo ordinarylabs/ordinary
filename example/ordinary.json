@@ -912,8 +912,7 @@
               "idx": 6,
               "name": "uuid"
             }
-          ],
-          "all": null
+          ]
         }
       ],
       "actions": [
@@ -1190,8 +1189,7 @@
                 }
               ]
             }
-          ],
-          "all": null
+          ]
         }
       ]
     },
@@ -1261,8 +1259,7 @@
               "idx": 3,
               "name": "timestamp"
             }
-          ],
-          "all": null
+          ]
         }
       ]
     },
@@ -1287,8 +1284,7 @@
                 }
               }
             }
-          ],
-          "all": null
+          ]
         }
       ]
     },
@@ -1367,34 +1363,41 @@
               "idx": 4,
               "name": "created_at"
             }
-          ],
-          "all": null
+          ]
         }
       ]
     },
     {
       "idx": 19,
-      "name": "my-template",
+      "name": "user",
       "mime": "text/html",
-      "path": "./templates/my-template.html",
-      "route": "/my-route",
-      "cache": "Static"
-    },
-    {
-      "idx": 20,
-      "name": "my-second-template",
-      "mime": "text/html",
-      "path": "./templates/my-second-template.html",
-      "route": "/my-route-2",
-      "cache": "Static"
-    },
-    {
-      "idx": 21,
-      "name": "my-third-template",
-      "mime": "text/html",
-      "path": "./templates/my-third-template.html",
-      "route": "/my-third-route",
-      "cache": "Static"
+      "path": "./templates/user.html",
+      "route": "/users/{username}",
+      "cache": "Never",
+      "globals": [
+        "image",
+        "year",
+        "site_name",
+        "creator_name",
+        "description"
+      ],
+      "models": [
+        {
+          "idx": 0,
+          "name": "user",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "username",
+              "bind": {
+                "Segment": {
+                  "name": "username"
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

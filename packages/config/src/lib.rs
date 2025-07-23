@@ -217,6 +217,8 @@ pub struct TemplateRef {
     /// for requesting multiple top-level items
     ///
     /// note: only supported for content. models use relationships.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub all: Option<String>,
 }
 

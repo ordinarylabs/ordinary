@@ -60,15 +60,6 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     let config_str = std::fs::read_to_string("./ordinary.json")?;
     let config: AppConfig = serde_json::from_str(&config_str).unwrap();
 
-    // let mut serializer = flexbuffers::FlexbufferSerializer::new();
-    // config.serialize(&mut serializer)?;
-
-    // let flex = serializer.view();
-    // println!("flex len {}", flex.len());
-
-    // let json = serde_json::to_string_pretty(&config)?;
-    // println!("json len {}", json);
-
     let gen_dir_path = project_dir.join(".ordinary/gen");
 
     let client_dir_path = gen_dir_path.join("client");
@@ -153,7 +144,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 .output()?;
 
             if !output.status.success() {
-                println!(
+                tracing::error!(
                     "failed for action '{}'\n\n{}",
                     action_config.name,
                     String::from_utf8_lossy(&output.stderr)
@@ -161,7 +152,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 let action_bytes = std::fs::read("target/wasm32-wasip1/release/action.wasm")?;
 
-                println!(
+                tracing::info!(
                     "action '{}', lang: {:?}, size: {}",
                     action_config.name,
                     action_config.lang,
@@ -239,7 +230,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
                 // todo: will need to compared minified outputs when minification is set up.
                 if file_path.exists() && std::fs::read(&file_path)? == template_final {
-                    println!(
+                    tracing::debug!(
                         "template '{}' has not changed; skipping.",
                         template_config.name
                     );
@@ -292,7 +283,7 @@ extensions = ["js", "json"]
                     .output()?;
 
                 if !output.status.success() {
-                    println!(
+                    tracing::error!(
                         "failed for template '{}'\n\n{}",
                         template_config.name,
                         String::from_utf8_lossy(&output.stderr)
@@ -301,7 +292,7 @@ extensions = ["js", "json"]
                     let template_bytes =
                         std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
 
-                    println!(
+                    tracing::info!(
                         "template '{}', mime: {}, source size: {}, bin size: {}",
                         template_config.name,
                         template_config.mime,
