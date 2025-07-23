@@ -479,3 +479,19 @@ footer {
     padding: 30px;
     text-align: center;
 }
+
+.activity-history-graph {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    width: 600px;
+    margin-left: calc(50% - 300px);
+    margin-top: 50px;
+}
+
+.activity-history-graph>span {
+    width: calc((600px / 36) - 2px);
+    height: calc((600px / 36) - 2px);
+    border-radius: 3px;
+    background-color: lightgrey;
+}
