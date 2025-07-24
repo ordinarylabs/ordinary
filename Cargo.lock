@@ -6028,6 +6028,7 @@ dependencies = [
  "parking_lot",
  "serde",
  "stewball",
+ "tracing",
  "uuid",
  "wasi-common",
  "wasmtime",

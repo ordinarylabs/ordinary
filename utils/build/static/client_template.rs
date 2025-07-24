@@ -49,6 +49,19 @@ mod filters {
     pub fn uuid_str(bytes: &[u8; 16], _: &dyn askama::Values) -> askama::Result<String> {
         Ok(uuid::Uuid::from_bytes(*bytes).to_string())
     }
+
+    pub fn uuid_to_formatted(
+        bytes: &[u8; 16],
+        av: &dyn askama::Values,
+        format: &str,
+    ) -> askama::Result<String> {
+        let uuid = uuid::Uuid::from_bytes(*bytes);
+
+        match uuid.get_timestamp() {
+            Some(ts) => timestamp_s_to_formatted(&(ts.to_unix().0 as i64), av, format),
+            None => Ok(uuid.to_string()),
+        }
+    }
 }
 
 #[wasm_bindgen]

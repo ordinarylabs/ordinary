@@ -754,7 +754,7 @@ impl Storage {
                                     }
 
                                     refs.end_vector();
-                                // one-to-many
+                                // one-of-many (on another record)
                                 } else if *ref_is_many {
                                     let mut uuid_bytes = BytesMut::new();
                                     let mut lookup = BytesMut::new();
@@ -824,6 +824,9 @@ impl Storage {
                                         builder.view(),
                                         put::Flags::empty(),
                                     )?;
+                                } else {
+                                    let tmp = item.start_vector();
+                                    tmp.end_vector();
                                 }
                             }
                         }

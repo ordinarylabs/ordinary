@@ -24,3 +24,4 @@ configinator.workspace = true
 flexbuffers.workspace = true
 cbwaw.workspace = true
 uuid.workspace = true
+tracing.workspace = true

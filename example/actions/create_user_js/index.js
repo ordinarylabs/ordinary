@@ -4,6 +4,8 @@ function main(username) {
         comments: [],
         conversations: [],
         messages: [],
+        display_name: username,
+        pronouns: "",
     });
 
     Ordinary.setTokenClaims(

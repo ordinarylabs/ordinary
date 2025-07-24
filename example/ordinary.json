@@ -392,8 +392,19 @@
               "many": true
             }
           }
+        },
+        {
+          "idx": 5,
+          "name": "display_name",
+          "kind": "String"
+        },
+        {
+          "idx": 6,
+          "name": "pronouns",
+          "kind": "String"
         }
-      ]
+      ],
+      "uuid": "V7"
     },
     {
       "idx": 1,
@@ -459,7 +470,8 @@
             }
           }
         }
-      ]
+      ],
+      "uuid": "V7"
     },
     {
       "idx": 3,
@@ -1394,6 +1406,18 @@
                   "name": "username"
                 }
               }
+            },
+            {
+              "idx": 1,
+              "name": "display_name"
+            },
+            {
+              "idx": 2,
+              "name": "pronouns"
+            },
+            {
+              "idx": 3,
+              "name": "uuid"
             }
           ]
         }

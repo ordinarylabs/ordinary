@@ -13,6 +13,8 @@ interface User {
   comments: number[][],
   conversations: number[][],
   messages: number[][],
+  display_name: string,
+  pronouns: string,
 }
 
     function insertUser(user: User): number[]; 

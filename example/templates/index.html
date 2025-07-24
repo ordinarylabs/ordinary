@@ -35,16 +35,21 @@
                 <img id="logo" src="/assets/logo.png"
                     alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
             </a>
+
             <a href="/">Studio</a>
             <a href="/">Hosting</a>
             <a href="/">Projects</a>
-            <a href="/">About</a>
-            <a href="/">Shop</a>
+            <a href="/">Forum</a>
+            <a href="/">Chat</a>
         </nav>
         <!-- todo: only display if not logged in -->
         <nav>
-            <a class="join" href="/register">Join</a>
+            <a href="/">Members</a>
+            <a href="/">Users</a>
+            <a href="/">Contributors</a>
+
             <a class="login" href="/login">Login</a>
+            <a class="join" href="/register">Join</a>
         </nav>
     </header>
     <main>
@@ -75,8 +80,10 @@
                 </div>
             </section>
             <div class="relationships">
-                <a href="/"><strong>0</strong> following</a>
-                <a href="/"><strong>0</strong> followers</a>
+                <span>
+                    <a href="/"><strong>0</strong> following</a>
+                    <a href="/"><strong>0</strong> followers</a>
+                </span>
             </div>
             <div class="stories">
                 <div class="live">
@@ -176,8 +183,6 @@
                 </details>
             </section>
         </section>
-
-        <!-- todo: chat bubble -->
     </main>
     <footer>© {{ globals.year }} {{ globals.creator_name }}</footer>
 </body>
