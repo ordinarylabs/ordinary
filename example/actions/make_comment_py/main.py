@@ -1,3 +1,8 @@
+# import json
+
+logger.info("after second json")
+
 def main(params, claims):
-    print("params: " + params + ", claims: " + claims)
+    logger.info("hello!")
+    logger.info("params: " + json.dumps(params) + ", claims: " + json.dumps(claims))
     return params.post_uuid

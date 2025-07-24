@@ -1,42 +1,20 @@
 /// generated
-use rustpython::vm::{
-    PyObject, PyPayload, PyResult, TryFromBorrowedObject, VirtualMachine, pyclass, pymodule,
-};
+use rustpython_vm::{PyResult, VirtualMachine, pymodule};
+
+#[pymodule]
+mod logger {
+    use super::*;
+
+    #[pyfunction]
+    fn info(s: String, _vm: &VirtualMachine) -> PyResult<()> {
+        ordinary::trace(1, &s).unwrap();
+        Ok(())
+    }
+}
 
 #[pymodule]
 mod ordinary_py {
     use super::*;
-    use rustpython::vm::{PyObjectRef, convert::ToPyObject};
-
-    #[derive(Debug, Clone)]
-    struct NumVec(Vec<i32>);
-
-    impl ToPyObject for NumVec {
-        fn to_pyobject(self, vm: &VirtualMachine) -> PyObjectRef {
-            let list = self.0.into_iter().map(|e| vm.new_pyobj(e)).collect();
-            vm.ctx.new_list(list).to_pyobject(vm)
-        }
-    }
-
-    #[pyattr]
-    #[pyclass(module = "ordinary_py", name = "RustStruct")]
-    #[derive(Debug, PyPayload)]
-    struct RustStruct {
-        numbers: NumVec,
-    }
-
-    #[pyclass]
-    impl RustStruct {
-        #[pygetset]
-        fn numbers(&self) -> NumVec {
-            self.numbers.clone()
-        }
-
-        #[pymethod]
-        fn print_in_rust_from_python(&self) {
-            println!("Calling a rust method from python");
-        }
-    }
 
     #[pyfunction]
     fn get_input(_vm: &VirtualMachine) -> PyResult<(String, String)> {
@@ -54,36 +32,64 @@ mod ordinary_py {
 }
 
 const PY_SOURCE: &'static str = concat!(
-    "from ordinary_py import get_input\nimport json\n",
+    "import logger
+from ordinary_py import get_input
+logger.info(\"runs at all\")
+import json
+",
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/main.py")),
-    "\nparams, claims = get_input()
-    json.dumps(main(json.loads(params), json.loads(claims)))"
+    "
+logger.info(\"before get_input call\")
+params, claims = get_input()
+logger.info(\"before main call\")
+json.dumps(main(json.loads(params), json.loads(claims)))"
 );
 
-fn print(lvl: u8, s: String) {
-    ordinary::trace(lvl, &s).unwrap();
-}
-
 fn main() -> rustpython_vm::PyResult<()> {
-    let interpreter = rustpython::InterpreterConfig::new()
-        .init_hook(Box::new(|vm| {
-            vm.add_native_module("ordinary_py".to_owned(), Box::new(ordinary_py::make_module));
-        }))
-        .interpreter();
+    ordinary::trace(2, "before interpreter").unwrap();
+
+    let interpreter = rustpython_vm::Interpreter::with_init(Default::default(), |vm| {
+        vm.add_native_module("logger".to_owned(), Box::new(logger::make_module));
+        vm.add_native_module("ordinary_py".to_owned(), Box::new(ordinary_py::make_module));
+        vm.add_native_modules(rustpython_stdlib::get_module_inits());
+    });
+
+    ordinary::trace(2, "before vm").unwrap();
 
     interpreter.enter(|vm| {
         let scope = vm.new_scope_with_builtins();
+
+        ordinary::trace(2, "before compile").unwrap();
+
         let code_obj = vm
             .compile(
                 PY_SOURCE,
-                rustpython_vm::compiler::Mode::Exec,
+                rustpython_vm::compiler::Mode::BlockExpr,
                 "<embedded>".to_owned(),
             )
             .map_err(|err| vm.new_syntax_error(&err, Some(PY_SOURCE)))?;
 
-        let result = vm.run_code_obj(code_obj, scope)?;
+        ordinary::trace(2, "before run").unwrap();
 
-        let str_result = result.str(&vm)?;
+        let result = match vm.run_code_obj(code_obj, scope) {
+            Ok(r) => Ok(r),
+            Err(err) => {
+                ordinary::trace(3, &format!("{:?}", err)).unwrap();
+                return Err(err);
+            }
+        }?;
+
+        ordinary::trace(2, "before result").unwrap();
+
+        let str_result = match result.str(&vm) {
+            Ok(r) => Ok(r),
+            Err(err) => {
+                ordinary::trace(3, &format!("{:?}", err)).unwrap();
+                return Err(err);
+            }
+        }?;
+
+        ordinary::trace(2, "before out").unwrap();
 
         let out: [u8; 16] =
             serde_json::from_str(str_result.as_str()).expect("failed to deserialize output");

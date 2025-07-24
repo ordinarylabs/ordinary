@@ -12,10 +12,10 @@ opt-level = 'z'
 codegen-units = 1
 
 [dependencies]
-rustpython = "0.4.0"
+rustpython-vm = "0.4.0"
+rustpython-stdlib = "0.4.0"
 serde = "1.0"
 ## todo: remove when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
 serde_json = "1.0"
 
 ordinary = { path = "../../.ordinary/gen/actions/make_comment" }
-rustpython-vm = "0.4.0"

@@ -28,7 +28,9 @@ use stewball::Storage;
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
-use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
+use tower_http::trace::{
+    DefaultMakeSpan, DefaultOnFailure, DefaultOnRequest, DefaultOnResponse, TraceLayer,
+};
 use tracing::Level;
 
 use std::error::Error;
@@ -442,6 +444,11 @@ impl App {
                     .on_response(
                         DefaultOnResponse::new()
                             .level(Level::INFO)
+                            .latency_unit(tower_http::LatencyUnit::Micros),
+                    )
+                    .on_failure(
+                        DefaultOnFailure::new()
+                            .level(Level::ERROR)
                             .latency_unit(tower_http::LatencyUnit::Micros),
                     ),
             );

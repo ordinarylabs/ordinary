@@ -13,7 +13,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new().unwrap();
         env_builder.set_maxreaders(126).unwrap();
-        env_builder.set_mapsize(10485760).unwrap();
+        env_builder.set_mapsize(16384 * 2560).unwrap();
         env_builder.set_maxdbs(10).unwrap();
         env_builder
             .open("./store", saferlmdb::open::Flags::empty(), 0o600)
@@ -249,7 +249,8 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             };
 
             for chat_uuid in curr_chat_uuids {
-                let mut message_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                let mut message_buffer =
+                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut message_buffer_vec = message_buffer.start_vector();
 
                 message_buffer_vec.push(message);

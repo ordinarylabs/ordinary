@@ -111,7 +111,7 @@ pub async fn deploy(
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new().unwrap();
         env_builder.set_maxreaders(126).unwrap();
-        env_builder.set_mapsize(10485760 * 2).unwrap();
+        env_builder.set_mapsize(16384 * 2560).unwrap();
         env_builder.set_maxdbs(10).unwrap();
         env_builder
             .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
