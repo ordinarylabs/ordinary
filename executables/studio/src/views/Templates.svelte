@@ -2,7 +2,7 @@
     import ace from "ace-builds";
     import "ace-builds/esm-resolver";
     import { getContext, onMount } from "svelte";
-    import type { Project, TemplateConfig } from "../types";
+    import type { ContentObject, Project, TemplateConfig } from "../types";
     import {
         build,
         getFileAsString,
@@ -18,7 +18,7 @@
     import Close from "../components/icons/Close.svelte";
     import Brackets from "../components/icons/Brackets.svelte";
     import Play from "../components/icons/Play.svelte";
-    import NewTemplate from "../components/modals/NewTemplate.svelte";
+    import { derived } from "svelte/store";
 
     let editorElement: HTMLElement;
     let editor: ace.Editor;
@@ -42,7 +42,9 @@
         return { config: tc };
     });
 
-    onMount(() => {
+    let objects: { list: ContentObject[] } = $state({ list: [] });
+
+    onMount(async () => {
         editor = ace.edit(editorElement);
         editor.setTheme("ace/theme/monokai");
 
@@ -53,17 +55,60 @@
             checkOrigin: [`http://localhost:${project.project.port}`],
         };
 
-        // todo: these need to be reset when changing the src for the iframes
         iframeResize(options, desktopIframe);
         iframeResize(options, tabletIframe);
         iframeResize(options, mobileIframe);
+
+        if (
+            project.project.path &&
+            project.project.config?.content?.file_path
+        ) {
+            const contentJson = await getFileAsString(
+                project.project.path,
+                project.project.config.content.file_path,
+            );
+
+            const contentObjs: ContentObject[] = JSON.parse(contentJson);
+            objects.list = contentObjs;
+        }
+    });
+
+    let route = $derived.by(() => {
+        if (template.config && project.project.path) {
+            let route = template.config.route;
+
+            // find the first content object if the URL segment has pattern matching for content
+            template.config.content?.forEach((contentRef) => {
+                if (!contentRef.all) {
+                    contentRef.fields.forEach((refField) => {
+                        if (refField.bind?.Segment) {
+                            objects.list.forEach((obj) => {
+                                if (obj.instance_of == contentRef.name) {
+                                    route = route.replace(
+                                        `{${refField.bind?.Segment?.name}}`,
+                                        obj.fields.find(
+                                            (val) => val.name == refField.name,
+                                        )?.value,
+                                    );
+                                }
+                            });
+                        }
+                    });
+                }
+            });
+
+            // todo: figure out how we want to do pattern matched routes for models
+
+            return route;
+        }
+        return null;
     });
 
     $effect(() => {
         if (template.config && project.project.path) {
-            desktopIframe.src = `http://localhost:${project.project.port}${template.config.route}`;
-            tabletIframe.src = `http://localhost:${project.project.port}${template.config.route}`;
-            mobileIframe.src = `http://localhost:${project.project.port}${template.config.route}`;
+            desktopIframe.src = `http://localhost:${project.project.port}${route}`;
+            tabletIframe.src = `http://localhost:${project.project.port}${route}`;
+            mobileIframe.src = `http://localhost:${project.project.port}${route}`;
 
             const ext = template.config.path.split(".").at(-1);
 
@@ -162,8 +207,7 @@
                         title="View in browser"
                         style="height: 16px;"
                         target="_blank"
-                        href="http://localhost:{project.project.port}{template
-                            .config?.route}"
+                        href="http://localhost:{project.project.port}{route}"
                     >
                         <Play />
                     </a>
@@ -191,8 +235,7 @@
                         title="View in browser"
                         style="height: 16px;"
                         target="_blank"
-                        href="http://localhost:{project.project.port}{template
-                            .config?.route}"
+                        href="http://localhost:{project.project.port}{route}"
                     >
                         <Play />
                     </a>
@@ -220,8 +263,7 @@
                         title="View in browser"
                         style="height: 16px;"
                         target="_blank"
-                        href="http://localhost:{project.project.port}{template
-                            .config?.route}"
+                        href="http://localhost:{project.project.port}{route}"
                     >
                         <Play />
                     </a>

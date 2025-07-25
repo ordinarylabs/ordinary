@@ -69,8 +69,6 @@ export async function login(
 export async function getAccessB64() {
     const token = await getAccess();
 
-    console.log(typeof token);
-
     const base64Token = (await new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);

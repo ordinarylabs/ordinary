@@ -7,6 +7,7 @@
     import Braces from "../icons/Braces.svelte";
     import Text from "../icons/Text.svelte";
     import NewTemplate from "../modals/NewTemplate.svelte";
+    import Ellipsis from "../icons/Ellipsis.svelte";
 
     const view: {
         view: { presentation: PresentationChildren; template: string };
@@ -27,6 +28,10 @@
     };
 
     let showNewTemplateModal = $state({ show: false });
+
+    let moreDropdown: { templateName: null | string } = $state({
+        templateName: null,
+    });
 </script>
 
 {#if showNewTemplateModal.show}
@@ -75,9 +80,9 @@
             </li>
             {#each project.project.config?.templates ?? [] as template}
                 <li
-                    class={template.name == view.view.template
-                        ? "selected"
-                        : undefined}
+                    class="{template.name == view.view.template
+                        ? 'selected'
+                        : undefined} template"
                 >
                     <button
                         onclick={() => {
@@ -95,6 +100,14 @@
                             {template.name}
                         </span>
                     </button>
+                    <button
+                        class="nostyle more"
+                        onclick={() =>
+                            (moreDropdown.templateName = template.name)}
+                    >
+                        <!-- todo: handle right clicking and this -->
+                        <Ellipsis />
+                    </button>
                 </li>
             {/each}
         </ul>
@@ -107,6 +120,7 @@
         height: calc(100vh - 66px);
         border-right: 1px solid lightgrey;
         overflow-y: auto;
+        overflow-x: hidden;
     }
     h4 {
         margin-left: 12px;
@@ -135,6 +149,41 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+    }
+
+    li.template {
+        height: 33px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    li.template > .more {
+        display: flex;
+        align-items: center;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        margin-right: 15px;
+        display: none;
+    }
+
+    li.template:hover > .more {
+        display: flex;
+    }
+
+    .more-dropdown {
+        position: relative;
+        right: -10px;
+        top: 33px;
+        background-color: white;
+        box-shadow:
+            0 2px 8px 0 rgba(0, 0, 0, 0.2),
+            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        border-radius: 20px;
+        font-size: 12px;
+        width: 300px;
+        padding: 4px 20px;
     }
 
     button.add {

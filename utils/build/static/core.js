@@ -41,6 +41,9 @@ async function refetchAccess() {
     const exp = new DataView(refresh_token_bytes.buffer).getUint32(0, false);
 
     if (exp < Math.round(new Date().getTime() / 1000)) {
+        localStorage.removeItem('ORDINARY_REFRESH_TOKEN');
+        localStorage.removeItem('ORDINARY_ACCESS_TOKEN');
+
         throw new Error('refresh token expired.');
     }
 
