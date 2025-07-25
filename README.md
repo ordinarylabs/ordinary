@@ -11,7 +11,7 @@ A web server, deployment environment, load balancer, reverse proxy, auth provide
 Install the Rust and WebAssembly components.
 
 ```sh
-curl https://sh.rustup.rs -sSf | sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
 ```sh

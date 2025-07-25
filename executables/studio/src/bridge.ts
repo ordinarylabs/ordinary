@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { AppConfig } from './types';
+import type { ActionLang, AppConfig } from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
     return await invoke('new_project', { projPath, domain });
@@ -12,6 +12,18 @@ export async function newTemplate(projPath: string, name: string, route: string,
 export async function getConfig(path: string): Promise<AppConfig> {
     const value: string = await invoke('get_config', { path });
     return JSON.parse(value) as AppConfig;
+}
+
+export async function checkForInstalledComponents(): Promise<Set<ActionLang>> {
+    return new Set(await invoke('check_for_installed_components'));
+}
+
+export async function installRustToolchain() {
+    await invoke('install_rust_toolchain');
+}
+
+export async function installJsToolchain() {
+    await invoke('install_js_toolchain');
 }
 
 export async function build(projPath: string): Promise<void> {

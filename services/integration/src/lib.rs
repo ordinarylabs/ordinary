@@ -1,7 +1,6 @@
 use bytes::Bytes;
 use configinator::{IntegrationConfig, IntegrationProtocol};
 use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
-use prost::Message;
 
 #[derive(Clone)]
 pub struct Integration {
@@ -106,14 +105,6 @@ impl Integration {
             }
             _ => return Err("invalid method".into()),
         }
-    }
-
-    async fn _grpc(&self) -> Result<prost_types::Value, Box<dyn std::error::Error>> {
-        // construct the RPC request
-
-        let decoded = prost_types::Value::decode(&vec![][..])?;
-
-        Ok(decoded)
     }
 
     async fn _postgres(&self) -> Result<(), Box<dyn std::error::Error>> {

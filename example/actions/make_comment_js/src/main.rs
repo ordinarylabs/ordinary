@@ -34,7 +34,7 @@ globalThis.Ordinary = {
   },
 };"#,
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/index.js")),
-    "main(globalThis.__params, globalThis.__claims)"
+    "action.main(globalThis.__params, globalThis.__claims)"
 );
 
 use rquickjs::{Context, Ctx, Function, Result, Runtime, Value};

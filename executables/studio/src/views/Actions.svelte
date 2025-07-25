@@ -115,12 +115,12 @@
 
                         getFileAsString(
                             project.project.path,
-                            `${action.config.dir_path}/index.js`,
-                        ).then((indexJs) => {
+                            `${action.config.dir_path}/main.js`,
+                        ).then((mainJs) => {
                             if (code.editor && action.config) {
                                 setup(
-                                    indexJs,
-                                    `${action.config.dir_path}/index.js`,
+                                    mainJs,
+                                    `${action.config.dir_path}/main.js`,
                                     code.editor,
                                 );
                             }
@@ -155,7 +155,7 @@
                 {#if action.config?.lang == "Rust"}
                     main.rs
                 {:else if action.config?.lang == "JavaScript"}
-                    index.js
+                    main.js
                 {/if}
             </button>
         </span>

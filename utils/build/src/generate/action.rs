@@ -1673,7 +1673,7 @@ function get{}Object(fieldIdx: number, value: number[]): {};",
                 r##"{}
 }};"#,
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/index.js")),
-    "main(globalThis.__params, globalThis.__claims)"
+    "action.main(globalThis.__params, globalThis.__claims)"
 );
 "##,
                 js_base

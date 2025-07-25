@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { installJsToolchain, installRustToolchain } from "../../bridge";
     import type { ActionLang } from "../../types";
     import JavaScript from "../icons/JavaScript.svelte";
     import Question from "../icons/Question.svelte";
@@ -14,10 +15,21 @@
 
     let isLoading = $state({ loading: false });
 
-    function install() {
+    async function install() {
         isLoading.loading = true;
 
-        // todo
+        switch (language) {
+            case "Rust": {
+                installRustToolchain();
+                break;
+            }
+            case "JavaScript": {
+                installJsToolchain();
+                break;
+            }
+            default:
+                break;
+        }
 
         isLoading.loading = false;
         onclose();

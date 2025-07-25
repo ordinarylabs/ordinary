@@ -1,6 +1,7 @@
 use std::fs;
 use std::fs::DirEntry;
 use std::path::Path;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use base64::{engine::general_purpose::STANDARD as b64, Engine};
@@ -8,6 +9,98 @@ use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use configinator::AppConfig;
 use godfather::AdminClient;
 use totp_rs::{Algorithm, Secret, TOTP};
+
+#[tauri::command]
+async fn check_for_installed_components() -> Result<Vec<&'static str>, ()> {
+    tracing::info!("checking host for installed lang components...");
+
+    let mut list = Vec::new();
+
+    if let Ok(output) = Command::new("cargo").output() {
+        if output.status.success() {
+            list.push("Rust")
+        }
+    }
+
+    if let Ok(output) = Command::new("npm").args(["version"]).output() {
+        if output.status.success() {
+            list.push("JavaScript")
+        }
+    }
+
+    for item in &list {
+        tracing::info!("lang '{}' components installed!", item);
+    }
+
+    Ok(list)
+}
+
+#[tauri::command]
+async fn install_rust_toolchain() -> Result<(), ()> {
+    tracing::info!("installing rust components...");
+
+    match Command::new("curl")
+        .args([
+            "--proto",
+            "'=https'",
+            "--tlsv1.2",
+            "-sSf",
+            "https://sh.rustup.rs",
+            "|",
+            "sh",
+            "-s",
+            "--",
+            "-y",
+        ])
+        .output()
+    {
+        Ok(_) => {
+            match Command::new("rustup")
+                .args(["target", "add", "wasm32-wasip1", "wasm32-unknown-unknown"])
+                .output()
+            {
+                Ok(_) => {}
+                Err(err) => {
+                    tracing::error!("failed to add wasm targets: {}", err);
+                }
+            }
+        }
+        Err(err) => {
+            tracing::error!("failed to install rust: {}", err);
+        }
+    };
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_js_toolchain() -> Result<(), ()> {
+    tracing::info!("installing js components...");
+
+    match Command::new("curl")
+        .args([
+            "--proto",
+            "'=https'",
+            "--tlsv1.2",
+            "-sSf",
+            "https://get.volta.sh",
+            "|",
+            "sh",
+        ])
+        .output()
+    {
+        Ok(_) => match Command::new("volta").args(["install", "npm"]).output() {
+            Ok(_) => {}
+            Err(err) => {
+                tracing::error!("failed to install npm: {}", err);
+            }
+        },
+        Err(err) => {
+            tracing::error!("failed to install volta: {}", err);
+        }
+    };
+
+    Ok(())
+}
 
 // todo: add a "build single template/asset"
 #[tauri::command]
@@ -305,6 +398,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             new_project,
             new_template,
+            check_for_installed_components,
+            install_rust_toolchain,
+            install_js_toolchain,
             build,
             login,
             deploy,

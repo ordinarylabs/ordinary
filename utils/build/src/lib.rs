@@ -1,9 +1,10 @@
 use std::{
     collections::BTreeMap,
-    env::{set_current_dir, set_var},
+    env::{current_dir, set_current_dir, set_var},
     fs::{File, create_dir_all},
     io::Write,
     path::Path,
+    process::Command,
 };
 
 use clap::Parser;
@@ -120,6 +121,14 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                     ActionLang::JavaScript => {
                         let mut type_file = File::create(path.join("index.d.ts"))?;
                         type_file.write_all(type_defs.as_bytes())?;
+
+                        let curr_dir = current_dir()?;
+                        set_current_dir(path)?;
+
+                        Command::new("npm").args(["install"]).output()?;
+                        Command::new("npm").args(["run", "build"]).output()?;
+
+                        set_current_dir(curr_dir)?;
                     }
                 }
             }

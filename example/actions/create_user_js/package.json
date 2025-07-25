@@ -6,5 +6,11 @@
     "index.js",
     "index.d.ts"
   ],
-  "types": "client.d.ts"
+  "types": "client.d.ts",
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=index.js --target=es2020 --format=iife --global-name=action"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.8"
+  }
 }

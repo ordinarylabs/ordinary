@@ -1,15 +1,1 @@
-function main(username) {
-    const uuid = Ordinary.insertUser({
-        username,
-        comments: [],
-        conversations: [],
-        messages: [],
-        display_name: username,
-        pronouns: "",
-    });
-
-    Ordinary.setTokenClaims(
-        username,
-        { user: uuid, role: 1 },
-    );
-}
+var action=(()=>{var r=Object.defineProperty;var t=Object.getOwnPropertyDescriptor;var a=Object.getOwnPropertyNames;var c=Object.prototype.hasOwnProperty;var d=(n,s)=>{for(var i in s)r(n,i,{get:s[i],enumerable:!0})},m=(n,s,i,e)=>{if(s&&typeof s=="object"||typeof s=="function")for(let o of a(s))!c.call(n,o)&&o!==i&&r(n,o,{get:()=>s[o],enumerable:!(e=t(s,o))||e.enumerable});return n};var l=n=>m(r({},"__esModule",{value:!0}),n);var u={};d(u,{main:()=>p});function p(n){let s=Ordinary.insertUser({username:n,comments:[],conversations:[],messages:[],display_name:n,pronouns:""});Ordinary.setTokenClaims(n,{user:s,role:1})}return l(u);})();

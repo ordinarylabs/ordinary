@@ -1,15 +1,1 @@
-function main(params, claims) {
-    const post = Ordinary.getPostObject(8, params.post_uuid);
-
-    if (post) {
-        const uuid = Ordinary.insertComment({
-            reference: params.post_uuid,
-            body: params.body,
-            author: claims.user
-        });
-
-        return uuid;
-    }
-
-    throw new Error(`no post matching uuid: ${params.post_uuid}`);
-}
+var action=(()=>{var e=Object.defineProperty;var r=Object.getOwnPropertyDescriptor;var d=Object.getOwnPropertyNames;var s=Object.prototype.hasOwnProperty;var c=(o,t)=>{for(var n in t)e(o,n,{get:t[n],enumerable:!0})},g=(o,t,n,u)=>{if(t&&typeof t=="object"||typeof t=="function")for(let i of d(t))!s.call(o,i)&&i!==n&&e(o,i,{get:()=>t[i],enumerable:!(u=r(t,i))||u.enumerable});return o};var y=o=>g(e({},"__esModule",{value:!0}),o);var O={};c(O,{main:()=>f});function f(o,t){if(console.log(JSON.stringify(o)),console.log(JSON.stringify(t)),Ordinary.getPostObject(8,o.post_uuid))return Ordinary.insertComment({reference:o.post_uuid,body:o.body,author:t.user});throw new Error(`no post matching uuid: ${o.post_uuid}`)}return y(O);})();

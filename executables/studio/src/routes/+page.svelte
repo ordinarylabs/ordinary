@@ -15,6 +15,7 @@
   } from "../types";
   import {
     build,
+    checkForInstalledComponents,
     deploy,
     getAssetPaths,
     getConfig,
@@ -151,7 +152,14 @@
     setIdentityChild,
   });
 
+  let installedComponents: { langs: Set<ActionLang> } = $state({
+    langs: new Set(),
+  });
+
   onMount(async () => {
+    const installedComponentLangs = await checkForInstalledComponents();
+    installedComponents.langs = installedComponentLangs;
+
     await login();
 
     const [projPath, projPaths] = getSetProjPath();
@@ -189,12 +197,19 @@
   });
 
   let languageToolchainsToInstall: { langs: ActionLang[] } = $state({
-    langs: ["Rust", "JavaScript"],
+    langs: [],
   });
 
   $effect(() => {
-    // todo: check for rust toolchain
-    // todo: search through actions and check for language toolchains for each action
+    const toInstallSet = new Set<ActionLang>();
+
+    project.config?.actions?.forEach((action) => {
+      if (!installedComponents.langs.has(action.lang)) {
+        toInstallSet.add(action.lang);
+      }
+    });
+
+    languageToolchainsToInstall.langs = [...toInstallSet];
   });
 </script>
 
