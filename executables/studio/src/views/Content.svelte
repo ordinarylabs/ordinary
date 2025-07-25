@@ -2,7 +2,7 @@
     import { getContext, onMount } from "svelte";
     import type { ContentDefinition, ContentObject, Project } from "../types";
     import { getFileAsString } from "../bridge";
-    import NewContent from "../components/modals/NewContent.svelte";
+    import NewContentObj from "../components/modals/NewContentObj.svelte";
     import EditContent from "../components/modals/EditContent.svelte";
     import Edit from "../components/icons/Edit.svelte";
     import Delete from "../components/icons/Delete.svelte";
@@ -95,10 +95,10 @@
         })();
     });
 
-    let showNewContentModal = $state({ show: false });
+    let showNewContentObjModal = $state({ show: false });
 
-    function addContent() {
-        showNewContentModal.show = true;
+    function addContentObj() {
+        showNewContentObjModal.show = true;
     }
 
     let editContentIdx: { idx: number | null } = $state({ idx: null });
@@ -108,8 +108,9 @@
     }
 </script>
 
-{#if showNewContentModal.show && content.def}
-    <NewContent bind:showNewContentModal def={content.def}></NewContent>
+{#if showNewContentObjModal.show && content.def}
+    <NewContentObj bind:showNewContentObjModal def={content.def}
+    ></NewContentObj>
 {/if}
 
 {#if editContentIdx.idx !== null && content.def}
@@ -121,10 +122,12 @@
 {/if}
 
 <section class="center">
-    <span
-        ><h1>{content.def?.name}</h1>
-        <button onclick={addContent}>Add +</button></span
-    >
+    <span>
+        {#if content.def}
+            <h1>{content.def.name}</h1>
+            <button onclick={addContentObj}>Add +</button>
+        {/if}
+    </span>
     {#each objects.list.filter((v) => v.instance_of == content.def?.name) as object, i}
         <details class="content-object">
             <summary>

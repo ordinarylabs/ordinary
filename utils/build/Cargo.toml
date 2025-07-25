@@ -13,13 +13,13 @@ readme = "README.md"
 categories = []
 
 [dependencies]
-bytesize = "2.0.1"
-wasm-pack = "0.13.1"
-
 configinator.workspace = true
 serde_json.workspace = true
 heck.workspace = true
 notatype.workspace = true
+tracing.workspace = true
+
+bytesize = "2.0.1"
+wasm-pack = "0.13.1"
 clap = "4.5.40"
 minify-html = "0.16.4"
-tracing.workspace = true

@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ActionLang, AppConfig } from './types';
+import type { ActionLang, AppConfig, ContentObject } from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
     return await invoke('new_project', { projPath, domain });
@@ -7,6 +7,14 @@ export async function newProject(projPath: string, domain: string): Promise<numb
 
 export async function newTemplate(projPath: string, name: string, route: string, mime: string, cache: string): Promise<number> {
     return await invoke('new_template', { projPath, name, route, mime, cache });
+}
+
+export async function newContentDef(projPath: string, name: string): Promise<number> {
+    return await invoke('new_content_def', { projPath, name });
+}
+
+export async function newContentObj(projPath: string, objectJson: ContentObject) {
+    await invoke('new_content_obj', { projPath, objectJson: JSON.stringify(objectJson) });
 }
 
 export async function getConfig(path: string): Promise<AppConfig> {

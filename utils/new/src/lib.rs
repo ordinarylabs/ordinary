@@ -1,8 +1,9 @@
 use std::error::Error;
 use std::{io::Write, path::Path};
 
-use configinator::{AppConfig, TemplateCachePolicy, TemplateConfig};
+use configinator::{AppConfig, Content, ContentDefinition, TemplateCachePolicy, TemplateConfig};
 use heck::ToTitleCase;
+use notatype::ContentObject;
 
 pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
     tracing::info!("creating project at {path}");
@@ -131,6 +132,78 @@ pub fn template(
         file.write_all(ordinary_json.as_bytes())?;
     } else {
         tracing::error!("cannot support more than 255 templates for a single project.")
+    }
+
+    Ok(())
+}
+
+pub fn content_def(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
+    let proj_path = Path::new(path);
+    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+
+    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+
+    let mut file_path = "./content.json".to_string();
+
+    let mut content_defs = match app_config.content {
+        Some(d) => {
+            file_path = d.file_path;
+            d.definitions
+        }
+        None => {
+            let mut file = std::fs::File::create(proj_path.join("content.json"))?;
+            file.write_all(b"[]")?;
+
+            vec![]
+        }
+    };
+
+    if content_defs.len() < 255 {
+        let next_idx = content_defs.len();
+
+        content_defs.push(ContentDefinition {
+            idx: next_idx as u8,
+            name: name.clone(),
+            fields: vec![],
+        });
+
+        app_config.content = Some(Content {
+            definitions: content_defs,
+            file_path,
+        });
+
+        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
+
+        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        file.write_all(ordinary_json.as_bytes())?;
+    } else {
+        tracing::error!("cannot support more than 255 content definitions for a single project.")
+    }
+
+    Ok(())
+}
+
+pub fn content_obj(path: &String, object_json: &String) -> Result<(), Box<dyn Error>> {
+    let proj_path = Path::new(path);
+    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+
+    let app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+
+    if let Some(content) = app_config.content {
+        let content_json = std::fs::read_to_string(proj_path.join(&content.file_path))?;
+
+        let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
+
+        let new_obj: ContentObject = serde_json::from_str(&object_json)?;
+
+        // todo: do more to verify the structure of the object is compatible with its instance_of
+
+        content_objects.push(new_obj);
+
+        let new_objects = serde_json::to_string_pretty(&content_objects)?;
+
+        let mut file = std::fs::File::create(proj_path.join(&content.file_path))?;
+        file.write_all(new_objects.as_bytes())?;
     }
 
     Ok(())

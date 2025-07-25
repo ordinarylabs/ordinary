@@ -3340,6 +3340,7 @@ version = "0.0.2"
 dependencies = [
  "configinator",
  "heck 0.5.0",
+ "notatype",
  "reqwest",
  "serde_json",
  "tracing",

@@ -35,10 +35,10 @@
             {
                 "name": "featured",
                 "value": {
-                    "path": "/assets/headline.png",
                     "alt": "Ordinary hexagon with colorful lines flowing through it, and 'ordinary' spelled out in lowercase letters.",
                     "len": 65991,
-                    "mime_type": "image/png"
+                    "mime_type": "image/png",
+                    "path": "/assets/headline.png"
                 }
             },
             {
@@ -127,6 +127,54 @@
             {
                 "name": "disallow",
                 "value": []
+            }
+        ]
+    },
+    {
+        "instance_of": "post",
+        "fields": [
+            {
+                "name": "slug",
+                "value": "post-2"
+            },
+            {
+                "name": "title",
+                "value": "Post 2"
+            },
+            {
+                "name": "body",
+                "value": "This is post 2!\n\n```rust\nfn main() {\n  println!(“hello world”);\n}\n```"
+            },
+            {
+                "name": "categories",
+                "value": [
+                    "Rust"
+                ]
+            },
+            {
+                "name": "date",
+                "value": 1753477260
+            },
+            {
+                "name": "description",
+                "value": "This is post 2"
+            },
+            {
+                "name": "priority",
+                "value": 0.4
+            },
+            {
+                "name": "featured",
+                "value": {
+                    "alt": "Ordinary hexagon with colorful lines flowing through it, and 'ordinary' spelled out in lowercase letters.",
+                    "len": 65991,
+                    "mime_type": "image/png",
+                    "path": "/assets/headline.png"
+                }
+            },
+            {
+                "name": "uuid",
+                "value": "ac182c8c-8f76-4bf0-b8f8-1572f6082b4f"
             }
         ]
     }

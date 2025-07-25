@@ -299,6 +299,34 @@ async fn new_template(
 }
 
 #[tauri::command]
+async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, String> {
+    match itsalive::content_def(&proj_path.to_string(), &name.to_string()) {
+        Ok(_) => tracing::info!("new content definition!"),
+        Err(err) => tracing::error!("{err}"),
+    };
+
+    match AdminClient::patch("http://localhost:8080", proj_path).await {
+        Ok(port) => Ok(port),
+        Err(err) => Err(format!("{err}").into()),
+    }
+}
+
+#[tauri::command]
+async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
+    match itsalive::content_obj(&proj_path.to_string(), &object_json.to_string()) {
+        Ok(_) => tracing::info!("new content definition!"),
+        Err(err) => tracing::error!("{err}"),
+    };
+
+    match AdminClient::update("http://localhost:8080", proj_path).await {
+        Ok(_) => {}
+        Err(err) => tracing::error!("{err}"),
+    };
+
+    Ok(())
+}
+
+#[tauri::command]
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
     if let Ok(ordinary_json) = fs::read_to_string(path) {
@@ -398,6 +426,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             new_project,
             new_template,
+            new_content_def,
+            new_content_obj,
             check_for_installed_components,
             install_rust_toolchain,
             install_js_toolchain,

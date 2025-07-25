@@ -11,6 +11,7 @@
 
     let list: [Field, any][] = $state([]);
     let object: [Field, any][] = $state([]);
+    let datetime: string = $state("");
 
     onMount(() => {
         if (typeof field.kind != "string" && field.kind.Object) {
@@ -56,11 +57,35 @@
     function removeListByIndex(index: number) {
         list.splice(index, 1);
     }
+
+    $effect(() => {
+        if (typeof field.kind != "string") {
+            if (field.kind.List) {
+                value = list.map(([_, val]) => val);
+            } else if (field.kind.Object) {
+                value = object.reduce<Record<string, any>>(
+                    (acc, [field, val]) => {
+                        acc[field.name] = val;
+                        return acc;
+                    },
+                    {},
+                );
+            } else if (field.kind.Timestamp) {
+                const ms = new Date(datetime).getTime();
+
+                switch (field.kind.Timestamp.unit) {
+                    case "Seconds": {
+                        value = ms / 1000;
+                    }
+                }
+            }
+        }
+    });
 </script>
 
 {#if typeof field.kind == "string"}
-    <label
-        >{field.name}
+    <label>
+        {field.name}
         {#if field.kind == "Void"}
             <!-- none -->
         {:else if field.kind == "Bool"}
@@ -104,9 +129,10 @@
         {/if}
     </label>
 {:else if field.kind.Timestamp}
-    {#if field.kind.Timestamp.unit == "Seconds"}
-        <!-- todo: date-time -->
-    {/if}
+    <label>
+        {field.name}
+        <input type="datetime-local" bind:value={datetime} />
+    </label>
 {:else if field.kind.Enum}
     <select bind:value>
         {#each field.kind.Enum.opts as option}

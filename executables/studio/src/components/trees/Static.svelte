@@ -2,6 +2,7 @@
     import { getContext } from "svelte";
     import type { StaticChildren, Project } from "../../types";
     import Upload from "../icons/Upload.svelte";
+    import NewContentDef from "../modals/NewContentDef.svelte";
 
     let view: {
         view: {
@@ -35,7 +36,17 @@
     });
 
     let project: { project: Project } = getContext("project");
+
+    let showNewContentDefModal = $state({ show: false });
+
+    function addContentDef() {
+        showNewContentDefModal.show = true;
+    }
 </script>
+
+{#if showNewContentDefModal.show}
+    <NewContentDef bind:showNewContentDefModal></NewContentDef>
+{/if}
 
 <section id="left">
     <h4>Static</h4>
@@ -67,6 +78,7 @@
                     aria-label="Add Definition"
                     title="Add Definition"
                     class="nostyle add"
+                    onclick={addContentDef}
                 >
                     +
                 </button>
