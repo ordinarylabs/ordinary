@@ -77,7 +77,7 @@
     action: null,
     model: null,
     integration: null,
-    identity: "password",
+    identity: "accounts",
   });
 
   function setProject(newProject: Project) {

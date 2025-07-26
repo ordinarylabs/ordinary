@@ -1,6 +1,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
+use std::error::Error;
 use std::fs::DirEntry;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -11,6 +12,10 @@ use cbwaw::AuthClient;
 /// client for admin interaction with deployment servers
 pub struct AdminClient {}
 
+fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
+    zstd::stream::encode_all(std::io::Cursor::new(val), 4)
+}
+
 impl AdminClient {
     /// log in to deployment server
     pub async fn login(
@@ -18,8 +23,8 @@ impl AdminClient {
         username: &str,
         password: &str,
         mfa_code: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let client = reqwest::Client::new();
+    ) -> Result<(), Box<dyn Error>> {
+        let client = reqwest::Client::builder().zstd(true).build()?;
 
         let (state, login_start_req) =
             AuthClient::login_start_req(username.as_bytes(), password.as_bytes())?;
@@ -27,7 +32,8 @@ impl AdminClient {
         tracing::info!("login starting...");
         let login_start_res = client
             .put(format!("{domain}/login_start"))
-            .body(login_start_req)
+            .body(compress_zstd(&login_start_req[..])?)
+            .header("Content-Encoding", "zstd")
             .send()
             .await?
             .bytes()
@@ -44,7 +50,8 @@ impl AdminClient {
         tracing::info!("finishing login...");
         let login_finish_res = client
             .put(format!("{domain}/login_finish"))
-            .body(login_finish_req)
+            .body(compress_zstd(&login_finish_req[..])?)
+            .header("Content-Encoding", "zstd")
             .send()
             .await?
             .bytes()
@@ -66,7 +73,7 @@ impl AdminClient {
     }
 
     /// get access token for deployment server
-    async fn get_access(domain: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    async fn get_access(domain: &str) -> Result<Vec<u8>, Box<dyn Error>> {
         tracing::info!("checking for access token...");
 
         let access_token = std::fs::read(format!("./.ordinary/clients/{}/access_token", domain));
@@ -95,13 +102,14 @@ impl AdminClient {
                 return Err("expired refresh token. login again".into());
             }
 
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             let req = AuthClient::access_get_req(&refresh_token);
 
             let access_token = client
                 .put(format!("{domain}/access_get"))
-                .body(req)
+                .body(compress_zstd(&req[..])?)
+                .header("Content-Encoding", "zstd")
                 .send()
                 .await?
                 .bytes()
@@ -123,7 +131,7 @@ impl AdminClient {
     }
 
     /// build project locally
-    pub async fn build(proj_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn build(proj_path: &str) -> Result<(), Box<dyn Error>> {
         tracing::info!("building project...");
 
         hammertime::build(proj_path)?;
@@ -134,10 +142,10 @@ impl AdminClient {
     }
 
     /// deploy app to a deployment server
-    pub async fn deploy(domain: &str, proj_path: &str) -> Result<u16, Box<dyn std::error::Error>> {
+    pub async fn deploy(domain: &str, proj_path: &str) -> Result<u16, Box<dyn Error>> {
         tracing::info!("starting 'deploy'...");
 
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().zstd(true).build()?;
 
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -147,8 +155,9 @@ impl AdminClient {
         tracing::info!("deploying app...");
         let deploy_res = client
             .put(format!("{domain}/app_deploy"))
-            .body(config_json)
-            .header("authorization", b64.encode(access_token))
+            .body(compress_zstd(config_json.as_bytes())?)
+            .header("Content-Encoding", "zstd")
+            .header("Authorization", b64.encode(access_token))
             .send()
             .await?
             .bytes()
@@ -165,10 +174,10 @@ impl AdminClient {
     }
 
     /// patch app config on deployment server
-    pub async fn patch(domain: &str, proj_path: &str) -> Result<u16, Box<dyn std::error::Error>> {
+    pub async fn patch(domain: &str, proj_path: &str) -> Result<u16, Box<dyn Error>> {
         tracing::info!("starting 'patch'...");
 
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().zstd(true).build()?;
 
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -178,8 +187,9 @@ impl AdminClient {
         tracing::info!("patching app...");
         let patch_res = client
             .put(format!("{domain}/app_patch"))
-            .body(config_json)
-            .header("authorization", b64.encode(access_token))
+            .body(compress_zstd(config_json.as_bytes())?)
+            .header("Content-Encoding", "zstd")
+            .header("Authorization", b64.encode(access_token))
             .send()
             .await?
             .bytes()
@@ -196,10 +206,10 @@ impl AdminClient {
     }
 
     /// kill app on deployment server
-    pub async fn kill(domain: &str, proj_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn kill(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
         tracing::info!("starting 'kill'...");
 
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().zstd(true).build()?;
 
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -211,8 +221,9 @@ impl AdminClient {
         tracing::info!("killing app...");
         client
             .put(format!("{domain}/app_kill{}", config.domain))
-            .body(config_json)
-            .header("authorization", b64.encode(access_token))
+            .body(compress_zstd(config_json.as_bytes())?)
+            .header("Content-Encoding", "zstd")
+            .header("Authorization", b64.encode(access_token))
             .send()
             .await?
             .bytes()
@@ -228,7 +239,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         asset_path: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -242,7 +253,7 @@ impl AdminClient {
             let content = std::fs::read(path)?;
 
             let access_token = Self::get_access(domain).await?;
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             tracing::info!("writing {} to {}...", asset_path, config.domain);
             client
@@ -250,8 +261,9 @@ impl AdminClient {
                     "{domain}/assets_write/{}/{}",
                     config.domain, asset_path
                 ))
-                .body(content)
-                .header("authorization", b64.encode(access_token))
+                .body(compress_zstd(&content[..])?)
+                .header("Content-Encoding", "zstd")
+                .header("Authorization", b64.encode(access_token))
                 .send()
                 .await?
                 .bytes()
@@ -264,10 +276,7 @@ impl AdminClient {
     }
 
     /// write all assets in assets dir_path
-    pub async fn write_all(
-        domain: &str,
-        proj_path: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn write_all(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -298,7 +307,7 @@ impl AdminClient {
 
             let access_token = Self::get_access(domain).await?;
 
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             let paths = Arc::clone(&paths);
             let paths = paths.lock().unwrap().clone();
@@ -309,8 +318,9 @@ impl AdminClient {
                 tracing::info!("writing {} to {}...", path, config.domain);
                 client
                     .put(format!("{domain}/assets_write/{}/{}", config.domain, path))
-                    .body(content)
-                    .header("authorization", b64.encode(&access_token))
+                    .body(compress_zstd(&content[..])?)
+                    .header("Content-Encoding", "zstd")
+                    .header("Authorization", b64.encode(&access_token))
                     .send()
                     .await?
                     .bytes()
@@ -328,7 +338,7 @@ impl AdminClient {
         proj_path: &str,
         app_domain: &str,
         access_token: &Vec<u8>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         tracing::info!("starting 'write_frontend_assets'...");
         let core_js = std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?;
         let js_client_js =
@@ -338,13 +348,14 @@ impl AdminClient {
         let client_wasm =
             std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"))?;
 
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().zstd(true).build()?;
 
         tracing::info!("writing js/core.js to assets...");
         client
             .put(format!("{domain}/assets_write/{}/js/core.js", app_domain))
-            .body(core_js)
-            .header("authorization", b64.encode(access_token))
+            .body(compress_zstd(&core_js[..])?)
+            .header("Content-Encoding", "zstd")
+            .header("Authorization", b64.encode(access_token))
             .send()
             .await?
             .bytes()
@@ -354,8 +365,9 @@ impl AdminClient {
         tracing::info!("writing js/client.js to assets...");
         client
             .put(format!("{domain}/assets_write/{}/js/client.js", app_domain))
-            .body(js_client_js)
-            .header("authorization", b64.encode(access_token))
+            .body(compress_zstd(&js_client_js[..])?)
+            .header("Content-Encoding", "zstd")
+            .header("Authorization", b64.encode(access_token))
             .send()
             .await?
             .bytes()
@@ -368,8 +380,9 @@ impl AdminClient {
                 "{domain}/assets_write/{}/wasm/client.js",
                 app_domain
             ))
-            .body(client_js)
-            .header("authorization", b64.encode(access_token))
+            .body(compress_zstd(&client_js[..])?)
+            .header("Content-Encoding", "zstd")
+            .header("Authorization", b64.encode(access_token))
             .send()
             .await?
             .bytes()
@@ -382,8 +395,9 @@ impl AdminClient {
                 "{domain}/assets_write/{}/wasm/client_bg.wasm",
                 app_domain
             ))
-            .body(client_wasm)
-            .header("authorization", b64.encode(access_token))
+            .body(compress_zstd(&client_wasm[..])?)
+            .header("Content-Encoding", "zstd")
+            .header("Authorization", b64.encode(access_token))
             .send()
             .await?
             .bytes()
@@ -398,7 +412,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         template_name: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -411,7 +425,7 @@ impl AdminClient {
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
 
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             for template in templates {
                 if template.name == template_name {
@@ -433,8 +447,9 @@ impl AdminClient {
                             "{domain}/template_upload/{}/{}",
                             config.domain, template.idx
                         ))
-                        .body(template_bytes)
-                        .header("authorization", b64.encode(&access_token))
+                        .body(compress_zstd(&template_bytes[..])?)
+                        .header("Content-Encoding", "zstd")
+                        .header("Authorization", b64.encode(&access_token))
                         .send()
                         .await?
                         .bytes()
@@ -448,10 +463,7 @@ impl AdminClient {
     }
 
     /// upload all templates
-    pub async fn upload_all(
-        domain: &str,
-        proj_path: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn upload_all(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -464,7 +476,7 @@ impl AdminClient {
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
 
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             for template in templates {
                 let bin_path = Path::new(proj_path)
@@ -485,8 +497,9 @@ impl AdminClient {
                         "{domain}/template_upload/{}/{}",
                         config.domain, template.idx
                     ))
-                    .body(template_bytes)
-                    .header("authorization", b64.encode(&access_token))
+                    .body(compress_zstd(&template_bytes[..])?)
+                    .header("Content-Encoding", "zstd")
+                    .header("Authorization", b64.encode(&access_token))
                     .send()
                     .await?
                     .bytes()
@@ -504,7 +517,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         action_name: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -517,7 +530,7 @@ impl AdminClient {
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
 
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             for action in actions {
                 if action.name == action_name {
@@ -541,8 +554,9 @@ impl AdminClient {
                             "{domain}/action_install/{}/{}",
                             config.domain, action.idx
                         ))
-                        .body(action_bytes)
-                        .header("authorization", b64.encode(&access_token))
+                        .body(compress_zstd(&action_bytes[..])?)
+                        .header("Content-Encoding", "zstd")
+                        .header("Authorization", b64.encode(&access_token))
                         .send()
                         .await?
                         .bytes()
@@ -557,10 +571,7 @@ impl AdminClient {
     }
 
     /// install all actions
-    pub async fn install_all(
-        domain: &str,
-        proj_path: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn install_all(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -573,7 +584,7 @@ impl AdminClient {
 
             Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
 
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             for action in actions {
                 let bin_path = Path::new(proj_path)
@@ -593,8 +604,9 @@ impl AdminClient {
                         "{domain}/action_install/{}/{}",
                         config.domain, action.idx
                     ))
-                    .body(action_bytes)
-                    .header("authorization", b64.encode(&access_token))
+                    .body(compress_zstd(&action_bytes[..])?)
+                    .header("Content-Encoding", "zstd")
+                    .header("Authorization", b64.encode(&access_token))
                     .send()
                     .await?
                     .bytes()
@@ -607,7 +619,7 @@ impl AdminClient {
         Ok(())
     }
 
-    pub async fn update(domain: &str, proj_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn update(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
         tracing::info!("starting 'update'...");
 
         let path = Path::new(proj_path).join("ordinary.json");
@@ -622,13 +634,14 @@ impl AdminClient {
             // todo: do validations down here too, to limit the work the server has to do
 
             let access_token = Self::get_access(domain).await?;
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().zstd(true).build()?;
 
             tracing::info!("updating content on deployment server...");
             client
                 .put(format!("{domain}/content_update/{}", config.domain))
-                .body(content_json)
-                .header("authorization", b64.encode(&access_token))
+                .body(compress_zstd(content_json.as_bytes())?)
+                .header("Content-Encoding", "zstd")
+                .header("Authorization", b64.encode(&access_token))
                 .send()
                 .await?
                 .bytes()

@@ -19,6 +19,9 @@
     });
 </script>
 
+<!-- todo: need a form displayed with the "Send" on the left and then display the response -->
+<!-- todo: on the right. should feel kinda like an API testing client. -->
+
 <section class="center">
     <span>
         <h1>{integration.config?.name}</h1>

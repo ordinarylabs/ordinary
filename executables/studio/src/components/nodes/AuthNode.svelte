@@ -12,10 +12,17 @@
         $props();
 </script>
 
-<Wrapper title="Identity" bgColor="blue" color="white" name={data.action}>
+<Wrapper
+    title="Identity"
+    primaryColor="blue"
+    secondaryColor="white"
+    name={data.action}
+>
     <div class="node">
         <Handle type="target" position={Position.Left} />
-        <Handle type="source" position={Position.Right} />
+        {#if data.action == "register"}
+            <Handle type="source" position={Position.Right} />
+        {/if}
     </div>
 </Wrapper>
 

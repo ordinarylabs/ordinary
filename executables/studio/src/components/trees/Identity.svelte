@@ -16,22 +16,16 @@
     <h4>Identity</h4>
     <nav>
         <button
-            onclick={() => view.setIdentityChild("tokens")}
-            class={view.view.identity == "tokens" ? undefined : "nostyle"}
+            onclick={() => view.setIdentityChild("accounts")}
+            class={view.view.identity == "accounts" ? undefined : "nostyle"}
         >
-            Tokens
+            Accounts
         </button>
         <button
-            onclick={() => view.setIdentityChild("mfa")}
-            class={view.view.identity == "mfa" ? undefined : "nostyle"}
+            onclick={() => view.setIdentityChild("security")}
+            class={view.view.identity == "security" ? undefined : "nostyle"}
         >
-            MFA
-        </button>
-        <button
-            onclick={() => view.setIdentityChild("password")}
-            class={view.view.identity == "password" ? undefined : "nostyle"}
-        >
-            Password
+            Security
         </button>
     </nav>
 </section>
@@ -48,7 +42,7 @@
         padding: 8px 4px;
         border-bottom: 1px solid lightgrey;
         border-top: 1px solid lightgrey;
-        justify-content: space-between;
+        justify-content: space-around;
     }
 
     h4 {
@@ -57,5 +51,6 @@
 
     nav > button {
         font-size: 11px;
+        width: 33%;
     }
 </style>

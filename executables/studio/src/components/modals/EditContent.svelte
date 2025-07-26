@@ -36,7 +36,7 @@
         editContentIdx.idx = null;
     }
 
-    const formId = "edit-content";
+    const formId = "edit-content-obj";
 
     let isLoading = $state({ loading: false });
 </script>

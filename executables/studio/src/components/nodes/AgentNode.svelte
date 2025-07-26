@@ -10,7 +10,12 @@
     let { data }: NodeProps<Node<{ label: string }>> = $props();
 </script>
 
-<Wrapper title="Agent" bgColor="grey" color="white" name={data.label}>
+<Wrapper
+    title="Agent"
+    primaryColor="grey"
+    secondaryColor="white"
+    name={data.label}
+>
     <div class="node">
         <Handle type="target" position={Position.Left} />
         <Handle type="source" position={Position.Right} />

@@ -11,10 +11,17 @@
     let { data }: NodeProps<Node<{ config: TemplateConfig }>> = $props();
 </script>
 
-<Wrapper title="Template" bgColor="green" color="white" name={data.config.name}>
+<Wrapper
+    title="Template"
+    primaryColor="green"
+    secondaryColor="white"
+    name={data.config.name}
+>
     <div class="node">
         <Handle type="target" position={Position.Left} />
-        <Handle type="source" position={Position.Right} />
+        {#if data.config.content?.length || data.config.models?.length || data.config.actions?.length}
+            <Handle type="source" position={Position.Right} />
+        {/if}
     </div>
 </Wrapper>
 

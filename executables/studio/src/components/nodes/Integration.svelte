@@ -13,13 +13,12 @@
 
 <Wrapper
     title="Integration"
-    bgColor="orange"
-    color="white"
+    primaryColor="orange"
+    secondaryColor="white"
     name={data.config.name}
 >
     <div class="node">
         <Handle type="target" position={Position.Left} />
-        <Handle type="source" position={Position.Right} />
     </div>
 </Wrapper>
 

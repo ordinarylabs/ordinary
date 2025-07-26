@@ -13,8 +13,8 @@
 
 <Wrapper
     title="Content"
-    bgColor="yellow"
-    color="black"
+    primaryColor="yellow"
+    secondaryColor="white"
     name={data.definition.name}
 >
     <div class="node">

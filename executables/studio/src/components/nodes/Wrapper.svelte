@@ -13,25 +13,25 @@
     let {
         title,
         name,
-        color,
-        bgColor,
+        primaryColor,
+        secondaryColor,
         children,
     }: {
         title: Title;
         name: string;
-        color: string;
-        bgColor: string;
+        primaryColor: string;
+        secondaryColor: string;
         children: Snippet;
     } = $props();
 </script>
 
-<div
-    class="wrapper"
-    style="background-color: {bgColor}; color: {color}; border-bottom: 1px solid {color}"
->
+<div class="wrapper">
+    <div
+        style="background-color: {primaryColor}; height: 14px; width: 100%;"
+    ></div>
     <header>
         <strong>{title}</strong>
-        <p>{name}</p>
+        <div>{name}</div>
     </header>
     <section>
         {#if children}
@@ -44,10 +44,10 @@
     .wrapper {
         width: 195px;
         border-radius: 10px;
-        border: 2px solid black;
+        border: 3px solid black;
+        background-color: white;
     }
     header {
         padding: 10px;
-        display: flex;
     }
 </style>

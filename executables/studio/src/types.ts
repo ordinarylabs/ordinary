@@ -28,9 +28,8 @@ export type InteractionChildren =
     | "integrations";
 
 export type IdentityChildren =
-    | "password"
-    | "mfa"
-    | "tokens";
+    | "accounts"
+    | "security";
 
 
 export interface Field {

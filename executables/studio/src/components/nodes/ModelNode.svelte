@@ -11,7 +11,12 @@
     let { data }: NodeProps<Node<{ config: ModelConfig }>> = $props();
 </script>
 
-<Wrapper title="Model" bgColor="indigo" color="white" name={data.config.name}>
+<Wrapper
+    title="Model"
+    primaryColor="indigo"
+    secondaryColor="white"
+    name={data.config.name}
+>
     <div class="node">
         <Handle
             style="top:80px"

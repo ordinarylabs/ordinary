@@ -11,7 +11,12 @@
     let { data }: NodeProps<Node<{ config: ActionConfig }>> = $props();
 </script>
 
-<Wrapper title="Action" bgColor="red" color="white" name={data.config.name}>
+<Wrapper
+    title="Action"
+    primaryColor="red"
+    secondaryColor="white"
+    name={data.config.name}
+>
     <div class="node">
         <Handle type="target" position={Position.Left} />
         <Handle type="source" position={Position.Right} />

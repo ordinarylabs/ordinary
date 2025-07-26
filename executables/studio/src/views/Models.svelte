@@ -22,6 +22,9 @@
 <section class="center">
     <span>
         <h1>{model.config?.name}</h1>
+
+        <!-- todo: drop a table that has records listed in uuid sort order -->
+        <!-- ?? going to require "admin side" style queries -->
     </span>
 </section>
 
