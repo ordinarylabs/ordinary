@@ -135,6 +135,7 @@ pub async fn deploy(
             .unwrap()
     });
 
+    // todo: use real encryption key
     let encryption_key = [0u8; 32];
 
     let auth = Arc::new(Auth::new(

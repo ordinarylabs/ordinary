@@ -987,6 +987,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "certifiably"
+version = "0.0.0"
+dependencies = [
+ "tracing",
+]
+
+[[package]]
 name = "cesu8"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2728,6 +2735,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "cbwaw",
+ "certifiably",
  "configinator",
  "ed25519-dalek",
  "gobetween",
@@ -4476,6 +4484,7 @@ name = "ordinary"
 version = "0.2.2"
 dependencies = [
  "cbwaw",
+ "certifiably",
  "clap",
  "configinator",
  "ed25519-dalek",

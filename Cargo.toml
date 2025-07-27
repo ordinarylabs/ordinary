@@ -27,6 +27,7 @@ gobetween = { path = "./services/integration", version = "0.0.3" }
 hammertime = { path = "./utils/build", version = "0.0.3" }
 morrr = { path = "./utils/download", version = "0.0.2" }
 itsalive = { path = "./utils/new", version = "0.0.2" }
+certifiably = { path = "./utils/certs", version = "0.0.0" }
 
 base64 = "0.22.1"
 blake2 = "0.10.6"

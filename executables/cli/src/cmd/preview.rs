@@ -122,62 +122,12 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
 
     let cert_dir_path = Path::new("./.ordinary").join(&config.domain).join("certs");
 
-    std::fs::create_dir_all(&cert_dir_path)?;
-    let curr_dir = std::env::current_dir()?;
-    std::env::set_current_dir(&cert_dir_path)?;
-
-    // todo: check for existing cert and only generate new if expired
-    let mut config = File::create("config")?;
-    config.write_all(
-        b"[dn]
-CN=localhost
-[req]
-distinguished_name = dn
-[EXT]
-subjectAltName=DNS:localhost
-keyUsage=digitalSignature
-extendedKeyUsage=serverAuth",
-    )?;
-
-    let output = Command::new("openssl")
-        .args([
-            "req",
-            "-x509",
-            "-out",
-            "localhost.crt",
-            "-keyout",
-            "localhost.key",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-sha256",
-            "-subj",
-            "/CN=localhost",
-            "-extensions",
-            "EXT",
-            "-config",
-            "./config",
-        ])
-        .output()?;
-
-    if !output.status.success() {
-        tracing::error!(
-            "failed to generate openssl certs for preview on localhost: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    } else {
-        tracing::info!("open ssl certs successfully generated!")
-    }
-
-    std::env::set_current_dir(curr_dir)?;
+    certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
 
     let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();
     app.start(
         listener,
-        skyhook::SecurityMode::Secure(
-            cert_dir_path.join("localhost.key"),
-            cert_dir_path.join("localhost.crt"),
-        ),
+        skyhook::SecurityMode::Secure(cert_dir_path.join("key.pem"), cert_dir_path.join("crt.pem")),
     )
     .await?;
 

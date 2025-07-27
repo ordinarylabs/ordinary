@@ -34,3 +34,4 @@ rustls.workspace = true
 clap = { version = "4.5.35", features = ["derive"] }
 
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+certifiably.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "certifiably"
+version = "0.0.0"
+edition = "2024"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+
+description = "Cert management for Ordinary servers."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = []
+
+[dependencies]
+tracing.workspace = true
