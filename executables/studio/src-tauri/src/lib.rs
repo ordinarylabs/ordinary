@@ -45,7 +45,7 @@ async fn install_rust_toolchain() -> Result<(), ()> {
             "'=https'",
             "--tlsv1.2",
             "-sSf",
-            "http://sh.rustup.rs",
+            "https://sh.rustup.rs",
             "|",
             "sh",
             "-s",
@@ -82,7 +82,7 @@ async fn install_js_toolchain() -> Result<(), ()> {
             "'=https'",
             "--tlsv1.2",
             "-sSf",
-            "http://get.volta.sh",
+            "https://get.volta.sh",
             "|",
             "sh",
         ])
