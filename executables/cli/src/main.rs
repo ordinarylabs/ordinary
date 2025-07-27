@@ -1,3 +1,8 @@
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+use std::process::Command;
+
 use clap::{Parser, Subcommand};
 use godfather::{Admin, AdminClient};
 use qrcodegen::{QrCode, QrCodeEcc};
@@ -56,6 +61,9 @@ pub enum Commands {
     Start {
         /// environment path
         environment: String,
+
+        /// whether to start with HTTPS or HTTP
+        secure: bool,
     },
 
     /// log in as a user in the deployment environment
@@ -65,6 +73,9 @@ pub enum Commands {
         username: String,
         password: String,
         mfa_code: String,
+
+        /// used for self-signed localhost certs
+        danger_accept_invalid_certs: Option<bool>,
     },
     /// log out of the deployment environment
     Logout { domain: String },
@@ -85,6 +96,9 @@ pub enum Commands {
 
         /// app dir
         app: String,
+
+        /// used for self-signed localhost certs
+        danger_accept_invalid_certs: Option<bool>,
     },
     /// redeploy a running app (typically used for config updates)
     Migrate { domain: String, app: String },
@@ -112,6 +126,9 @@ pub enum Commands {
         app: String,
         /// action name
         action: String,
+
+        /// used for self-signed localhost certs
+        danger_accept_invalid_certs: Option<bool>,
     },
     /// upload a template to an app
     Upload {
@@ -122,6 +139,9 @@ pub enum Commands {
         app: String,
         /// template name
         template: String,
+
+        /// used for self-signed localhost certs
+        danger_accept_invalid_certs: Option<bool>,
     },
     /// write an asset to an app
     Write {
@@ -132,6 +152,9 @@ pub enum Commands {
         app: String,
         /// Asset path relative to app
         asset: String,
+
+        /// used for self-signed localhost certs
+        danger_accept_invalid_certs: Option<bool>,
     },
     /// update the content
     Update {
@@ -140,6 +163,9 @@ pub enum Commands {
 
         /// App path
         app: String,
+
+        /// used for self-signed localhost certs
+        danger_accept_invalid_certs: Option<bool>,
     },
 }
 
@@ -228,6 +254,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
+    match rustls::crypto::aws_lc_rs::default_provider().install_default() {
+        Ok(_) => {}
+        Err(_self) => {
+            tracing::error!("failed to install default crypto provider for rustls");
+        }
+    }
+
     let cli = Cli::parse();
 
     match &cli.command {
@@ -257,9 +290,78 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             println!("{}", mfa_url);
         }
-        Commands::Start { environment } => {
+        Commands::Start {
+            environment,
+            secure,
+        } => {
             let admin = Admin::new(environment)?;
-            admin.start().await?;
+
+            if *secure {
+                let cert_dir_path = Path::new("./.ordinary/environments")
+                    .join(environment)
+                    .join("certs");
+
+                std::fs::create_dir_all(&cert_dir_path)?;
+                let curr_dir = std::env::current_dir()?;
+                std::env::set_current_dir(&cert_dir_path)?;
+
+                // todo: check for existing cert and only generate new if expired
+                // ?? will need to have real cert management likely using https://crates.io/crates/instant-acme
+                let mut config = File::create("config")?;
+                config.write_all(
+                    b"[dn]
+    CN=localhost
+    [req]
+    distinguished_name = dn
+    [EXT]
+    subjectAltName=DNS:localhost
+    keyUsage=digitalSignature
+    extendedKeyUsage=serverAuth",
+                )?;
+
+                let output = Command::new("openssl")
+                    .args([
+                        "req",
+                        "-x509",
+                        "-out",
+                        "localhost.crt",
+                        "-keyout",
+                        "localhost.key",
+                        "-newkey",
+                        "rsa:2048",
+                        "-nodes",
+                        "-sha256",
+                        "-subj",
+                        "/CN=localhost",
+                        "-extensions",
+                        "EXT",
+                        "-config",
+                        "./config",
+                    ])
+                    .output()?;
+
+                if !output.status.success() {
+                    tracing::error!(
+                        "failed to generate openssl certs for preview on localhost: {}",
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                } else {
+                    tracing::info!("open ssl certs successfully generated!")
+                }
+
+                std::env::set_current_dir(curr_dir)?;
+
+                admin
+                    .start(godfather::SecurityMode::Secure(
+                        cert_dir_path.join("localhost.key"),
+                        cert_dir_path.join("localhost.crt"),
+                    ))
+                    .await?;
+            } else {
+                admin
+                    .start::<&str>(godfather::SecurityMode::Insecure)
+                    .await?;
+            }
         }
 
         // commands for interacting with deployment server
@@ -268,8 +370,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             username,
             password,
             mfa_code,
+            danger_accept_invalid_certs,
         } => {
-            AdminClient::login(domain, username, password, mfa_code).await?;
+            AdminClient::login(
+                domain,
+                username,
+                password,
+                mfa_code,
+                *danger_accept_invalid_certs,
+            )
+            .await?;
         }
         Commands::Logout { domain: _ } => {}
 
@@ -295,8 +405,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => {}
         },
 
-        Commands::Deploy { domain, app } => {
-            let port = AdminClient::deploy(domain, app).await?;
+        Commands::Deploy {
+            domain,
+            app,
+            danger_accept_invalid_certs,
+        } => {
+            let port = AdminClient::deploy(domain, app, *danger_accept_invalid_certs).await?;
             println!("running on port: {port}");
         }
         Commands::Migrate { domain: _, app: _ } => {}
@@ -318,21 +432,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             domain,
             app,
             action,
+            danger_accept_invalid_certs,
         } => {
-            AdminClient::install(domain, app, action).await?;
+            AdminClient::install(domain, app, action, *danger_accept_invalid_certs).await?;
         }
         Commands::Upload {
             domain,
             app,
             template,
+            danger_accept_invalid_certs,
         } => {
-            AdminClient::upload(domain, app, template).await?;
+            AdminClient::upload(domain, app, template, *danger_accept_invalid_certs).await?;
         }
-        Commands::Write { domain, app, asset } => {
-            AdminClient::write(domain, app, asset).await?;
+        Commands::Write {
+            domain,
+            app,
+            asset,
+            danger_accept_invalid_certs,
+        } => {
+            AdminClient::write(domain, app, asset, *danger_accept_invalid_certs).await?;
         }
-        Commands::Update { domain, app } => {
-            AdminClient::update(domain, app).await?;
+        Commands::Update {
+            domain,
+            app,
+            danger_accept_invalid_certs,
+        } => {
+            AdminClient::update(domain, app, *danger_accept_invalid_certs).await?;
         }
     };
 

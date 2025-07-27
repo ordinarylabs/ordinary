@@ -5,12 +5,25 @@ use axum::extract::{Form, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
-use axum_extra::extract::cookie::Cookie;
+use axum_extra::extract::cookie::{Cookie, SameSite};
 use cbwaw::AuthClient;
+use configinator::AuthConfig;
+use cookie::time::Duration;
 use serde::Deserialize;
 
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use sha2::{Digest, Sha256};
+
+fn refresh_token_cookie(jar: CookieJar, token: &Bytes, auth_config: &AuthConfig) -> CookieJar {
+    jar.add(
+        Cookie::build(("__Secure-ORDINARY-REFRESH-TOKEN", b64.encode(token)))
+            .secure(true)
+            .http_only(true)
+            .path("/access")
+            .same_site(SameSite::Strict)
+            .max_age(Duration::seconds(auth_config.refresh_token.lifetime as i64)),
+    )
+}
 
 #[axum::debug_handler]
 pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
@@ -24,12 +37,20 @@ pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
 }
 
 #[axum::debug_handler]
-pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
+pub async fn finish(
+    State(state): State<Arc<crate::AppState>>,
+    jar: CookieJar,
+    body: Bytes,
+) -> impl IntoResponse {
     match state.auth.login_finish(body) {
-        Ok(v) => (StatusCode::OK, v),
+        Ok(token) => (
+            StatusCode::OK,
+            Some(refresh_token_cookie(jar, &token, &state.auth.config)),
+            token,
+        ),
         Err(e) => {
             tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
         }
     }
 }
@@ -80,24 +101,15 @@ pub async fn form(
                 &server_message[..],
             ) {
                 Ok((req, session_key)) => match state.auth.login_finish(req) {
-                    Ok(res) => {
-                        match AuthClient::decrypt_token(res, &session_key) {
-                            Ok(token) => {
-                                let jar = jar.add(
-                                    Cookie::build(("refresh_token", b64.encode(token)))
-                                        .secure(true)
-                                        .http_only(true),
-                                );
-
-                                return Ok((
-                                    jar,
-                                    // todo: need to configure this redirect
-                                    Redirect::to("/"),
-                                ));
-                            }
-                            Err(err) => tracing::error!("{err}"),
+                    Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
+                        Ok(token) => {
+                            return Ok((
+                                refresh_token_cookie(jar, &token, &state.auth.config),
+                                Redirect::to("/access"),
+                            ));
                         }
-                    }
+                        Err(err) => tracing::error!("{err}"),
+                    },
                     Err(err) => tracing::error!("{err}"),
                 },
                 Err(err) => tracing::error!("{err}"),
@@ -113,11 +125,12 @@ pub async fn form(
 #[axum::debug_handler]
 pub async fn hash_only(
     State(state): State<Arc<crate::AppState>>,
+    jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
     if let Some(username_len) = body.get(0) {
         if body.len() < (*username_len as usize) + 6 + 32 {
-            return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+            return (StatusCode::INTERNAL_SERVER_ERROR, jar, Bytes::new());
         }
 
         let username = &body[1..*username_len as usize];
@@ -137,7 +150,11 @@ pub async fn hash_only(
                         Ok((req, session_key)) => match state.auth.login_finish(req) {
                             Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
                                 Ok(token) => {
-                                    return (StatusCode::OK, token);
+                                    return (
+                                        StatusCode::OK,
+                                        refresh_token_cookie(jar, &token, &state.auth.config),
+                                        token,
+                                    );
                                 }
                                 Err(err) => tracing::error!("{err}"),
                             },
@@ -151,5 +168,5 @@ pub async fn hash_only(
             }
         }
     }
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    (StatusCode::INTERNAL_SERVER_ERROR, jar, Bytes::new())
 }

@@ -12,58 +12,78 @@
             background-color: black;
             font-family: monospace;
         }
+
         header {
             display: flex;
             align-items: center;
         }
-        header > img {
+
+        header>img {
             height: 55px;
         }
-        section, nav {
+
+        section,
+        nav {
             border: solid 1px white;
             padding: 2em;
         }
+
         nav {
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
+
         #login {
             text-align: center;
         }
+
         .hidden {
             display: none;
         }
+
         button {
             background-color: white;
         }
+
         button:hover {
             cursor: pointer;
         }
+
         button.selected {
             background-color: black;
             color: white;
         }
+
         .tables {
             display: flex;
             align-items: start;
         }
+
         table {
             margin: 16px 16px 0 0;
         }
-        td, th {
+
+        td,
+        th {
             padding: 4px;
         }
-        table, td, tr {
+
+        table,
+        td,
+        tr {
             border: solid 1px white;
         }
+
         ul {
             list-style: none;
             padding: 0px;
         }
+
         li {
             margin-top: 16px;
         }
+
         summary {
             font-weight: bold;
         }
@@ -71,7 +91,7 @@
     <!-- future -->
 
     <!-- ordinary console -->
-    <!-- ^app ^branch -->                                       <!-- logout settings -->
+    <!-- ^app ^branch --> <!-- logout settings -->
     <!-- config, models, plugins, extensions, integrations, theme, templates, assets -->
     <!-- content section -->
     <!-- web-based terminal -->
@@ -88,7 +108,7 @@
         const settingsTab = document.getElementById('settings-tab');
 
         const logoutButton = document.getElementById('logout');
-        
+
         const editorSection = document.getElementById('editor');
         const settingsSection = document.getElementById('settings');
 
@@ -101,7 +121,7 @@
                 console.error('invalid tab: ', tab);
                 return;
             }
-            
+
             if (tab != current_tab) {
                 switch (current_tab) {
                     case 'editor': {
@@ -133,7 +153,7 @@
             current_tab = tab;
             localStorage.setItem('current_tab', current_tab);
         }
-        
+
         let refresh_token = localStorage.getItem('refresh_token');
 
         if (refresh_token) {
@@ -180,7 +200,7 @@
                     read_access_token = await access_get_res.bytes();
                 }
             }
-            
+
             loginForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
 
@@ -218,7 +238,7 @@
                 setTab('editor');
 
                 await fetchReadAccess();
-                
+
                 const app_list_res = await fetch('/app_list', {
                     method: 'PUT',
                     body: read_access_token,

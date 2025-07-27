@@ -23,8 +23,15 @@ impl AdminClient {
         username: &str,
         password: &str,
         mfa_code: &str,
+        danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
-        let client = reqwest::Client::builder().zstd(true).build()?;
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
 
         let (state, login_start_req) =
             AuthClient::login_start_req(username.as_bytes(), password.as_bytes())?;
@@ -73,7 +80,10 @@ impl AdminClient {
     }
 
     /// get access token for deployment server
-    async fn get_access(domain: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+    async fn get_access(
+        domain: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
         tracing::info!("checking for access token...");
 
         let access_token = std::fs::read(format!("./.ordinary/clients/{}/access_token", domain));
@@ -102,7 +112,13 @@ impl AdminClient {
                 return Err("expired refresh token. login again".into());
             }
 
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             let req = AuthClient::access_get_req(&refresh_token);
 
@@ -142,15 +158,25 @@ impl AdminClient {
     }
 
     /// deploy app to a deployment server
-    pub async fn deploy(domain: &str, proj_path: &str) -> Result<u16, Box<dyn Error>> {
+    pub async fn deploy(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<u16, Box<dyn Error>> {
         tracing::info!("starting 'deploy'...");
 
-        let client = reqwest::Client::builder().zstd(true).build()?;
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
 
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
-        let access_token = Self::get_access(domain).await?;
+        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
         tracing::info!("deploying app...");
         let deploy_res = client
@@ -174,15 +200,25 @@ impl AdminClient {
     }
 
     /// patch app config on deployment server
-    pub async fn patch(domain: &str, proj_path: &str) -> Result<u16, Box<dyn Error>> {
+    pub async fn patch(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<u16, Box<dyn Error>> {
         tracing::info!("starting 'patch'...");
 
-        let client = reqwest::Client::builder().zstd(true).build()?;
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
 
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
-        let access_token = Self::get_access(domain).await?;
+        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
         tracing::info!("patching app...");
         let patch_res = client
@@ -206,17 +242,27 @@ impl AdminClient {
     }
 
     /// kill app on deployment server
-    pub async fn kill(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn kill(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<(), Box<dyn Error>> {
         tracing::info!("starting 'kill'...");
 
-        let client = reqwest::Client::builder().zstd(true).build()?;
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
 
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        let access_token = Self::get_access(domain).await?;
+        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
         tracing::info!("killing app...");
         client
@@ -239,6 +285,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         asset_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -252,8 +299,14 @@ impl AdminClient {
 
             let content = std::fs::read(path)?;
 
-            let access_token = Self::get_access(domain).await?;
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             tracing::info!("writing {} to {}...", asset_path, config.domain);
             client
@@ -276,7 +329,11 @@ impl AdminClient {
     }
 
     /// write all assets in assets dir_path
-    pub async fn write_all(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn write_all(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -305,9 +362,15 @@ impl AdminClient {
                 }
             })?;
 
-            let access_token = Self::get_access(domain).await?;
+            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             let paths = Arc::clone(&paths);
             let paths = paths.lock().unwrap().clone();
@@ -338,6 +401,7 @@ impl AdminClient {
         proj_path: &str,
         app_domain: &str,
         access_token: &Vec<u8>,
+        danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
         tracing::info!("starting 'write_frontend_assets'...");
         let core_js = std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?;
@@ -348,7 +412,13 @@ impl AdminClient {
         let client_wasm =
             std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"))?;
 
-        let client = reqwest::Client::builder().zstd(true).build()?;
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
 
         tracing::info!("writing js/core.js to assets...");
         client
@@ -412,6 +482,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         template_name: &str,
+        danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -421,11 +492,24 @@ impl AdminClient {
         if let Some(templates) = config.templates {
             tracing::info!("starting 'upload'...");
 
-            let access_token = Self::get_access(domain).await?;
+            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-            Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
+            Self::write_frontend_assets(
+                domain,
+                proj_path,
+                &config.domain,
+                &access_token,
+                danger_accept_invalid_certs,
+            )
+            .await?;
 
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             for template in templates {
                 if template.name == template_name {
@@ -463,7 +547,11 @@ impl AdminClient {
     }
 
     /// upload all templates
-    pub async fn upload_all(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn upload_all(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -472,11 +560,24 @@ impl AdminClient {
         if let Some(templates) = config.templates {
             tracing::info!("starting 'upload_all'...");
 
-            let access_token = Self::get_access(domain).await?;
+            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-            Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
+            Self::write_frontend_assets(
+                domain,
+                proj_path,
+                &config.domain,
+                &access_token,
+                danger_accept_invalid_certs,
+            )
+            .await?;
 
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             for template in templates {
                 let bin_path = Path::new(proj_path)
@@ -517,6 +618,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         action_name: &str,
+        danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -526,11 +628,24 @@ impl AdminClient {
         if let Some(actions) = config.actions {
             tracing::info!("starting 'install'...");
 
-            let access_token = Self::get_access(domain).await?;
+            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-            Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
+            Self::write_frontend_assets(
+                domain,
+                proj_path,
+                &config.domain,
+                &access_token,
+                danger_accept_invalid_certs,
+            )
+            .await?;
 
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             for action in actions {
                 if action.name == action_name {
@@ -571,7 +686,11 @@ impl AdminClient {
     }
 
     /// install all actions
-    pub async fn install_all(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn install_all(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -580,11 +699,24 @@ impl AdminClient {
         if let Some(actions) = config.actions {
             tracing::info!("starting 'install_all'...");
 
-            let access_token = Self::get_access(domain).await?;
+            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-            Self::write_frontend_assets(domain, proj_path, &config.domain, &access_token).await?;
+            Self::write_frontend_assets(
+                domain,
+                proj_path,
+                &config.domain,
+                &access_token,
+                danger_accept_invalid_certs,
+            )
+            .await?;
 
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             for action in actions {
                 let bin_path = Path::new(proj_path)
@@ -619,7 +751,11 @@ impl AdminClient {
         Ok(())
     }
 
-    pub async fn update(domain: &str, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn update(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<(), Box<dyn Error>> {
         tracing::info!("starting 'update'...");
 
         let path = Path::new(proj_path).join("ordinary.json");
@@ -633,8 +769,14 @@ impl AdminClient {
 
             // todo: do validations down here too, to limit the work the server has to do
 
-            let access_token = Self::get_access(domain).await?;
-            let client = reqwest::Client::builder().zstd(true).build()?;
+            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+            if danger_accept_invalid_certs == Some(true) {
+                client_builder = client_builder.danger_accept_invalid_certs(true)
+            }
+
+            let client = client_builder.build()?;
 
             tracing::info!("updating content on deployment server...");
             client

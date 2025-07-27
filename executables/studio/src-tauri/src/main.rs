@@ -25,6 +25,13 @@ fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
+    match rustls::crypto::aws_lc_rs::default_provider().install_default() {
+        Ok(_) => {}
+        Err(_self) => {
+            tracing::error!("failed to install default crypto provider for rustls");
+        }
+    }
+
     std::thread::spawn(|| {
         match Admin::init("studio", "8080", "password") {
             Ok((_, secret)) => {
@@ -36,13 +43,13 @@ fn main() {
                     }
                 };
             }
-            Err(err) => println!("{err}"),
+            Err(err) => tracing::error!("{err}"),
         };
 
         if let Ok(admin) = Admin::new("studio") {
             if let Ok(rt) = TokioRuntime::new() {
                 rt.block_on(async move {
-                    if let Err(err) = admin.start().await {
+                    if let Err(err) = admin.start::<&str>(godfather::SecurityMode::Insecure).await {
                         println!("{err}");
                     }
                 });

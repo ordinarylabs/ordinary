@@ -12,6 +12,7 @@ use parking_lot::Mutex;
 mod client;
 mod server;
 
+pub use crate::server::SecurityMode;
 pub use client::AdminClient;
 
 pub struct Admin {
@@ -109,14 +110,22 @@ impl Admin {
         })
     }
 
-    pub async fn start(&self) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn start<P>(&self, mode: SecurityMode<P>) -> Result<(), Box<dyn std::error::Error>>
+    where
+        P: AsRef<Path>,
+    {
         let state = Arc::new(server::ServerState {
+            secure: if let SecurityMode::Insecure = mode {
+                false
+            } else {
+                true
+            },
             auth: self.auth.clone(),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),
         });
 
-        server::server(state, self.config.port.clone()).await?;
+        server::server(state, self.config.port.clone(), mode).await?;
 
         Ok(())
     }

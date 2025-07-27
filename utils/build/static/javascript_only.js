@@ -57,9 +57,11 @@ export async function login(
     const res = await fetch('/login', {
         method: 'PUT',
         body,
+        // todo: make configurable whether cookie should be sent
+        credentials: 'include', // needed for cookies
     });
 
-    // ?? this should be X25519 DH and AES-GCM'd in JS
+    // ?? this should be X25519 DH and AES-GCM'd in JS as an added layer over tls
     const refresh_token = await res.bytes();
 
     localStorage.setItem('ORDINARY_REFRESH_TOKEN', JSON.stringify([...refresh_token]));

@@ -50,6 +50,8 @@ async function refetchAccess() {
     const access_res = await fetch('/access_get', {
         method: 'PUT',
         body: refresh_token_bytes,
+        // todo: make configurable whether cookie should be sent
+        credentials: 'include', // needed for cookies
     });
 
     const token = await access_res.bytes();

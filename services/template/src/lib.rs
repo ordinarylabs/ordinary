@@ -547,6 +547,7 @@ impl Template {
         error: Option<(String, u16)>,
         // svg qr_code and username
         totp: Option<(String, String)>,
+        claims: &Option<Bytes>,
     ) -> Result<Bytes, Box<dyn Error>> {
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
@@ -568,35 +569,55 @@ impl Template {
             // todo: push flags into
 
             for (query, query_kind, includes) in queries {
+                let kind = match query {
+                    Query::Model(_, _, kind, _, _) => kind,
+                    Query::Content(_, _, kind) => kind,
+                    Query::ContentMulti(_) => &Kind::Void,
+                };
+
                 let indexed_val = match query_kind {
                     QueryKind::Segment(pos) => {
                         if pos <= &segments.len() {
-                            segments[*pos].to_string()
+                            let val = segments[*pos];
+
+                            match kind {
+                                Kind::Uuid => {
+                                    let uuid = uuid::Uuid::from_str(&val)?;
+                                    uuid.as_bytes().to_vec()
+                                }
+                                Kind::String => val.as_bytes().to_vec(),
+                                _ => val.as_bytes().to_vec(),
+                            }
                         } else {
                             return Err("position out of bounds for route".into());
                         }
                     }
-                    QueryKind::Token(_field) => {
-                        // todo: handle token fields
-                        String::new()
+                    QueryKind::Token(field_idx) => {
+                        if let Some(claims) = claims {
+                            let claims_root = flexbuffers::Reader::get_root(&claims[..])?;
+                            let reader = claims_root.as_vector().idx(*field_idx as usize);
+
+                            match kind {
+                                Kind::Uuid => reader
+                                    .as_vector()
+                                    .iter()
+                                    .map(|v| v.as_u8())
+                                    .collect::<Vec<u8>>(),
+                                Kind::String => reader.as_str().as_bytes().to_vec(),
+                                _ => Vec::new(),
+                            }
+                        } else {
+                            return Err("no claims on query".into());
+                        }
                     }
-                    QueryKind::None => "none".into(),
+                    QueryKind::None => Vec::new(),
                 };
 
                 match query {
-                    Query::Content(def_idx, field_idx, kind) => {
-                        let lookup = match kind {
-                            Kind::Uuid => {
-                                let uuid = uuid::Uuid::from_str(&indexed_val)?;
-                                uuid.as_bytes().to_vec()
-                            }
-                            Kind::String => indexed_val.as_bytes().to_vec(),
-                            _ => indexed_val.as_bytes().to_vec(),
-                        };
-
-                        let content_obj = self
-                            .storage
-                            .get_content_object(def_idx, field_idx, &lookup)?;
+                    Query::Content(def_idx, field_idx, _kind) => {
+                        let content_obj =
+                            self.storage
+                                .get_content_object(def_idx, field_idx, &indexed_val)?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
@@ -637,22 +658,13 @@ impl Template {
 
                         object_vector.end_vector();
                     }
-                    Query::Model(model_kind, field_idx, kind, ref_depth, expression) => {
-                        let lookup = match kind {
-                            Kind::Uuid => {
-                                let uuid = uuid::Uuid::from_str(&indexed_val)?;
-                                uuid.as_bytes().to_vec()
-                            }
-                            Kind::String => indexed_val.as_bytes().to_vec(),
-                            _ => indexed_val.as_bytes().to_vec(),
-                        };
-
+                    Query::Model(model_kind, field_idx, _kind, ref_depth, expression) => {
                         if let Some(exp) = expression {
                             let items = self.storage.query(
                                 *model_kind,
                                 *field_idx,
                                 exp.as_byte(),
-                                &lookup,
+                                &indexed_val,
                                 &ref_depth,
                             )?;
 
@@ -672,9 +684,12 @@ impl Template {
 
                             item_builder.end_vector();
                         } else {
-                            let model_item =
-                                self.storage
-                                    .get(*model_kind, *field_idx, &lookup, &ref_depth)?;
+                            let model_item = self.storage.get(
+                                *model_kind,
+                                *field_idx,
+                                &indexed_val,
+                                &ref_depth,
+                            )?;
 
                             let root = flexbuffers::Reader::get_root(&model_item[..])?;
 
@@ -722,8 +737,9 @@ impl Template {
         error: Option<(String, u16)>,
         // svg qr_code and username
         totp: Option<(String, String)>,
+        claims: &Option<Bytes>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
-        let result = self.query(path, params, error, totp)?;
+        let result = self.query(path, params, error, totp, claims)?;
         let rendered = self.wasm(&result.to_vec())?;
 
         Ok((self.config.mime.clone(), rendered))

@@ -3,14 +3,16 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
-use reqwest::header::CONTENT_TYPE;
+use axum_extra::extract::CookieJar;
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
 #[axum::debug_handler]
 pub async fn render(
     State(state): State<Arc<crate::AppState>>,
+    jar: CookieJar,
     matched_path: MatchedPath,
     req: Request,
 ) -> impl IntoResponse {
@@ -19,14 +21,48 @@ pub async fn render(
         None => None,
     };
 
+    let mut claims = None;
+
     if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
         if let Some(template) = state.templates.get(*idx) {
             if let Some(_check) = &template.config.protected {
-                // todo: check cookies
+                let token = if let Some(token) = jar.get("__Secure-ORDINARY-ACCESS-TOKEN") {
+                    if let Ok(token) = b64.decode(token.value()) {
+                        token
+                    } else {
+                        return (
+                            StatusCode::UNAUTHORIZED,
+                            [(CONTENT_TYPE, "text/plain".to_string())],
+                            Bytes::new(),
+                        );
+                    }
+                } else {
+                    return (
+                        StatusCode::UNAUTHORIZED,
+                        [(CONTENT_TYPE, "text/plain".to_string())],
+                        Bytes::new(),
+                    );
+                };
+
+                match state.auth.verify_access_token(&token) {
+                    Ok(real_claims) => {
+                        claims = Some(Bytes::copy_from_slice(real_claims));
+                    }
+                    Err(err) => {
+                        tracing::error!("{err}");
+                        return (
+                            StatusCode::UNAUTHORIZED,
+                            [(CONTENT_TYPE, "text/plain".to_string())],
+                            Bytes::new(),
+                        );
+                    }
+                }
             }
 
-            match template.render(req.uri().path().into(), params.clone(), None, None) {
-                Ok((mime, res)) => return (StatusCode::OK, [(CONTENT_TYPE, mime)], res),
+            match template.render(req.uri().path().into(), params.clone(), None, None, &claims) {
+                Ok((mime, res)) => {
+                    return (StatusCode::OK, [(CONTENT_TYPE, mime)], res);
+                }
                 Err(err) => tracing::error!("{err}"),
             }
         }
@@ -41,8 +77,11 @@ pub async fn render(
                 params,
                 Some(("no template for this route".into(), 404)),
                 None,
+                &claims,
             ) {
-                Ok((mime, res)) => return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res),
+                Ok((mime, res)) => {
+                    return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res);
+                }
                 Err(err) => tracing::error!("{err}"),
             }
         }
@@ -50,7 +89,7 @@ pub async fn render(
 
     (
         StatusCode::NOT_FOUND,
-        [(CONTENT_TYPE, "text/plain".into())],
+        [(CONTENT_TYPE, "text/plain".to_string())],
         Bytes::copy_from_slice(b"no template for the specified route"),
     )
 }
@@ -64,6 +103,8 @@ pub async fn query(
     // !! verify token, then fire off the integrations as a first step out here,
     // !! and join them after the query.
 
+    let mut claims = None;
+
     if let Some(template) = state.templates.get(idx as usize) {
         if let Some(_check) = &template.config.protected {
             if let Some(val) = req.headers().get("authorization") {
@@ -72,14 +113,9 @@ pub async fn query(
                         if let Ok(token) = b64.decode(b64_token) {
                             match state.auth.verify_access_token(&token) {
                                 Ok(real_claims) => {
-                                    if let Ok(claims_root) =
-                                        flexbuffers::Reader::get_root(real_claims)
-                                    {
-                                        for field in &state.auth.config.access_token.claims {
-                                            // todo: use the check to validate any claims
-                                            claims_root.as_vector().idx(field.idx as usize);
-                                        }
-                                    }
+                                    // todo: validate claims against the `_check`
+
+                                    claims = Some(Bytes::copy_from_slice(real_claims));
                                 }
                                 Err(err) => {
                                     tracing::error!("{err}");
@@ -100,7 +136,7 @@ pub async fn query(
             None => None,
         };
 
-        match template.query(path, params, None, None) {
+        match template.query(path, params, None, None, &claims) {
             Ok(res) => return (StatusCode::OK, res),
             Err(err) => {
                 tracing::error!("{err}")

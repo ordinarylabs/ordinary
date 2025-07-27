@@ -13,8 +13,11 @@ use axum::routing::{delete, get, post, put};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
+use hyper::body::Incoming;
+use hyper_util::rt::{TokioExecutor, TokioIo};
 use ops::assets::get_asset_to_res;
-use reqwest::header::CONTENT_TYPE;
+
+use axum::http::header::CONTENT_TYPE;
 use stewball::ArtifactKind;
 use tokio::net::TcpListener;
 
@@ -30,11 +33,42 @@ use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::{DefaultOnFailure, DefaultOnRequest, DefaultOnResponse, TraceLayer};
+use tower_service::Service;
 use tracing::Level;
 
 use std::error::Error;
 
+use tokio_rustls::{
+    TlsAcceptor,
+    rustls::ServerConfig,
+    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+};
+
 const REQUEST_ID_HEADER: &'static str = "request-id";
+
+fn rustls_server_config(
+    key: impl AsRef<Path>,
+    cert: impl AsRef<Path>,
+) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
+    let key = PrivateKeyDer::from_pem_file(key).unwrap();
+
+    let certs = CertificateDer::pem_file_iter(cert)?
+        .map(|cert| cert.unwrap())
+        .collect();
+
+    let mut config = ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(certs, key)?;
+
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+
+    Ok(Arc::new(config))
+}
+
+pub enum SecurityMode<T: AsRef<Path>> {
+    Insecure,
+    Secure(T, T),
+}
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Asset(String, Vec<u8>);
@@ -292,7 +326,14 @@ impl App {
         Ok(())
     }
 
-    pub async fn start(&self, listener: TcpListener) -> Result<(), Box<dyn Error>> {
+    pub async fn start<P>(
+        &self,
+        listener: TcpListener,
+        mode: SecurityMode<P>,
+    ) -> Result<(), Box<dyn Error>>
+    where
+        P: AsRef<Path>,
+    {
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
         let mut router = Router::new();
@@ -319,6 +360,7 @@ impl App {
             .route("/invoke", put(ops::actions::invoke))
             // token
             .route("/access_get", put(ops::token::access_get))
+            .route("/access", get(ops::token::access))
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))
@@ -417,6 +459,7 @@ impl App {
                             None,
                             Some(("Not found".into(), 404)),
                             None,
+                            &None,
                         ) {
                             Ok((mime, res)) => {
                                 return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res);
@@ -475,9 +518,45 @@ impl App {
             listener.local_addr()?
         );
 
-        // todo: add graceful shut down with a kill function
-        axum::serve(listener, service).await?;
+        match mode {
+            SecurityMode::Insecure => {
+                axum::serve(listener, service).await?;
+                Ok(())
+            }
+            SecurityMode::Secure(key_path, cert_path) => {
+                let rustls_config = rustls_server_config(key_path, cert_path)?;
+                let tls_acceptor = TlsAcceptor::from(rustls_config);
 
-        Ok(())
+                loop {
+                    let tower_service = service.clone();
+                    let tls_acceptor = tls_acceptor.clone();
+
+                    let (cnx, addr) = listener.accept().await?;
+
+                    tokio::spawn(async move {
+                        let Ok(stream) = tls_acceptor.accept(cnx).await else {
+                            tracing::error!("error during tls handshake connection from {}", addr);
+                            return;
+                        };
+
+                        let stream = TokioIo::new(stream);
+
+                        let hyper_service =
+                            hyper::service::service_fn(move |request: Request<Incoming>| {
+                                tower_service.clone().call(request)
+                            });
+
+                        let ret =
+                            hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
+                                .serve_connection_with_upgrades(stream, hyper_service)
+                                .await;
+
+                        if let Err(err) = ret {
+                            tracing::warn!("error serving connection from {}: {}", addr, err);
+                        }
+                    });
+                }
+            }
+        }
     }
 }

@@ -10,7 +10,7 @@ use skyhook::{self, App};
 
 async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let config = AppConfig {
-        domain: "test.example.com".into(),
+        domain: "example.com".into(),
         version: "0.1.0".into(),
         port: Some(8080),
         error: None,
@@ -30,7 +30,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
-    let store_path = "./.ordinary/example.com";
+    let store_path = format!("./.ordinary/{}/store", config.domain);
 
     std::fs::create_dir_all(&store_path)?;
 
@@ -69,7 +69,9 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let app = App::new(config, auth, storage)?;
 
     tokio::spawn(async move {
-        app.start(listener).await.unwrap();
+        app.start::<&str>(listener, skyhook::SecurityMode::Insecure)
+            .await
+            .unwrap();
     });
 
     Ok(addr)

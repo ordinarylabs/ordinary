@@ -1422,6 +1422,44 @@
           ]
         }
       ]
+    },
+    {
+      "idx": 20,
+      "name": "account",
+      "mime": "text/html",
+      "path": "./templates/account.html",
+      "route": "/account",
+      "cache": "Never",
+      "protected": {},
+      "models": [
+        {
+          "idx": 0,
+          "name": "user",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "uuid",
+              "bind": {
+                "Token": {
+                  "field": "user"
+                }
+              }
+            },
+            {
+              "idx": 1,
+              "name": "display_name"
+            },
+            {
+              "idx": 2,
+              "name": "username"
+            },
+            {
+              "idx": 3,
+              "name": "pronouns"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

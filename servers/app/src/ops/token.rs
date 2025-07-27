@@ -3,18 +3,62 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Redirect};
+use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::{Cookie, SameSite};
+use cookie::time::Duration;
+
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use configinator::AuthConfig;
+
+// todo: should be a way to configure whether cookies are used at all
+fn access_token_cookie(jar: CookieJar, token: &Bytes, auth_config: &AuthConfig) -> CookieJar {
+    jar.add(
+        Cookie::build(("__Secure-ORDINARY-ACCESS-TOKEN", b64.encode(token)))
+            .secure(true)
+            .http_only(true)
+            .same_site(SameSite::Strict)
+            .max_age(Duration::seconds(auth_config.access_token.lifetime as i64)),
+    )
+}
 
 #[axum::debug_handler]
 pub async fn access_get(
     State(state): State<Arc<crate::AppState>>,
+    jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.access_get(body) {
-        Ok(v) => (StatusCode::OK, v),
+        Ok(token) => (
+            StatusCode::OK,
+            Some(access_token_cookie(jar, &token, &state.auth.config)),
+            token,
+        ),
         Err(e) => {
             tracing::warn!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            (StatusCode::UNAUTHORIZED, None, Bytes::new())
         }
     }
+}
+
+#[axum::debug_handler]
+pub async fn access(
+    State(state): State<Arc<crate::AppState>>,
+    jar: CookieJar,
+) -> Result<(CookieJar, Redirect), StatusCode> {
+    if let Some(refresh_token) = jar.get("__Secure-ORDINARY-REFRESH-TOKEN") {
+        if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
+            if let Ok(access_token) = state
+                .auth
+                .access_get(Bytes::copy_from_slice(&refresh_token[..]))
+            {
+                return Ok((
+                    access_token_cookie(jar, &access_token, &state.auth.config),
+                    Redirect::to("/"),
+                ));
+            }
+        }
+    }
+
+    return Err(StatusCode::UNAUTHORIZED);
 }

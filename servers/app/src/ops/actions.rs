@@ -6,7 +6,6 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum::{Form, Json};
 use axum_extra::extract::CookieJar;
-use axum_extra::extract::cookie::Cookie;
 use configinator::ActionTrigger;
 use flexbuffers::BuilderOptions;
 use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
@@ -94,38 +93,15 @@ pub async fn form(
                 return Err(StatusCode::INTERNAL_SERVER_ERROR);
             }
 
-            let mut jar = jar;
-
             if let Some(_check) = &action.config.protected {
-                let token = if let Some(token) = jar.get("access_token") {
+                let token = if let Some(token) = jar.get("__Secure-ORDINARY-ACCESS-TOKEN") {
                     if let Ok(token) = b64.decode(token.value()) {
                         token
                     } else {
                         return Err(StatusCode::UNAUTHORIZED);
                     }
                 } else {
-                    if let Some(refresh_token) = jar.get("refresh_token") {
-                        if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
-                            if let Ok(access_token) = state
-                                .auth
-                                .access_get(Bytes::copy_from_slice(&refresh_token[..]))
-                            {
-                                jar = jar.add(
-                                    Cookie::build(("access_token", b64.encode(&access_token)))
-                                        .secure(true)
-                                        .http_only(true),
-                                );
-
-                                access_token.to_vec()
-                            } else {
-                                return Err(StatusCode::UNAUTHORIZED);
-                            }
-                        } else {
-                            return Err(StatusCode::UNAUTHORIZED);
-                        }
-                    } else {
-                        return Err(StatusCode::UNAUTHORIZED);
-                    }
+                    return Err(StatusCode::UNAUTHORIZED);
                 };
 
                 match state.auth.verify_access_token(&token) {

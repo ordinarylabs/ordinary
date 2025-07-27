@@ -14,11 +14,11 @@ categories = []
 
 [dependencies]
 wasi-common = "32.0.0"
-wasmtime = { version = "32.0.0", features = ["async"] }
+wasmtime = { version = "32.0.0" }
 
 saferlmdb = { workspace = true }
 parking_lot = { workspace = true }
-reqwest = "0.12.15"
+reqwest.workspace = true
 serde.workspace = true
 stewball.workspace = true
 bytes.workspace = true
@@ -27,4 +27,4 @@ notatype.workspace = true
 configinator.workspace = true
 flexbuffers.workspace = true
 cbwaw.workspace = true
-tracing = "0.1.41"
+tracing.workspace = true

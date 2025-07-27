@@ -3,9 +3,9 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
 use cbwaw::AuthClient;
-use reqwest::header::CONTENT_TYPE;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -137,6 +137,7 @@ pub async fn form(
                                                     None,
                                                     None,
                                                     Some((qr_code.clone(), username.to_string())),
+                                                    &None,
                                                 ) {
                                                     Ok((mime, res)) => {
                                                         return (

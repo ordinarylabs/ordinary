@@ -2,7 +2,7 @@ use cbwaw::Auth;
 use configinator::AppConfig;
 use notatype::ContentObject;
 use serde::Deserialize;
-use skyhook::App;
+use skyhook::{App, SecurityMode};
 use stewball::saferlmdb::{self, EnvBuilder};
 use stewball::Storage;
 use tokio::net::TcpListener;
@@ -14,13 +14,19 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
+use std::fs::File;
+use std::io::Write;
+use std::process::Command;
 use std::sync::Arc;
 
 fn start_app(
+    secure: bool,
     config: AppConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
 ) -> Result<(u16, Arc<App>, tokio::sync::broadcast::Sender<()>), &'static str> {
+    let cert_dir_path = std::path::Path::new("./.ordinary").join(&config.domain.clone()).join("certs");
+
     match App::new(config, auth, storage) {
         Ok(app) => {
             let app = Arc::new(app);
@@ -29,8 +35,9 @@ fn start_app(
     
             let (tx, rx) = oneshot::channel();
             let (kill_tx, mut kill_rx) = tokio::sync::broadcast::channel::<()>(1);
+
     
-            std::thread::spawn(|| {
+            std::thread::spawn(move || {
                 let domain = app_clone.config.domain.clone();
     
                 if let Ok(rt) = tokio::runtime::Runtime::new() {
@@ -45,9 +52,19 @@ fn start_app(
                             if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
                                 tracing::error!("{err}")
                             }
+
+                            let mode = if secure {
+                              SecurityMode::Secure(cert_dir_path.join("key.pem"),
+                              cert_dir_path.join("crt.pem"))  
+                            } else {
+                                SecurityMode::Insecure
+                            };
     
                             tokio::select! {
-                                v = app_clone.start(listener) => v,
+                                v = app_clone.start(
+                                    listener,
+                                    mode,
+                                ) => v,
                                 _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                             }
                         } else {
@@ -149,8 +166,62 @@ pub async fn deploy(
     let mut dbs = state.dbs.lock();
     dbs.insert(domain.clone(), (env, auth, storage));
 
-    // todo: use real encryption key
-    match start_app(config, auth_clone, storage_clone) {
+    if state.secure {
+        let cert_dir_path = std::path::Path::new("./.ordinary").join(&config.domain).join("certs");
+    
+        std::fs::create_dir_all(&cert_dir_path).unwrap();
+        let curr_dir = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&cert_dir_path).unwrap();
+    
+        // todo: check for existing cert and only generate new if expired
+        // ?? will need to have real cert management likely using https://crates.io/crates/instant-acme
+        let mut config_file = File::create("config").unwrap();
+        config_file.write_all(
+            b"[dn]
+    CN=localhost
+    [req]
+    distinguished_name = dn
+    [EXT]
+    subjectAltName=DNS:localhost
+    keyUsage=digitalSignature
+    extendedKeyUsage=serverAuth",
+        ).unwrap();
+    
+        let output = Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-out",
+                "crt.pem",
+                "-keyout",
+                "key.pem",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-sha256",
+                "-subj",
+                "/CN=localhost",
+                "-extensions",
+                "EXT",
+                "-config",
+                "./config",
+            ])
+            .output().unwrap();
+    
+        if !output.status.success() {
+            tracing::error!(
+                "failed to generate openssl certs for preview on localhost: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        } else {
+            tracing::info!("open ssl certs successfully generated!")
+        }
+    
+        std::env::set_current_dir(curr_dir).unwrap();
+    }
+
+
+    match start_app(state.secure, config, auth_clone, storage_clone) {
         Ok((port, app, kill_tx)) => {
             apps.insert(domain, (port, app, kill_tx));
 
@@ -183,7 +254,7 @@ pub async fn patch(
     let dbs = state.dbs.lock();
 
     if let Some((_env, auth, storage)) = dbs.get(&domain) {
-        match start_app(config, auth.clone(), storage.clone()) {
+        match start_app(state.secure, config, auth.clone(), storage.clone()) {
             Ok((port, app, kill_tx)) => {
                 apps.insert(domain, (port, app, kill_tx));
 

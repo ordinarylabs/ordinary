@@ -73,6 +73,8 @@ export async function login(
     const finish_res = await fetch('/login_finish', {
         method: 'PUT',
         body: finish_req.request,
+        // todo: make configurable whether cookie should be sent
+        credentials: 'include', // needed for cookies
     });
     const encrypted_token = await finish_res.bytes();
 

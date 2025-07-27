@@ -21,7 +21,6 @@ serde_json.workspace = true
 stewball.workspace = true
 notatype.workspace = true
 skyhook.workspace = true
-reqwest.workspace = true
 morrr.workspace = true
 itsalive.workspace = true
 qrcodegen.workspace = true

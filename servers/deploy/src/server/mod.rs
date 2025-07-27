@@ -2,6 +2,8 @@ mod ops;
 
 use axum::http::Request;
 use cbwaw::Auth;
+use hyper::body::Incoming;
+use hyper_util::rt::{TokioExecutor, TokioIo};
 use skyhook::App;
 use stewball::Storage;
 use stewball::saferlmdb::Environment;
@@ -16,15 +18,24 @@ use axum::http::StatusCode;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use tower::ServiceBuilder;
+use tower::{Service, ServiceBuilder};
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::trace::{DefaultOnFailure, DefaultOnRequest, DefaultOnResponse, TraceLayer};
 use tracing::Level;
+
+use tokio_rustls::{
+    TlsAcceptor,
+    rustls::ServerConfig,
+    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+};
+
+use std::error::Error;
 
 const INDEX_HTML: &'static str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/index.html"));
@@ -41,16 +52,45 @@ const PUBLIC_ASSETS_LOGO_PNG: &'static [u8] = include_bytes!(concat!(
 
 const REQUEST_ID_HEADER: &'static str = "request-id";
 
+fn rustls_server_config(
+    key: impl AsRef<Path>,
+    cert: impl AsRef<Path>,
+) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
+    let key = PrivateKeyDer::from_pem_file(key).unwrap();
+
+    let certs = CertificateDer::pem_file_iter(cert)?
+        .map(|cert| cert.unwrap())
+        .collect();
+
+    let mut config = ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(certs, key)?;
+
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+
+    Ok(Arc::new(config))
+}
+
 pub struct ServerState {
+    pub secure: bool,
     pub auth: Arc<Auth>,
     pub apps: Arc<Mutex<BTreeMap<String, (u16, Arc<App>, tokio::sync::broadcast::Sender<()>)>>>,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
 }
 
-pub async fn server(
+pub enum SecurityMode<P: AsRef<Path>> {
+    Insecure,
+    Secure(P, P),
+}
+
+pub async fn server<P>(
     state: Arc<ServerState>,
     port: String,
-) -> Result<(), Box<dyn std::error::Error>> {
+    mode: SecurityMode<P>,
+) -> Result<(), Box<dyn Error>>
+where
+    P: AsRef<Path>,
+{
     let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
     let service = Router::new()
@@ -166,9 +206,46 @@ pub async fn server(
                 .layer(PropagateRequestIdLayer::new(request_id)),
         );
 
-    tracing::debug!("listening on http://0.0.0.0:{port}");
-    let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
-    axum::serve(listener, service).await?;
+    let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await?;
+    tracing::debug!("admin listening on {}", listener.local_addr()?);
 
-    Ok(())
+    match mode {
+        SecurityMode::Insecure => {
+            axum::serve(listener, service).await?;
+            Ok(())
+        }
+        SecurityMode::Secure(key_path, cert_path) => {
+            let rustls_config = rustls_server_config(key_path, cert_path)?;
+            let tls_acceptor = TlsAcceptor::from(rustls_config);
+
+            loop {
+                let tower_service = service.clone();
+                let tls_acceptor = tls_acceptor.clone();
+
+                let (cnx, addr) = listener.accept().await?;
+
+                tokio::spawn(async move {
+                    let Ok(stream) = tls_acceptor.accept(cnx).await else {
+                        tracing::error!("error during tls handshake connection from {}", addr);
+                        return;
+                    };
+
+                    let stream = TokioIo::new(stream);
+
+                    let hyper_service =
+                        hyper::service::service_fn(move |request: Request<Incoming>| {
+                            tower_service.clone().call(request)
+                        });
+
+                    let ret = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
+                        .serve_connection_with_upgrades(stream, hyper_service)
+                        .await;
+
+                    if let Err(err) = ret {
+                        tracing::warn!("error serving connection from {}: {}", addr, err);
+                    }
+                });
+            }
+        }
+    }
 }
