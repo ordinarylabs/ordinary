@@ -1,10 +1,11 @@
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir, set_var},
-    fs::{File, create_dir_all},
+    fs::{DirEntry, File, create_dir_all},
     io::Write,
     path::Path,
     process::Command,
+    sync::Arc,
 };
 
 use clap::Parser;
@@ -13,6 +14,7 @@ mod generate;
 mod js;
 
 use configinator::{ActionLang, AppConfig};
+use parking_lot::Mutex;
 use swc_common::{FileName, FilePathMapping, SourceMap};
 use swc_html_codegen::{Emit, writer::basic::BasicHtmlWriter};
 use swc_html_minifier::{minify_document, option::MinifyOptions};
@@ -100,80 +102,136 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(actions) = config.actions.clone() {
         for action_config in actions {
-            let (generated_code, extras) = generate_action_bindings(
-                action_config.clone(),
-                &model_config_map,
-                &content_def_map,
-                &integration_config_map,
-                &config.auth,
-            )?;
+            let cache_dir = gen_dir_path
+                .join("actions")
+                .join("cache")
+                .join(&action_config.name);
 
-            if let Some((main_rs, cargo_toml, type_defs)) = extras {
-                let path = project_dir.join(&action_config.dir_path);
-                std::fs::create_dir_all(path.join("src"))?;
+            let input_action_dir = Path::new(&action_config.dir_path);
 
-                let mut cargo_file = File::create(path.join("Cargo.toml"))?;
-                cargo_file.write_all(cargo_toml.as_bytes())?;
+            std::fs::create_dir_all(&cache_dir)?;
 
-                let mut main_file = File::create(path.join("src").join("main.rs"))?;
-                main_file.write_all(main_rs.as_bytes())?;
+            let should_build = Arc::new(Mutex::new(false));
 
-                match action_config.lang {
-                    ActionLang::Rust => {}
-                    ActionLang::JavaScript => {
-                        let mut type_file = File::create(path.join("index.d.ts"))?;
-                        type_file.write_all(type_defs.as_bytes())?;
+            traverse(&input_action_dir, &|entry| {
+                let path = entry.path();
 
-                        let curr_dir = current_dir()?;
-                        set_current_dir(path)?;
-
-                        Command::new("npm").args(["install"]).output()?;
-                        Command::new("npm").args(["run", "build"]).output()?;
-
-                        set_current_dir(curr_dir)?;
+                if let Some(str_path) = path.to_str() {
+                    if str_path.contains(".vscode")
+                        || str_path.contains("target")
+                        || str_path.contains("node_modules")
+                    {
+                        return ();
                     }
                 }
-            }
 
-            let action_dir_path = gen_dir_path.join("actions").join(&action_config.name);
+                let curr_content = match std::fs::read(&path) {
+                    Ok(v) => v,
+                    Err(_) => Vec::new(),
+                };
 
-            std::fs::create_dir_all(action_dir_path.join("src"))?;
+                let child_path = path.strip_prefix(&input_action_dir).unwrap();
 
-            let cargo = action_dir_path.join("Cargo.toml");
-            let mut cargo_file = File::create(cargo)?;
-            cargo_file.write_all(BASE_ACTION_TOML.as_bytes())?;
+                if let Some(parent) = child_path.parent() {
+                    std::fs::create_dir_all(cache_dir.join(&parent)).unwrap();
+                }
 
-            let lib = action_dir_path.join("src").join("lib.rs");
-            let mut lib_file = File::create(lib)?;
-            lib_file.write_all(generated_code.as_bytes())?;
+                let cache_path = cache_dir.join(&child_path);
 
-            let path = project_dir.join(action_config.dir_path);
-            std::env::set_current_dir(path)?;
+                let cached_content = match std::fs::read(&cache_path) {
+                    Ok(v) => v,
+                    Err(_) => Vec::new(),
+                };
 
-            let output = std::process::Command::new("cargo")
-                .args(["build", "--target", "wasm32-wasip1", "--release"])
-                .output()?;
+                if curr_content != cached_content {
+                    let mut content_file = File::create(&cache_path).unwrap();
+                    content_file.write_all(&curr_content).unwrap();
 
-            if !output.status.success() {
-                tracing::error!(
-                    "failed for action '{}'\n\n{}",
-                    action_config.name,
-                    String::from_utf8_lossy(&output.stderr)
-                );
+                    let mut should_build = should_build.lock();
+                    *should_build = true;
+                }
+            })?;
+
+            let should_build = should_build.lock();
+
+            if *should_build {
+                let (generated_code, extras) = generate_action_bindings(
+                    action_config.clone(),
+                    &model_config_map,
+                    &content_def_map,
+                    &integration_config_map,
+                    &config.auth,
+                )?;
+
+                if let Some((main_rs, cargo_toml, type_defs)) = extras {
+                    let path = project_dir.join(&action_config.dir_path);
+                    std::fs::create_dir_all(path.join("src"))?;
+
+                    let mut cargo_file = File::create(path.join("Cargo.toml"))?;
+                    cargo_file.write_all(cargo_toml.as_bytes())?;
+
+                    let mut main_file = File::create(path.join("src").join("main.rs"))?;
+                    main_file.write_all(main_rs.as_bytes())?;
+
+                    match action_config.lang {
+                        ActionLang::Rust => {}
+                        ActionLang::JavaScript => {
+                            let mut type_file = File::create(path.join("index.d.ts"))?;
+                            type_file.write_all(type_defs.as_bytes())?;
+
+                            let curr_dir = current_dir()?;
+                            set_current_dir(path)?;
+
+                            Command::new("npm").args(["install"]).output()?;
+                            Command::new("npm").args(["run", "build"]).output()?;
+
+                            set_current_dir(curr_dir)?;
+                        }
+                    }
+                }
+
+                let action_dir_path = gen_dir_path.join("actions").join(&action_config.name);
+
+                std::fs::create_dir_all(action_dir_path.join("src"))?;
+
+                let cargo = action_dir_path.join("Cargo.toml");
+                let mut cargo_file = File::create(cargo)?;
+                cargo_file.write_all(BASE_ACTION_TOML.as_bytes())?;
+
+                let lib = action_dir_path.join("src").join("lib.rs");
+                let mut lib_file = File::create(lib)?;
+                lib_file.write_all(generated_code.as_bytes())?;
+
+                let path = project_dir.join(action_config.dir_path);
+                std::env::set_current_dir(path)?;
+
+                let output = std::process::Command::new("cargo")
+                    .args(["build", "--target", "wasm32-wasip1", "--release"])
+                    .output()?;
+
+                if !output.status.success() {
+                    tracing::error!(
+                        "failed for action '{}'\n\n{}",
+                        action_config.name,
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                } else {
+                    let action_path = "target/wasm32-wasip1/release/action.wasm";
+
+                    let action_bytes = std::fs::read(action_path)?;
+
+                    tracing::info!(
+                        "action '{}', lang: {:?}, bin size: {}",
+                        action_config.name,
+                        action_config.lang,
+                        bytesize::ByteSize(action_bytes.len() as u64),
+                    );
+                }
+
+                std::env::set_current_dir(&project_dir)?;
             } else {
-                let action_path = "target/wasm32-wasip1/release/action.wasm";
-
-                let action_bytes = std::fs::read(action_path)?;
-
-                tracing::info!(
-                    "action '{}', lang: {:?}, bin size: {}",
-                    action_config.name,
-                    action_config.lang,
-                    bytesize::ByteSize(action_bytes.len() as u64),
-                );
+                tracing::debug!("action '{}' has not changed; skipping.", action_config.name);
             }
-
-            std::env::set_current_dir(&project_dir)?;
         }
     }
 
@@ -441,5 +499,20 @@ extensions = ["js", "json"]
 
     set_current_dir(start_dir)?;
 
+    Ok(())
+}
+
+pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_dir() {
+                traverse(&path, cb)?;
+            } else {
+                cb(&entry);
+            }
+        }
+    }
     Ok(())
 }

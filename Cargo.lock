@@ -2980,6 +2980,7 @@ dependencies = [
  "configinator",
  "heck 0.5.0",
  "notatype",
+ "parking_lot",
  "serde_json",
  "swc",
  "swc_common",

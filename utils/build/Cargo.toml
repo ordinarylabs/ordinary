@@ -31,3 +31,4 @@ wasm-opt = "0.116.1"
 swc = "33.0.0"
 anyhow = "1.0.98"
 swc_ecma_minifier = "28.0.1"
+parking_lot.workspace = true
