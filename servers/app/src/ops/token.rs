@@ -11,6 +11,9 @@ use cookie::time::Duration;
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use configinator::AuthConfig;
 
+// ?? evaluate creating read-only tokens to be used for templates ('__Host-' sent on every
+// ?? request), and action tokens ('__Secure-' to be sent for only specific paths corresponding
+// ?? to actions).
 fn access_token_cookie(
     jar: CookieJar,
     token: &Bytes,

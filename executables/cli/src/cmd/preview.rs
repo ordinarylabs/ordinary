@@ -89,7 +89,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
     let core_js = std::fs::read(path.join("./.ordinary/gen/client/js/core.js"))?;
     let js_client_js = std::fs::read(path.join("./.ordinary/gen/client/js/client.js"))?;
     let client_js = std::fs::read(path.join("./.ordinary/gen/client/wasm/client.js"))?;
-    let client_wasm = std::fs::read(path.join("./.ordinary/gen/client/wasm/client_bg.wasm"))?;
+    let client_wasm = std::fs::read(path.join("./.ordinary/gen/client/wasm/client_bg_opt.wasm"))?;
 
     app.put_asset("js/core.js", &core_js)?;
     app.put_asset("js/client.js", &js_client_js)?;
@@ -100,7 +100,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         for config in actions {
             let path = path
                 .join(&config.dir_path)
-                .join("target/wasm32-wasip1/release/action.wasm");
+                .join("target/wasm32-wasip1/release/action_opt.wasm");
             let action_bytes = std::fs::read(path)?;
 
             app.set_action(config.idx, &action_bytes)?;
@@ -111,7 +111,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         for config in templates {
             let path = path
                 .join(&format!("./.ordinary/gen/server/{}", &config.name))
-                .join("target/wasm32-wasip1/release/template.wasm");
+                .join("target/wasm32-wasip1/release/template_opt.wasm");
             let template_bytes = std::fs::read(path)?;
 
             app.set_template(config.idx, &template_bytes)?;

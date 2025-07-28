@@ -39,7 +39,7 @@
                     await init();
 
                     try {
-                        await login(username, password, mfa_code, '{{ globals.site_name }}');
+                        await login(username, password, mfa_code, '{{ globals.site_name }}', false);
                         location.replace('/');
                     } catch (err) {
                         console.error(err);
@@ -48,7 +48,7 @@
                     const { login } = await import('/assets/js/client.js');
 
                     try {
-                        await login(username, password, mfa_code, '{{ globals.site_name }}');
+                        await login(username, password, mfa_code, '{{ globals.site_name }}', true);
                         location.replace('/');
                     } catch (err) {
                         console.error(err);

@@ -45,6 +45,7 @@ export async function login(
     password,
     mfa_code,
     app_name,
+    get_cookies,
 ) {
     const [encoded_username, password_hash] = await hash(app_name, username, password);
     if (encoded_username.length > 255) throw new Error('encoded username cannot be longer than 255 bytes');
@@ -57,8 +58,7 @@ export async function login(
     const res = await fetch('/login', {
         method: 'PUT',
         body,
-        // todo: make configurable whether cookie should be sent
-        credentials: 'include', // needed for cookies
+        credentials: get_cookies ? 'include' : 'omit',
     });
 
     // ?? this should be X25519 DH and AES-GCM'd in JS as an added layer over tls
@@ -68,8 +68,8 @@ export async function login(
     return refresh_token;
 }
 
-export async function getAccessB64() {
-    const token = await getAccess();
+export async function getAccessB64(get_cookies) {
+    const token = await getAccess(get_cookies);
 
     const base64Token = (await new Promise((resolve) => {
         const reader = new FileReader();

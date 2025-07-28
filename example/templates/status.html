@@ -18,33 +18,7 @@
     <link rel="stylesheet" href="/assets/themes/ordinary.css">
 
     <script type="module" defer>
-        import init, { getAccess } from '/assets/wasm/client.js';
-
-        (async () => {
-            await init();
-
-            const replyForm = document.getElementById('reply-form');
-
-            replyForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-
-                const accessToken = await getAccess();
-
-                const res = await fetch('/make_comment', {
-                    method: 'PUT',
-                    body: JSON.stringify({
-                        uuid: replyForm.elements['status-uuid'].value,
-                        body: replyForm.elements['reply-body'].value,
-                    }),
-                    headers: {
-                        'Authorization': `Ordinary ${accessToken}`,
-                    },
-                });
-
-                const obj = await res.json();
-                console.log(obj);
-            });
-        })();
+        // todo: implement `make_reply`
     </script>
 </head>
 

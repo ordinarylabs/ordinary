@@ -30,7 +30,7 @@ export async function getFlag(flagName) {
     return flag;
 }
 
-async function refetchAccess() {
+async function refetchAccess(get_cookies) {
     const refresh_token = localStorage.getItem('ORDINARY_REFRESH_TOKEN');
 
     if (!refresh_token) {
@@ -50,8 +50,7 @@ async function refetchAccess() {
     const access_res = await fetch('/access_get', {
         method: 'PUT',
         body: refresh_token_bytes,
-        // todo: make configurable whether cookie should be sent
-        credentials: 'include', // needed for cookies
+        credentials: get_cookies ? 'include' : 'omit',
     });
 
     const token = await access_res.bytes();
@@ -60,17 +59,17 @@ async function refetchAccess() {
     return token;
 }
 
-export async function getAccess() {
+export async function getAccess(get_cookies) {
     const access_token = localStorage.getItem('ORDINARY_ACCESS_TOKEN');
 
     if (!access_token) {
-        return refetchAccess();
+        return refetchAccess(get_cookies);
     } else {
         const access_token_bytes = new Uint8Array(JSON.parse(access_token));
         const exp = new DataView(access_token_bytes.buffer).getUint32(0, false);
 
         if (exp < Math.round(new Date().getTime() / 1000)) {
-            return refetchAccess();
+            return refetchAccess(get_cookies);
         }
 
         return access_token_bytes;

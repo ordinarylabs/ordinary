@@ -55,6 +55,7 @@ export async function login(
     password,
     mfa_code,
     app_name,
+    get_cookies,
 ) {
     const password_hash = await hash(app_name, username, password);
 
@@ -73,8 +74,7 @@ export async function login(
     const finish_res = await fetch('/login_finish', {
         method: 'PUT',
         body: finish_req.request,
-        // todo: make configurable whether cookie should be sent
-        credentials: 'include', // needed for cookies
+        credentials: get_cookies ? 'include' : 'omit',
     });
     const encrypted_token = await finish_res.bytes();
 
@@ -85,7 +85,7 @@ export async function login(
 }
 
 export async function invoke(action, payload) {
-    const token = await getAccess();
+    const token = await getAccess(false);
 
     // pipe it through the WASM module which will convert JSON to flexbuffers, and push the
     // token onto the front of the binary payload.

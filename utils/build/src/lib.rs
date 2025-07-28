@@ -9,8 +9,6 @@ use std::{
 
 use clap::Parser;
 
-// use serde::Serialize;
-
 mod generate;
 
 use configinator::{ActionLang, AppConfig};
@@ -162,13 +160,24 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                     String::from_utf8_lossy(&output.stderr)
                 );
             } else {
-                let action_bytes = std::fs::read("target/wasm32-wasip1/release/action.wasm")?;
+                let action_path = "target/wasm32-wasip1/release/action.wasm";
+                let action_opt_path = "target/wasm32-wasip1/release/action_opt.wasm";
+
+                wasm_opt::OptimizationOptions::new_optimize_for_size_aggressively()
+                    .all_features()
+                    .add_pass(wasm_opt::Pass::MemoryPacking)
+                    .optimize_level(wasm_opt::OptimizeLevel::Level4)
+                    .run(action_path, action_opt_path)?;
+
+                let action_bytes = std::fs::read(action_path)?;
+                let action_opt_bytes = std::fs::read(action_opt_path)?;
 
                 tracing::info!(
-                    "action '{}', lang: {:?}, size: {}",
+                    "action '{}', lang: {:?}, bin size: {}, optimized bin size: {}",
                     action_config.name,
                     action_config.lang,
-                    bytesize::ByteSize(action_bytes.len() as u64)
+                    bytesize::ByteSize(action_bytes.len() as u64),
+                    bytesize::ByteSize(action_opt_bytes.len() as u64)
                 );
             }
 
@@ -266,7 +275,6 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
                 let file_path = templates_dir_path.join(&file_name);
 
-                // todo: will need to compared minified outputs when minification is set up.
                 if file_path.exists() && std::fs::read(&file_path)? == template_final {
                     tracing::debug!(
                         "template '{}' has not changed; skipping.",
@@ -327,25 +335,36 @@ extensions = ["js", "json"]
                         String::from_utf8_lossy(&output.stderr)
                     );
                 } else {
-                    let template_bytes =
-                        std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
+                    let template_wasm_path = "target/wasm32-wasip1/release/template.wasm";
+                    let template_wasm_opt_path = "target/wasm32-wasip1/release/template_opt.wasm";
+
+                    wasm_opt::OptimizationOptions::new_optimize_for_size_aggressively()
+                        .all_features()
+                        .add_pass(wasm_opt::Pass::MemoryPacking)
+                        .optimize_level(wasm_opt::OptimizeLevel::Level4)
+                        .run(template_wasm_path, template_wasm_opt_path)?;
+
+                    let template_bytes = std::fs::read(template_wasm_path)?;
+                    let template_opt_bytes = std::fs::read(template_wasm_opt_path)?;
 
                     if template_config.minify == Some(true) {
                         tracing::info!(
-                            "template '{}', mime: {}, source size: {}, minified: {}, bin size: {}",
+                            "template '{}', mime: {}, source size: {}, minified: {}, bin size: {}, optimized bin size: {}",
                             template_config.name,
                             template_config.mime,
                             bytesize::ByteSize(template_string.len() as u64),
                             bytesize::ByteSize(template_final.len() as u64),
                             bytesize::ByteSize(template_bytes.len() as u64),
+                            bytesize::ByteSize(template_opt_bytes.len() as u64),
                         );
                     } else {
                         tracing::info!(
-                            "template '{}', mime: {}, source size: {}, bin size: {}",
+                            "template '{}', mime: {}, source size: {}, bin size: {}, optimized bin size: {}",
                             template_config.name,
                             template_config.mime,
                             bytesize::ByteSize(template_final.len() as u64),
                             bytesize::ByteSize(template_bytes.len() as u64),
+                            bytesize::ByteSize(template_opt_bytes.len() as u64),
                         );
                     }
                 }
@@ -411,6 +430,15 @@ extensions = ["js", "json"]
     }
 
     std::env::set_current_dir(&project_dir)?;
+
+    let client_wasm_path = "./.ordinary/gen/client/wasm/client_bg.wasm";
+    let client_wasm_opt_path = "./.ordinary/gen/client/wasm/client_bg_opt.wasm";
+
+    wasm_opt::OptimizationOptions::new_optimize_for_size_aggressively()
+        .all_features()
+        .add_pass(wasm_opt::Pass::MemoryPacking)
+        .optimize_level(wasm_opt::OptimizeLevel::Level4)
+        .run(client_wasm_path, client_wasm_opt_path)?;
 
     create_dir_all("./.ordinary/gen/client/js")?;
 

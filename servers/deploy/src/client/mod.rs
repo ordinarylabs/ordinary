@@ -424,8 +424,9 @@ impl AdminClient {
             std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?;
         let client_js =
             std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
-        let client_wasm =
-            std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"))?;
+        let client_wasm = std::fs::read(
+            Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
+        )?;
 
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -543,7 +544,7 @@ impl AdminClient {
                     let bin_path = Path::new(proj_path)
                         .join(".ordinary/gen/server")
                         .join(&template.name)
-                        .join("target/wasm32-wasip1/release/template.wasm");
+                        .join("target/wasm32-wasip1/release/template_opt.wasm");
 
                     let template_bytes = std::fs::read(bin_path)?;
 
@@ -613,7 +614,7 @@ impl AdminClient {
                 let bin_path = Path::new(proj_path)
                     .join(".ordinary/gen/server")
                     .join(&template.name)
-                    .join("target/wasm32-wasip1/release/template.wasm");
+                    .join("target/wasm32-wasip1/release/template_opt.wasm");
 
                 let template_bytes = std::fs::read(bin_path)?;
 
@@ -684,7 +685,7 @@ impl AdminClient {
                 if action.name == action_name {
                     let bin_path = Path::new(proj_path)
                         .join(&action.dir_path)
-                        .join("target/wasm32-wasip1/release/action.wasm");
+                        .join("target/wasm32-wasip1/release/action_opt.wasm");
 
                     tracing::info!("{:?}, {}", bin_path, bin_path.exists());
 
@@ -757,7 +758,7 @@ impl AdminClient {
             for action in actions {
                 let bin_path = Path::new(proj_path)
                     .join(&action.dir_path)
-                    .join("target/wasm32-wasip1/release/action.wasm");
+                    .join("target/wasm32-wasip1/release/action_opt.wasm");
 
                 let action_bytes = std::fs::read(bin_path)?;
 
