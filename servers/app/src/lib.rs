@@ -364,15 +364,11 @@ impl App {
             .route("/invoke", put(ops::actions::invoke))
             // token
             .route("/access_get", put(ops::token::access_get))
-            .route("/access", get(ops::token::access))
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))
             .route("/login_start", put(ops::login::start))
             .route("/login_finish", put(ops::login::finish))
-            // for the noscript user
-            .route("/register", post(ops::registration::form))
-            .route("/login", post(ops::login::form))
             // for javascript-only
             .route("/register", put(ops::registration::hash_only))
             .route("/login", put(ops::login::hash_only))
@@ -400,6 +396,13 @@ impl App {
                     )
                 }),
             );
+
+        if self.state.auth.config.cookies_enabled {
+            router = router
+                .route("/register", post(ops::registration::form))
+                .route("/login", post(ops::login::form))
+                .route("/access", get(ops::token::access));
+        }
 
         if let Some(action_configs) = &self.state.config.actions {
             for config in action_configs {

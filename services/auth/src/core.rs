@@ -99,6 +99,7 @@ impl Auth {
                     rotation: 60 * 60 * 24 * 7,
                     claims: vec![],
                 },
+                cookies_enabled: true,
             },
         };
 

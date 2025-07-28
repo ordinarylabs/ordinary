@@ -54,16 +54,20 @@ pub async fn finish(
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.login_finish(body) {
-        Ok(token) => (
-            StatusCode::OK,
-            Some(refresh_token_cookie(
-                jar,
-                &token,
-                &state.auth.config,
-                state.secure,
-            )),
-            token,
-        ),
+        Ok(token) => {
+            let cookie = if state.auth.config.cookies_enabled {
+                Some(refresh_token_cookie(
+                    jar,
+                    &token,
+                    &state.auth.config,
+                    state.secure,
+                ))
+            } else {
+                None
+            };
+
+            (StatusCode::OK, cookie, token)
+        }
         Err(e) => {
             tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
@@ -146,7 +150,7 @@ pub async fn hash_only(
 ) -> impl IntoResponse {
     if let Some(username_len) = body.get(0) {
         if body.len() < (*username_len as usize) + 6 + 32 {
-            return (StatusCode::INTERNAL_SERVER_ERROR, jar, Bytes::new());
+            return (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new());
         }
 
         let username = &body[1..*username_len as usize];
@@ -166,16 +170,18 @@ pub async fn hash_only(
                         Ok((req, session_key)) => match state.auth.login_finish(req) {
                             Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
                                 Ok(token) => {
-                                    return (
-                                        StatusCode::OK,
-                                        refresh_token_cookie(
+                                    let cookie = if state.auth.config.cookies_enabled {
+                                        Some(refresh_token_cookie(
                                             jar,
                                             &token,
                                             &state.auth.config,
                                             state.secure,
-                                        ),
-                                        token,
-                                    );
+                                        ))
+                                    } else {
+                                        None
+                                    };
+
+                                    return (StatusCode::OK, cookie, token);
                                 }
                                 Err(err) => tracing::error!("{err}"),
                             },
@@ -189,5 +195,6 @@ pub async fn hash_only(
             }
         }
     }
-    (StatusCode::INTERNAL_SERVER_ERROR, jar, Bytes::new())
+
+    (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
 }

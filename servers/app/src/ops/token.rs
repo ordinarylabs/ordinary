@@ -11,7 +11,6 @@ use cookie::time::Duration;
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use configinator::AuthConfig;
 
-// todo: should be a way to configure whether cookies are used at all
 fn access_token_cookie(
     jar: CookieJar,
     token: &Bytes,
@@ -41,16 +40,20 @@ pub async fn access_get(
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.access_get(body) {
-        Ok(token) => (
-            StatusCode::OK,
-            Some(access_token_cookie(
-                jar,
-                &token,
-                &state.auth.config,
-                state.secure,
-            )),
-            token,
-        ),
+        Ok(token) => {
+            let cookie = if state.auth.config.cookies_enabled {
+                Some(access_token_cookie(
+                    jar,
+                    &token,
+                    &state.auth.config,
+                    state.secure,
+                ))
+            } else {
+                None
+            };
+
+            (StatusCode::OK, cookie, token)
+        }
         Err(e) => {
             tracing::warn!("{e}");
             (StatusCode::UNAUTHORIZED, None, Bytes::new())

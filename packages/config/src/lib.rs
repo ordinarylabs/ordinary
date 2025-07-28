@@ -109,6 +109,13 @@ pub struct AuthConfig {
     pub refresh_token: RefreshTokenConfig,
     /// Configuration for access tokens.
     pub access_token: AccessTokenConfig,
+    /// Determines whether or not cookies should be used
+    /// for browser based template navigation, and form submissions
+    ///
+    /// Note: when set to `false`, `protected` templates, and actions triggered
+    /// by form submission will fail. Form based registration and login will
+    /// necessarily be disabled, also.
+    pub cookies_enabled: bool,
 }
 
 /// Template caching policy.
