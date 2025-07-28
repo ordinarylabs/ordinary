@@ -17,7 +17,7 @@ fn main() {
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                 format!(
-                    "krystalship=debug,hammertime=debug,godfather=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                    "certifiably=debug,krystalship=debug,hammertime=debug,godfather=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
                 )
                 .into()
             }),

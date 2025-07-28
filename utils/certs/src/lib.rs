@@ -10,11 +10,17 @@ use std::process::Command;
 pub fn generate_self_signed_localhost_certs(
     cert_dir_path: impl AsRef<Path>,
 ) -> Result<(), Box<dyn Error>> {
+    let cert_path = cert_dir_path.as_ref().join("crt.pem");
+    let key_path = cert_dir_path.as_ref().join("key.pem");
+
+    if cert_path.exists() && key_path.exists() {
+        tracing::debug!("localhost open ssl certs already generated!");
+        return Ok(());
+    }
+
     std::fs::create_dir_all(&cert_dir_path)?;
     let curr_dir = std::env::current_dir()?;
     std::env::set_current_dir(&cert_dir_path)?;
-
-    // todo: check for existing cert and only generate new if expired
 
     let mut config_file = File::create("config")?;
 
@@ -56,7 +62,7 @@ pub fn generate_self_signed_localhost_certs(
             String::from_utf8_lossy(&output.stderr)
         );
     } else {
-        tracing::info!("open ssl certs successfully generated!")
+        tracing::info!("localhost open ssl certs successfully generated!")
     }
 
     std::env::set_current_dir(curr_dir)?;
