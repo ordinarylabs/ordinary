@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 
 use configinator::AppConfig;
 use godfather::AdminClient;
@@ -251,7 +251,7 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 // SSG
 #[tauri::command]
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
-    match morrr::download(
+    match moar::download(
         &proj_path.to_string(),
         &format!("http://localhost:{port}"),
         &destination.to_string(),

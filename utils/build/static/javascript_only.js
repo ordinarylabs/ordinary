@@ -1,4 +1,4 @@
-import { getAccess } from '/assets/js/core.js';
+import { getAccess, OAT, ORT } from '/assets/js/core.js';
 
 async function hash(
     app_name,
@@ -64,7 +64,9 @@ export async function login(
     // ?? this should be X25519 DH and AES-GCM'd in JS as an added layer over tls
     const refresh_token = await res.bytes();
 
-    localStorage.setItem('ORDINARY_REFRESH_TOKEN', JSON.stringify([...refresh_token]));
+    localStorage.setItem(ORT, JSON.stringify([...refresh_token]));
+    localStorage.removeItem(OAT);
+
     return refresh_token;
 }
 

@@ -1,11 +1,11 @@
 [package]
 name = "stencilr"
-version = "0.1.2"
-edition = "2024"
-authors = ["sean watters <sean@ordinarylabs.io>"]
 
-repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 description = "Template engine for Ordinary Framework."
 license = "AGPL-3.0-only"
@@ -13,13 +13,13 @@ readme = "README.md"
 categories = []
 
 [dependencies]
+wasi-common.workspace = true
+wasmtime.workspace = true
 bytes.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 notatype.workspace = true
 stewball.workspace = true
-wasi-common = "32.0.0"
-wasmtime = "32.0.0"
 configinator.workspace = true
 flexbuffers.workspace = true
 cbwaw.workspace = true

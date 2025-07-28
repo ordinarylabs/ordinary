@@ -30,6 +30,9 @@ pub enum Commands {
     Build {
         /// project path
         project: String,
+
+        #[arg(short, long, default_value_t = false)]
+        ignore_cache: bool,
     },
     /// run a standalone app
     Preview {
@@ -263,9 +266,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match &cli.command {
         // commands for creating and running projects locally
         Commands::New { name, domain } => itsalive::project(name, domain)?,
-        Commands::Build { project } => hammertime::build(project)?,
+        Commands::Build {
+            project,
+            ignore_cache,
+        } => hammertime::build(project, *ignore_cache)?,
         Commands::Preview { project } => cmd::preview::preview(project).await?,
-        Commands::Download { project, url, dest } => morrr::download(project, url, dest).await?,
+        Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 
         // operations for setting up a deployment server
         Commands::Init {

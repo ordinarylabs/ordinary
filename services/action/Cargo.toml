@@ -1,11 +1,11 @@
 [package]
 name = "startmeup"
-version = "0.0.5"
-edition = "2024"
-authors = ["sean watters <sean@ordinarylabs.io>"]
 
-repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 description = "Action runtime for Ordinary Framework."
 license = "AGPL-3.0-only"
@@ -13,9 +13,8 @@ readme = "README.md"
 categories = []
 
 [dependencies]
-wasi-common = "32.0.0"
-wasmtime = { version = "32.0.0" }
-
+wasi-common.workspace = true
+wasmtime.workspace = true
 saferlmdb = { workspace = true }
 parking_lot = { workspace = true }
 reqwest.workspace = true

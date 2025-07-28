@@ -1,11 +1,11 @@
 [package]
 name = "skyhook"
-version = "0.1.3"
-edition = "2024"
-authors = ["sean watters <sean@ordinarylabs.io>"]
 
-repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 description = "Application server for the Ordinary ecosystem."
 license = "AGPL-3.0-only"
@@ -19,7 +19,6 @@ stencilr.workspace = true
 gobetween.workspace = true
 cbwaw.workspace = true
 
-rand.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 flexbuffers.workspace = true

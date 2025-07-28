@@ -1,11 +1,11 @@
 [package]
 name = "ordinary"
-version = "0.2.2"
-edition = "2024"
-authors = ["sean watters <sean@ordinarylabs.io>"]
 
-repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 description = "CLI tool for the Ordinary ecosystem."
 license = "AGPL-3.0-only"
@@ -22,7 +22,7 @@ serde_json.workspace = true
 stewball.workspace = true
 notatype.workspace = true
 skyhook.workspace = true
-morrr.workspace = true
+moar.workspace = true
 itsalive.workspace = true
 qrcodegen.workspace = true
 cbwaw.workspace = true

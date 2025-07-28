@@ -1,11 +1,11 @@
 [package]
-name = "morrr"
-version = "0.0.2"
-edition = "2024"
-authors = ["sean watters <sean@ordinarylabs.io>"]
+name = "moar"
 
-repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 description = "Download an Ordinary application's templates as static files."
 license = "AGPL-3.0-only"

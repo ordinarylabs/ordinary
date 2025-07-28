@@ -1,3 +1,6 @@
+export const OAT = 'ORDINARY_ACCESS_TOKEN';
+export const ORT = 'ORDINARY_REFRESH_TOKEN';
+
 export async function getFlag(flagName) {
     const flag = localStorage.getItem(`ORDINARY_FLAG_${flagName.toUpperCase()}`);
 
@@ -31,7 +34,7 @@ export async function getFlag(flagName) {
 }
 
 async function refetchAccess(get_cookies) {
-    const refresh_token = localStorage.getItem('ORDINARY_REFRESH_TOKEN');
+    const refresh_token = localStorage.getItem(ORT);
 
     if (!refresh_token) {
         throw new Error('not logged in.');
@@ -41,8 +44,8 @@ async function refetchAccess(get_cookies) {
     const exp = new DataView(refresh_token_bytes.buffer).getUint32(0, false);
 
     if (exp < Math.round(new Date().getTime() / 1000)) {
-        localStorage.removeItem('ORDINARY_REFRESH_TOKEN');
-        localStorage.removeItem('ORDINARY_ACCESS_TOKEN');
+        localStorage.removeItem(ORT);
+        localStorage.removeItem(OAT);
 
         throw new Error('refresh token expired.');
     }
@@ -54,13 +57,13 @@ async function refetchAccess(get_cookies) {
     });
 
     const token = await access_res.bytes();
-    localStorage.setItem('ORDINARY_ACCESS_TOKEN', JSON.stringify([...token]));
+    localStorage.setItem(OAT, JSON.stringify([...token]));
 
     return token;
 }
 
 export async function getAccess(get_cookies) {
-    const access_token = localStorage.getItem('ORDINARY_ACCESS_TOKEN');
+    const access_token = localStorage.getItem(OAT);
 
     if (!access_token) {
         return refetchAccess(get_cookies);

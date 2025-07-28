@@ -10,25 +10,36 @@ members = [
 ]
 resolver = "3"
 
+[workspace.package]
+version = "0.5.0"
+license = "AGPL-3.0-only"
+repository = "https://codeberg.org/ordinarylabs/Ordinary"
+homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+edition = "2024"
+authors = ["sean watters <sean@ordinarylabs.io>"]
+
+
 [workspace.dependencies]
-notatype = { path = "./packages/types", version = "0.1.2" }
-configinator = { path = "./packages/config", version = "0.1.3" }
+## internal
+notatype = { path = "./packages/types", version = "0.5.0" }
+configinator = { path = "./packages/config", version = "0.5.0" }
 
-skyhook = { path = "./servers/app", version = "0.1.3" }
-godfather = { path = "./servers/deploy", version = "0.0.2" }
+skyhook = { path = "./servers/app", version = "0.5.0" }
+godfather = { path = "./servers/deploy", version = "0.5.0" }
 
-cbwaw = { path = "./services/auth", version = "0.4.3" }
-stewball = { path = "./services/storage", version = "0.2.2" }
-startmeup = { path = "./services/action", version = "0.0.5" }
-stencilr = { path = "./services/template", version = "0.1.2" }
-insightful = { path = "./services/monitor", version = "0.0.3" }
-gobetween = { path = "./services/integration", version = "0.0.3" }
+cbwaw = { path = "./services/auth", version = "0.5.0" }
+stewball = { path = "./services/storage", version = "0.5.0" }
+startmeup = { path = "./services/action", version = "0.5.0" }
+stencilr = { path = "./services/template", version = "0.5.0" }
+insightful = { path = "./services/monitor", version = "0.5.0" }
+gobetween = { path = "./services/integration", version = "0.5.0" }
 
-hammertime = { path = "./utils/build", version = "0.0.3" }
-morrr = { path = "./utils/download", version = "0.0.2" }
-itsalive = { path = "./utils/new", version = "0.0.2" }
-certifiably = { path = "./utils/certs", version = "0.0.0" }
+hammertime = { path = "./utils/build", version = "0.5.0" }
+moar = { path = "./utils/download", version = "0.5.0" }
+itsalive = { path = "./utils/new", version = "0.5.0" }
+certifiably = { path = "./utils/certs", version = "0.5.0" }
 
+## external
 base64 = "0.22.1"
 blake2 = "0.10.6"
 bytes = "1.7.2"
@@ -68,4 +79,6 @@ tower-http = { version = "0.6.1", features = [
     "compression-full",
     "decompression-full",
 ] }
+wasi-common = "35.0.0"
+wasmtime = "35.0.0"
 rustls = "0.23.29"

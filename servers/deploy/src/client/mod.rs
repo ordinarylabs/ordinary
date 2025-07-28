@@ -166,7 +166,7 @@ impl AdminClient {
     pub async fn build(proj_path: &str) -> Result<(), Box<dyn Error>> {
         tracing::info!("building project...");
 
-        hammertime::build(proj_path)?;
+        hammertime::build(proj_path, false)?;
 
         tracing::info!("project built.");
 

@@ -1,6 +1,5 @@
-import { getAccess } from '/assets/js/core.js';
+import { getAccess, OAT, ORT } from '/assets/js/core.js';
 
-// todo: send this down to the WASM
 async function hash(
     app_name,
     username,
@@ -79,7 +78,9 @@ export async function login(
     const encrypted_token = await finish_res.bytes();
 
     const refresh_token = decrypt_token(encrypted_token, finish_req.session_key);
-    localStorage.setItem('ORDINARY_REFRESH_TOKEN', JSON.stringify([...refresh_token]));
+
+    localStorage.setItem(ORT, JSON.stringify([...refresh_token]));
+    localStorage.removeItem(OAT);
 
     return refresh_token;
 }

@@ -55,7 +55,7 @@ const JS_ONLY_JS: &'static str = include_str!(concat!(
 
 const CORE_JS: &'static str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
-pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn build(path: &str, ignore_cache: bool) -> Result<(), Box<dyn std::error::Error>> {
     let start_dir = std::env::current_dir()?;
 
     let path = Path::new(path);
@@ -154,7 +154,7 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
             let should_build = should_build.lock();
 
-            if *should_build {
+            if *should_build || ignore_cache {
                 let (generated_code, extras) = generate_action_bindings(
                     action_config.clone(),
                     &model_config_map,
@@ -325,12 +325,14 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
                 let file_path = templates_dir_path.join(&file_name);
 
-                if file_path.exists() && std::fs::read(&file_path)? == template_final {
-                    tracing::debug!(
-                        "template '{}' has not changed; skipping.",
-                        template_config.name
-                    );
-                    continue;
+                if !ignore_cache {
+                    if file_path.exists() && std::fs::read(&file_path)? == template_final {
+                        tracing::debug!(
+                            "template '{}' has not changed; skipping.",
+                            template_config.name
+                        );
+                        continue;
+                    }
                 }
 
                 // server

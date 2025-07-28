@@ -1,11 +1,11 @@
 [package]
 name = "krystalship"
-version = "0.0.1"
-authors = ["sean@ordinarylabs.io"]
-edition = "2021"
 
-repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 description = "Ordinary project editor."
 license = "AGPL-3.0-only"
@@ -28,7 +28,7 @@ tauri-build = { version = "2", features = [] }
 skyhook.workspace = true
 godfather.workspace = true
 configinator.workspace = true
-morrr.workspace = true
+moar.workspace = true
 itsalive.workspace = true
 
 rustls.workspace = true

@@ -1,11 +1,11 @@
 [package]
 name = "godfather"
-version = "0.0.2"
-edition = "2024"
-authors = ["sean watters <sean@ordinarylabs.io>"]
 
-repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 description = "Deployment server for the Ordinary Framework."
 license = "AGPL-3.0-only"

@@ -1,5 +1,9 @@
 # Ordinary
 
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
+[![dependency status](https://deps.rs/crate/ordinary/latest/status.svg)](https://deps.rs/crate/ordinary)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+
 A web server, deployment environment, load balancer, reverse proxy, auth provider, CMS, asset manager, content cache, relational database, ORM, edge runtime, and observability platform, all rolled into one.
 
 *(or at least that's the goal...)*
@@ -153,6 +157,8 @@ Obfuscation allows you to configure fields or entire models to be sent and store
 ```sh
 cargo publish -p notatype --allow-dirty
 cargo publish -p configinator --allow-dirty
+cargo publish -p scramblr --allow-dirty
+cargo publish -p certifiably --allow-dirty
 cargo publish -p cbwaw --allow-dirty
 cargo publish -p gobetween --allow-dirty
 cargo publish -p hammertime --allow-dirty
@@ -163,6 +169,7 @@ cargo publish -p stencilr --allow-dirty
 cargo publish -p skyhook --allow-dirty
 cargo publish -p godfather --allow-dirty
 cargo publish -p itsalive --allow-dirty
-cargo publish -p morrr --allow-dirty
+cargo publish -p moar --allow-dirty
+cargo publish -p ordinaryd --allow-dirty
 cargo publish -p ordinary --allow-dirty
 ```
