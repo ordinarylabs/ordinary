@@ -183,7 +183,10 @@ impl AdminClient {
             .put(format!("{domain}/app_deploy"))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
-            .header("Authorization", b64.encode(access_token))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
             .send()
             .await?
             .bytes()
@@ -225,7 +228,10 @@ impl AdminClient {
             .put(format!("{domain}/app_patch"))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
-            .header("Authorization", b64.encode(access_token))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
             .send()
             .await?
             .bytes()
@@ -269,7 +275,10 @@ impl AdminClient {
             .put(format!("{domain}/app_kill{}", config.domain))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
-            .header("Authorization", b64.encode(access_token))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
             .send()
             .await?
             .bytes()
@@ -316,7 +325,10 @@ impl AdminClient {
                 ))
                 .body(compress_zstd(&content[..])?)
                 .header("Content-Encoding", "zstd")
-                .header("Authorization", b64.encode(access_token))
+                .header(
+                    "Authorization",
+                    format!("Ordinary {}", b64.encode(access_token)),
+                )
                 .send()
                 .await?
                 .bytes()
@@ -383,7 +395,10 @@ impl AdminClient {
                     .put(format!("{domain}/assets_write/{}/{}", config.domain, path))
                     .body(compress_zstd(&content[..])?)
                     .header("Content-Encoding", "zstd")
-                    .header("Authorization", b64.encode(&access_token))
+                    .header(
+                        "Authorization",
+                        format!("Ordinary {}", b64.encode(&access_token)),
+                    )
                     .send()
                     .await?
                     .bytes()
@@ -425,7 +440,10 @@ impl AdminClient {
             .put(format!("{domain}/assets_write/{}/js/core.js", app_domain))
             .body(compress_zstd(&core_js[..])?)
             .header("Content-Encoding", "zstd")
-            .header("Authorization", b64.encode(access_token))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
             .send()
             .await?
             .bytes()
@@ -437,7 +455,10 @@ impl AdminClient {
             .put(format!("{domain}/assets_write/{}/js/client.js", app_domain))
             .body(compress_zstd(&js_client_js[..])?)
             .header("Content-Encoding", "zstd")
-            .header("Authorization", b64.encode(access_token))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
             .send()
             .await?
             .bytes()
@@ -452,7 +473,10 @@ impl AdminClient {
             ))
             .body(compress_zstd(&client_js[..])?)
             .header("Content-Encoding", "zstd")
-            .header("Authorization", b64.encode(access_token))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
             .send()
             .await?
             .bytes()
@@ -467,7 +491,10 @@ impl AdminClient {
             ))
             .body(compress_zstd(&client_wasm[..])?)
             .header("Content-Encoding", "zstd")
-            .header("Authorization", b64.encode(access_token))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
             .send()
             .await?
             .bytes()
@@ -533,7 +560,10 @@ impl AdminClient {
                         ))
                         .body(compress_zstd(&template_bytes[..])?)
                         .header("Content-Encoding", "zstd")
-                        .header("Authorization", b64.encode(&access_token))
+                        .header(
+                            "Authorization",
+                            format!("Ordinary {}", b64.encode(&access_token)),
+                        )
                         .send()
                         .await?
                         .bytes()
@@ -600,7 +630,10 @@ impl AdminClient {
                     ))
                     .body(compress_zstd(&template_bytes[..])?)
                     .header("Content-Encoding", "zstd")
-                    .header("Authorization", b64.encode(&access_token))
+                    .header(
+                        "Authorization",
+                        format!("Ordinary {}", b64.encode(&access_token)),
+                    )
                     .send()
                     .await?
                     .bytes()
@@ -671,7 +704,10 @@ impl AdminClient {
                         ))
                         .body(compress_zstd(&action_bytes[..])?)
                         .header("Content-Encoding", "zstd")
-                        .header("Authorization", b64.encode(&access_token))
+                        .header(
+                            "Authorization",
+                            format!("Ordinary {}", b64.encode(&access_token)),
+                        )
                         .send()
                         .await?
                         .bytes()
@@ -738,7 +774,10 @@ impl AdminClient {
                     ))
                     .body(compress_zstd(&action_bytes[..])?)
                     .header("Content-Encoding", "zstd")
-                    .header("Authorization", b64.encode(&access_token))
+                    .header(
+                        "Authorization",
+                        format!("Ordinary {}", b64.encode(&access_token)),
+                    )
                     .send()
                     .await?
                     .bytes()
@@ -783,7 +822,10 @@ impl AdminClient {
                 .put(format!("{domain}/content_update/{}", config.domain))
                 .body(compress_zstd(content_json.as_bytes())?)
                 .header("Content-Encoding", "zstd")
-                .header("Authorization", b64.encode(&access_token))
+                .header(
+                    "Authorization",
+                    format!("Ordinary {}", b64.encode(&access_token)),
+                )
                 .send()
                 .await?
                 .bytes()

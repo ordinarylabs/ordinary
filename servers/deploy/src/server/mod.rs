@@ -1,7 +1,9 @@
 mod ops;
 
+use axum::body::Bytes;
 use axum::http::Request;
 use cbwaw::Auth;
+use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use skyhook::App;
@@ -36,6 +38,37 @@ use tokio_rustls::{
 };
 
 use std::error::Error;
+
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+
+pub fn check_ordinary_auth(
+    state: &crate::server::ServerState,
+    headers: &HeaderMap,
+) -> Result<Bytes, StatusCode> {
+    if let Some(auth_header) = headers.get("authorization") {
+        if let Ok(str_val) = auth_header.to_str() {
+            if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
+                if let Ok(access_token) = b64.decode(b64_token) {
+                    match state.auth.verify_access_token(&access_token) {
+                        Ok(claims) => Ok(Bytes::copy_from_slice(claims)),
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            return Err(StatusCode::UNAUTHORIZED);
+                        }
+                    }
+                } else {
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+            } else {
+                return Err(StatusCode::UNAUTHORIZED);
+            }
+        } else {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+    } else {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+}
 
 const INDEX_HTML: &'static str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/index.html"));

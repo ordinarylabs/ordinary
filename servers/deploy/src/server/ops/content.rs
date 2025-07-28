@@ -3,7 +3,6 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use notatype::ContentObject;
 
 use std::sync::Arc;
@@ -15,14 +14,11 @@ pub async fn update(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    if let Some(access_token) = headers.get("authorization") {
-        if let Ok(access_token) = b64.decode(access_token) {
-            if let Err(err) = state.auth.verify_access_token(&access_token) {
-                tracing::error!("{err}");
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
-        }
-    }
+    // todo: validate claims
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
 
     match serde_json::from_str::<Vec<ContentObject>>(&body) {
         Ok(objects) => {

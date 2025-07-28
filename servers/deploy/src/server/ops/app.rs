@@ -7,16 +7,11 @@ use stewball::saferlmdb::{self, EnvBuilder};
 use stewball::Storage;
 use tokio::net::TcpListener;
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
-
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use std::fs::File;
-use std::io::Write;
-use std::process::Command;
 use std::sync::Arc;
 
 fn start_app(
@@ -101,14 +96,10 @@ pub async fn deploy(
     body: String,
 ) -> impl IntoResponse {
     // todo: validate claims
-    if let Some(access_token) = headers.get("authorization") {
-        if let Ok(access_token) = b64.decode(access_token) {
-            if let Err(err) = state.auth.verify_access_token(&access_token) {
-                tracing::error!("{err}");
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
-        }
-    }
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
 
     let config: AppConfig = serde_json::from_str(&body).unwrap();
     let domain = config.domain.clone();
@@ -169,56 +160,7 @@ pub async fn deploy(
 
     if state.secure {
         let cert_dir_path = std::path::Path::new("./.ordinary").join(&config.domain).join("certs");
-    
-        std::fs::create_dir_all(&cert_dir_path).unwrap();
-        let curr_dir = std::env::current_dir().unwrap();
-        std::env::set_current_dir(&cert_dir_path).unwrap();
-    
-        // todo: check for existing cert and only generate new if expired
-        // ?? will need to have real cert management likely using https://crates.io/crates/instant-acme
-        let mut config_file = File::create("config").unwrap();
-        config_file.write_all(
-            b"[dn]
-    CN=localhost
-    [req]
-    distinguished_name = dn
-    [EXT]
-    subjectAltName=DNS:localhost
-    keyUsage=digitalSignature
-    extendedKeyUsage=serverAuth",
-        ).unwrap();
-    
-        let output = Command::new("openssl")
-            .args([
-                "req",
-                "-x509",
-                "-out",
-                "crt.pem",
-                "-keyout",
-                "key.pem",
-                "-newkey",
-                "rsa:2048",
-                "-nodes",
-                "-sha256",
-                "-subj",
-                "/CN=localhost",
-                "-extensions",
-                "EXT",
-                "-config",
-                "./config",
-            ])
-            .output().unwrap();
-    
-        if !output.status.success() {
-            tracing::error!(
-                "failed to generate openssl certs for preview on localhost: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-        } else {
-            tracing::info!("open ssl certs successfully generated!")
-        }
-    
-        std::env::set_current_dir(curr_dir).unwrap();
+        certifiably::generate_self_signed_localhost_certs(cert_dir_path).unwrap();
     }
 
 
@@ -239,14 +181,10 @@ pub async fn patch(
     body: String,
 ) -> impl IntoResponse {
     // todo: validate claims
-    if let Some(access_token) = headers.get("authorization") {
-        if let Ok(access_token) = b64.decode(access_token) {
-            if let Err(err) = state.auth.verify_access_token(&access_token) {
-                tracing::error!("{err}");
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
-        }
-    }
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
 
     let config: AppConfig = serde_json::from_str(&body).unwrap();
     let domain = config.domain.clone();
@@ -289,14 +227,10 @@ pub async fn migrate(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    if let Some(access_token) = headers.get("authorization") {
-        if let Ok(access_token) = b64.decode(access_token) {
-            if let Err(err) = state.auth.verify_access_token(&access_token) {
-                tracing::error!("{err}");
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
-        }
-    }
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
 
     let MigrateBody { config, _content }: MigrateBody = serde_json::from_str(&body).unwrap();
     let domain = config.domain.clone();
@@ -333,14 +267,10 @@ pub async fn kill(
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
-    if let Some(access_token) = headers.get("authorization") {
-        if let Ok(access_token) = b64.decode(access_token) {
-            if let Err(err) = state.auth.verify_access_token(&access_token) {
-                tracing::error!("{err}");
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
-        }
-    }
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
 
     let apps = state.apps.lock();
 
