@@ -100,7 +100,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         for config in actions {
             let path = path
                 .join(&config.dir_path)
-                .join("target/wasm32-wasip1/release/action_opt.wasm");
+                .join("target/wasm32-wasip1/release/action.wasm");
             let action_bytes = std::fs::read(path)?;
 
             app.set_action(config.idx, &action_bytes)?;
@@ -111,7 +111,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
         for config in templates {
             let path = path
                 .join(&format!("./.ordinary/gen/server/{}", &config.name))
-                .join("target/wasm32-wasip1/release/template_opt.wasm");
+                .join("target/wasm32-wasip1/release/template.wasm");
             let template_bytes = std::fs::read(path)?;
 
             app.set_template(config.idx, &template_bytes)?;

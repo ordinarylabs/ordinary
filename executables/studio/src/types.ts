@@ -41,7 +41,7 @@ export interface Field {
 }
 
 export interface EnumOpt {
-    idx: 0,
+    idx: number,
     name: string,
 }
 

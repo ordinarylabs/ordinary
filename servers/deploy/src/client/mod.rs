@@ -16,6 +16,17 @@ fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
     zstd::stream::encode_all(std::io::Cursor::new(val), 4)
 }
 
+fn strip_http<'a>(domain: &'a str) -> &'a str {
+    if let Some(stripped) = domain.strip_prefix("https://") {
+        return stripped;
+    }
+    if let Some(stripped) = domain.strip_prefix("http://") {
+        return stripped;
+    }
+
+    return domain;
+}
+
 impl AdminClient {
     /// log in to deployment server
     pub async fn login(
@@ -68,9 +79,9 @@ impl AdminClient {
         let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
 
         tracing::info!("writing refresh token to ./.ordinary/clients...");
-        std::fs::create_dir_all(format!("./.ordinary/clients/{}", domain))?;
+        std::fs::create_dir_all(format!("./.ordinary/clients/{}", strip_http(domain)))?;
         std::fs::write(
-            format!("./.ordinary/clients/{}/refresh_token", domain),
+            format!("./.ordinary/clients/{}/refresh_token", strip_http(domain)),
             refresh_token,
         )?;
 
@@ -86,7 +97,10 @@ impl AdminClient {
     ) -> Result<Vec<u8>, Box<dyn Error>> {
         tracing::info!("checking for access token...");
 
-        let access_token = std::fs::read(format!("./.ordinary/clients/{}/access_token", domain));
+        let access_token = std::fs::read(format!(
+            "./.ordinary/clients/{}/access_token",
+            strip_http(domain)
+        ));
 
         if if let Ok(access_token) = &access_token {
             if access_token.len() < 4 {
@@ -104,8 +118,10 @@ impl AdminClient {
             tracing::warn!("access token not present; fetching...");
             true
         } {
-            let refresh_token =
-                std::fs::read(format!("./.ordinary/clients/{}/refresh_token", domain))?;
+            let refresh_token = std::fs::read(format!(
+                "./.ordinary/clients/{}/refresh_token",
+                strip_http(domain)
+            ))?;
 
             // todo: check if refresh is expired
             if false {
@@ -133,7 +149,7 @@ impl AdminClient {
 
             tracing::info!("writing access token to ./.ordinary/clients...");
             std::fs::write(
-                format!("./.ordinary/clients/{}/access_token", domain),
+                format!("./.ordinary/clients/{}/access_token", strip_http(domain)),
                 &access_token,
             )?;
 
@@ -438,7 +454,10 @@ impl AdminClient {
 
         tracing::info!("writing js/core.js to assets...");
         client
-            .put(format!("{domain}/assets_write/{}/js/core.js", app_domain))
+            .put(format!(
+                "{domain}/assets_write/{}/js/core.js",
+                strip_http(app_domain)
+            ))
             .body(compress_zstd(&core_js[..])?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -453,7 +472,10 @@ impl AdminClient {
 
         tracing::info!("writing js/client.js to assets...");
         client
-            .put(format!("{domain}/assets_write/{}/js/client.js", app_domain))
+            .put(format!(
+                "{domain}/assets_write/{}/js/client.js",
+                strip_http(app_domain)
+            ))
             .body(compress_zstd(&js_client_js[..])?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -470,7 +492,7 @@ impl AdminClient {
         client
             .put(format!(
                 "{domain}/assets_write/{}/wasm/client.js",
-                app_domain
+                strip_http(app_domain)
             ))
             .body(compress_zstd(&client_js[..])?)
             .header("Content-Encoding", "zstd")
@@ -488,7 +510,7 @@ impl AdminClient {
         client
             .put(format!(
                 "{domain}/assets_write/{}/wasm/client_bg.wasm",
-                app_domain
+                strip_http(app_domain)
             ))
             .body(compress_zstd(&client_wasm[..])?)
             .header("Content-Encoding", "zstd")
@@ -544,7 +566,7 @@ impl AdminClient {
                     let bin_path = Path::new(proj_path)
                         .join(".ordinary/gen/server")
                         .join(&template.name)
-                        .join("target/wasm32-wasip1/release/template_opt.wasm");
+                        .join("target/wasm32-wasip1/release/template.wasm");
 
                     let template_bytes = std::fs::read(bin_path)?;
 
@@ -614,7 +636,7 @@ impl AdminClient {
                 let bin_path = Path::new(proj_path)
                     .join(".ordinary/gen/server")
                     .join(&template.name)
-                    .join("target/wasm32-wasip1/release/template_opt.wasm");
+                    .join("target/wasm32-wasip1/release/template.wasm");
 
                 let template_bytes = std::fs::read(bin_path)?;
 
@@ -685,7 +707,7 @@ impl AdminClient {
                 if action.name == action_name {
                     let bin_path = Path::new(proj_path)
                         .join(&action.dir_path)
-                        .join("target/wasm32-wasip1/release/action_opt.wasm");
+                        .join("target/wasm32-wasip1/release/action.wasm");
 
                     tracing::info!("{:?}, {}", bin_path, bin_path.exists());
 
@@ -758,7 +780,7 @@ impl AdminClient {
             for action in actions {
                 let bin_path = Path::new(proj_path)
                     .join(&action.dir_path)
-                    .join("target/wasm32-wasip1/release/action_opt.wasm");
+                    .join("target/wasm32-wasip1/release/action.wasm");
 
                 let action_bytes = std::fs::read(bin_path)?;
 

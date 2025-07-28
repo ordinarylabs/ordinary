@@ -161,23 +161,14 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 );
             } else {
                 let action_path = "target/wasm32-wasip1/release/action.wasm";
-                let action_opt_path = "target/wasm32-wasip1/release/action_opt.wasm";
-
-                wasm_opt::OptimizationOptions::new_optimize_for_size_aggressively()
-                    .all_features()
-                    .add_pass(wasm_opt::Pass::MemoryPacking)
-                    .optimize_level(wasm_opt::OptimizeLevel::Level4)
-                    .run(action_path, action_opt_path)?;
 
                 let action_bytes = std::fs::read(action_path)?;
-                let action_opt_bytes = std::fs::read(action_opt_path)?;
 
                 tracing::info!(
-                    "action '{}', lang: {:?}, bin size: {}, optimized bin size: {}",
+                    "action '{}', lang: {:?}, bin size: {}",
                     action_config.name,
                     action_config.lang,
                     bytesize::ByteSize(action_bytes.len() as u64),
-                    bytesize::ByteSize(action_opt_bytes.len() as u64)
                 );
             }
 
@@ -336,35 +327,25 @@ extensions = ["js", "json"]
                     );
                 } else {
                     let template_wasm_path = "target/wasm32-wasip1/release/template.wasm";
-                    let template_wasm_opt_path = "target/wasm32-wasip1/release/template_opt.wasm";
-
-                    wasm_opt::OptimizationOptions::new_optimize_for_size_aggressively()
-                        .all_features()
-                        .add_pass(wasm_opt::Pass::MemoryPacking)
-                        .optimize_level(wasm_opt::OptimizeLevel::Level4)
-                        .run(template_wasm_path, template_wasm_opt_path)?;
 
                     let template_bytes = std::fs::read(template_wasm_path)?;
-                    let template_opt_bytes = std::fs::read(template_wasm_opt_path)?;
 
                     if template_config.minify == Some(true) {
                         tracing::info!(
-                            "template '{}', mime: {}, source size: {}, minified: {}, bin size: {}, optimized bin size: {}",
+                            "template '{}', mime: {}, source size: {}, minified: {}, bin size: {}",
                             template_config.name,
                             template_config.mime,
                             bytesize::ByteSize(template_string.len() as u64),
                             bytesize::ByteSize(template_final.len() as u64),
                             bytesize::ByteSize(template_bytes.len() as u64),
-                            bytesize::ByteSize(template_opt_bytes.len() as u64),
                         );
                     } else {
                         tracing::info!(
-                            "template '{}', mime: {}, source size: {}, bin size: {}, optimized bin size: {}",
+                            "template '{}', mime: {}, source size: {}, bin size: {}",
                             template_config.name,
                             template_config.mime,
                             bytesize::ByteSize(template_final.len() as u64),
                             bytesize::ByteSize(template_bytes.len() as u64),
-                            bytesize::ByteSize(template_opt_bytes.len() as u64),
                         );
                     }
                 }
@@ -461,3 +442,34 @@ extensions = ["js", "json"]
 
     Ok(())
 }
+
+// fn minify_js() {
+//     let cm = Arc::<SourceMap>::default();
+
+//     let c = swc::Compiler::new(cm.clone());
+//     let output = GLOBALS
+//         .set(&Default::default(), || {
+//             try_with_handler(cm.clone(), Default::default(), |handler| {
+//                 let fm = cm
+//                     .load_file(Path::new("examples/transform-input.js"))
+//                     .expect("failed to load file");
+
+//                 c.minify(
+//                     fm,
+//                     handler,
+//                     &JsMinifyOptions {
+//                         compress: BoolOrDataConfig::from_bool(true),
+//                         mangle: BoolOrDataConfig::from_bool(true),
+//                         ..Default::default()
+//                     },
+//                     // Mangle name cache example. You may not need this.
+//                     JsMinifyExtras::default()
+//                         .with_mangle_name_cache(Some(Arc::new(SimpleMangleCache::default()))),
+//                 )
+//                 .context("failed to minify")
+//             })
+//         })
+//         .unwrap();
+
+//     println!("{}", output.code);
+// }
