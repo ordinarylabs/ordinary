@@ -49,7 +49,7 @@
 
                     try {
                         await login(username, password, mfa_code, '{{ globals.site_name }}');
-                        // location.replace('/');
+                        location.replace('/');
                     } catch (err) {
                         console.error(err);
                     }

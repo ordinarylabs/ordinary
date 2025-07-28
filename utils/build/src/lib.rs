@@ -14,7 +14,10 @@ use clap::Parser;
 mod generate;
 
 use configinator::{ActionLang, AppConfig};
-use minify_html::{Cfg, minify};
+use swc_common::{FileName, FilePathMapping, SourceMap};
+use swc_html_codegen::{Emit, writer::basic::BasicHtmlWriter};
+use swc_html_minifier::{minify_document, option::MinifyOptions};
+use swc_html_parser::parse_file_as_document;
 
 use crate::generate::action::generate_action_bindings;
 
@@ -180,29 +183,55 @@ pub fn build(path: &str) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(template_path) = &template_config.path {
                 let path = project_dir.join(template_path);
 
-                let template_bytes = std::fs::read(&path)?;
+                let template_string = std::fs::read_to_string(&path)?;
 
                 let template_final = if template_config.minify == Some(true) {
                     if template_config.mime == "text/html"
                         || template_config.mime == "text/html; charset=utf-8"
                     {
-                        let mut cfg = Cfg::new();
+                        swc_common::GLOBALS.set(&swc_common::Globals::new(), || {
+                            let cm = SourceMap::new(FilePathMapping::empty());
+                            let fm =
+                                cm.new_source_file(FileName::Anon.into(), template_string.clone());
 
-                        cfg.keep_closing_tags = true;
-                        cfg.keep_html_and_head_opening_tags = true;
-                        cfg.allow_noncompliant_unquoted_attribute_values = false;
-                        cfg.keep_input_type_text_attr = true;
+                            let mut errors = Vec::new();
 
-                        cfg.minify_js = true;
-                        cfg.minify_css = true;
+                            let mut document =
+                                parse_file_as_document(&fm, Default::default(), &mut errors)
+                                    .unwrap();
 
-                        minify(&template_bytes, &cfg)
+                            minify_document(
+                                &mut document,
+                                &MinifyOptions {
+                                    // todo: may be too aggressive for minification
+                                    collapse_whitespaces:
+                                        swc_html_minifier::option::CollapseWhitespaces::All,
+                                    ..Default::default()
+                                },
+                            );
+
+                            let mut html_string = String::new();
+
+                            let wr =
+                                BasicHtmlWriter::new(&mut html_string, None, Default::default());
+                            let mut generator = swc_html_codegen::CodeGenerator::new(
+                                wr,
+                                swc_html_codegen::CodegenConfig {
+                                    minify: true,
+                                    ..Default::default()
+                                },
+                            );
+
+                            generator.emit(&document).unwrap();
+
+                            html_string.as_bytes().to_vec()
+                        })
                     } else {
                         // todo: support minification for additional MIME types
-                        template_bytes
+                        template_string.as_bytes().to_vec()
                     }
                 } else {
-                    template_bytes
+                    template_string.as_bytes().to_vec()
                 };
 
                 let file_name = match path.extension() {
@@ -301,13 +330,24 @@ extensions = ["js", "json"]
                     let template_bytes =
                         std::fs::read("target/wasm32-wasip1/release/template.wasm")?;
 
-                    tracing::info!(
-                        "template '{}', mime: {}, source size: {}, bin size: {}",
-                        template_config.name,
-                        template_config.mime,
-                        bytesize::ByteSize(template_final.len() as u64),
-                        bytesize::ByteSize(template_bytes.len() as u64),
-                    );
+                    if template_config.minify == Some(true) {
+                        tracing::info!(
+                            "template '{}', mime: {}, source size: {}, minified: {}, bin size: {}",
+                            template_config.name,
+                            template_config.mime,
+                            bytesize::ByteSize(template_string.len() as u64),
+                            bytesize::ByteSize(template_final.len() as u64),
+                            bytesize::ByteSize(template_bytes.len() as u64),
+                        );
+                    } else {
+                        tracing::info!(
+                            "template '{}', mime: {}, source size: {}, bin size: {}",
+                            template_config.name,
+                            template_config.mime,
+                            bytesize::ByteSize(template_final.len() as u64),
+                            bytesize::ByteSize(template_bytes.len() as u64),
+                        );
+                    }
                 }
             }
 
