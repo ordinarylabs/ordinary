@@ -10,6 +10,7 @@ use std::{
 use clap::Parser;
 
 mod generate;
+mod js;
 
 use configinator::{ActionLang, AppConfig};
 use swc_common::{FileName, FilePathMapping, SourceMap};
@@ -424,52 +425,21 @@ extensions = ["js", "json"]
     create_dir_all("./.ordinary/gen/client/js")?;
 
     let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
-    core_js_file.write_all(CORE_JS.as_bytes())?;
+    core_js_file.write_all(js::minify(CORE_JS)?.as_bytes())?;
 
     let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
 
-    if !client_js.contains(&APPEND_WASM_JS) {
+    if !client_js.contains(&js::minify(&APPEND_WASM_JS)?) {
         let final_js = format!("{}\n{}", client_js, APPEND_WASM_JS);
 
         let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
-        client_js_file.write_all(final_js.as_bytes())?;
+        client_js_file.write_all(js::minify(&final_js)?.as_bytes())?;
     }
 
     let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
-    js_only_client.write_all(JS_ONLY_JS.as_bytes())?;
+    js_only_client.write_all(js::minify(JS_ONLY_JS)?.as_bytes())?;
 
     set_current_dir(start_dir)?;
 
     Ok(())
 }
-
-// fn minify_js() {
-//     let cm = Arc::<SourceMap>::default();
-
-//     let c = swc::Compiler::new(cm.clone());
-//     let output = GLOBALS
-//         .set(&Default::default(), || {
-//             try_with_handler(cm.clone(), Default::default(), |handler| {
-//                 let fm = cm
-//                     .load_file(Path::new("examples/transform-input.js"))
-//                     .expect("failed to load file");
-
-//                 c.minify(
-//                     fm,
-//                     handler,
-//                     &JsMinifyOptions {
-//                         compress: BoolOrDataConfig::from_bool(true),
-//                         mangle: BoolOrDataConfig::from_bool(true),
-//                         ..Default::default()
-//                     },
-//                     // Mangle name cache example. You may not need this.
-//                     JsMinifyExtras::default()
-//                         .with_mangle_name_cache(Some(Arc::new(SimpleMangleCache::default()))),
-//                 )
-//                 .context("failed to minify")
-//             })
-//         })
-//         .unwrap();
-
-//     println!("{}", output.code);
-// }
