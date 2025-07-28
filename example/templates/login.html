@@ -17,26 +17,45 @@
 
     <link rel="stylesheet" href="/assets/themes/ordinary.css">
 
+    <!-- todo: only include in dev builds -->
+    <script async src="https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.4.7"></script>
+
     <script type="module" defer>
-        import init, { login } from '/assets/wasm/client.js';
-        await init();
+        import { getFlag } from '/assets/js/core.js';
+        const flavor = await getFlag('flavor');
 
-        const loginForm = document.getElementById('login-form');
+        if (flavor != 'noscript') {
+            const loginForm = document.getElementById('login-form');
 
-        loginForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
+            loginForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
 
-            const username = loginForm.elements['login-username'].value;
-            const password = loginForm.elements['login-password'].value;
-            const mfa_code = loginForm.elements['login-mfa-code'].value;
+                const username = loginForm.elements['login-username'].value;
+                const password = loginForm.elements['login-password'].value;
+                const mfa_code = loginForm.elements['login-mfa-code'].value;
 
-            try {
-                await login(username, password, mfa_code, '{{ globals.site_name }}');
-                location.replace('/');
-            } catch (err) {
-                console.error(err);
-            }
-        });
+                if (flavor == 'wasm') {
+                    const { default: init, login } = await import('/assets/wasm/client.js');
+                    await init();
+
+                    try {
+                        await login(username, password, mfa_code, '{{ globals.site_name }}');
+                        location.replace('/');
+                    } catch (err) {
+                        console.error(err);
+                    }
+                } else if (flavor == 'js') {
+                    const { login } = await import('/assets/js/client.js');
+
+                    try {
+                        await login(username, password, mfa_code, '{{ globals.site_name }}');
+                        // location.replace('/');
+                    } catch (err) {
+                        console.error(err);
+                    }
+                }
+            });
+        }
     </script>
 </head>
 

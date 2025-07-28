@@ -17,48 +17,81 @@
 
     <link rel="stylesheet" href="/assets/themes/ordinary.css">
 
+    <!-- todo: only include in dev builds -->
+    <script async src="https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.4.7"></script>
+
     <script type="module" defer>
-        // todo: use the flavor flag
+        import { getFlag } from '/assets/js/core.js';
+        const flavor = await getFlag('flavor');
 
-        import init, { register, login } from '/assets/wasm/client.js';
-        await init();
+        if (flavor != 'noscript') {
+            const mfaConfirm = document.getElementById('mfa-confirm');
 
-        const mfaConfirm = document.getElementById('mfa-confirm');
+            const registerForm = document.getElementById('register-form');
+            const qrCodeElement = document.getElementById('confirm-qr-code');
+            const mfaConfirmForm = document.getElementById('mfa-confirm-form');
 
-        const registerForm = document.getElementById('register-form');
-        const qrCodeElement = document.getElementById('confirm-qr-code');
-        const mfaConfirmForm = document.getElementById('mfa-confirm-form');
+            registerForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
 
-        registerForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
+                const username = registerForm.elements['register-username'].value;
+                const password = registerForm.elements['register-password'].value;
 
-            const username = registerForm.elements['register-username'].value;
-            const password = registerForm.elements['register-password'].value;
+                if (flavor == 'wasm') {
+                    const { default: init, register } = await import('/assets/wasm/client.js');
+                    await init();
 
-            try {
-                qrCodeElement.innerHTML = await register(username, password, '{{ globals.site_name }}');
+                    try {
+                        qrCodeElement.innerHTML = await register(username, password, '{{ globals.site_name }}');
 
-                registerForm.classList.add('hidden');
-                mfaConfirm.classList.remove('hidden');
-            } catch (err) {
-                console.error(err);
-            }
-        });
+                        registerForm.classList.add('hidden');
+                        mfaConfirm.classList.remove('hidden');
+                    } catch (err) {
+                        console.error(err);
+                    }
+                } else if (flavor == 'js') {
+                    const { register } = await import('/assets/js/client.js');
 
-        mfaConfirmForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
+                    try {
+                        qrCodeElement.innerHTML = await register(username, password, '{{ globals.site_name }}');
 
-            const username = registerForm.elements['register-username'].value;
-            const password = registerForm.elements['register-password'].value;
-            const mfa_code = mfaConfirmForm.elements['register-mfa-code'].value;
+                        registerForm.classList.add('hidden');
+                        mfaConfirm.classList.remove('hidden');
+                    } catch (err) {
+                        console.error(err);
+                    }
+                }
+            });
 
-            try {
-                await login(username, password, mfa_code, '{{ globals.site_name }}');
-                location.replace('/');
-            } catch (err) {
-                console.error(err);
-            }
-        });
+            mfaConfirmForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+
+                const username = registerForm.elements['register-username'].value;
+                const password = registerForm.elements['register-password'].value;
+                const mfa_code = mfaConfirmForm.elements['register-mfa-code'].value;
+
+                if (flavor == 'wasm') {
+                    const { default: init, login } = await import('/assets/wasm/client.js');
+                    await init();
+
+                    try {
+                        await login(username, password, mfa_code, '{{ globals.site_name }}');
+                        location.replace('/');
+                    } catch (err) {
+                        console.error(err);
+                    }
+                } else if (flavor == 'js') {
+                    const { login } = await import('/assets/js/client.js');
+
+                    try {
+                        await login(username, password, mfa_code, '{{ globals.site_name }}');
+                        location.replace('/');
+                    } catch (err) {
+                        console.error(err);
+                    }
+                }
+            });
+        }
     </script>
 
     <style>

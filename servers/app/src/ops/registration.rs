@@ -185,7 +185,9 @@ pub async fn hash_only(
     body: Bytes,
 ) -> impl IntoResponse {
     if let Some(username_len) = body.get(0) {
-        if body.len() < (*username_len as usize) + 32 {
+        let username_len = *username_len as usize;
+
+        if body.len() < username_len + 1 + 32 {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 [("content-type", "text/plain")],
@@ -193,8 +195,8 @@ pub async fn hash_only(
             );
         }
 
-        let username_bytes = &body[1..*username_len as usize];
-        let password = &body[*username_len as usize..];
+        let username_bytes = &body[1..username_len + 1];
+        let password = &body[username_len + 1..];
 
         match AuthClient::registration_start_req(username_bytes, password) {
             Ok((client_state, req)) => match state.auth.registration_start(req) {

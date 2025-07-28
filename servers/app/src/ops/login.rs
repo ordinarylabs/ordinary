@@ -149,13 +149,15 @@ pub async fn hash_only(
     body: Bytes,
 ) -> impl IntoResponse {
     if let Some(username_len) = body.get(0) {
-        if body.len() < (*username_len as usize) + 6 + 32 {
+        let username_len = *username_len as usize;
+
+        if body.len() < username_len + 1 + 6 + 32 {
             return (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new());
         }
 
-        let username = &body[1..*username_len as usize];
-        let mfa_code = &body[*username_len as usize..*username_len as usize + 6];
-        let password = &body[*username_len as usize + 6..];
+        let username = &body[1..username_len + 1];
+        let mfa_code = &body[username_len + 1..username_len + 1 + 6];
+        let password = &body[username_len + 6 + 1..];
 
         if let Ok(mfa_code) = std::str::from_utf8(mfa_code) {
             match AuthClient::login_start_req(username, password) {
