@@ -1,8 +1,6 @@
 use std::{
-    fs::{DirEntry, File, read_to_string},
-    io::Write,
+    fs::{DirEntry, read_to_string},
     path::Path,
-    process::Command,
     sync::Arc,
 };
 

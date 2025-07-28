@@ -14,10 +14,21 @@ use serde::Deserialize;
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use sha2::{Digest, Sha256};
 
-fn refresh_token_cookie(jar: CookieJar, token: &Bytes, auth_config: &AuthConfig) -> CookieJar {
+fn refresh_token_cookie(
+    jar: CookieJar,
+    token: &Bytes,
+    auth_config: &AuthConfig,
+    secure: bool,
+) -> CookieJar {
+    let name = if secure {
+        "__Secure-ORDINARY-REFRESH-TOKEN"
+    } else {
+        "ORDINARY-REFRESH-TOKEN"
+    };
+
     jar.add(
-        Cookie::build(("__Secure-ORDINARY-REFRESH-TOKEN", b64.encode(token)))
-            .secure(true)
+        Cookie::build((name, b64.encode(token)))
+            .secure(secure)
             .http_only(true)
             .path("/access")
             .same_site(SameSite::Strict)
@@ -45,7 +56,12 @@ pub async fn finish(
     match state.auth.login_finish(body) {
         Ok(token) => (
             StatusCode::OK,
-            Some(refresh_token_cookie(jar, &token, &state.auth.config)),
+            Some(refresh_token_cookie(
+                jar,
+                &token,
+                &state.auth.config,
+                state.secure,
+            )),
             token,
         ),
         Err(e) => {
@@ -104,7 +120,7 @@ pub async fn form(
                     Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
                         Ok(token) => {
                             return Ok((
-                                refresh_token_cookie(jar, &token, &state.auth.config),
+                                refresh_token_cookie(jar, &token, &state.auth.config, state.secure),
                                 Redirect::to("/access"),
                             ));
                         }
@@ -152,7 +168,12 @@ pub async fn hash_only(
                                 Ok(token) => {
                                     return (
                                         StatusCode::OK,
-                                        refresh_token_cookie(jar, &token, &state.auth.config),
+                                        refresh_token_cookie(
+                                            jar,
+                                            &token,
+                                            &state.auth.config,
+                                            state.secure,
+                                        ),
                                         token,
                                     );
                                 }

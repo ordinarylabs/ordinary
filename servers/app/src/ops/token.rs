@@ -12,11 +12,23 @@ use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use configinator::AuthConfig;
 
 // todo: should be a way to configure whether cookies are used at all
-fn access_token_cookie(jar: CookieJar, token: &Bytes, auth_config: &AuthConfig) -> CookieJar {
+fn access_token_cookie(
+    jar: CookieJar,
+    token: &Bytes,
+    auth_config: &AuthConfig,
+    secure: bool,
+) -> CookieJar {
+    let name = if secure {
+        "__Host-ORDINARY-ACCESS-TOKEN"
+    } else {
+        "ORDINARY-ACCESS-TOKEN"
+    };
+
     jar.add(
-        Cookie::build(("__Secure-ORDINARY-ACCESS-TOKEN", b64.encode(token)))
-            .secure(true)
+        Cookie::build((name, b64.encode(token)))
+            .secure(secure)
             .http_only(true)
+            .path("/")
             .same_site(SameSite::Strict)
             .max_age(Duration::seconds(auth_config.access_token.lifetime as i64)),
     )
@@ -31,7 +43,12 @@ pub async fn access_get(
     match state.auth.access_get(body) {
         Ok(token) => (
             StatusCode::OK,
-            Some(access_token_cookie(jar, &token, &state.auth.config)),
+            Some(access_token_cookie(
+                jar,
+                &token,
+                &state.auth.config,
+                state.secure,
+            )),
             token,
         ),
         Err(e) => {
@@ -53,7 +70,7 @@ pub async fn access(
                 .access_get(Bytes::copy_from_slice(&refresh_token[..]))
             {
                 return Ok((
-                    access_token_cookie(jar, &access_token, &state.auth.config),
+                    access_token_cookie(jar, &access_token, &state.auth.config, state.secure),
                     Redirect::to("/"),
                 ));
             }

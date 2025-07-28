@@ -75,9 +75,10 @@ struct Asset(String, Vec<u8>);
 
 pub struct App {
     pub config: Arc<AppConfig>,
-    state: Arc<AppState>,
+    state: AppState,
 }
 
+#[derive(Clone)]
 struct AppState {
     reflection: String,
     config: Arc<AppConfig>,
@@ -92,6 +93,8 @@ struct AppState {
 
     error_template_idx: Option<u8>,
     mfa_totp_template_idx: Option<u8>,
+
+    secure: bool,
 }
 
 impl App {
@@ -252,7 +255,7 @@ impl App {
 
         Ok(App {
             config: config.clone(),
-            state: Arc::new(AppState {
+            state: AppState {
                 config,
                 reflection,
                 auth,
@@ -264,7 +267,8 @@ impl App {
                 actions: Arc::new(actions),
                 error_template_idx,
                 mfa_totp_template_idx,
-            }),
+                secure: true,
+            },
         })
     }
 
@@ -476,8 +480,15 @@ impl App {
                 )
             });
 
+        let mut state = self.state.clone();
+
+        state.secure = match mode {
+            SecurityMode::Insecure => false,
+            SecurityMode::Secure(_, _) => true,
+        };
+
         let service = router
-            .with_state(self.state.clone())
+            .with_state(Arc::new(state))
             .layer(
                 ServiceBuilder::new()
                     .layer(RequestDecompressionLayer::new())
