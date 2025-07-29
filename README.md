@@ -51,7 +51,7 @@ docker build -t ordinaryd .
 Run
 
 ```sh
-docker run -p 8080:433 -v ./example:/ordinaryd/project:ro ordinaryd
+docker run -p 8080:80 -v ./example:/ordinaryd/project:ro ordinaryd
 ```
 
 ## Structure
