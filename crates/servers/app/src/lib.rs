@@ -95,6 +95,7 @@ struct AppState {
     mfa_totp_template_idx: Option<u8>,
 
     secure: bool,
+    secure_cookies: bool,
 }
 
 impl App {
@@ -268,6 +269,7 @@ impl App {
                 error_template_idx,
                 mfa_totp_template_idx,
                 secure: true,
+                secure_cookies: true,
             },
         })
     }
@@ -334,6 +336,7 @@ impl App {
         &self,
         listener: TcpListener,
         mode: SecurityMode<P>,
+        secure_cookies: bool,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -489,6 +492,8 @@ impl App {
             SecurityMode::Insecure => false,
             SecurityMode::Secure(_, _) => true,
         };
+
+        state.secure_cookies = secure_cookies;
 
         let service = router
             .with_state(Arc::new(state))

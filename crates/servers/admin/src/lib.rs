@@ -117,7 +117,11 @@ impl Admin {
         })
     }
 
-    pub async fn start<P>(&self, mode: SecurityMode<P>) -> Result<(), Box<dyn std::error::Error>>
+    pub async fn start<P>(
+        &self,
+        mode: SecurityMode<P>,
+        secure_cookies: bool,
+    ) -> Result<(), Box<dyn std::error::Error>>
     where
         P: AsRef<Path>,
     {
@@ -127,6 +131,7 @@ impl Admin {
             } else {
                 true
             },
+            secure_cookies,
             auth: self.auth.clone(),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),

@@ -106,6 +106,7 @@ fn rustls_server_config(
 
 pub struct ServerState {
     pub secure: bool,
+    pub secure_cookies: bool,
     pub auth: Arc<Auth>,
     pub apps: Arc<Mutex<BTreeMap<String, (u16, Arc<App>, tokio::sync::broadcast::Sender<()>)>>>,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,

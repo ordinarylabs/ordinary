@@ -137,6 +137,7 @@ pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::e
                 cert_dir_path.join("crt.pem"),
             )
         },
+        !insecure,
     )
     .await?;
 

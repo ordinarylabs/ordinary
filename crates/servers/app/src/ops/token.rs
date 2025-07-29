@@ -49,11 +49,7 @@ pub async fn access_get(
                     jar,
                     &token,
                     &state.auth.config,
-                    // todo: cookie "secure" should be distinct from TLS "secure"
-                    // ?? there are situations where the cooke should be secure
-                    // ?? despite not terminating TLS at the port this service exposes
-                    // ?? (e.g when running behind a reverse proxy or CDN that handles TLS)
-                    state.secure,
+                    state.secure_cookies,
                 ))
             } else {
                 None
@@ -80,7 +76,12 @@ pub async fn access(
                 .access_get(Bytes::copy_from_slice(&refresh_token[..]))
             {
                 return Ok((
-                    access_token_cookie(jar, &access_token, &state.auth.config, state.secure),
+                    access_token_cookie(
+                        jar,
+                        &access_token,
+                        &state.auth.config,
+                        state.secure_cookies,
+                    ),
                     Redirect::to("/"),
                 ));
             }

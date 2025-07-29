@@ -60,7 +60,7 @@ pub async fn finish(
                     jar,
                     &token,
                     &state.auth.config,
-                    state.secure,
+                    state.secure_cookies,
                 ))
             } else {
                 None
@@ -124,7 +124,12 @@ pub async fn form(
                     Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
                         Ok(token) => {
                             return Ok((
-                                refresh_token_cookie(jar, &token, &state.auth.config, state.secure),
+                                refresh_token_cookie(
+                                    jar,
+                                    &token,
+                                    &state.auth.config,
+                                    state.secure_cookies,
+                                ),
                                 Redirect::to("/access"),
                             ));
                         }
@@ -177,7 +182,7 @@ pub async fn hash_only(
                                             jar,
                                             &token,
                                             &state.auth.config,
-                                            state.secure,
+                                            state.secure_cookies,
                                         ))
                                     } else {
                                         None

@@ -67,7 +67,12 @@ pub enum Commands {
         environment: String,
 
         /// whether to start with HTTPS or HTTP
+        #[arg(long, default_value_t = true)]
         secure: bool,
+
+        /// whether cookies should be served as secure
+        #[arg(long, default_value_t = true)]
+        secure_cookies: bool,
     },
 
     /// log in as a user in the deployment environment
@@ -302,6 +307,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Start {
             environment,
             secure,
+            secure_cookies,
         } => {
             let admin = Admin::new(environment)?;
 
@@ -313,14 +319,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
 
                 admin
-                    .start(godfather::SecurityMode::Secure(
-                        cert_dir_path.join("key.pem"),
-                        cert_dir_path.join("crt.pem"),
-                    ))
+                    .start(
+                        godfather::SecurityMode::Secure(
+                            cert_dir_path.join("key.pem"),
+                            cert_dir_path.join("crt.pem"),
+                        ),
+                        *secure_cookies,
+                    )
                     .await?;
             } else {
                 admin
-                    .start::<&str>(godfather::SecurityMode::Insecure)
+                    .start::<&str>(godfather::SecurityMode::Insecure, *secure_cookies)
                     .await?;
             }
         }

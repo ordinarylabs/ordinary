@@ -49,7 +49,10 @@ fn main() {
         if let Ok(admin) = Admin::new("studio") {
             if let Ok(rt) = TokioRuntime::new() {
                 rt.block_on(async move {
-                    if let Err(err) = admin.start::<&str>(godfather::SecurityMode::Insecure).await {
+                    if let Err(err) = admin
+                        .start::<&str>(godfather::SecurityMode::Insecure, false)
+                        .await
+                    {
                         tracing::error!("{err}");
                     }
                 });

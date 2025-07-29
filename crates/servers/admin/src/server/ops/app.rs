@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 fn start_app(
     secure: bool,
+    secure_cookies: bool,
     config: AppConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
@@ -59,6 +60,7 @@ fn start_app(
                                 v = app_clone.start(
                                     listener,
                                     mode,
+                                    secure_cookies,
                                 ) => v,
                                 _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                             }
@@ -164,7 +166,7 @@ pub async fn deploy(
     }
 
 
-    match start_app(state.secure, config, auth_clone, storage_clone) {
+    match start_app(state.secure, state.secure_cookies, config, auth_clone, storage_clone) {
         Ok((port, app, kill_tx)) => {
             apps.insert(domain, (port, app, kill_tx));
 
@@ -193,7 +195,7 @@ pub async fn patch(
     let dbs = state.dbs.lock();
 
     if let Some((_env, auth, storage)) = dbs.get(&domain) {
-        match start_app(state.secure, config, auth.clone(), storage.clone()) {
+        match start_app(state.secure, state.secure_cookies, config, auth.clone(), storage.clone()) {
             Ok((port, app, kill_tx)) => {
                 apps.insert(domain, (port, app, kill_tx));
 

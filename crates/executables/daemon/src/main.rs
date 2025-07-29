@@ -58,6 +58,10 @@ pub struct Cli {
     #[arg(long, default_value_t = false)]
     insecure: bool,
 
+    /// run with insecure cookies
+    #[arg(long, default_value_t = false)]
+    insecure_cookies: bool,
+
     /// specify the data directory
     #[arg(long)]
     port: Option<u16>,
@@ -252,6 +256,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     cert_dir_path.join("crt.pem"),
                 )
             },
+            !cli.insecure_cookies,
         )
         .await?;
     } else {
@@ -307,14 +312,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
 
         admin
-            .start(if cli.insecure {
-                godfather::SecurityMode::Secure(
-                    cert_dir_path.join("key.pem"),
-                    cert_dir_path.join("crt.pem"),
-                )
-            } else {
-                godfather::SecurityMode::Insecure
-            })
+            .start(
+                if cli.insecure {
+                    godfather::SecurityMode::Secure(
+                        cert_dir_path.join("key.pem"),
+                        cert_dir_path.join("crt.pem"),
+                    )
+                } else {
+                    godfather::SecurityMode::Insecure
+                },
+                !cli.insecure_cookies,
+            )
             .await?;
     }
 
