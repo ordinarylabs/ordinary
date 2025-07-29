@@ -25,7 +25,7 @@ qrcodegen.workspace = true
 
 godfather = { path = "../../servers/deploy", default-features = false, features = [
     "server",
-] }
+], version = "0.5.1" }
 
 skyhook.workspace = true
 configinator.workspace = true
