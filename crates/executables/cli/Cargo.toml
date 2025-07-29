@@ -9,7 +9,7 @@ homepage.workspace = true
 
 description = "CLI tool for the Ordinary ecosystem."
 license = "AGPL-3.0-only"
-readme = "../../README.md"
+readme = "../../../README.md"
 keywords = ["framework"]
 categories = ["command-line-utilities", "web-programming", "wasm"]
 
