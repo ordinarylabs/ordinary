@@ -1,8 +1,8 @@
+use rcgen::{CertifiedKey, generate_simple_self_signed};
 use std::error::Error;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
-use std::process::Command;
 
 // ?? will need to have real cert management likely using https://crates.io/crates/instant-acme
 
@@ -14,60 +14,30 @@ pub fn generate_self_signed_localhost_certs(
     let key_path = cert_dir_path.as_ref().join("key.pem");
 
     if cert_path.exists() && key_path.exists() {
-        tracing::debug!("localhost open ssl certs already generated!");
+        tracing::debug!("localhost cert already generated!");
         return Ok(());
     }
 
     std::fs::create_dir_all(&cert_dir_path)?;
-    let curr_dir = std::env::current_dir()?;
-    std::env::set_current_dir(&cert_dir_path)?;
 
-    let mut config_file = File::create("config")?;
+    let subject_alt_names = vec!["localhost".to_string()];
 
-    config_file.write_all(
-        b"[dn]
-    CN=localhost
-    [req]
-    distinguished_name = dn
-    [EXT]
-    subjectAltName=DNS:localhost
-    keyUsage=digitalSignature
-    extendedKeyUsage=serverAuth",
-    )?;
+    let CertifiedKey { cert, signing_key } = match generate_simple_self_signed(subject_alt_names) {
+        Ok(ck) => {
+            tracing::info!("successfully generated localhost cert!");
+            ck
+        }
+        Err(err) => {
+            tracing::error!("failed to create localhost cert.");
+            return Err(err.into());
+        }
+    };
 
-    tracing::debug!("running openssl...");
+    let mut cert_file = File::create(cert_path)?;
+    let mut key_file = File::create(key_path)?;
 
-    let output = Command::new("openssl")
-        .args([
-            "req",
-            "-x509",
-            "-out",
-            "crt.pem",
-            "-keyout",
-            "key.pem",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-sha256",
-            "-subj",
-            "/CN=localhost",
-            "-extensions",
-            "EXT",
-            "-config",
-            "./config",
-        ])
-        .output()?;
-
-    if !output.status.success() {
-        tracing::error!(
-            "failed to generate openssl certs for preview on localhost: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    } else {
-        tracing::info!("localhost open ssl certs successfully generated!")
-    }
-
-    std::env::set_current_dir(curr_dir)?;
+    cert_file.write_all(cert.pem().as_bytes())?;
+    key_file.write_all(signing_key.serialize_pem().as_bytes())?;
 
     Ok(())
 }

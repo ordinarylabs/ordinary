@@ -33,4 +33,4 @@ USER ordinaryd:ordinaryd
 
 EXPOSE 433
 
-CMD ["./ordinaryd", "--project-dir", "project", "--port", "443"]
+CMD ["./ordinaryd", "--project-dir", "project", "--port", "80", "--insecure"]
