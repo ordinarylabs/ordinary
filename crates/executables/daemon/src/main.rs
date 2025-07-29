@@ -39,8 +39,8 @@ pub struct Cli {
     password: String,
 
     /// MFA code captured by admin on init
-    #[arg(long, default_value_t = String::from("root"))]
-    mfa_code: String,
+    #[arg(long)]
+    mfa_code: Option<String>,
 
     /// store the MFA key instead of copying a QR code
     #[arg(long, default_value_t = true)]

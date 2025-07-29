@@ -27,6 +27,8 @@ godfather = { path = "../../servers/deploy", default-features = false, features 
     "server",
 ], version = "0.5.1" }
 
+openssl = { version = "0.10.73", features = ["vendored"] }
+
 skyhook.workspace = true
 configinator.workspace = true
 stewball.workspace = true

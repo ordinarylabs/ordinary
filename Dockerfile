@@ -1,4 +1,4 @@
-FROM rust:latest AS builder
+FROM rust:1.88-bookworm AS builder
 
 ENV USER=ordinaryd
 ENV UID=10001
@@ -19,7 +19,7 @@ COPY ./Cargo.toml ./
 
 RUN cargo build --release -p ordinaryd
 
-FROM debian:bullseye-slim
+FROM debian:bookworm
 
 COPY --from=builder /etc/passwd /etc/passwd
 COPY --from=builder /etc/group /etc/group
