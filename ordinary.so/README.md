@@ -1,4 +1,4 @@
-# Showcase
+# ordinary.so
 
 This is an example to showcase a fully-featured Ordinary application.
 
@@ -11,11 +11,11 @@ cargo install ordinary
 ## Build
 
 ```sh
-ordinary build ./example
+ordinary build ./ordinary.so
 ```
 
 ## Preview
 
 ```sh
-ordinary preview ./example
+ordinary preview ./ordinary.so
 ```
