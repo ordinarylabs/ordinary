@@ -35,6 +35,8 @@ pub fn generate_self_signed_localhost_certs(
     extendedKeyUsage=serverAuth",
     )?;
 
+    tracing::debug!("running openssl...");
+
     let output = Command::new("openssl")
         .args([
             "req",

@@ -225,7 +225,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         }
 
-        let cert_dir_path = Path::new("./.ordinary").join(&config.domain).join("certs");
+        let cert_dir_path = Path::new(&cli.data_dir).join(&config.domain).join("certs");
 
         if !cli.insecure {
             tracing::debug!("getting certs...");
