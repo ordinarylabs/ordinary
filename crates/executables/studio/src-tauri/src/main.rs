@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
-    fs::{create_dir_all, File},
+    fs::{File, create_dir_all},
     io::Write,
 };
 
@@ -38,7 +38,7 @@ fn main() {
                 if create_dir_all("./.ordinary/studio").is_ok() {
                     if let Ok(mut file) = File::create("./.ordinary/studio/mfa_secret") {
                         if let Err(err) = file.write_all(&secret) {
-                            println!("{err}");
+                            tracing::error!("{err}");
                         }
                     }
                 };
@@ -50,7 +50,7 @@ fn main() {
             if let Ok(rt) = TokioRuntime::new() {
                 rt.block_on(async move {
                     if let Err(err) = admin.start::<&str>(godfather::SecurityMode::Insecure).await {
-                        println!("{err}");
+                        tracing::error!("{err}");
                     }
                 });
             }

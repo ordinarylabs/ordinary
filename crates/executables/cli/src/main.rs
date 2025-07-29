@@ -38,6 +38,10 @@ pub enum Commands {
     Preview {
         /// project path
         project: String,
+
+        /// run without HTTPS
+        #[arg(short, long, default_value_t = false)]
+        insecure: bool,
     },
     /// download the static template files
     Download {
@@ -270,7 +274,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             project,
             ignore_cache,
         } => hammertime::build(project, *ignore_cache)?,
-        Commands::Preview { project } => cmd::preview::preview(project).await?,
+        Commands::Preview { project, insecure } => {
+            cmd::preview::preview(project, *insecure).await?
+        }
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 
         // operations for setting up a deployment server

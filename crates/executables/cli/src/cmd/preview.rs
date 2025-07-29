@@ -10,12 +10,12 @@ use skyhook::App;
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
-pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
 
-    let config_str = std::fs::read_to_string(path.join("./ordinary.json"))?;
+    let config_str = std::fs::read_to_string(path.join("ordinary.json"))?;
 
-    let config: AppConfig = serde_json::from_str(&config_str).unwrap();
+    let config: AppConfig = serde_json::from_str(&config_str)?;
 
     let store_path = format!("./.ordinary/{}/store", config.domain);
 
@@ -31,6 +31,7 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
             .unwrap()
     });
 
+    // todo: use real encryption key?
     let encryption_key = [0u8; 32];
 
     let auth = Arc::new(Auth::new(
@@ -120,12 +121,22 @@ pub async fn preview(path: &String) -> Result<(), Box<dyn std::error::Error>> {
 
     let cert_dir_path = Path::new("./.ordinary").join(&config.domain).join("certs");
 
-    certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
+    if !insecure {
+        certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
+    }
 
-    let listener = TcpListener::bind(format!("0.0.0.0:8081")).await.unwrap();
+    let listener = TcpListener::bind(format!("0.0.0.0:{}", config.port.unwrap_or(8080))).await?;
+
     app.start(
         listener,
-        skyhook::SecurityMode::Secure(cert_dir_path.join("key.pem"), cert_dir_path.join("crt.pem")),
+        if insecure {
+            skyhook::SecurityMode::Insecure
+        } else {
+            skyhook::SecurityMode::Secure(
+                cert_dir_path.join("key.pem"),
+                cert_dir_path.join("crt.pem"),
+            )
+        },
     )
     .await?;
 

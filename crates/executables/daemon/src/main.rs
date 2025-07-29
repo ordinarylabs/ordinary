@@ -1,0 +1,322 @@
+use std::fs::{DirEntry, File};
+use std::io::Write;
+use std::path::Path;
+use std::{error::Error, sync::Arc};
+
+use clap::Parser;
+
+use godfather::Admin;
+use skyhook::App;
+use tokio::net::TcpListener;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
+use cbwaw::Auth;
+use configinator::AppConfig;
+use stewball::Storage;
+use stewball::saferlmdb::{self, EnvBuilder};
+
+use qrcodegen::{QrCode, QrCodeEcc};
+
+#[derive(Parser)]
+#[command(version, about, long_about = None)]
+#[command(propagate_version = true)]
+pub struct Cli {
+    /// whether a multi-domain project should be initialized
+    #[arg(long, default_value_t = false)]
+    init: bool,
+
+    /// environment (e.g production, development, staging)
+    #[arg(long, default_value_t = String::from("production"))]
+    environment: String,
+
+    /// user to run the instance under
+    #[arg(long, default_value_t = String::from("root"))]
+    user: String,
+
+    /// instance user password
+    #[arg(long, default_value_t = String::from("password"))]
+    password: String,
+
+    /// MFA code captured by admin on init
+    #[arg(long, default_value_t = String::from("root"))]
+    mfa_code: String,
+
+    /// store the MFA key instead of copying a QR code
+    #[arg(long, default_value_t = true)]
+    mfa_stored: bool,
+
+    /// specify the data directory
+    #[arg(long, default_value_t = String::from("./.ordinary"))]
+    data_dir: String,
+
+    /// for running a standalone project. (project must already be built)
+    #[arg(long)]
+    project_dir: Option<String>,
+
+    /// run without HTTPS
+    #[arg(long, default_value_t = false)]
+    insecure: bool,
+
+    /// specify the data directory
+    #[arg(long)]
+    port: Option<u16>,
+}
+
+pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_dir() {
+                traverse(&path, cb)?;
+            } else {
+                cb(&entry);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                format!(
+                    "ordinaryd=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                )
+                .into()
+            }),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    match rustls::crypto::aws_lc_rs::default_provider().install_default() {
+        Ok(_) => {}
+        Err(_self) => {
+            tracing::error!("failed to install default crypto provider for rustls");
+        }
+    }
+
+    let cli = Cli::parse();
+
+    if let Some(project_dir) = cli.project_dir {
+        // standalone
+        tracing::debug!("installing standalone project...");
+
+        let project_path = Path::new(&project_dir);
+
+        tracing::debug!("reading config...");
+        let config_str = std::fs::read_to_string(&project_path.join("ordinary.json"))?;
+        let config: AppConfig = serde_json::from_str(&config_str)?;
+
+        tracing::debug!("setting up DB environment...");
+        let store_path = Path::new(&cli.data_dir).join(&config.domain).join("store");
+        std::fs::create_dir_all(&store_path)?;
+
+        let env = Arc::new(unsafe {
+            let mut env_builder = EnvBuilder::new().unwrap();
+            env_builder.set_maxreaders(126).unwrap();
+            env_builder.set_mapsize(16384 * 2560).unwrap();
+            env_builder.set_maxdbs(10).unwrap();
+            env_builder
+                .open(
+                    &store_path.to_str().unwrap(),
+                    saferlmdb::open::Flags::empty(),
+                    0o600,
+                )
+                .unwrap()
+        });
+
+        tracing::debug!("setting up auth...");
+        // todo: use real encryption key
+        let encryption_key = [0u8; 32];
+
+        let auth = Arc::new(Auth::new(
+            config.domain.clone(),
+            config.auth.clone(),
+            encryption_key,
+            env.clone(),
+        )?);
+
+        tracing::debug!("initializing storage...");
+        let storage = Arc::new(Storage::new(
+            if let Some(models) = &config.models {
+                models.clone()
+            } else {
+                vec![]
+            },
+            if let Some(content) = &config.content {
+                content.definitions.clone()
+            } else {
+                vec![]
+            },
+            [0u8; 32], // todo: replace with a kdf from the encryption key above
+            env,
+        )?);
+
+        tracing::debug!("instantiating app...");
+        let app = Arc::new(App::new(config.clone(), auth, storage)?);
+
+        let app_clone = app.clone();
+
+        tracing::debug!("copying content...");
+        if let Some(content) = config.content {
+            let content_path = Path::new(&content.file_path);
+            let objects_json = std::fs::read_to_string(&project_path.join(content_path))?;
+
+            let objects: Vec<notatype::ContentObject> = serde_json::from_str(&objects_json)?;
+
+            app.update_content(objects)?;
+        }
+
+        tracing::debug!("copying assets...");
+        if let Some(assets) = config.assets {
+            let parent_path = &project_path.join(&assets.dir_path);
+
+            traverse(&parent_path, &|entry| {
+                let path = entry.path();
+
+                if let Ok(content) = std::fs::read(&path) {
+                    if let Ok(path) = path.strip_prefix(parent_path) {
+                        if let Some(path) = path.to_str() {
+                            if let Err(err) = app_clone.put_asset(path, &content) {
+                                println!("{err}");
+                            }
+                        }
+                    }
+                }
+            })?;
+        }
+
+        let core_js = std::fs::read(project_path.join("./.ordinary/gen/client/js/core.js"))?;
+        let js_client_js = std::fs::read(project_path.join("./.ordinary/gen/client/js/client.js"))?;
+        let client_js = std::fs::read(project_path.join("./.ordinary/gen/client/wasm/client.js"))?;
+        let client_wasm =
+            std::fs::read(project_path.join("./.ordinary/gen/client/wasm/client_bg_opt.wasm"))?;
+
+        app.put_asset("js/core.js", &core_js)?;
+        app.put_asset("js/client.js", &js_client_js)?;
+        app.put_asset("wasm/client.js", &client_js)?;
+        app.put_asset("wasm/client_bg.wasm", &client_wasm)?;
+
+        tracing::debug!("installing actions...");
+        if let Some(actions) = config.actions {
+            for config in actions {
+                let path = project_path
+                    .join(&config.dir_path)
+                    .join("target/wasm32-wasip1/release/action.wasm");
+                let action_bytes = std::fs::read(path)?;
+
+                app.set_action(config.idx, &action_bytes)?;
+            }
+        }
+
+        tracing::debug!("installing templates...");
+        if let Some(templates) = config.templates {
+            for config in templates {
+                let path = project_path
+                    .join(&format!("./.ordinary/gen/server/{}", &config.name))
+                    .join("target/wasm32-wasip1/release/template.wasm");
+                let template_bytes = std::fs::read(path)?;
+
+                app.set_template(config.idx, &template_bytes)?;
+            }
+        }
+
+        let cert_dir_path = Path::new("./.ordinary").join(&config.domain).join("certs");
+
+        if !cli.insecure {
+            tracing::debug!("getting certs...");
+
+            // todo: get real certs
+            certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
+        }
+
+        let port = if cli.insecure {
+            cli.port.unwrap_or(config.port.unwrap_or(80))
+        } else {
+            cli.port.unwrap_or(config.port.unwrap_or(443))
+        };
+
+        let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
+
+        app.start(
+            listener,
+            if cli.insecure {
+                skyhook::SecurityMode::Insecure
+            } else {
+                skyhook::SecurityMode::Secure(
+                    cert_dir_path.join("key.pem"),
+                    cert_dir_path.join("crt.pem"),
+                )
+            },
+        )
+        .await?;
+    } else {
+        // multi-domain
+        tracing::debug!("starting multi-domain...");
+
+        let environment_path = Path::new(&cli.data_dir)
+            .join("environments")
+            .join(&cli.environment);
+
+        if cli.init {
+            let port = if cli.insecure {
+                cli.port.unwrap_or(80)
+            } else {
+                cli.port.unwrap_or(443)
+            };
+
+            tracing::debug!("initializing admin...");
+
+            match Admin::init(&cli.environment, &port.to_string(), &cli.password) {
+                Ok((mfa_url, secret)) => {
+                    if cli.mfa_stored {
+                        let mut mfa_secret_file =
+                            File::create(environment_path.join("mfa_secret"))?;
+                        mfa_secret_file.write_all(&secret)?;
+                    } else {
+                        // taken from QR code demo on qrcodegen repo https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L196
+                        let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
+                        let border: i32 = 4;
+                        for y in -border..qr.size() + border {
+                            for x in -border..qr.size() + border {
+                                let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
+                                print!("{0}{0}", c);
+                            }
+                            println!();
+                        }
+                        println!("{}", mfa_url);
+                    }
+                }
+                Err(err) => tracing::error!(err),
+            };
+        }
+
+        let admin = Admin::new(&cli.environment)?;
+
+        let cert_dir_path = environment_path.join("certs");
+
+        if cli.insecure {
+            tracing::debug!("generating certs...");
+
+            // todo: generate real certs
+            certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
+        }
+
+        admin
+            .start(if cli.insecure {
+                godfather::SecurityMode::Secure(
+                    cert_dir_path.join("key.pem"),
+                    cert_dir_path.join("crt.pem"),
+                )
+            } else {
+                godfather::SecurityMode::Insecure
+            })
+            .await?;
+    }
+
+    Ok(())
+}

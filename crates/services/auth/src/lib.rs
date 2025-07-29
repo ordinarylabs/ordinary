@@ -4,7 +4,9 @@ use opaque_ke::ciphersuite::CipherSuite;
 pub use opaque_ke::ServerSetup;
 pub use rand::rngs::OsRng;
 
+#[cfg(feature = "core")]
 pub mod keys;
+
 pub mod login;
 pub mod registration;
 pub mod token;

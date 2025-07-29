@@ -9,24 +9,30 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+#[cfg(feature = "client")]
 mod client;
 mod server;
 
 pub use crate::server::SecurityMode;
+
+#[cfg(feature = "client")]
 pub use client::AdminClient;
 
+#[cfg(feature = "server")]
 pub struct Admin {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
     config: DeploymentEnvConfig,
 }
 
+#[cfg(feature = "server")]
 #[derive(Deserialize, Serialize)]
 pub struct DeploymentEnvConfig {
     name: String,
     port: String,
 }
 
+#[cfg(feature = "server")]
 impl Admin {
     pub fn init(
         env_name: &str,
@@ -39,6 +45,7 @@ impl Admin {
         };
         let config_file = serde_json::to_string(&config)?;
 
+        // todo: pass in the root for all these directories
         let str_path = format!("./.ordinary/environments/{}/data", env_name);
         let path = Path::new(&str_path);
 

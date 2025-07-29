@@ -12,21 +12,25 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
 
+[features]
+default = ["server", "client"]
+client = ["dep:hammertime"]
+server = ["dep:skyhook", "dep:stewball"]
+
 [dependencies]
-skyhook.workspace = true
-stewball.workspace = true
-startmeup.workspace = true
-gobetween.workspace = true
-stencilr.workspace = true
-cbwaw.workspace = true
+skyhook = { workspace = true, optional = true }
+stewball = { workspace = true, optional = true }
+
+hammertime = { workspace = true, optional = true }
+
 configinator.workspace = true
-hammertime.workspace = true
+cbwaw.workspace = true
+notatype.workspace = true
 
 tokio.workspace = true
 serde.workspace = true
 parking_lot.workspace = true
 heck.workspace = true
-notatype.workspace = true
 oneshot.workspace = true
 serde_json.workspace = true
 base64.workspace = true
