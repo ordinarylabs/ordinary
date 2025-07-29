@@ -285,6 +285,7 @@ impl Template {
         storage: Arc<Storage>,
     ) -> Result<Template, Box<dyn Error>> {
         let module = if let Some(src) = src {
+            // todo: use Module::deserialize
             Arc::new(RwLock::new(Some(Module::from_binary(&engine, &src[..])?)))
         } else {
             Arc::new(RwLock::new(None))
@@ -746,11 +747,12 @@ impl Template {
     }
 
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+        // todo: use precompile
         self.storage
             .put_artifact(self.idx, ArtifactKind::Template, src)?;
 
         let mut module = self.module.write();
-        *module = Some(Module::new(&self.engine, src)?);
+        *module = Some(Module::from_binary(&self.engine, src)?);
 
         Ok(())
     }

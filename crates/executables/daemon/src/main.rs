@@ -18,6 +18,11 @@ use stewball::saferlmdb::{self, EnvBuilder};
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
+use tikv_jemallocator::Jemalloc;
+
+#[global_allocator]
+static GLOBAL: Jemalloc = Jemalloc;
+
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]

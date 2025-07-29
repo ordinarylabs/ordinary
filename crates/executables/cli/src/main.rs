@@ -7,6 +7,11 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use tikv_jemallocator::Jemalloc;
+
+#[global_allocator]
+static GLOBAL: Jemalloc = Jemalloc;
+
 mod cmd;
 
 #[derive(Parser)]

@@ -35,3 +35,4 @@ stewball.workspace = true
 cbwaw.workspace = true
 notatype.workspace = true
 certifiably.workspace = true
+tikv-jemallocator.workspace = true

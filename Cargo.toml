@@ -84,3 +84,4 @@ wasi-common = "35.0.0"
 wasmtime = "35.0.0"
 rustls = "0.23.29"
 clap = { version = "4.5.35", features = ["derive"] }
+tikv-jemallocator = "0.6.0"
