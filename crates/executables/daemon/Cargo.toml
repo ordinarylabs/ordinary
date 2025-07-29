@@ -23,7 +23,7 @@ rustls.workspace = true
 serde_json.workspace = true
 qrcodegen.workspace = true
 
-godfather = { path = "../../servers/deploy", default-features = false, features = [
+godfather = { path = "../../servers/admin", default-features = false, features = [
     "server",
 ], version = "0.5.1" }
 

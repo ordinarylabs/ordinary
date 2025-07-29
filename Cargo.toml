@@ -25,7 +25,7 @@ notatype = { path = "./crates/packages/types", version = "0.5.1" }
 configinator = { path = "./crates/packages/config", version = "0.5.1" }
 
 skyhook = { path = "./crates/servers/app", version = "0.5.1" }
-godfather = { path = "./crates/servers/deploy", version = "0.5.1" }
+godfather = { path = "./crates/servers/admin", version = "0.5.1" }
 
 cbwaw = { path = "./crates/services/auth", version = "0.5.1" }
 stewball = { path = "./crates/services/storage", version = "0.5.1" }

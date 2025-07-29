@@ -49,6 +49,10 @@ pub async fn access_get(
                     jar,
                     &token,
                     &state.auth.config,
+                    // todo: cookie "secure" should be distinct from TLS "secure"
+                    // ?? there are situations where the cooke should be secure
+                    // ?? despite not terminating TLS at the port this service exposes
+                    // ?? (e.g when running behind a reverse proxy or CDN that handles TLS)
                     state.secure,
                 ))
             } else {
