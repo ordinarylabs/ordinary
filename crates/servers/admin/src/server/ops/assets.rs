@@ -12,6 +12,7 @@ pub async fn write(
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
+    // todo: verify claims
     let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
@@ -23,7 +24,7 @@ pub async fn write(
         if let Err(err) = app.put_asset(&path, &body) {
             tracing::error!("{err}");
         } else {
-            tracing::info!(path, "written");
+            tracing::info!("'{}' written to assets", path);
             return (StatusCode::OK, Bytes::new());
         }
     }

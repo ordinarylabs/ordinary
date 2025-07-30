@@ -22,11 +22,14 @@ pub async fn upload(
         let apps = state.apps.lock();
 
         if let Some((_, app, _)) = apps.get(&domain) {
-            if let Err(err) = app.set_template(idx, &body[..]) {
-                tracing::error!("{err}");
-            } else {
-                tracing::info!(idx, "installed");
-                return (StatusCode::OK, Bytes::new());
+            match app.set_template(idx, &body[..]) {
+                Ok(name) => {
+                    tracing::info!("template ({}) '{}' installed", idx, name);
+                    return (StatusCode::OK, Bytes::new());
+                }
+                Err(err) => {
+                    tracing::error!("{err}");
+                }
             }
         }
     }

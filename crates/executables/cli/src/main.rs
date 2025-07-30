@@ -1,8 +1,5 @@
-use std::path::Path;
-
 use clap::{Parser, Subcommand};
-use godfather::{Admin, AdminClient};
-use qrcodegen::{QrCode, QrCodeEcc};
+use godfather::AdminClient;
 
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -56,28 +53,6 @@ pub enum Commands {
         url: String,
         /// destination for downloaded files
         dest: String,
-    },
-
-    /// initialize a deployment environment
-    Init {
-        /// path where the environment should be created
-        environment: String,
-        port: String,
-        /// admin password
-        password: String,
-    },
-    /// start a fully fledged deployment environment
-    Start {
-        /// environment path
-        environment: String,
-
-        /// whether to start with HTTPS or HTTP
-        #[arg(long, default_value_t = true)]
-        secure: bool,
-
-        /// whether cookies should be served as secure
-        #[arg(long, default_value_t = true)]
-        secure_cookies: bool,
     },
 
     /// log in as a user in the deployment environment
@@ -229,29 +204,17 @@ impl clap::ValueEnum for Permission {
 
 #[derive(Subcommand)]
 pub enum UserSubcommands {
+    /// list users
     List,
     /// create a user
     Create {
+        app: String,
         username: String,
         password: String,
+        permissions: Vec<Permission>,
     },
-    /// add a user to an app
-    Add {
-        app: String,
-        username: String,
-    },
-    /// assign a user a permission for an app
-    Assign {
-        app: String,
-        username: String,
-        permission: Permission,
-    },
-    /// remove a user's permission for an app
-    Remove {
-        app: String,
-        username: String,
-        permission: Permission,
-    },
+    /// delete a user
+    Delete { app: String, username: String },
 }
 
 #[tokio::main]
@@ -289,56 +252,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 
-        // operations for setting up a deployment server
-        Commands::Init {
-            environment,
-            port,
-            password,
-        } => {
-            let (mfa_url, _) = Admin::init(environment, port, password)?;
-
-            // taken from QR code demo on qrcodegen repo https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L196
-            let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
-            let border: i32 = 4;
-            for y in -border..qr.size() + border {
-                for x in -border..qr.size() + border {
-                    let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
-                    print!("{0}{0}", c);
-                }
-                println!();
-            }
-            println!("{}", mfa_url);
-        }
-        Commands::Start {
-            environment,
-            secure,
-            secure_cookies,
-        } => {
-            let admin = Admin::new(environment)?;
-
-            if *secure {
-                let cert_dir_path = Path::new("./.ordinary/environments")
-                    .join(environment)
-                    .join("certs");
-
-                certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
-
-                admin
-                    .start(
-                        godfather::SecurityMode::Secure(
-                            cert_dir_path.join("key.pem"),
-                            cert_dir_path.join("crt.pem"),
-                        ),
-                        *secure_cookies,
-                    )
-                    .await?;
-            } else {
-                admin
-                    .start::<&str>(godfather::SecurityMode::Insecure, *secure_cookies)
-                    .await?;
-            }
-        }
-
         // commands for interacting with deployment server
         Commands::Login {
             domain,
@@ -361,22 +274,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::User { domain: _, command } => match command {
             UserSubcommands::List => {}
             UserSubcommands::Create {
+                app: _,
                 username: _,
                 password: _,
+                permissions: _,
             } => {}
-            UserSubcommands::Add {
-                username: _,
-                app: _,
-            } => {}
-            UserSubcommands::Assign {
+            UserSubcommands::Delete {
                 app: _,
                 username: _,
-                permission: _,
-            } => {}
-            UserSubcommands::Remove {
-                app: _,
-                username: _,
-                permission: _,
             } => {}
         },
 

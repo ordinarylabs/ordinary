@@ -465,9 +465,9 @@
             {:else if logLine.level == "ERROR"}
                 <span class="error-lvl">{logLine.level}</span>
             {/if}
-            &nbsp;{logLine.timestamp}&nbsp;{logLine.span
-                .domain}&nbsp;{logLine.message}
-            {logLine.human}
+            <span>{logLine.timestamp}</span>
+            <span>{logLine.message}</span>
+            <span>{logLine.human}</span>
         </div>
     {/each}
 </section>
@@ -493,10 +493,11 @@
     #logs > div {
         white-space: nowrap;
         font-family: monospace;
+        padding: 2px 8px;
     }
 
     .trace-lvl {
-        color: purple;
+        color: indigo;
     }
 
     .debug-lvl {

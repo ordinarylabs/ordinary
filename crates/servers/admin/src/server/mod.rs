@@ -2,18 +2,17 @@ mod ops;
 
 use axum::body::Bytes;
 use axum::http::Request;
-use cbwaw::Auth;
 use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use skyhook::App;
 use stewball::Storage;
-use stewball::saferlmdb::Environment;
+use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
 
 use axum::Router;
-use axum::http::{HeaderName, HeaderValue, header};
-use axum::response::{Html, Response};
+use axum::http::HeaderName;
+use axum::response::Response;
 use axum::routing::{get, put};
 
 use axum::http::StatusCode;
@@ -39,6 +38,11 @@ use tokio_rustls::{
     rustls::ServerConfig,
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
+
+use cbwaw::{Auth, AuthClient};
+use serde::{Deserialize, Serialize};
+
+use std::fs;
 
 use std::error::Error;
 
@@ -72,19 +76,6 @@ pub fn check_ordinary_auth(
         return Err(StatusCode::UNAUTHORIZED);
     }
 }
-
-const INDEX_HTML: &'static str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/index.html"));
-const CLIENT_JS: &'static str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/public/pkg/client.js"));
-const CLIENT_BG_WASM: &'static [u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/public/pkg/client_bg.wasm"
-));
-const PUBLIC_ASSETS_LOGO_PNG: &'static [u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/public/assets/logo.png"
-));
 
 const REQUEST_ID_HEADER: &'static str = "request-id";
 
@@ -121,201 +112,272 @@ pub enum SecurityMode<P: AsRef<Path>> {
     Secure(P, P),
 }
 
-pub async fn server<P>(
-    state: Arc<ServerState>,
+pub struct AdminServer {
+    auth: Arc<Auth>,
+    _env: Arc<Environment>,
+    config: DeploymentEnvConfig,
+}
+
+#[cfg(feature = "server")]
+#[derive(Deserialize, Serialize)]
+pub struct DeploymentEnvConfig {
+    env_name: String,
     port: String,
-    mode: SecurityMode<P>,
-) -> Result<(), Box<dyn Error>>
-where
-    P: AsRef<Path>,
-{
-    let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
+}
 
-    let env_name = Arc::new(state.env_name.clone());
+#[cfg(feature = "server")]
+impl AdminServer {
+    pub fn init(
+        env_name: &str,
+        port: &str,
+        password: &str,
+    ) -> Result<(String, Vec<u8>), Box<dyn std::error::Error>> {
+        let config = DeploymentEnvConfig {
+            env_name: env_name.to_string(),
+            port: port.to_string(),
+        };
+        let config_file = serde_json::to_string(&config)?;
 
-    let service = Router::new()
-        // console
-        .route("/", get(|| async { Html(INDEX_HTML) }))
-        .route(
-            "/pkg/client.js",
-            get(|| async {
-                (
-                    StatusCode::OK,
-                    [(
-                        header::CONTENT_TYPE,
-                        HeaderValue::from_static(mime::TEXT_JAVASCRIPT.as_ref()),
-                    )],
-                    CLIENT_JS,
-                )
-            }),
-        )
-        .route(
-            "/pkg/client_bg.wasm",
-            get(|| async {
-                (
-                    StatusCode::OK,
-                    [(header::CONTENT_TYPE, "application/wasm")],
-                    CLIENT_BG_WASM,
-                )
-            }),
-        )
-        .route(
-            "/assets/logo.png",
-            get(|| async {
-                (
-                    StatusCode::OK,
-                    [(
-                        header::CONTENT_TYPE,
-                        HeaderValue::from_static(mime::IMAGE_PNG.as_ref()),
-                    )],
-                    PUBLIC_ASSETS_LOGO_PNG,
-                )
-            }),
-        )
-        // auth ops
-        .route("/login_start", put(ops::auth::login_start))
-        .route("/login_finish", put(ops::auth::login_finish))
-        .route("/logout", put(ops::auth::logout))
-        .route("/access_get", put(ops::auth::access_get))
-        // user ops
-        .route("/user_list", put(ops::user::list))
-        .route("/user_create", put(ops::user::create))
-        .route("/user_add", put(ops::user::add))
-        .route("/user_assign", put(ops::user::assign))
-        .route("/user_remove", put(ops::user::remove))
-        .route("/user_settings_get", put(ops::user::get_settings))
-        .route("/user_settings_put", put(ops::user::put_settings))
-        // env config ops
-        .route("/config_get", put(ops::config::get))
-        .route("/config_put", put(ops::config::put))
-        // app ops
-        .route("/app_deploy", put(ops::app::deploy))
-        .route("/app_patch", put(ops::app::patch))
-        .route("/app_migrate", put(ops::app::migrate))
-        .route("/app_list", put(ops::app::list))
-        .route("/app_bridge", put(ops::app::bridge))
-        .route("/app_kill/{domain}", put(ops::app::kill))
-        .route("/app_erase/{domain}", put(ops::app::erase))
-        // assets ops
-        .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
-        // template ops
-        .route(
-            "/template_upload/{domain}/{*path}",
-            put(ops::template::upload),
-        )
-        // action ops
-        .route(
-            "/action_install/{domain}/{*path}",
-            put(ops::action::install),
-        )
-        // content ops
-        .route("/content_update/{domain}", put(ops::content::update))
-        .route("/logs/{domain}/{from}/{to}", get(ops::logs::get))
-        .fallback(|| async { (StatusCode::NOT_FOUND, "404 not found") })
-        .with_state(state)
-        .layer(
-            ServiceBuilder::new()
-                .layer(RequestDecompressionLayer::new())
-                .layer(CompressionLayer::new()),
-        )
-        .layer(
-            ServiceBuilder::new()
-                .layer(SetRequestIdLayer::new(request_id.clone(), MakeRequestUuid))
-                .layer(
-                    TraceLayer::new_for_http()
-                        .make_span_with(move |req: &Request<_>| {
-                            let request_id = req.headers().get(REQUEST_ID_HEADER);
+        // todo: pass in the root for all these directories
+        let str_path = format!("./.ordinary/environments/{}/data", env_name);
+        let path = Path::new(&str_path);
 
-                            match request_id {
-                                Some(rid) => {
-                                    tracing::info_span!(
-                                        "req",
-                                        env = *env_name,
-                                        method = %req.method(),
-                                        uri = %req.uri(),
-                                        version = ?req.version(),
-                                        id = ?rid
-                                    )
-                                }
-                                None => {
-                                    tracing::info_span!(
-                                        "req",
-                                        env = *env_name,
-                                        method = %req.method(),
-                                        uri = %req.uri(),
-                                        version = ?req.version(),
-                                        id = Uuid::new_v4().to_string()
-                                    )
-                                }
-                            }
-                        })
-                        .on_request(|req: &Request<_>, _: &Span| {
-                            tracing::info!(
-                                headers = ?req.headers(),
-                                "request"
-                            )
-                        })
-                        .on_response(|res: &Response<_>, latency: Duration, _: &Span| {
-                            tracing::info!(
-                                status = res.status().as_u16(),
-                                latency = latency.as_micros() as u64,
-                                headers = ?res.headers(),
-                                "response"
-                            )
-                        })
-                        .on_failure(
-                            |error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
-                                tracing::error!(
-                                    error = %error,
-                                    latency = latency.as_micros() as u64,
-                                    "failure"
-                                )
-                            },
-                        ),
-                )
-                .layer(PropagateRequestIdLayer::new(request_id)),
-        );
-
-    let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await?;
-    tracing::debug!("admin listening on {}", listener.local_addr()?);
-
-    match mode {
-        SecurityMode::Insecure => {
-            axum::serve(listener, service).await?;
-            Ok(())
+        if path.exists() {
+            return Err("environment already initialized".into());
         }
-        SecurityMode::Secure(key_path, cert_path) => {
-            let rustls_config = rustls_server_config(key_path, cert_path)?;
-            let tls_acceptor = TlsAcceptor::from(rustls_config);
 
-            loop {
-                let tower_service = service.clone();
-                let tls_acceptor = tls_acceptor.clone();
+        fs::create_dir_all(path)?;
+        fs::write(
+            format!("./.ordinary/environments/{}/config.json", env_name),
+            config_file,
+        )?;
 
-                let (cnx, addr) = listener.accept().await?;
+        let admin = AdminServer::new(&env_name)?;
 
-                tokio::spawn(async move {
-                    let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                        tracing::error!("error during tls handshake connection from {}", addr);
-                        return;
-                    };
+        let (state, reg_start_req) =
+            AuthClient::registration_start_req(b"root", password.as_bytes())?;
+        let reg_start_res = admin.auth.registration_start(reg_start_req)?;
 
-                    let stream = TokioIo::new(stream);
+        let (private_key, reg_finish_req) = AuthClient::registration_finish_req(
+            b"root",
+            password.as_bytes(),
+            &state,
+            &reg_start_res,
+        )?;
+        let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req)?;
 
-                    let hyper_service =
-                        hyper::service::service_fn(move |request: Request<Incoming>| {
-                            tower_service.clone().call(request)
-                        });
+        let totp = AuthClient::decrypt_totp_mfa(
+            reg_finish_res,
+            private_key,
+            env_name.to_string(),
+            "root".into(),
+        )?;
 
-                    let ret = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
-                        .serve_connection_with_upgrades(stream, hyper_service)
-                        .await;
+        Ok((totp.get_url(), totp.secret))
+    }
 
-                    if let Err(err) = ret {
-                        tracing::warn!("error serving connection from {}: {}", addr, err);
-                    }
-                });
+    pub fn new(env_name: &str) -> Result<AdminServer, Box<dyn std::error::Error>> {
+        let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(format!(
+            "./.ordinary/environments/{}/config.json",
+            env_name
+        ))?)?;
+
+        let env = Arc::new(unsafe {
+            let mut env_builder = EnvBuilder::new().unwrap();
+            env_builder.set_maxreaders(126).unwrap();
+            env_builder.set_mapsize(16384 * 2560).unwrap();
+            env_builder.set_maxdbs(10).unwrap();
+            env_builder
+                .open(
+                    &format!("./.ordinary/environments/{}/data", config.env_name),
+                    saferlmdb::open::Flags::empty(),
+                    0o600,
+                )
+                .unwrap()
+        });
+
+        let auth = Arc::new(Auth::new(
+            "admin".into(),
+            None,
+            [0u8; 32], // TODO: replace
+            env.clone(),
+        )?);
+
+        Ok(AdminServer {
+            config,
+            auth,
+            _env: env,
+        })
+    }
+
+    pub async fn start<P>(
+        &self,
+        mode: SecurityMode<P>,
+        secure_cookies: bool,
+    ) -> Result<(), Box<dyn std::error::Error>>
+    where
+        P: AsRef<Path>,
+    {
+        let state = Arc::new(ServerState {
+            secure: if let SecurityMode::Insecure = mode {
+                false
+            } else {
+                true
+            },
+            secure_cookies,
+            auth: self.auth.clone(),
+            apps: Arc::new(Mutex::new(BTreeMap::new())),
+            dbs: Arc::new(Mutex::new(BTreeMap::new())),
+            env_name: self.config.env_name.clone(),
+        });
+
+        let port = self.config.port.clone();
+
+        let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
+
+        let env_name = Arc::new(state.env_name.clone());
+
+        let service = Router::new()
+            // auth ops
+            .route("/login_start", put(ops::auth::login_start))
+            .route("/login_finish", put(ops::auth::login_finish))
+            .route("/logout", put(ops::auth::logout))
+            .route("/access_get", put(ops::auth::access_get))
+            // user ops
+            .route("/user_list", put(ops::user::list))
+            .route("/user_create", put(ops::user::create))
+            .route("/user_delete", put(ops::user::delete))
+            // app ops
+            .route("/app_deploy", put(ops::app::deploy))
+            .route("/app_patch", put(ops::app::patch))
+            .route("/app_migrate", put(ops::app::migrate))
+            .route("/app_list", put(ops::app::list))
+            .route("/app_bridge", put(ops::app::bridge))
+            .route("/app_kill/{domain}", put(ops::app::kill))
+            .route("/app_erase/{domain}", put(ops::app::erase))
+            // assets ops
+            .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
+            // template ops
+            .route(
+                "/template_upload/{domain}/{*path}",
+                put(ops::template::upload),
+            )
+            // action ops
+            .route(
+                "/action_install/{domain}/{*path}",
+                put(ops::action::install),
+            )
+            // content ops
+            .route("/content_update/{domain}", put(ops::content::update))
+            .route("/logs/{domain}/{from}/{to}", get(ops::logs::get))
+            .fallback(|| async { (StatusCode::NOT_FOUND, "404 not found") })
+            .with_state(state)
+            .layer(
+                ServiceBuilder::new()
+                    .layer(RequestDecompressionLayer::new())
+                    .layer(CompressionLayer::new()),
+            )
+            .layer(
+                ServiceBuilder::new()
+                    .layer(SetRequestIdLayer::new(request_id.clone(), MakeRequestUuid))
+                    .layer(
+                        TraceLayer::new_for_http()
+                            .make_span_with(move |req: &Request<_>| {
+                                let request_id = req.headers().get(REQUEST_ID_HEADER);
+
+                                match request_id {
+                                    Some(rid) => {
+                                        tracing::info_span!(
+                                            "req",
+                                            env = *env_name,
+                                            method = %req.method(),
+                                            uri = %req.uri(),
+                                            version = ?req.version(),
+                                            id = ?rid
+                                        )
+                                    }
+                                    None => {
+                                        tracing::info_span!(
+                                            "req",
+                                            env = *env_name,
+                                            method = %req.method(),
+                                            uri = %req.uri(),
+                                            version = ?req.version(),
+                                            id = Uuid::new_v4().to_string()
+                                        )
+                                    }
+                                }
+                            })
+                            .on_request(|req: &Request<_>, _: &Span| {
+                                tracing::info!(
+                                    headers = ?req.headers(),
+                                    "request"
+                                )
+                            })
+                            .on_response(|res: &Response<_>, latency: Duration, _: &Span| {
+                                tracing::info!(
+                                    status = res.status().as_u16(),
+                                    latency = latency.as_micros() as u64,
+                                    headers = ?res.headers(),
+                                    "response"
+                                )
+                            })
+                            .on_failure(
+                                |error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
+                                    tracing::error!(
+                                        error = %error,
+                                        latency = latency.as_micros() as u64,
+                                        "failure"
+                                    )
+                                },
+                            ),
+                    )
+                    .layer(PropagateRequestIdLayer::new(request_id)),
+            );
+
+        let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await?;
+        tracing::debug!("admin listening on {}", listener.local_addr()?);
+
+        match mode {
+            SecurityMode::Insecure => {
+                axum::serve(listener, service).await?;
+            }
+            SecurityMode::Secure(key_path, cert_path) => {
+                let rustls_config = rustls_server_config(key_path, cert_path)?;
+                let tls_acceptor = TlsAcceptor::from(rustls_config);
+
+                loop {
+                    let tower_service = service.clone();
+                    let tls_acceptor = tls_acceptor.clone();
+
+                    let (cnx, addr) = listener.accept().await?;
+
+                    tokio::spawn(async move {
+                        let Ok(stream) = tls_acceptor.accept(cnx).await else {
+                            tracing::error!("error during tls handshake connection from {}", addr);
+                            return;
+                        };
+
+                        let stream = TokioIo::new(stream);
+
+                        let hyper_service =
+                            hyper::service::service_fn(move |request: Request<Incoming>| {
+                                tower_service.clone().call(request)
+                            });
+
+                        let ret =
+                            hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
+                                .serve_connection_with_upgrades(stream, hyper_service)
+                                .await;
+
+                        if let Err(err) = ret {
+                            tracing::warn!("error serving connection from {}: {}", addr, err);
+                        }
+                    });
+                }
             }
         }
+
+        Ok(())
     }
 }

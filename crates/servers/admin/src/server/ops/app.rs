@@ -14,83 +14,6 @@ use axum::response::IntoResponse;
 
 use std::sync::Arc;
 
-fn start_app(
-    secure: bool,
-    secure_cookies: bool,
-    config: AppConfig,
-    auth: Arc<Auth>,
-    storage: Arc<Storage>,
-) -> Result<(u16, Arc<App>, tokio::sync::broadcast::Sender<()>), &'static str> {
-    let cert_dir_path = std::path::Path::new("./.ordinary").join(&config.domain.clone()).join("certs");
-
-    match App::new(config, auth, storage) {
-        Ok(app) => {
-            let app = Arc::new(app);
-    
-            let app_clone = app.clone();
-    
-            let (tx, rx) = oneshot::channel();
-            let (kill_tx, mut kill_rx) = tokio::sync::broadcast::channel::<()>(1);
-
-    
-            std::thread::spawn(move || {
-                let domain = app_clone.config.domain.clone();
-    
-                if let Ok(rt) = tokio::runtime::Runtime::new() {
-                    match rt.block_on(async move {
-                        if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:0")).await {
-                            tracing::info!(
-                                "{} running at: {}",
-                                app_clone.config.domain,
-                                listener.local_addr().unwrap()
-                            );
-    
-                            if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
-                                tracing::error!("{err}")
-                            }
-
-                            let mode = if secure {
-                              SecurityMode::Secure(cert_dir_path.join("key.pem"),
-                              cert_dir_path.join("crt.pem"))  
-                            } else {
-                                SecurityMode::Insecure
-                            };
-    
-                            tokio::select! {
-                                v = app_clone.start(
-                                    listener,
-                                    mode,
-                                    secure_cookies,
-                                ) => v,
-                                _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
-                            }
-                        } else {
-                            Err(format!(
-                                "failed to assign port for domain {}",
-                                app_clone.config.domain
-                            )
-                            .into())
-                        }
-                    }) {
-                        Ok(()) => tracing::info!("{} stopped.", domain),
-                        Err(err) => tracing::error!("{err}")
-                    }
-                }
-            });
-    
-            if let Ok(port) = rx.recv() {
-                return Ok((port, app, kill_tx));
-            }
-        },
-        Err(err) => {
-            tracing::error!("failed to create app: {err}");
-        }
-    }
-
-    Err("failed at some point".into())
-
-}
-
 #[axum::debug_handler]
 pub async fn deploy(
     State(state): State<Arc<crate::server::ServerState>>,
@@ -197,6 +120,15 @@ pub async fn patch(
     if let Some((_env, auth, storage)) = dbs.get(&domain) {
         match start_app(state.secure, state.secure_cookies, config, auth.clone(), storage.clone()) {
             Ok((port, app, kill_tx)) => {
+                if let Some((_port, app, kill_tx)) = apps.get(&domain) {
+                    if let Err(_) = kill_tx.send(()) {
+                        tracing::error!("failed to kill old {}", app.config.domain);
+                    } else {
+                        tracing::info!("old {} has been shut down.", app.config.domain);
+            
+                    }
+                }
+
                 apps.insert(domain, (port, app, kill_tx));
 
                 return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
@@ -205,16 +137,7 @@ pub async fn patch(
         }
     }
 
-    if let Some((_port, app, kill_tx)) = apps.get(&domain) {
-        if let Err(_) = kill_tx.send(()) {
-            tracing::error!("failed to kill old {}", app.config.domain);
-        } else {
-            tracing::info!("old {} has been shut down.", app.config.domain);
-
-        }
-    }
-
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    (StatusCode::OK, Bytes::new())
 }
 
 #[derive(Deserialize)]
@@ -229,6 +152,7 @@ pub async fn migrate(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
+    // todo: verify user has perms to migrate apps    
     let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
@@ -244,23 +168,37 @@ pub async fn migrate(
         // todo: and rip over all the models and content to reformat them
     }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    (StatusCode::OK, Bytes::new())
 }
 
 #[axum::debug_handler]
 pub async fn list(
-    State(_state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    // todo: verify user has perms to list apps
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
+
+    (StatusCode::OK, Bytes::new())
 }
 
 #[axum::debug_handler]
 pub async fn bridge(
-    State(_state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    // todo: verify user has perms to bridge apps
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
+
+    (StatusCode::OK, Bytes::new())
 }
 
 #[axum::debug_handler]
@@ -269,6 +207,7 @@ pub async fn kill(
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
+    // todo: verify user has perms to kill app
     let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
@@ -284,13 +223,109 @@ pub async fn kill(
         }
     }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    (StatusCode::OK, Bytes::new())
 }
 
 #[axum::debug_handler]
 pub async fn erase(
-    State(_state): State<Arc<crate::server::ServerState>>,
-    _body: Bytes,
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
+    Path(domain): Path<String>,
 ) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    // todo: verify user has perms to erase app
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
+
+    let apps = state.apps.lock();
+
+    if let Some((_, app, kill_tx)) = apps.get(&domain) {
+        if let Err(_) = kill_tx.send(()) {
+            tracing::error!("failed to kill {}", app.config.domain);
+        } else {
+            tracing::info!("{} has been shut down", app.config.domain);
+        }
+    }
+
+    // todo: erase
+
+    (StatusCode::OK, Bytes::new())
+}
+
+fn start_app(
+    secure: bool,
+    secure_cookies: bool,
+    config: AppConfig,
+    auth: Arc<Auth>,
+    storage: Arc<Storage>,
+) -> Result<(u16, Arc<App>, tokio::sync::broadcast::Sender<()>), &'static str> {
+    let cert_dir_path = std::path::Path::new("./.ordinary").join(&config.domain.clone()).join("certs");
+
+    match App::new(config, auth, storage) {
+        Ok(app) => {
+            let app = Arc::new(app);
+    
+            let app_clone = app.clone();
+    
+            let (tx, rx) = oneshot::channel();
+            let (kill_tx, mut kill_rx) = tokio::sync::broadcast::channel::<()>(1);
+
+    
+            std::thread::spawn(move || {
+                let domain = app_clone.config.domain.clone();
+    
+                if let Ok(rt) = tokio::runtime::Runtime::new() {
+                    match rt.block_on(async move {
+                        if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:0")).await {
+                            tracing::info!(
+                                "{} running at: {}",
+                                app_clone.config.domain,
+                                listener.local_addr().unwrap()
+                            );
+    
+                            if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
+                                tracing::error!("{err}")
+                            }
+
+                            let mode = if secure {
+                              SecurityMode::Secure(cert_dir_path.join("key.pem"),
+                              cert_dir_path.join("crt.pem"))  
+                            } else {
+                                SecurityMode::Insecure
+                            };
+    
+                            tokio::select! {
+                                v = app_clone.start(
+                                    listener,
+                                    mode,
+                                    secure_cookies,
+                                ) => v,
+                                _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
+                            }
+                        } else {
+                            Err(format!(
+                                "failed to assign port for domain {}",
+                                app_clone.config.domain
+                            )
+                            .into())
+                        }
+                    }) {
+                        Ok(()) => tracing::info!("{} stopped.", domain),
+                        Err(err) => tracing::error!("{err}")
+                    }
+                }
+            });
+    
+            if let Ok(port) = rx.recv() {
+                return Ok((port, app, kill_tx));
+            }
+        },
+        Err(err) => {
+            tracing::error!("failed to create app: {err}");
+        }
+    }
+
+    Err("failed at some point".into())
+
 }

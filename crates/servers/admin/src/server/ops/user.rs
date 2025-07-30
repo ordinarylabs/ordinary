@@ -2,65 +2,51 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-
-use serde::{Deserialize, Serialize};
+use hyper::HeaderMap;
 
 use std::sync::Arc;
 
 #[axum::debug_handler]
 pub async fn list(
-    State(_state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    // todo: validate that this token can list users
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
+
+    (StatusCode::OK, Bytes::new())
 }
 
 #[axum::debug_handler]
 pub async fn create(
-    State(_state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    // todo: validate that this token can create users
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
+
+    (StatusCode::OK, Bytes::new())
 }
 
 #[axum::debug_handler]
-pub async fn add(
-    State(_state): State<Arc<crate::server::ServerState>>,
+pub async fn delete(
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
+    // todo: validate that this token can delete users
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
 
-#[axum::debug_handler]
-pub async fn assign(
-    State(_state): State<Arc<crate::server::ServerState>>,
-    _body: Bytes,
-) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-#[axum::debug_handler]
-pub async fn remove(
-    State(_state): State<Arc<crate::server::ServerState>>,
-    _body: Bytes,
-) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct UserSettings {}
-
-#[axum::debug_handler]
-pub async fn get_settings(
-    State(_state): State<Arc<crate::server::ServerState>>,
-    _body: Bytes,
-) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-}
-
-#[axum::debug_handler]
-pub async fn put_settings(
-    State(_state): State<Arc<crate::server::ServerState>>,
-    _body: Bytes,
-) -> impl IntoResponse {
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    (StatusCode::OK, Bytes::new())
 }

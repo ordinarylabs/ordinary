@@ -320,20 +320,24 @@ impl App {
         Ok(())
     }
 
-    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
         if let Some(template) = self.state.templates.get(pos as usize) {
             template.set_wasm(bin)?;
-        }
 
-        Ok(())
+            return Ok(template.config.name.clone());
+        } else {
+            return Err(format!("no template with idx: {}", pos).into());
+        }
     }
 
-    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
         if let Some(action) = self.state.actions.get(pos as usize) {
             action.set_wasm(bin)?;
-        }
 
-        Ok(())
+            return Ok(action.config.name.clone());
+        } else {
+            return Err(format!("no action with idx: {}", pos).into());
+        }
     }
 
     pub async fn start<P>(

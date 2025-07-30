@@ -52,5 +52,6 @@ pub async fn logout(
     State(_state): State<Arc<super::super::ServerState>>,
     _body: Bytes,
 ) -> impl IntoResponse {
+    // todo: add refresh token to block dir
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }

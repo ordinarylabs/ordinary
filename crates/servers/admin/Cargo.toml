@@ -14,7 +14,7 @@ categories = []
 
 [features]
 default = ["server", "client"]
-client = ["dep:hammertime"]
+client = ["dep:hammertime", "dep:reqwest"]
 server = ["dep:skyhook", "dep:stewball"]
 
 [dependencies]
@@ -46,7 +46,7 @@ tower-service.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 
-reqwest.workspace = true
+reqwest = { workspace = true, optional = true }
 
 uuid.workspace = true
 

@@ -5,7 +5,7 @@ use std::{error::Error, sync::Arc};
 
 use clap::Parser;
 
-use godfather::Admin;
+use godfather::AdminServer;
 use skyhook::App;
 use tokio::net::TcpListener;
 use tracing::level_filters::LevelFilter;
@@ -466,7 +466,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
             tracing::debug!("initializing admin...");
 
-            match Admin::init(&cli.environment, &port.to_string(), &cli.password) {
+            match AdminServer::init(&cli.environment, &port.to_string(), &cli.password) {
                 Ok((mfa_url, secret)) => {
                     if cli.mfa_stored {
                         let mut mfa_secret_file =
@@ -490,7 +490,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             };
         }
 
-        let admin = Admin::new(&cli.environment)?;
+        let admin = AdminServer::new(&cli.environment)?;
 
         let cert_dir_path = environment_path.join("certs");
 
