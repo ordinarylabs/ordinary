@@ -28,7 +28,7 @@ pub struct Admin {
 #[cfg(feature = "server")]
 #[derive(Deserialize, Serialize)]
 pub struct DeploymentEnvConfig {
-    name: String,
+    env_name: String,
     port: String,
 }
 
@@ -40,7 +40,7 @@ impl Admin {
         password: &str,
     ) -> Result<(String, Vec<u8>), Box<dyn std::error::Error>> {
         let config = DeploymentEnvConfig {
-            name: env_name.to_string(),
+            env_name: env_name.to_string(),
             port: port.to_string(),
         };
         let config_file = serde_json::to_string(&config)?;
@@ -83,10 +83,10 @@ impl Admin {
         Ok((totp.get_url(), totp.secret))
     }
 
-    pub fn new(name: &str) -> Result<Admin, Box<dyn std::error::Error>> {
+    pub fn new(env_name: &str) -> Result<Admin, Box<dyn std::error::Error>> {
         let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(format!(
             "./.ordinary/environments/{}/config.json",
-            name
+            env_name
         ))?)?;
 
         let env = Arc::new(unsafe {
@@ -96,7 +96,7 @@ impl Admin {
             env_builder.set_maxdbs(10).unwrap();
             env_builder
                 .open(
-                    &format!("./.ordinary/environments/{}/data", config.name),
+                    &format!("./.ordinary/environments/{}/data", config.env_name),
                     saferlmdb::open::Flags::empty(),
                     0o600,
                 )
@@ -135,6 +135,7 @@ impl Admin {
             auth: self.auth.clone(),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),
+            env_name: self.config.env_name.clone(),
         });
 
         server::server(state, self.config.port.clone(), mode).await?;

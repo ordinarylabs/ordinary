@@ -499,6 +499,8 @@ impl App {
 
         state.secure_cookies = secure_cookies;
 
+        let domain = Arc::new(self.config.domain.clone());
+
         let service = router
             .with_state(Arc::new(state))
             .layer(
@@ -511,17 +513,18 @@ impl App {
                     .layer(SetRequestIdLayer::new(request_id.clone(), MakeRequestUuid))
                     .layer(
                         TraceLayer::new_for_http()
-                            .make_span_with(|req: &Request<_>| {
+                            .make_span_with(move |req: &Request<_>| {
                                 let request_id = req.headers().get(REQUEST_ID_HEADER);
 
                                 match request_id {
                                     Some(rid) => {
-                                        tracing::info_span!("req", req_id = ?rid)
+                                        tracing::info_span!("req", domain = *domain, id = ?rid)
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "req",
-                                            req_id = Uuid::new_v4().to_string()
+                                            domain = *domain,
+                                            id = Uuid::new_v4().to_string()
                                         )
                                     }
                                 }

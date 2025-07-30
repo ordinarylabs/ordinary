@@ -118,8 +118,9 @@ impl Action {
         action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
         let module = if let Some(src) = src {
-            // todo: use Module::deserialize
-            Arc::new(RwLock::new(Some(Module::new(&engine, &src[..])?)))
+            Arc::new(RwLock::new(Some(unsafe {
+                Module::deserialize(&engine, src)
+            }?)))
         } else {
             Arc::new(RwLock::new(None))
         };
@@ -244,12 +245,12 @@ impl Action {
     }
 
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
-        // todo: use engine.precompile
+        let compiled = self.engine.precompile_module(src)?;
         self.storage
-            .put_artifact(self.idx, ArtifactKind::Action, src)?;
+            .put_artifact(self.idx, ArtifactKind::Action, &compiled)?;
 
         let mut module = self.module.write();
-        *module = Some(Module::new(&self.engine, src)?);
+        *module = Some(unsafe { Module::deserialize(&self.engine, compiled) }?);
 
         Ok(())
     }

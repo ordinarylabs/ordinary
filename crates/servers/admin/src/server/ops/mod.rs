@@ -4,5 +4,6 @@ pub mod assets;
 pub mod auth;
 pub mod config;
 pub mod content;
+pub mod logs;
 pub mod template;
 pub mod user;

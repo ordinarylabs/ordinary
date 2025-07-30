@@ -171,7 +171,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
 
     let json_log = if cli.json_logs {
-        let logs_dir = Path::new(&cli.data_dir).join("logs");
+        let logs_dir = match &cli.project_dir {
+            Some(project_dir) => {
+                let path = Path::new(&cli.data_dir).join(project_dir).join("logs");
+                path
+            }
+            None => {
+                // !! multi-domain setups likely run into problems
+                // !! if all the logs are in a single file.
+
+                // ?? will want to figure out how to split them into
+                // ?? log file per-domain.
+
+                let path = Path::new(&cli.data_dir)
+                    .join("environments")
+                    .join(&cli.environment)
+                    .join("logs");
+                path
+            }
+        };
+
         std::fs::create_dir_all(&logs_dir)?;
 
         let timestamp = SystemTime::now()

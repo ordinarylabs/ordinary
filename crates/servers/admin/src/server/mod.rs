@@ -113,6 +113,7 @@ pub struct ServerState {
     pub auth: Arc<Auth>,
     pub apps: Arc<Mutex<BTreeMap<String, (u16, Arc<App>, tokio::sync::broadcast::Sender<()>)>>>,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
+    pub env_name: String,
 }
 
 pub enum SecurityMode<P: AsRef<Path>> {
@@ -207,6 +208,7 @@ where
         )
         // content ops
         .route("/content_update/{domain}", put(ops::content::update))
+        .route("/logs/{domain}/{from}/{to}", get(ops::logs::get))
         .fallback(|| async { (StatusCode::NOT_FOUND, "404 not found") })
         .with_state(state)
         .layer(
@@ -224,10 +226,10 @@ where
 
                             match request_id {
                                 Some(rid) => {
-                                    tracing::info_span!("req", req_id = ?rid)
+                                    tracing::info_span!("req", id = ?rid)
                                 }
                                 None => {
-                                    tracing::info_span!("req", req_id = Uuid::new_v4().to_string())
+                                    tracing::info_span!("req", id = Uuid::new_v4().to_string())
                                 }
                             }
                         })
