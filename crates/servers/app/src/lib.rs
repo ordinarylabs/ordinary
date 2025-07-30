@@ -518,12 +518,22 @@ impl App {
 
                                 match request_id {
                                     Some(rid) => {
-                                        tracing::info_span!("req", domain = *domain, id = ?rid)
+                                        tracing::info_span!(
+                                            "req",
+                                            domain = *domain,
+                                            method = %req.method(),
+                                            path = %req.uri(),
+                                            version = ?req.version(),
+                                            id = ?rid
+                                        )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "req",
                                             domain = *domain,
+                                            method = %req.method(),
+                                            path = %req.uri(),
+                                            version = ?req.version(),
                                             id = Uuid::new_v4().to_string()
                                         )
                                     }
@@ -531,9 +541,6 @@ impl App {
                             })
                             .on_request(|req: &Request<_>, _: &Span| {
                                 tracing::info!(
-                                    method = %req.method(),
-                                    path = %req.uri(),
-                                    version = ?req.version(),
                                     headers = ?req.headers(),
                                     "request"
                                 )

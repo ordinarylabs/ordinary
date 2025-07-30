@@ -71,16 +71,16 @@ docker run -p 8080:80 -v ./ordinary.so:/ordinaryd/project:ro ordinaryd
     
 ## applications
 | app 🕸️
-    | auth 🔒
+    | templates 📄
     | assets 🖼️
+    | content 🔤
+    | monitors 📊
+    | auth 🔒
     | storage 💾
         | streams 🎥
         | notifications 📢
-    | content 🔤
     | actions 🎬
     | integrations 🔗
-    | templates 📄
-    | monitors 📊
     | serves one: app client 📱
     | runs on one or a cluster of many: daemon(s) 🌐
 
@@ -115,56 +115,82 @@ The app module contains the mechanisms for auth, storage, template processing, r
 
 An app typically corresponds to one or more domains/subdomains, and runs as an HTTP server. Each app runs on a dedicated thread in the deployment environment.
 
-## Themes
-
-Themes are sets of JavaScript files (web components) and CSS files whose components/rules can be individually selected for inclusion.
-
 ## Clients
 
 The clients for each application are served from the app server as a WebAssembly module. Inside the client module are all of the instructions for rendering your application-specific templates.
 
-## Flags
+## Presentation
+
+### Templates
+
+Templates process the results of storage/content queries and transform them such that they present a useful view to the consumer (HTML, TXT, XML, CSV, JSON, etc.).
+
+Templates can be configured to be processed on the server or the client or used to generate static sites.
+
+### Themes
+
+Plain ol' CSS.
+
+### Components
+
+Catalogs of [Web Components](https://developer.mozilla.org/en-US/docs/Web/API/Web_components)
+
+## Static
+
+### Content
+
+...
+
+### Flags
 
 Feature flags are dictated by the server and set for clients so that a changes to the application can be tested in smaller batch sizes before being rolled out to all users. Flags can be correlated to monitors to provide better insights into the impact of your changes.
 
-## Auth
+## Identity
+
+### Users
+
+...
+
+### Security
 
 Password based authentication is supported for users, and permissions/access-controls are token claim based.
 
-## Storage
+## Interaction
+
+### Actions
+
+Officially supported languages:
+
+- Rust
+- JavaScript
+
+At there core Actions are custom WebAssembly modules that can be used to define new functionality and extend the underlying capabilities of the application. 
+
+Ergonomic bindings are generated for Rust and JavaScript. Other languages such as C/C++, Zig, Go, Kotlin, C#, etc. can also be compiled to WASM but this project doesn't generate ergonomic bindings for those languages, yet.
+
+### Models
 
 The storage engine is a lightweight graph store (built with LMDB) designed for efficient querying/caching in the web application context. Compression, encryption and caching controls are configurable at the item and field levels.
 
-## Streams
+#### Streams
 
 ...
 
-## Notifications
+#### Notifications
 
 ...
 
-## Templates
+#### Obfuscation
 
-Templates process the results of storage queries, plugin executions, and proxy responses to transform them such that they present a useful view to the consumer (HTML, CSS, JSON, etc.).
+Obfuscation allows you to configure fields or entire models to be sent and stored in such a way that they are opaque to the host/application owner. It is the intention to support `libsignal` and [RGP](https://crates.io/crates/rgp) for this purpose.
 
-Templates can be configured to be processed on the server or the client (static pages can also be configured to be pre-processed so they're only evaluated at build time).
+### Integrations
 
-## Actions
+Integrations are designed to stand between a client, and web requests to 3rd party services. These proxies allow REST calls to be defined as config, and parsed back into the compact template-consumable format.
 
-At there core Actions are custom WebAssembly modules that can be used to define new functionality and extend the underlying capabilities of the application. Actions can be written in Rust, C++, C, Zig, Go, Kotlin, C# and any other language that can be compiled to WebAssembly.
+## Observability
 
-## Integrations
-
-Integrations are designed to stand between a client, and web requests to 3rd party services. These proxies allow REST/gRPC/GraphQL requests to be defined as config, and parsed back into the compact template-consumable format.
-
-## Monitoring
-
-Application monitoring is event/behavior oriented, meaning that each time a user or application triggers a behavior that has been configured to be tracked, it is recorded as an event that can be observed by the application developer or admin.
-
-## Obfuscation
-
-Obfuscation allows you to configure fields or entire models to be sent and stored in such a way that they are opaque to the host/application owner. It is the intention to support `libsignal` and `rgp` for this purpose.
-
+...
 
 ## Publish All 
 
