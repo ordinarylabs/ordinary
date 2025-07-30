@@ -9,6 +9,7 @@ use clap::Parser;
 use godfather::Admin;
 use skyhook::App;
 use tokio::net::TcpListener;
+use tracing::level_filters::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -23,6 +24,62 @@ use tikv_jemallocator::Jemalloc;
 
 #[global_allocator]
 static GLOBAL: Jemalloc = Jemalloc;
+
+/// permission for app operations on the deployment server
+#[derive(Clone)]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
+}
+
+impl LogLevel {
+    fn to_level_filter(&self) -> LevelFilter {
+        match self {
+            Self::Error => LevelFilter::ERROR,
+            Self::Warn => LevelFilter::WARN,
+            Self::Info => LevelFilter::INFO,
+            Self::Debug => LevelFilter::DEBUG,
+            Self::Trace => LevelFilter::TRACE,
+        }
+    }
+}
+
+impl clap::ValueEnum for LogLevel {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[
+            Self::Error,
+            Self::Warn,
+            Self::Info,
+            Self::Debug,
+            Self::Trace,
+        ]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::Error => Some(clap::builder::PossibleValue::new("error")),
+            Self::Warn => Some(clap::builder::PossibleValue::new("warn")),
+            Self::Info => Some(clap::builder::PossibleValue::new("info")),
+            Self::Debug => Some(clap::builder::PossibleValue::new("debug")),
+            Self::Trace => Some(clap::builder::PossibleValue::new("trace")),
+        }
+    }
+}
+
+impl ToString for LogLevel {
+    fn to_string(&self) -> String {
+        match self {
+            Self::Error => String::from("error"),
+            Self::Warn => String::from("warn"),
+            Self::Info => String::from("info"),
+            Self::Debug => String::from("debug"),
+            Self::Trace => String::from("trace"),
+        }
+    }
+}
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -87,6 +144,11 @@ pub struct Cli {
     /// persists JSON formatted log lines to <data-dir>/logs/
     #[arg(long, default_value_t = false)]
     json_logs: bool,
+
+    /// base log level for every component
+    #[arg(long, default_value_t = LogLevel::Info)]
+    log_level: LogLevel,
+    // todo: allow setting log levels for admin, app, storage, templates, actions and integrations
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -118,7 +180,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         let file = File::create(&logs_dir.join(timestamp.to_string()))?;
 
-        let json_log = tracing_subscriber::fmt::layer().json().with_writer(file);
+        let json_log = tracing_subscriber::fmt::layer()
+            .json()
+            .with_writer(file)
+            .flatten_event(true);
         Some(json_log)
     } else {
         None
@@ -136,19 +201,38 @@ async fn main() -> Result<(), Box<dyn Error>> {
         (None, None, None)
     };
 
+    let log_level_str = cli.log_level.to_string();
+
+    let directives = [
+        ("certifiably", &log_level_str),      // certs
+        ("cbwaw", &log_level_str),            // auth
+        ("godfather", &log_level_str),        // admin
+        ("skyhook", &log_level_str),          // app
+        ("stencilr", &log_level_str),         // templates
+        ("startmeup", &log_level_str),        // actions
+        ("gobetween", &log_level_str),        // integrations
+        ("stewball", &log_level_str),         // storage
+        ("tower_http", &log_level_str),       // http
+        ("axum::rejection", &"trace".into()), // http
+    ];
+
+    let mut directives_string = format!("ordinaryd={}", &log_level_str);
+
+    for (lib, lvl) in directives {
+        directives_string = format!("{},{}={}", directives_string, lib, lvl,);
+    }
+
+    let filter = tracing_subscriber::EnvFilter::builder()
+        .with_default_directive(cli.log_level.to_level_filter().into())
+        .parse(directives_string)?;
+
     tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                format!(
-                    "ordinaryd=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
-                )
-                .into()
-            }),
-        )
+        .with(filter)
         .with(base)
         .with(pretty)
         .with(json)
-        .with(json_log).init();
+        .with(json_log)
+        .init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {
         Ok(_) => {}

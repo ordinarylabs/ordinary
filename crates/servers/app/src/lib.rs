@@ -4,10 +4,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderName, Request, StatusCode};
+use axum::response::Response;
 use axum::routing::{delete, get, post, put};
 
 use bytes::Bytes;
@@ -29,12 +31,14 @@ use stencilr::Template;
 use stewball::Storage;
 
 use tower::ServiceBuilder;
+use tower_http::classify::ServerErrorsFailureClass;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
-use tower_http::trace::{DefaultOnFailure, DefaultOnRequest, DefaultOnResponse, TraceLayer};
+use tower_http::trace::TraceLayer;
 use tower_service::Service;
-use tracing::Level;
+use tracing::Span;
+use uuid::Uuid;
 
 use std::error::Error;
 
@@ -508,24 +512,45 @@ impl App {
                     .layer(
                         TraceLayer::new_for_http()
                             .make_span_with(|req: &Request<_>| {
-                                tracing::info_span!(
-                                    "req",
+                                let request_id = req.headers().get(REQUEST_ID_HEADER);
+
+                                match request_id {
+                                    Some(rid) => {
+                                        tracing::info_span!("req", req_id = ?rid)
+                                    }
+                                    None => {
+                                        tracing::info_span!(
+                                            "req",
+                                            req_id = Uuid::new_v4().to_string()
+                                        )
+                                    }
+                                }
+                            })
+                            .on_request(|req: &Request<_>, _: &Span| {
+                                tracing::info!(
                                     method = %req.method(),
-                                    uri = %req.uri(),
+                                    path = %req.uri(),
                                     version = ?req.version(),
                                     headers = ?req.headers(),
+                                    "request"
                                 )
                             })
-                            .on_request(DefaultOnRequest::new().level(Level::DEBUG))
-                            .on_response(
-                                DefaultOnResponse::new()
-                                    .level(Level::INFO)
-                                    .latency_unit(tower_http::LatencyUnit::Micros),
-                            )
+                            .on_response(|res: &Response<_>, latency: Duration, _: &Span| {
+                                tracing::info!(
+                                    status = res.status().as_u16(),
+                                    latency = latency.as_micros() as u64,
+                                    headers = ?res.headers(),
+                                    "response"
+                                )
+                            })
                             .on_failure(
-                                DefaultOnFailure::new()
-                                    .level(Level::ERROR)
-                                    .latency_unit(tower_http::LatencyUnit::Micros),
+                                |error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
+                                    tracing::error!(
+                                        error = %error,
+                                        latency = latency.as_micros() as u64,
+                                        "failure"
+                                    )
+                                },
                             ),
                     )
                     .layer(PropagateRequestIdLayer::new(request_id)),

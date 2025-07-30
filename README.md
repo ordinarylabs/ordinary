@@ -176,7 +176,6 @@ cargo publish -p certifiably --allow-dirty
 cargo publish -p cbwaw --allow-dirty
 cargo publish -p gobetween --allow-dirty
 cargo publish -p hammertime --allow-dirty
-cargo publish -p insightful --allow-dirty
 cargo publish -p stewball --allow-dirty
 cargo publish -p startmeup --allow-dirty
 cargo publish -p stencilr --allow-dirty

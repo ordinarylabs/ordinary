@@ -31,7 +31,6 @@ cbwaw = { path = "./crates/services/auth", version = "0.5.1" }
 stewball = { path = "./crates/services/storage", version = "0.5.1" }
 startmeup = { path = "./crates/services/action", version = "0.5.1" }
 stencilr = { path = "./crates/services/template", version = "0.5.1" }
-insightful = { path = "./crates/services/monitor", version = "0.5.1" }
 gobetween = { path = "./crates/services/integration", version = "0.5.1" }
 
 hammertime = { path = "./crates/utils/build", version = "0.5.1" }

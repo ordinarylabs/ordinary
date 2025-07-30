@@ -48,6 +48,8 @@ hyper-util.workspace = true
 
 reqwest.workspace = true
 
+uuid.workspace = true
+
 zstd = "0.13"
 
 mime = "0.3.17"
