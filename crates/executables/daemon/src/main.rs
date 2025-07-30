@@ -1,6 +1,7 @@
 use std::fs::{DirEntry, File};
 use std::io::Write;
 use std::path::Path;
+use std::time::SystemTime;
 use std::{error::Error, sync::Arc};
 
 use clap::Parser;
@@ -70,6 +71,22 @@ pub struct Cli {
     /// specify the data directory
     #[arg(long)]
     port: Option<u16>,
+
+    /// logs events to stdio
+    #[arg(long, default_value_t = true)]
+    stdio_logs: bool,
+
+    /// whether to pretty print stdio logs
+    #[arg(long, default_value_t = false)]
+    stdio_pretty: bool,
+
+    /// whether to print stdio logs as json
+    #[arg(long, default_value_t = false)]
+    stdio_json: bool,
+
+    /// persists JSON formatted log lines to <data-dir>/logs/
+    #[arg(long, default_value_t = false)]
+    json_logs: bool,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -89,6 +106,36 @@ pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    let cli = Cli::parse();
+
+    let json_log = if cli.json_logs {
+        let logs_dir = Path::new(&cli.data_dir).join("logs");
+        std::fs::create_dir_all(&logs_dir)?;
+
+        let timestamp = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_millis();
+
+        let file = File::create(&logs_dir.join(timestamp.to_string()))?;
+
+        let json_log = tracing_subscriber::fmt::layer().json().with_writer(file);
+        Some(json_log)
+    } else {
+        None
+    };
+
+    let (base, pretty, json) = if cli.stdio_logs {
+        if cli.stdio_pretty {
+            (None, Some(tracing_subscriber::fmt::layer().pretty()), None)
+        } else if cli.stdio_json {
+            (None, None, Some(tracing_subscriber::fmt::layer().json()))
+        } else {
+            (Some(tracing_subscriber::fmt::layer()), None, None)
+        }
+    } else {
+        (None, None, None)
+    };
+
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
@@ -98,8 +145,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .into()
             }),
         )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+        .with(base)
+        .with(pretty)
+        .with(json)
+        .with(json_log).init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {
         Ok(_) => {}
@@ -107,8 +156,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tracing::error!("failed to install default crypto provider for rustls");
         }
     }
-
-    let cli = Cli::parse();
 
     if let Some(project_dir) = cli.project_dir {
         // standalone
