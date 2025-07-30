@@ -65,6 +65,7 @@ heck = "0.5.0"
 tokio = { version = "1.45.0", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2.3"
 ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
 qrcodegen = "1.8.0"
 axum = { version = "0.8.4", features = ["macros", "ws", "http2"] }

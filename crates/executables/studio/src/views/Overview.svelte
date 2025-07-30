@@ -9,7 +9,7 @@
     } from "@xyflow/svelte";
     import "@xyflow/svelte/dist/style.css";
 
-    import { getContext } from "svelte";
+    import { getContext, onMount } from "svelte";
     import type {
         ActionConfig,
         ContentDefinition,
@@ -28,6 +28,43 @@
     import AuthNode from "../components/nodes/AuthNode.svelte";
     import AgentNode from "../components/nodes/AgentNode.svelte";
     import IntegrationNode from "../components/nodes/Integration.svelte";
+    import { getAdminLogs } from "../bridge";
+
+    let project: { project: Project } = getContext("project");
+
+    let logs = $state([] as any[]);
+
+    function getHuman(obj: any): string {
+        return Object.keys(obj).reduce((acc, curr) => {
+            if (typeof obj[curr] == "object") {
+                return `${acc} ${curr}=${getHuman(obj[curr])}`;
+            }
+
+            return `${acc} ${curr}=${obj[curr]}`;
+        }, "");
+    }
+
+    onMount(async () => {
+        if (project.project.path) {
+            const now = new Date();
+
+            const to = now.toISOString();
+            now.setHours(now.getHours() - 1);
+            const from = now.toISOString();
+
+            console.log("to", to);
+            console.log("from", from);
+
+            logs = (await getAdminLogs(project.project.path, from, to)).map(
+                (logLine) => {
+                    const { timestamp, level, message, ...rest } = logLine;
+                    const human = getHuman(rest);
+
+                    return { ...logLine, human };
+                },
+            );
+        }
+    });
 
     const dagreGraph = new dagre.graphlib.Graph();
     dagreGraph.setDefaultEdgeLabel(() => ({}));
@@ -97,8 +134,6 @@
 
         return { nodes: layoutedNodes, edges };
     }
-
-    let project: { project: Project } = getContext("project");
 
     let [nodes, edges] = $derived.by(() => {
         let nodes: Node[] = [];
@@ -416,9 +451,67 @@
     </div>
 </section>
 
+<section id="logs">
+    {#each logs as logLine}
+        <div>
+            {#if logLine.level == "TRACE"}
+                <span class="trace-lvl">{logLine.level}</span>
+            {:else if logLine.level == "DEBUG"}
+                <span class="debug-lvl">{logLine.level}</span>
+            {:else if logLine.level == "INFO"}
+                <span class="info-lvl">{logLine.level}</span>
+            {:else if logLine.level == "WARN"}
+                <span class="warn-lvl">{logLine.level}</span>
+            {:else if logLine.level == "ERROR"}
+                <span class="error-lvl">{logLine.level}</span>
+            {/if}
+            &nbsp;{logLine.timestamp}&nbsp;{logLine.span
+                .domain}&nbsp;{logLine.message}
+            {logLine.human}
+        </div>
+    {/each}
+</section>
+
 <style>
     section {
         width: 100vw;
         height: calc(100vh - 66px);
+    }
+
+    #logs {
+        position: fixed;
+        right: 0;
+        top: 66px;
+        height: calc(100vh - 66px);
+        width: 50vw;
+        background-color: black;
+        color: white;
+        overflow-y: auto;
+        overflow-x: auto;
+    }
+
+    #logs > div {
+        white-space: nowrap;
+        font-family: monospace;
+    }
+
+    .trace-lvl {
+        color: purple;
+    }
+
+    .debug-lvl {
+        color: blue;
+    }
+
+    .info-lvl {
+        color: green;
+    }
+
+    .warn-lvl {
+        color: yellow;
+    }
+
+    .error-lvl {
+        color: red;
     }
 </style>

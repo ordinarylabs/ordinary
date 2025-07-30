@@ -1,7 +1,6 @@
 use std::fs::{DirEntry, File};
 use std::io::Write;
 use std::path::Path;
-use std::time::SystemTime;
 use std::{error::Error, sync::Arc};
 
 use clap::Parser;
@@ -25,7 +24,6 @@ use tikv_jemallocator::Jemalloc;
 #[global_allocator]
 static GLOBAL: Jemalloc = Jemalloc;
 
-/// permission for app operations on the deployment server
 #[derive(Clone)]
 pub enum LogLevel {
     Error,
@@ -77,6 +75,40 @@ impl ToString for LogLevel {
             Self::Info => String::from("info"),
             Self::Debug => String::from("debug"),
             Self::Trace => String::from("trace"),
+        }
+    }
+}
+
+#[derive(Clone)]
+enum LogFileRotation {
+    Day,
+    Hour,
+    Minute,
+    Never,
+}
+
+impl clap::ValueEnum for LogFileRotation {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::Day, Self::Hour, Self::Minute, Self::Never]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::Day => Some(clap::builder::PossibleValue::new("day")),
+            Self::Hour => Some(clap::builder::PossibleValue::new("hour")),
+            Self::Minute => Some(clap::builder::PossibleValue::new("minute")),
+            Self::Never => Some(clap::builder::PossibleValue::new("never")),
+        }
+    }
+}
+
+impl ToString for LogFileRotation {
+    fn to_string(&self) -> String {
+        match self {
+            Self::Day => String::from("day"),
+            Self::Hour => String::from("hour"),
+            Self::Minute => String::from("minute"),
+            Self::Never => String::from("never"),
         }
     }
 }
@@ -145,10 +177,14 @@ pub struct Cli {
     #[arg(long, default_value_t = false)]
     json_logs: bool,
 
+    // todo: allow setting log levels for admin, app, storage, templates, actions and integrations
     /// base log level for every component
     #[arg(long, default_value_t = LogLevel::Info)]
     log_level: LogLevel,
-    // todo: allow setting log levels for admin, app, storage, templates, actions and integrations
+
+    /// rate at which new log files are generated
+    #[arg(long, default_value_t = LogFileRotation::Hour)]
+    log_file_rotation: LogFileRotation,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -191,17 +227,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         };
 
-        std::fs::create_dir_all(&logs_dir)?;
-
-        let timestamp = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_millis();
-
-        let file = File::create(&logs_dir.join(timestamp.to_string()))?;
+        let appender = match cli.log_file_rotation {
+            LogFileRotation::Day => tracing_appender::rolling::daily(logs_dir, "ordinaryd"),
+            LogFileRotation::Hour => tracing_appender::rolling::hourly(logs_dir, "ordinaryd"),
+            LogFileRotation::Minute => tracing_appender::rolling::minutely(logs_dir, "ordinaryd"),
+            LogFileRotation::Never => tracing_appender::rolling::never(logs_dir, "ordinaryd"),
+        };
 
         let json_log = tracing_subscriber::fmt::layer()
             .json()
-            .with_writer(file)
+            .with_writer(appender)
             .flatten_event(true);
         Some(json_log)
     } else {

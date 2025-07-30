@@ -859,6 +859,44 @@ impl AdminClient {
 
         Ok(())
     }
+
+    pub async fn get_logs(
+        domain: &str,
+        proj_path: &str,
+        from: &str,
+        to: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<String, Box<dyn Error>> {
+        tracing::info!("fetching logs...");
+
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
+
+        let config: AppConfig = serde_json::from_str(&config_json)?;
+
+        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
+
+        let logs_json = client
+            .get(format!("{domain}/logs/{}/{}/{}", config.domain, from, to))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(&access_token)),
+            )
+            .send()
+            .await?
+            .text()
+            .await?;
+
+        tracing::info!("logs fetched.");
+        Ok(logs_json)
+    }
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {

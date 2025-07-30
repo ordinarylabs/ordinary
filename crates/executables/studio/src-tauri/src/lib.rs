@@ -248,6 +248,15 @@ async fn update(proj_path: &str) -> Result<(), ()> {
     Ok(())
 }
 
+// content
+#[tauri::command]
+async fn get_admin_logs(proj_path: &str, from: &str, to: &str) -> Result<String, String> {
+    match AdminClient::get_logs("http://localhost:8080", proj_path, from, to, None).await {
+        Ok(logs_json) => Ok(logs_json),
+        Err(err) => Err(format!("{err}").into()),
+    }
+}
+
 // SSG
 #[tauri::command]
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
@@ -448,6 +457,7 @@ pub fn run() {
             install,
             install_all,
             update,
+            get_admin_logs,
             download,
             get_config,
             get_assets_paths,

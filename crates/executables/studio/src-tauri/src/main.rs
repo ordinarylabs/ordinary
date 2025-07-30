@@ -4,25 +4,54 @@
 use std::{
     fs::{File, create_dir_all},
     io::Write,
+    path::Path,
 };
 
 use godfather::Admin;
 use tauri::async_runtime::TokioRuntime;
 
-use tracing_subscriber::layer::SubscriberExt;
+use tracing::Metadata;
 use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{fmt::writer::MakeWriterExt, layer::SubscriberExt};
 
 fn main() {
+    let logs_dir = Path::new("./.ordinary/")
+        .join("environments")
+        .join("studio")
+        .join("logs");
+
+    let appender =
+        tracing_appender::rolling::daily(logs_dir, "admin").with_filter(|meta: &Metadata<'_>| {
+            let target = meta.target();
+
+            target.starts_with("skyhook")
+                || target.starts_with("godfather::server")
+                || target.starts_with("stewball")
+                || target.starts_with("startmeup")
+                || target.starts_with("stencilr")
+                || target.starts_with("cbwaw")
+                || target.starts_with("certifiably")
+                || target.starts_with("gobetween")
+                || target.starts_with("tower_http")
+                || target.starts_with("axum::rejection")
+        });
+
+    let json_log = tracing_subscriber::fmt::layer()
+        .json()
+        .with_writer(appender)
+        .flatten_event(true);
+
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                 format!(
-                    "certifiably=debug,krystalship=debug,hammertime=debug,godfather=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                    "certifiably=debug,krystalship=debug,hammertime=debug,godfather=debug,stencilr=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
                 )
                 .into()
             }),
         )
         .with(tracing_subscriber::fmt::layer())
+        .with(json_log)
         .init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {

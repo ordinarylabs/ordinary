@@ -62,8 +62,5 @@ pub async fn get(
         }
     }
 
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        format!("[{}]", out_lines.join(",")),
-    )
+    (StatusCode::OK, format!("[{}]", out_lines.join(",")))
 }
