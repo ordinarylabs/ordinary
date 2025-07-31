@@ -185,11 +185,11 @@
           });
         }
 
-        await update(projPath);
+        update(projPath);
         await build(projPath);
-        await writeAll(projPath);
-        await uploadAll(projPath);
-        await installAll(projPath);
+        writeAll(projPath);
+        uploadAll(projPath);
+        installAll(projPath);
       })();
     } else if (projPaths.length > 0) {
       projectPaths.paths = projPaths as string[];

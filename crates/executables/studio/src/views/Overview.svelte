@@ -29,10 +29,14 @@
     import AgentNode from "../components/nodes/AgentNode.svelte";
     import IntegrationNode from "../components/nodes/Integration.svelte";
     import { getAdminLogs } from "../bridge";
+    import Close from "../components/icons/Close.svelte";
+    import Tune from "../components/icons/Tune.svelte";
 
     let project: { project: Project } = getContext("project");
 
     let logs = $state([] as any[]);
+
+    let showLogs = $state(true);
 
     function getHuman(obj: any): string {
         return Object.keys(obj).reduce((acc, curr) => {
@@ -51,9 +55,6 @@
             const to = now.toISOString();
             now.setHours(now.getHours() - 1);
             const from = now.toISOString();
-
-            console.log("to", to);
-            console.log("from", from);
 
             logs = (await getAdminLogs(project.project.path, from, to)).map(
                 (logLine) => {
@@ -451,26 +452,40 @@
     </div>
 </section>
 
-<section id="logs">
-    {#each logs as logLine}
-        <div>
-            {#if logLine.level == "TRACE"}
-                <span class="trace-lvl">{logLine.level}</span>
-            {:else if logLine.level == "DEBUG"}
-                <span class="debug-lvl">{logLine.level}</span>
-            {:else if logLine.level == "INFO"}
-                <span class="info-lvl">{logLine.level}</span>
-            {:else if logLine.level == "WARN"}
-                <span class="warn-lvl">{logLine.level}</span>
-            {:else if logLine.level == "ERROR"}
-                <span class="error-lvl">{logLine.level}</span>
-            {/if}
-            <span>{logLine.timestamp}</span>
-            <span>{logLine.message}</span>
-            <span>{logLine.human}</span>
-        </div>
-    {/each}
-</section>
+<button
+    id="logs-toggle"
+    style="right: {showLogs ? 'calc(40vw - 2px)' : '0'};"
+    onclick={() => (showLogs = !showLogs)}
+>
+    {#if showLogs}
+        <Close />
+    {:else}
+        <Tune />
+    {/if}
+</button>
+
+{#if showLogs}
+    <section id="logs">
+        {#each logs as logLine}
+            <div>
+                {#if logLine.level == "TRACE"}
+                    <span class="trace-lvl">{logLine.level}</span>
+                {:else if logLine.level == "DEBUG"}
+                    <span class="debug-lvl">{logLine.level}</span>
+                {:else if logLine.level == "INFO"}
+                    <span class="info-lvl">{logLine.level}</span>
+                {:else if logLine.level == "WARN"}
+                    <span class="warn-lvl">{logLine.level}</span>
+                {:else if logLine.level == "ERROR"}
+                    <span class="error-lvl">{logLine.level}</span>
+                {/if}
+                <span>{logLine.timestamp}</span>
+                <span>{logLine.message}</span>
+                <span>{logLine.human}</span>
+            </div>
+        {/each}
+    </section>
+{/if}
 
 <style>
     section {
@@ -478,12 +493,20 @@
         height: calc(100vh - 66px);
     }
 
+    #logs-toggle {
+        position: fixed;
+        height: fit-content;
+        width: fit-content;
+        border-bottom-right-radius: 0;
+        border-top-right-radius: 0;
+    }
+
     #logs {
         position: fixed;
         right: 0;
         top: 66px;
         height: calc(100vh - 66px);
-        width: 50vw;
+        width: 40vw;
         background-color: black;
         color: white;
         overflow-y: auto;

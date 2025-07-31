@@ -54,6 +54,14 @@ Run the image (after `ordinary build ./ordinary.so`).
 docker run -p 8080:80 -v ./ordinary.so:/ordinaryd/project:ro ordinaryd
 ```
 
+## Studio & CLI
+
+The studio is still very WIP but in its end state should be a one-stop shop for designers, developers and product experts to collaborate on the creation of Ordinary Web Experiences.
+
+All levels of project development should be *able* to be preformed from the Ordinary Studio, but this is not mandatory, as all underlying config and project files are in familiar formats which can be engaged with via your typical development workflows (i.e your fav terminal and text editor).
+
+All commands that the Ordinary Studio executes behind the scenes are available as commands for the `ordinary` CLI (also very WIP and needs to be properly documented).
+
 ## Structure
 
 ```sh
@@ -93,14 +101,6 @@ docker run -p 8080:80 -v ./ordinary.so:/ordinaryd/project:ro ordinaryd
     | interacts with one: app 🕸️
 ```
 
-## Studio & CLI
-
-The studio is still very WIP but in its end state should be a one-stop shop for designers, developers and product experts to collaborate on the creation of Ordinary Web Experiences.
-
-All levels of project development should be *able* to be preformed from the Ordinary Studio, but this is not mandatory, as all underlying config and project files are in familiar formats which can be engaged with via your typical development workflows (i.e your fav terminal and text editor).
-
-All commands that the Ordinary Studio executes behind the scenes are available as commands for the `ordinary` CLI (also very WIP and needs to be properly documented).
-
 ## Admin
 
 > Many apps on a single node; single app across many nodes.
@@ -133,7 +133,7 @@ Plain ol' CSS.
 
 ### Components
 
-Catalogs of [Web Components](https://developer.mozilla.org/en-US/docs/Web/API/Web_components)
+Catalogs of [Web Components](https://developer.mozilla.org/en-US/docs/Web/API/Web_components)...
 
 ## Static
 
@@ -147,7 +147,7 @@ Feature flags are dictated by the server and set for clients so that a changes t
 
 ## Identity
 
-### Users
+### Accounts
 
 ...
 

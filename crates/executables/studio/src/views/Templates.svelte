@@ -18,7 +18,6 @@
     import Close from "../components/icons/Close.svelte";
     import Brackets from "../components/icons/Brackets.svelte";
     import Play from "../components/icons/Play.svelte";
-    import { derived } from "svelte/store";
 
     let editorElement: HTMLElement;
     let editor: ace.Editor;

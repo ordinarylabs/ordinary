@@ -57,24 +57,15 @@ pub fn check_ordinary_auth(
             if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
                 if let Ok(access_token) = b64.decode(b64_token) {
                     match state.auth.verify_access_token(&access_token) {
-                        Ok(claims) => Ok(Bytes::copy_from_slice(claims)),
-                        Err(err) => {
-                            tracing::error!("{err}");
-                            return Err(StatusCode::UNAUTHORIZED);
-                        }
+                        Ok(claims) => return Ok(Bytes::copy_from_slice(claims)),
+                        Err(err) => tracing::error!("{err}"),
                     }
-                } else {
-                    return Err(StatusCode::UNAUTHORIZED);
                 }
-            } else {
-                return Err(StatusCode::UNAUTHORIZED);
             }
-        } else {
-            return Err(StatusCode::UNAUTHORIZED);
         }
-    } else {
-        return Err(StatusCode::UNAUTHORIZED);
     }
+
+    Err(StatusCode::UNAUTHORIZED)
 }
 
 const REQUEST_ID_HEADER: &'static str = "request-id";
