@@ -204,7 +204,7 @@ impl Include {
     ) {
         match self {
             Include::Field(idx, kind) => {
-                kind.copy_to(reader.idx(*idx as usize), builder);
+                kind.copy_to(&reader.idx(*idx as usize), builder);
             }
             Include::Fields(idx, fields, is_list) => {
                 let mut nested = builder.start_vector();

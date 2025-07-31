@@ -253,6 +253,31 @@ pub async fn erase(
     (StatusCode::OK, Bytes::new())
 }
 
+#[axum::debug_handler]
+pub async fn accounts_list(
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
+    Path(domain): Path<String>,
+) -> impl IntoResponse {
+    // todo: verify user has perms to list the accounts in the app
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
+
+    let apps = state.apps.lock();
+
+    if let Some((_, app, _)) = apps.get(&domain) {
+        match app.list_accounts() {
+            Ok(accounts) => return (StatusCode::OK, accounts),
+            Err(err) => tracing::error!("{err}"),
+        }
+    }
+
+
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}
+
 fn start_app(
     secure: bool,
     secure_cookies: bool,

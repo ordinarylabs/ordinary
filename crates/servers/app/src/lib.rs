@@ -278,6 +278,10 @@ impl App {
         })
     }
 
+    pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
+        self.state.auth.list_accounts()
+    }
+
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         self.state.storage.update_content(objects)?;
         Ok(())

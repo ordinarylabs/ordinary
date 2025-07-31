@@ -50,8 +50,8 @@ fn main() {
                 .into()
             }),
         )
-        .with(tracing_subscriber::fmt::layer())
         .with(json_log)
+        .with(tracing_subscriber::fmt::layer().pretty())
         .init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {

@@ -28,7 +28,7 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
             action
                 .config
                 .accepts
-                .copy_to(payload.idx(1), &mut payload_vec);
+                .copy_to(&payload.idx(1), &mut payload_vec);
 
             if let Some(_check) = &action.config.protected {
                 let token = payload
@@ -46,7 +46,7 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
                                 // todo: use the check to validate any claims
 
                                 field.kind.copy_to(
-                                    claims_root.as_vector().idx(field.idx as usize),
+                                    &claims_root.as_vector().idx(field.idx as usize),
                                     &mut claims_vec,
                                 );
                             }
@@ -113,7 +113,7 @@ pub async fn form(
                                 // todo: use the check to validate any claims
 
                                 field.kind.copy_to(
-                                    claims_root.as_vector().idx(field.idx as usize),
+                                    &claims_root.as_vector().idx(field.idx as usize),
                                     &mut claims_vec,
                                 );
                             }
@@ -197,7 +197,9 @@ pub async fn rest(
                                                 // todo: use the check to validate any claims
 
                                                 field.kind.copy_to(
-                                                    claims_root.as_vector().idx(field.idx as usize),
+                                                    &claims_root
+                                                        .as_vector()
+                                                        .idx(field.idx as usize),
                                                     &mut claims_vec,
                                                 );
                                             }

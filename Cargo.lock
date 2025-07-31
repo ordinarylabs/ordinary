@@ -2834,6 +2834,7 @@ dependencies = [
  "certifiably",
  "configinator",
  "ed25519-dalek",
+ "fexbluffers",
  "hammertime",
  "heck 0.5.0",
  "hyper",

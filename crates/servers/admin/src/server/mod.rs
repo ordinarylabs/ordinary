@@ -246,6 +246,7 @@ impl AdminServer {
             .route("/app_bridge", put(ops::app::bridge))
             .route("/app_kill/{domain}", put(ops::app::kill))
             .route("/app_erase/{domain}", put(ops::app::erase))
+            .route("/app_accounts_list/{domain}", get(ops::app::accounts_list))
             // assets ops
             .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
             // template ops

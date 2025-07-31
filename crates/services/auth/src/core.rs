@@ -468,6 +468,59 @@ impl Auth {
         // todo
     }
 
+    /// returns flexbuffer that is a vector of username.claim_field.claim_field...
+    pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
+        let txn = ReadTransaction::new(self.env.clone())?;
+
+        let access = txn.access();
+        let mut cursor = txn.cursor(self.user_db.clone())?;
+
+        let (first_username, first_user) = cursor.first::<[u8], [u8]>(&access)?;
+
+        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder_vec = builder.start_vector();
+
+        let mut first_user_vec = builder_vec.start_vector();
+
+        first_user_vec.push(first_username);
+
+        if first_user.len() > 420 {
+            let claims_reader = flexbuffers::Reader::get_root(&first_user[420..])?;
+
+            for claims_field in &self.config.access_token.claims {
+                claims_field.kind.copy_to(
+                    &claims_reader.as_vector().idx(claims_field.idx as usize),
+                    &mut first_user_vec,
+                );
+            }
+        }
+
+        first_user_vec.end_vector();
+
+        while let Ok((username, user)) = cursor.next::<[u8], [u8]>(&access) {
+            let mut user_vec = builder_vec.start_vector();
+
+            user_vec.push(username);
+
+            if user.len() > 420 {
+                let claims_reader = flexbuffers::Reader::get_root(&user[420..])?;
+
+                for claims_field in &self.config.access_token.claims {
+                    claims_field.kind.copy_to(
+                        &claims_reader.as_vector().idx(claims_field.idx as usize),
+                        &mut user_vec,
+                    );
+                }
+            }
+
+            user_vec.end_vector();
+        }
+
+        builder_vec.end_vector();
+
+        Ok(Bytes::copy_from_slice(builder.view()))
+    }
+
     pub fn set_token_claims(&self, username: &[u8], claims: &[u8]) -> Result<(), Box<dyn Error>> {
         let claims_root = flexbuffers::Reader::get_root(claims)?;
         let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -476,7 +529,7 @@ impl Auth {
         for claim in &self.config.access_token.claims {
             let src = claims_root.as_vector().idx(claim.idx as usize);
 
-            claim.kind.copy_to(src, &mut dest);
+            claim.kind.copy_to(&src, &mut dest);
         }
 
         dest.end_vector();

@@ -200,7 +200,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn copy_to(&self, src: flexbuffers::Reader<&[u8]>, dest: &mut flexbuffers::VectorBuilder) {
+    pub fn copy_to(&self, src: &flexbuffers::Reader<&[u8]>, dest: &mut flexbuffers::VectorBuilder) {
         match self {
             Self::Ref {
                 model: _,
@@ -318,7 +318,7 @@ impl Kind {
                 let mut list = dest.start_vector();
 
                 for item in src.as_vector().iter() {
-                    kind.copy_to(item, &mut list);
+                    kind.copy_to(&item, &mut list);
                 }
 
                 list.end_vector();
@@ -339,7 +339,7 @@ impl Kind {
 
                 for field in fields {
                     let item = src_vec.idx(field.idx as usize);
-                    field.kind.copy_to(item, &mut obj);
+                    field.kind.copy_to(&item, &mut obj);
                 }
 
                 obj.end_vector();

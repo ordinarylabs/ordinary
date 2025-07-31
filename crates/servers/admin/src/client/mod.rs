@@ -1,11 +1,14 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
+use notatype::flexbuffer_reader_to_json;
+use serde_json::Value;
 use std::error::Error;
 use std::fs::DirEntry;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::{fs::read_to_string, path::Path};
+use tracing::instrument;
 
 use cbwaw::AuthClient;
 
@@ -29,6 +32,7 @@ fn strip_http<'a>(domain: &'a str) -> &'a str {
 
 impl AdminClient {
     /// log in to deployment server
+    #[instrument(level = "info")]
     pub async fn login(
         domain: &str,
         username: &str,
@@ -163,6 +167,7 @@ impl AdminClient {
     }
 
     /// build project locally
+    #[instrument(level = "info")]
     pub async fn build(proj_path: &str) -> Result<(), Box<dyn Error>> {
         tracing::info!("building project...");
 
@@ -174,13 +179,12 @@ impl AdminClient {
     }
 
     /// deploy app to a deployment server
+    #[instrument(level = "info")]
     pub async fn deploy(
         domain: &str,
         proj_path: &str,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<u16, Box<dyn Error>> {
-        tracing::info!("starting 'deploy'...");
-
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
         if danger_accept_invalid_certs == Some(true) {
@@ -219,13 +223,12 @@ impl AdminClient {
     }
 
     /// patch app config on deployment server
+    #[instrument(level = "info")]
     pub async fn patch(
         domain: &str,
         proj_path: &str,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<u16, Box<dyn Error>> {
-        tracing::info!("starting 'patch'...");
-
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
         if danger_accept_invalid_certs == Some(true) {
@@ -264,13 +267,12 @@ impl AdminClient {
     }
 
     /// kill app on deployment server
+    #[instrument(level = "info")]
     pub async fn kill(
         domain: &str,
         proj_path: &str,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
-        tracing::info!("starting 'kill'...");
-
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
         if danger_accept_invalid_certs == Some(true) {
@@ -288,7 +290,7 @@ impl AdminClient {
 
         tracing::info!("killing app...");
         client
-            .put(format!("{domain}/app_kill{}", config.domain))
+            .put(format!("{domain}/app_kill/{}", config.domain))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -305,7 +307,80 @@ impl AdminClient {
         Ok(())
     }
 
+    /// list accounts for an app
+    #[instrument(level = "info")]
+    pub async fn accounts_list(
+        domain: &str,
+        proj_path: &str,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<String, Box<dyn Error>> {
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
+
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
+
+        let config: AppConfig = serde_json::from_str(&config_json)?;
+
+        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+
+        tracing::info!("fetching...");
+        let res = client
+            .get(format!("{domain}/app_accounts_list/{}", config.domain))
+            .body(compress_zstd(config_json.as_bytes())?)
+            .header("Content-Encoding", "zstd")
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        let root = flexbuffers::Reader::get_root(&res[..])?;
+
+        let mut out = vec![];
+
+        for user in root.as_vector().iter() {
+            let mut user_out = vec![];
+
+            for (i, field) in user.as_vector().iter().enumerate() {
+                if let Some(auth_config) = &config.auth {
+                    if i != 0 {
+                        if let Some(claim) = auth_config.access_token.claims.get(i - 1) {
+                            let json_val = flexbuffer_reader_to_json(&claim.kind, field);
+                            user_out.push(json_val);
+                        }
+                    } else {
+                        let username_bytes = field
+                            .as_vector()
+                            .iter()
+                            .map(|v| v.as_u8())
+                            .collect::<Vec<u8>>();
+                        let username = std::str::from_utf8(&username_bytes)?;
+                        user_out.push(Value::from(username));
+                    }
+                }
+            }
+
+            tracing::warn!("{:?}", user_out);
+
+            out.push(user_out);
+        }
+
+        tracing::info!("done.");
+
+        Ok(serde_json::to_string(&out)?)
+    }
+
     /// write a single asset
+    #[instrument(level = "info")]
     pub async fn write(
         domain: &str,
         proj_path: &str,
@@ -318,8 +393,6 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(assets) = config.assets {
-            tracing::info!("starting 'write'...");
-
             let path = Path::new(proj_path).join(assets.dir_path).join(asset_path);
 
             let content = std::fs::read(path)?;
@@ -357,6 +430,7 @@ impl AdminClient {
     }
 
     /// write all assets in assets dir_path
+    #[instrument(level = "info")]
     pub async fn write_all(
         domain: &str,
         proj_path: &str,
@@ -370,8 +444,6 @@ impl AdminClient {
         let paths: Arc<Mutex<Vec<(String, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
         if let Some(assets) = config.assets {
-            tracing::info!("starting 'write_all'...");
-
             tracing::info!("gathering asset paths from {}...", assets.dir_path);
 
             let parent_path = Path::new(proj_path).join(assets.dir_path);
@@ -434,7 +506,6 @@ impl AdminClient {
         access_token: &Vec<u8>,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
-        tracing::info!("starting 'write_frontend_assets'...");
         let core_js = std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?;
         let js_client_js =
             std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?;
@@ -528,6 +599,7 @@ impl AdminClient {
     }
 
     /// upload a single template
+    #[instrument(level = "info")]
     pub async fn upload(
         domain: &str,
         proj_path: &str,
@@ -540,8 +612,6 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
-            tracing::info!("starting 'upload'...");
-
             let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
             Self::write_frontend_assets(
@@ -600,6 +670,7 @@ impl AdminClient {
     }
 
     /// upload all templates
+    #[instrument(level = "info")]
     pub async fn upload_all(
         domain: &str,
         proj_path: &str,
@@ -611,8 +682,6 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
-            tracing::info!("starting 'upload_all'...");
-
             let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
             Self::write_frontend_assets(
@@ -670,6 +739,7 @@ impl AdminClient {
     }
 
     /// install single action
+    #[instrument(level = "info")]
     pub async fn install(
         domain: &str,
         proj_path: &str,
@@ -682,8 +752,6 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
-            tracing::info!("starting 'install'...");
-
             let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
             Self::write_frontend_assets(
@@ -745,6 +813,7 @@ impl AdminClient {
     }
 
     /// install all actions
+    #[instrument(level = "info")]
     pub async fn install_all(
         domain: &str,
         proj_path: &str,
@@ -756,8 +825,6 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
-            tracing::info!("starting 'install_all'...");
-
             let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
             Self::write_frontend_assets(
@@ -813,13 +880,12 @@ impl AdminClient {
         Ok(())
     }
 
+    #[instrument(level = "info")]
     pub async fn update(
         domain: &str,
         proj_path: &str,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
-        tracing::info!("starting 'update'...");
-
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
@@ -860,6 +926,7 @@ impl AdminClient {
         Ok(())
     }
 
+    #[instrument(level = "info")]
     pub async fn get_logs(
         domain: &str,
         proj_path: &str,

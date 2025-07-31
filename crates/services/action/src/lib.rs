@@ -348,7 +348,7 @@ impl Action {
 
                             for claim in &auth.config.access_token.claims {
                                 claim.kind.copy_to(
-                                    src_claims.idx(claim.idx as usize),
+                                    &src_claims.idx(claim.idx as usize),
                                     &mut claims_builder,
                                 );
                             }
@@ -457,7 +457,7 @@ impl Action {
 
                                         for field in fields {
                                             field.kind.copy_to(
-                                                payload.idx(field.idx as usize - 1),
+                                                &payload.idx(field.idx as usize - 1),
                                                 &mut item,
                                             );
                                         }
@@ -527,7 +527,7 @@ impl Action {
 
                                         for field in fields {
                                             field.kind.copy_to(
-                                                payload.idx(field.idx as usize - 1),
+                                                &payload.idx(field.idx as usize - 1),
                                                 &mut item,
                                             );
                                         }
@@ -797,7 +797,7 @@ impl Action {
                                     );
                                     let mut item = builder.start_vector();
 
-                                    send_kind.copy_to(payload, &mut item);
+                                    send_kind.copy_to(&payload, &mut item);
 
                                     item.end_vector();
 

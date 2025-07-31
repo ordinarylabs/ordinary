@@ -30,7 +30,6 @@
   import Actions from "../views/Actions.svelte";
   import Assets from "../views/Assets.svelte";
   import Content from "../views/Content.svelte";
-  import Identity from "../views/Identity.svelte";
   import Integrations from "../views/Integrations.svelte";
   import Models from "../views/Models.svelte";
   import Overview from "../views/Overview.svelte";
@@ -45,6 +44,8 @@
   import Components from "../views/Components.svelte";
   import Flags from "../views/Flags.svelte";
   import AdditionalSoftware from "../components/modals/AdditionalSoftware.svelte";
+  import Security from "../views/Security.svelte";
+  import Accounts from "../views/Accounts.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
   let projectPaths = $state<{ paths: string[] }>({ paths: [] });
@@ -246,7 +247,11 @@
       {/if}
     {:else if view.parent == "identity"}
       <IdentityTree />
-      <Identity />
+      {#if view.identity == "accounts"}
+        <Accounts />
+      {:else if view.identity == "security"}
+        <Security />
+      {/if}
     {:else if view.parent == "settings"}
       <Settings />
     {:else if view.parent == "overview"}
