@@ -179,6 +179,14 @@ async fn accounts_list(proj_path: &str) -> Result<String, String> {
     }
 }
 
+#[tauri::command]
+async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, String> {
+    match AdminClient::items_list("http://localhost:8080", proj_path, model_idx, None).await {
+        Ok(json_items) => Ok(json_items),
+        Err(err) => Err(format!("{err}").into()),
+    }
+}
+
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
@@ -459,6 +467,7 @@ pub fn run() {
             patch,
             kill,
             accounts_list,
+            items_list,
             write,
             write_all,
             upload,

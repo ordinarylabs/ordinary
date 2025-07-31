@@ -427,6 +427,14 @@ pub enum UuidVersion {
     V7,
 }
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum SearchStorageMode {
+    /// stores the record only in the search table
+    Normalized,
+    /// stores the record in both the search and primary tables
+    Denormalized,
+}
+
 /// Defines a model in the Ordinary Database.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelConfig {
@@ -451,6 +459,10 @@ pub struct ModelConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub encrypted: Option<bool>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub search_storage_mode: Option<SearchStorageMode>,
 }
 
 /// The protocol for the integration.

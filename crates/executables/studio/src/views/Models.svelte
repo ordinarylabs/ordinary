@@ -1,7 +1,8 @@
 <script lang="ts">
-    import { getContext } from "svelte";
+    import { getContext, onMount } from "svelte";
     import type { ModelConfig, Project } from "../types";
     import Edit from "../components/icons/Edit.svelte";
+    import { itemsList } from "../bridge";
 
     let view: { view: { model: string | null } } = getContext("view");
     let project: { project: Project } = getContext("project");
@@ -17,15 +18,44 @@
 
         return { config: mc };
     });
+
+    let items = $state([] as any[]);
+
+    $effect(() => {
+        items = [];
+
+        if (project.project.path && model.config) {
+            itemsList(project.project.path, model.config.idx).then(
+                (newItems) => {
+                    console.log(newItems);
+                    items = newItems;
+                },
+            );
+        }
+    });
 </script>
 
 <section class="center">
-    <span>
+    <div>
         <h1>{model.config?.name}</h1>
 
-        <!-- todo: drop a table that has records listed in uuid sort order -->
-        <!-- ?? going to require "admin side" style queries -->
-    </span>
+        <table>
+            <tbody>
+                <tr>
+                    {#each model?.config?.fields ?? [] as field}
+                        <th>{field.name}</th>
+                    {/each}
+                </tr>
+                {#each items as item}
+                    <tr>
+                        {#each item as field}
+                            <td>{field}</td>
+                        {/each}
+                    </tr>
+                {/each}
+            </tbody>
+        </table>
+    </div>
 </section>
 
 <section class="right">
@@ -42,7 +72,10 @@
                 {:else if field.kind.Timestamp}
                     Timestamp
                 {:else if field.kind.Enum}
-                    {field.kind.Enum.name} Enum
+                    {field.kind.Enum.name}:
+                    {#each field.kind.Enum.opts as opt, i}
+                        {i == 0 ? "" : " | "}{opt.name}
+                    {/each}
                 {:else if field.kind.Object}
                     Object
                 {:else if field.kind.List}
@@ -58,15 +91,18 @@
 
 <style>
     .center {
-        width: calc(100vw - 450px);
+        width: calc(100vw - 472px);
         height: calc(100vh - 66px);
     }
 
-    .center > span {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+    .center > div {
         padding: 12px;
+    }
+
+    table,
+    th,
+    td {
+        border: 1px solid black;
     }
 
     .right {

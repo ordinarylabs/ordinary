@@ -89,7 +89,7 @@ pub async fn deploy(
     }
 
 
-    match start_app(state.secure, state.secure_cookies, config, auth_clone, storage_clone) {
+    match start_app(state.secure, state.secure_cookies, state.log_headers, config, auth_clone, storage_clone) {
         Ok((port, app, kill_tx)) => {
             apps.insert(domain, (port, app, kill_tx));
 
@@ -118,7 +118,7 @@ pub async fn patch(
     let dbs = state.dbs.lock();
 
     if let Some((_env, auth, storage)) = dbs.get(&domain) {
-        match start_app(state.secure, state.secure_cookies, config, auth.clone(), storage.clone()) {
+        match start_app(state.secure, state.secure_cookies, state.log_headers, config, auth.clone(), storage.clone()) {
             Ok((port, app, kill_tx)) => {
                 if let Some((_port, app, kill_tx)) = apps.get(&domain) {
                     if let Err(_) = kill_tx.send(()) {
@@ -278,9 +278,35 @@ pub async fn accounts_list(
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
+#[axum::debug_handler]
+pub async fn items_list(
+    State(state): State<Arc<crate::server::ServerState>>,
+    headers: HeaderMap,
+    Path((domain, idx)): Path<(String, u8)>,
+) -> impl IntoResponse {
+    // todo: verify user has perms to list the items in the app
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        Ok(claims) => claims,
+        Err(code) => return (code, Bytes::new()),
+    };
+
+    let apps = state.apps.lock();
+
+    if let Some((_, app, _)) = apps.get(&domain) {
+        match app.list_items(idx, None) {
+            Ok(items) => return (StatusCode::OK, items),
+            Err(err) => tracing::error!("{err}"),
+
+        }
+    }
+
+    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+}
+
 fn start_app(
     secure: bool,
     secure_cookies: bool,
+    log_headers: bool,
     config: AppConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
@@ -325,6 +351,7 @@ fn start_app(
                                     listener,
                                     mode,
                                     secure_cookies,
+                                    log_headers,
                                 ) => v,
                                 _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                             }

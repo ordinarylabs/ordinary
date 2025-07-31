@@ -59,6 +59,10 @@ export async function accountsList(projPath: string): Promise<any[]> {
     return JSON.parse(accountsJson) as any[];
 }
 
+export async function itemsList(projPath: string, modelIdx: number): Promise<any[]> {
+    const itemsJson: string = await invoke('items_list', { projPath, modelIdx });
+    return JSON.parse(itemsJson) as any[];
+}
 
 export async function write(projPath: string, assetPath: string): Promise<void> {
     await invoke('write', { projPath, assetPath });

@@ -185,6 +185,10 @@ pub struct Cli {
     /// rate at which new log files are generated
     #[arg(long, default_value_t = LogFileRotation::Hour)]
     log_file_rotation: LogFileRotation,
+
+    /// whether HTTP request and response headers are logged
+    #[arg(long, default_value_t = false)]
+    log_headers: bool,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -447,6 +451,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 )
             },
             !cli.insecure_cookies,
+            cli.log_headers,
         )
         .await?;
     } else {
@@ -512,6 +517,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     godfather::SecurityMode::Insecure
                 },
                 !cli.insecure_cookies,
+                cli.log_headers,
             )
             .await?;
     }

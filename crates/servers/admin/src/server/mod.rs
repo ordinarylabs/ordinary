@@ -92,6 +92,7 @@ fn rustls_server_config(
 pub struct ServerState {
     pub secure: bool,
     pub secure_cookies: bool,
+    pub log_headers: bool,
     pub auth: Arc<Auth>,
     pub apps: Arc<Mutex<BTreeMap<String, (u16, Arc<App>, tokio::sync::broadcast::Sender<()>)>>>,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
@@ -205,6 +206,7 @@ impl AdminServer {
         &self,
         mode: SecurityMode<P>,
         secure_cookies: bool,
+        log_headers: bool,
     ) -> Result<(), Box<dyn std::error::Error>>
     where
         P: AsRef<Path>,
@@ -216,6 +218,7 @@ impl AdminServer {
                 true
             },
             secure_cookies,
+            log_headers,
             auth: self.auth.clone(),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),
@@ -247,6 +250,7 @@ impl AdminServer {
             .route("/app_kill/{domain}", put(ops::app::kill))
             .route("/app_erase/{domain}", put(ops::app::erase))
             .route("/app_accounts_list/{domain}", get(ops::app::accounts_list))
+            .route("/app_items_list/{domain}/{idx}", get(ops::app::items_list))
             // assets ops
             .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
             // template ops
@@ -280,46 +284,56 @@ impl AdminServer {
                                 match request_id {
                                     Some(rid) => {
                                         tracing::info_span!(
-                                            "req",
-                                            env = *env_name,
-                                            method = %req.method(),
-                                            uri = %req.uri(),
+                                            "admin",
+                                            id = ?rid,
                                             version = ?req.version(),
-                                            id = ?rid
+                                            method = %req.method(),
+                                            env = *env_name,
+                                            uri = %req.uri(),
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
-                                            "req",
-                                            env = *env_name,
-                                            method = %req.method(),
-                                            uri = %req.uri(),
+                                            "admin",
+                                            id = Uuid::new_v4().to_string(),
                                             version = ?req.version(),
-                                            id = Uuid::new_v4().to_string()
+                                            method = %req.method(),
+                                            env = *env_name,
+                                            uri = %req.uri(),
                                         )
                                     }
                                 }
                             })
-                            .on_request(|req: &Request<_>, _: &Span| {
-                                tracing::info!(
-                                    headers = ?req.headers(),
-                                    "request"
-                                )
+                            .on_request(move |req: &Request<_>, _: &Span| {
+                                if log_headers {
+                                    tracing::info!(
+                                        headers = ?req.headers(),
+                                        "req"
+                                    )
+                                }
                             })
-                            .on_response(|res: &Response<_>, latency: Duration, _: &Span| {
-                                tracing::info!(
-                                    status = res.status().as_u16(),
-                                    latency = latency.as_micros() as u64,
-                                    headers = ?res.headers(),
-                                    "response"
-                                )
+                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
+                                if log_headers {
+                                    tracing::info!(
+                                        status = res.status().as_u16(),
+                                        latency = latency.as_micros() as u64,
+                                        headers = ?res.headers(),
+                                        "res"
+                                    )
+                                } else {
+                                    tracing::info!(
+                                        status = res.status().as_u16(),
+                                        latency = latency.as_micros() as u64,
+                                        "res"
+                                    )
+                                }
                             })
                             .on_failure(
                                 |error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
                                     tracing::error!(
                                         error = %error,
                                         latency = latency.as_micros() as u64,
-                                        "failure"
+                                        "fail"
                                     )
                                 },
                             ),

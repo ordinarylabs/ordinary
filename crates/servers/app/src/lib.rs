@@ -282,6 +282,14 @@ impl App {
         self.state.auth.list_accounts()
     }
 
+    pub fn list_items(
+        &self,
+        model_idx: u8,
+        cursor: Option<&[u8]>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        self.state.storage.list(model_idx, cursor)
+    }
+
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         self.state.storage.update_content(objects)?;
         Ok(())
@@ -349,6 +357,7 @@ impl App {
         listener: TcpListener,
         mode: SecurityMode<P>,
         secure_cookies: bool,
+        log_headers: bool,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -527,46 +536,56 @@ impl App {
                                 match request_id {
                                     Some(rid) => {
                                         tracing::info_span!(
-                                            "req",
-                                            domain = *domain,
-                                            method = %req.method(),
-                                            path = %req.uri(),
+                                            "app",
+                                            id = ?rid,
                                             version = ?req.version(),
-                                            id = ?rid
+                                            method = %req.method(),
+                                            domain = *domain,
+                                            path = %req.uri(),
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
-                                            "req",
-                                            domain = *domain,
-                                            method = %req.method(),
-                                            path = %req.uri(),
+                                            "app",
+                                            id = Uuid::new_v4().to_string(),
                                             version = ?req.version(),
-                                            id = Uuid::new_v4().to_string()
+                                            method = %req.method(),
+                                            domain = *domain,
+                                            path = %req.uri(),
                                         )
                                     }
                                 }
                             })
-                            .on_request(|req: &Request<_>, _: &Span| {
-                                tracing::info!(
-                                    headers = ?req.headers(),
-                                    "request"
-                                )
+                            .on_request(move |req: &Request<_>, _: &Span| {
+                                if log_headers {
+                                    tracing::info!(
+                                        headers = ?req.headers(),
+                                        "req"
+                                    )
+                                }
                             })
-                            .on_response(|res: &Response<_>, latency: Duration, _: &Span| {
-                                tracing::info!(
-                                    status = res.status().as_u16(),
-                                    latency = latency.as_micros() as u64,
-                                    headers = ?res.headers(),
-                                    "response"
-                                )
+                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
+                                if log_headers {
+                                    tracing::info!(
+                                        status = res.status().as_u16(),
+                                        latency = latency.as_micros() as u64,
+                                        headers = ?res.headers(),
+                                        "res"
+                                    )
+                                } else {
+                                    tracing::info!(
+                                        status = res.status().as_u16(),
+                                        latency = latency.as_micros() as u64,
+                                        "res"
+                                    )
+                                }
                             })
                             .on_failure(
                                 |error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
                                     tracing::error!(
                                         error = %error,
                                         latency = latency.as_micros() as u64,
-                                        "failure"
+                                        "fail"
                                     )
                                 },
                             ),

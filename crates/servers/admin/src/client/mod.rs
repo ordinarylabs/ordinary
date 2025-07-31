@@ -32,7 +32,7 @@ fn strip_http<'a>(domain: &'a str) -> &'a str {
 
 impl AdminClient {
     /// log in to deployment server
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn login(
         domain: &str,
         username: &str,
@@ -51,7 +51,7 @@ impl AdminClient {
         let (state, login_start_req) =
             AuthClient::login_start_req(username.as_bytes(), password.as_bytes())?;
 
-        tracing::info!("login starting...");
+        tracing::debug!("login starting...");
         let login_start_res = client
             .put(format!("{domain}/login_start"))
             .body(compress_zstd(&login_start_req[..])?)
@@ -69,7 +69,7 @@ impl AdminClient {
             &login_start_res,
         )?;
 
-        tracing::info!("finishing login...");
+        tracing::debug!("finishing login...");
         let login_finish_res = client
             .put(format!("{domain}/login_finish"))
             .body(compress_zstd(&login_finish_req[..])?)
@@ -79,17 +79,17 @@ impl AdminClient {
             .bytes()
             .await?;
 
-        tracing::info!("login finished.");
+        tracing::debug!("login finished.");
         let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
 
-        tracing::info!("writing refresh token to ./.ordinary/clients...");
+        tracing::debug!("writing refresh token to ./.ordinary/clients...");
         std::fs::create_dir_all(format!("./.ordinary/clients/{}", strip_http(domain)))?;
         std::fs::write(
             format!("./.ordinary/clients/{}/refresh_token", strip_http(domain)),
             refresh_token,
         )?;
 
-        tracing::info!("logged in.");
+        tracing::debug!("logged in.");
 
         Ok(())
     }
@@ -99,7 +99,7 @@ impl AdminClient {
         domain: &str,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<Vec<u8>, Box<dyn Error>> {
-        tracing::info!("checking for access token...");
+        tracing::debug!("checking for access token...");
 
         let access_token = std::fs::read(format!(
             "./.ordinary/clients/{}/access_token",
@@ -151,35 +151,35 @@ impl AdminClient {
                 .bytes()
                 .await?;
 
-            tracing::info!("writing access token to ./.ordinary/clients...");
+            tracing::debug!("writing access token to ./.ordinary/clients...");
             std::fs::write(
                 format!("./.ordinary/clients/{}/access_token", strip_http(domain)),
                 &access_token,
             )?;
 
-            tracing::info!("access granted.");
+            tracing::debug!("access granted.");
             Ok(access_token.to_vec())
         } else {
-            tracing::info!("access granted.");
+            tracing::debug!("access granted.");
             let token = access_token?;
             Ok(token)
         }
     }
 
     /// build project locally
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn build(proj_path: &str) -> Result<(), Box<dyn Error>> {
-        tracing::info!("building project...");
+        tracing::debug!("building project...");
 
         hammertime::build(proj_path, false)?;
 
-        tracing::info!("project built.");
+        tracing::debug!("project built.");
 
         Ok(())
     }
 
     /// deploy app to a deployment server
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn deploy(
         domain: &str,
         proj_path: &str,
@@ -198,7 +198,7 @@ impl AdminClient {
 
         let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-        tracing::info!("deploying app...");
+        tracing::debug!("deploying app...");
         let deploy_res = client
             .put(format!("{domain}/app_deploy"))
             .body(compress_zstd(config_json.as_bytes())?)
@@ -215,7 +215,7 @@ impl AdminClient {
         if deploy_res.len() == 2 {
             let port = u16::from_be_bytes([deploy_res[0], deploy_res[1]]);
 
-            tracing::info!("app deployed; running on port :{}.", port);
+            tracing::debug!("app deployed; running on port :{}.", port);
             Ok(port)
         } else {
             Err("response is not a port number".into())
@@ -223,7 +223,7 @@ impl AdminClient {
     }
 
     /// patch app config on deployment server
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn patch(
         domain: &str,
         proj_path: &str,
@@ -242,7 +242,7 @@ impl AdminClient {
 
         let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-        tracing::info!("patching app...");
+        tracing::debug!("patching app...");
         let patch_res = client
             .put(format!("{domain}/app_patch"))
             .body(compress_zstd(config_json.as_bytes())?)
@@ -259,7 +259,7 @@ impl AdminClient {
         if patch_res.len() == 2 {
             let port = u16::from_be_bytes([patch_res[0], patch_res[1]]);
 
-            tracing::info!("app patched; running on port :{}.", port);
+            tracing::debug!("app patched; running on port :{}.", port);
             Ok(port)
         } else {
             Err("response is not a port number".into())
@@ -267,7 +267,7 @@ impl AdminClient {
     }
 
     /// kill app on deployment server
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn kill(
         domain: &str,
         proj_path: &str,
@@ -288,7 +288,7 @@ impl AdminClient {
 
         let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-        tracing::info!("killing app...");
+        tracing::debug!("killing app...");
         client
             .put(format!("{domain}/app_kill/{}", config.domain))
             .body(compress_zstd(config_json.as_bytes())?)
@@ -302,13 +302,13 @@ impl AdminClient {
             .bytes()
             .await?;
 
-        tracing::info!("app killed.");
+        tracing::debug!("app killed.");
 
         Ok(())
     }
 
     /// list accounts for an app
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn accounts_list(
         domain: &str,
         proj_path: &str,
@@ -329,11 +329,9 @@ impl AdminClient {
 
         let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
 
-        tracing::info!("fetching...");
+        tracing::debug!("fetching...");
         let res = client
             .get(format!("{domain}/app_accounts_list/{}", config.domain))
-            .body(compress_zstd(config_json.as_bytes())?)
-            .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
                 format!("Ordinary {}", b64.encode(access_token)),
@@ -347,38 +345,105 @@ impl AdminClient {
 
         let mut out = vec![];
 
-        for user in root.as_vector().iter() {
-            let mut user_out = vec![];
+        for account in root.as_vector().iter() {
+            let mut account_out = vec![];
 
-            for (i, field) in user.as_vector().iter().enumerate() {
-                if let Some(auth_config) = &config.auth {
-                    if i != 0 {
-                        if let Some(claim) = auth_config.access_token.claims.get(i - 1) {
-                            let json_val = flexbuffer_reader_to_json(&claim.kind, field);
-                            user_out.push(json_val);
-                        }
-                    } else {
-                        let username_bytes = field
-                            .as_vector()
-                            .iter()
-                            .map(|v| v.as_u8())
-                            .collect::<Vec<u8>>();
-                        let username = std::str::from_utf8(&username_bytes)?;
-                        user_out.push(Value::from(username));
-                    }
+            let username_bytes = account
+                .as_vector()
+                .idx(0)
+                .as_vector()
+                .iter()
+                .map(|v| v.as_u8())
+                .collect::<Vec<u8>>();
+
+            let username = std::str::from_utf8(&username_bytes)?;
+            account_out.push(Value::from(username));
+
+            if let Some(auth_config) = &config.auth {
+                for claim_field in &auth_config.access_token.claims {
+                    let json_val = flexbuffer_reader_to_json(
+                        &claim_field.kind,
+                        account.as_vector().idx(claim_field.idx as usize + 1),
+                    );
+                    account_out.push(json_val);
                 }
             }
 
-            out.push(user_out);
+            out.push(account_out);
         }
 
-        tracing::info!("done.");
+        tracing::debug!("done.");
+
+        Ok(serde_json::to_string(&out)?)
+    }
+
+    /// list items by their model index
+    #[instrument(level = "debug")]
+    pub async fn items_list(
+        domain: &str,
+        proj_path: &str,
+        model_idx: u8,
+        danger_accept_invalid_certs: Option<bool>,
+    ) -> Result<String, Box<dyn Error>> {
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs == Some(true) {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
+
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = read_to_string(path)?;
+
+        let config: AppConfig = serde_json::from_str(&config_json)?;
+
+        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+
+        tracing::debug!("fetching...");
+        let res = client
+            .get(format!(
+                "{domain}/app_items_list/{}/{}",
+                config.domain, model_idx
+            ))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        let root = flexbuffers::Reader::get_root(&res[..])?;
+
+        let mut out = vec![];
+
+        if let Some(models) = &config.models {
+            if let Some(model) = models.iter().find(|m| m.idx == model_idx) {
+                for item in root.as_vector().iter() {
+                    let mut item_out = vec![];
+
+                    for field in &model.fields {
+                        let json_val = flexbuffer_reader_to_json(
+                            &field.kind,
+                            item.as_vector().idx(field.idx as usize),
+                        );
+                        item_out.push(json_val);
+                    }
+
+                    out.push(item_out);
+                }
+            }
+        }
+
+        tracing::debug!("done.");
 
         Ok(serde_json::to_string(&out)?)
     }
 
     /// write a single asset
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn write(
         domain: &str,
         proj_path: &str,
@@ -404,7 +469,7 @@ impl AdminClient {
 
             let client = client_builder.build()?;
 
-            tracing::info!("writing {} to {}...", asset_path, config.domain);
+            tracing::debug!("writing {} to {}...", asset_path, config.domain);
             client
                 .put(format!(
                     "{domain}/assets_write/{}/{}",
@@ -421,14 +486,14 @@ impl AdminClient {
                 .bytes()
                 .await?;
 
-            tracing::info!("write complete.")
+            tracing::debug!("write complete.")
         }
 
         Ok(())
     }
 
     /// write all assets in assets dir_path
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn write_all(
         domain: &str,
         proj_path: &str,
@@ -442,7 +507,7 @@ impl AdminClient {
         let paths: Arc<Mutex<Vec<(String, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
         if let Some(assets) = config.assets {
-            tracing::info!("gathering asset paths from {}...", assets.dir_path);
+            tracing::debug!("gathering asset paths from {}...", assets.dir_path);
 
             let parent_path = Path::new(proj_path).join(assets.dir_path);
 
@@ -476,7 +541,7 @@ impl AdminClient {
             for (path, file_path) in paths {
                 let content = std::fs::read(file_path)?;
 
-                tracing::info!("writing {} to {}...", path, config.domain);
+                tracing::debug!("writing {} to {}...", path, config.domain);
                 client
                     .put(format!("{domain}/assets_write/{}/{}", config.domain, path))
                     .body(compress_zstd(&content[..])?)
@@ -490,7 +555,7 @@ impl AdminClient {
                     .bytes()
                     .await?;
 
-                tracing::info!("all assets written.");
+                tracing::debug!("all assets written.");
             }
         }
 
@@ -521,7 +586,7 @@ impl AdminClient {
 
         let client = client_builder.build()?;
 
-        tracing::info!("writing js/core.js to assets...");
+        tracing::debug!("writing js/core.js to assets...");
         client
             .put(format!(
                 "{domain}/assets_write/{}/js/core.js",
@@ -537,9 +602,9 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::info!("js/core.js written to assets.");
+        tracing::debug!("js/core.js written to assets.");
 
-        tracing::info!("writing js/client.js to assets...");
+        tracing::debug!("writing js/client.js to assets...");
         client
             .put(format!(
                 "{domain}/assets_write/{}/js/client.js",
@@ -555,9 +620,9 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::info!("js/client.js written to assets.");
+        tracing::debug!("js/client.js written to assets.");
 
-        tracing::info!("writing wasm/client.js to assets...");
+        tracing::debug!("writing wasm/client.js to assets...");
         client
             .put(format!(
                 "{domain}/assets_write/{}/wasm/client.js",
@@ -573,9 +638,9 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::info!("wasm/client.js written to assets.");
+        tracing::debug!("wasm/client.js written to assets.");
 
-        tracing::info!("writing wasm/client_bg.wasm to assets...");
+        tracing::debug!("writing wasm/client_bg.wasm to assets...");
         client
             .put(format!(
                 "{domain}/assets_write/{}/wasm/client_bg.wasm",
@@ -591,13 +656,13 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::info!("wasm/client_bg.wasm written to assets.");
+        tracing::debug!("wasm/client_bg.wasm written to assets.");
 
         Ok(())
     }
 
     /// upload a single template
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn upload(
         domain: &str,
         proj_path: &str,
@@ -638,7 +703,7 @@ impl AdminClient {
 
                     let template_bytes = std::fs::read(bin_path)?;
 
-                    tracing::info!(
+                    tracing::debug!(
                         "uploading template '{}' to {} with idx {}...",
                         template.name,
                         config.domain,
@@ -659,7 +724,7 @@ impl AdminClient {
                         .await?
                         .bytes()
                         .await?;
-                    tracing::info!("successfully uploaded template '{}'.", template.name);
+                    tracing::debug!("successfully uploaded template '{}'.", template.name);
                 }
             }
         }
@@ -668,7 +733,7 @@ impl AdminClient {
     }
 
     /// upload all templates
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn upload_all(
         domain: &str,
         proj_path: &str,
@@ -707,7 +772,7 @@ impl AdminClient {
 
                 let template_bytes = std::fs::read(bin_path)?;
 
-                tracing::info!(
+                tracing::debug!(
                     "uploading template '{}' to {} with idx {}...",
                     template.name,
                     config.domain,
@@ -730,14 +795,14 @@ impl AdminClient {
                     .await?;
             }
 
-            tracing::info!("all templates successfully uploaded.");
+            tracing::debug!("all templates successfully uploaded.");
         }
 
         Ok(())
     }
 
     /// install single action
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn install(
         domain: &str,
         proj_path: &str,
@@ -775,11 +840,11 @@ impl AdminClient {
                         .join(&action.dir_path)
                         .join("target/wasm32-wasip1/release/action.wasm");
 
-                    tracing::info!("{:?}, {}", bin_path, bin_path.exists());
+                    tracing::debug!("{:?}, {}", bin_path, bin_path.exists());
 
                     let action_bytes = std::fs::read(bin_path)?;
 
-                    tracing::info!(
+                    tracing::debug!(
                         "installing action '{}' to {} with idx {}...",
                         action.name,
                         config.domain,
@@ -802,7 +867,7 @@ impl AdminClient {
                         .bytes()
                         .await?;
 
-                    tracing::info!("successfully installed action '{}'.", action.name);
+                    tracing::debug!("successfully installed action '{}'.", action.name);
                 }
             }
         }
@@ -811,7 +876,7 @@ impl AdminClient {
     }
 
     /// install all actions
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn install_all(
         domain: &str,
         proj_path: &str,
@@ -849,7 +914,7 @@ impl AdminClient {
 
                 let action_bytes = std::fs::read(bin_path)?;
 
-                tracing::info!(
+                tracing::debug!(
                     "installing action '{}' to {} with idx {}...",
                     action.name,
                     config.domain,
@@ -872,13 +937,13 @@ impl AdminClient {
                     .await?;
             }
 
-            tracing::info!("all actions successfully installed.");
+            tracing::debug!("all actions successfully installed.");
         }
 
         Ok(())
     }
 
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn update(
         domain: &str,
         proj_path: &str,
@@ -904,7 +969,7 @@ impl AdminClient {
 
             let client = client_builder.build()?;
 
-            tracing::info!("updating content on deployment server...");
+            tracing::debug!("updating content on deployment server...");
             client
                 .put(format!("{domain}/content_update/{}", config.domain))
                 .body(compress_zstd(content_json.as_bytes())?)
@@ -919,12 +984,12 @@ impl AdminClient {
                 .await?;
         }
 
-        tracing::info!("content updated.");
+        tracing::debug!("content updated.");
 
         Ok(())
     }
 
-    #[instrument(level = "info")]
+    #[instrument(level = "debug")]
     pub async fn get_logs(
         domain: &str,
         proj_path: &str,
@@ -932,7 +997,7 @@ impl AdminClient {
         to: &str,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<String, Box<dyn Error>> {
-        tracing::info!("fetching logs...");
+        tracing::debug!("fetching logs...");
 
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -959,7 +1024,7 @@ impl AdminClient {
             .text()
             .await?;
 
-        tracing::info!("logs fetched.");
+        tracing::debug!("logs fetched.");
         Ok(logs_json)
     }
 }

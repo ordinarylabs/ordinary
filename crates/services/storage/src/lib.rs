@@ -1171,14 +1171,15 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            let txn = ReadTransaction::new(self.env.clone())?;
-            let access = txn.access();
-
             let mut query_key = BytesMut::new();
 
             query_key.put_u8(model_idx);
             query_key.put_u8(queryable_field);
             query_key.put(value);
+
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
+
 
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut result = builder.start_vector();
@@ -1234,12 +1235,73 @@ impl Storage {
     // todo: add a 'filter' param
     pub fn search(
         &self,
-        _kind: u8,
+        _model_idx: u8,
         _searchable_fields: &[u8],
         _value: &[u8],
         _ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         Ok(Bytes::new())
+    }
+
+    /// !! inefficient and only useful for admin purposes
+    pub fn list(
+        &self,
+        model_idx: u8,
+        cursor: Option<&[u8]>
+    ) -> Result<Bytes, Box<dyn Error>> {
+        if let Some(model_config) = self.model_configs.get(model_idx as usize) {
+            let mut index_key = BytesMut::new();
+
+            index_key.put_u8(model_idx);
+            index_key.put_u8(0);
+            
+            if let Some(cursor) = cursor {
+                index_key.put(cursor);
+            }
+
+            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut result = builder.start_vector();
+
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
+
+            let mut cursor = txn.cursor(self.index_db.clone())?;
+
+            
+            let (k, v) = cursor.seek_range_k(&access, &index_key[..])?;
+
+            if k[0] == model_idx && k[1] == 0 {
+                let mut first_item_vec = result.start_vector();
+                self.build_item(model_config, &access, v, &mut first_item_vec, &RefDepth(vec![]))?;
+                first_item_vec.end_vector();
+            }
+
+            loop {
+                if let Ok((k, v)) = cursor.next::<[u8], [u8]>(&access) {
+                    if k[1] != 0 {
+                        break;
+                    }
+    
+                    if k[0] == model_idx {
+                        let mut item_vec = result.start_vector();
+                        self.build_item(model_config, &access, v, &mut item_vec, &RefDepth(vec![]))?;
+                        item_vec.end_vector();
+                    } else {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+
+            result.end_vector();
+    
+            Ok(Bytes::copy_from_slice(builder.view()))
+        } else {
+            Err(format!("no model with idx {}", model_idx).into())
+        }
+
+
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
