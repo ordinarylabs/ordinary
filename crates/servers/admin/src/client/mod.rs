@@ -369,8 +369,6 @@ impl AdminClient {
                 }
             }
 
-            tracing::warn!("{:?}", user_out);
-
             out.push(user_out);
         }
 
