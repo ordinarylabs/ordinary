@@ -32,6 +32,7 @@ use tantivy::{
         INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue,
     },
 };
+use tracing::instrument;
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -543,6 +544,7 @@ impl Storage {
     // ?? work should be grouped by definitions instead of letting the
     // ?? object order in content.json dictate, it should be iterated
     // ?? over once and then inserts happen by definition.
+    #[instrument(skip(self, objects))]
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -727,6 +729,7 @@ impl Storage {
         Ok(())
     }
 
+    #[instrument(skip(self, field_value))]
     pub fn get_content_object(
         &self,
         def_idx: u8,
@@ -744,6 +747,7 @@ impl Storage {
         Ok(Bytes::copy_from_slice(result))
     }
 
+    #[instrument(skip(self))]
     pub fn get_content_objects(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
         let mut objects_builder =
             flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -781,6 +785,7 @@ impl Storage {
         Ok(Bytes::copy_from_slice(objects_builder.view()))
     }
 
+    #[instrument(skip(self, value))]
     pub fn search_content_objects(
         &self,
         def_idx: u8,
@@ -810,6 +815,8 @@ impl Storage {
                             let txn = ReadTransaction::new(self.env.clone())?;
                             let access = txn.access();
 
+                            tracing::info!("{} matching docs", docs.len());
+
                             for (_score, doc_addr) in docs {
                                 let doc: TantivyDocument = searcher.doc(doc_addr)?;
                                 if let Some(indexed_val) = doc.get_first(
@@ -818,19 +825,30 @@ impl Storage {
                                     if let Some(indexed_val) = indexed_val.as_bytes() {
                                         let v = access
                                             .get::<[u8], [u8]>(&self.content_db, indexed_val)?;
+
                                         objects_vec.push(v);
                                     }
                                 }
                             }
 
                             objects_vec.end_vector();
-                        }
-                    }
-                }
-            }
-        }
 
-        Ok(Bytes::new())
+                            return Ok(Bytes::copy_from_slice(objects_builder.view()))
+                        } else {
+                            return Err(format!("no field idx {} for content {}", field_idx, def_idx).into())
+                        }
+                    } else {
+                        return Err(format!("content {} has no searchable fields", def_idx).into())
+                    }
+                } else {
+                    return Err(format!("content {} has no searchable fields", def_idx).into())
+                }
+            } else {
+                return Err(format!("content {} has no indexed fields", def_idx).into())
+            }
+        } else {
+            return Err(format!("no content definition at idx {}", def_idx).into())
+        }
     }
 
     pub fn put_artifact(
@@ -928,6 +946,7 @@ impl Storage {
         Ok(Bytes::new())
     }
 
+    #[instrument(skip(self, payload))]
     pub fn insert(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
@@ -1297,6 +1316,7 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
+    #[instrument(skip(self, payload), fields(uuid = Uuid::from_bytes(uuid).to_string()))]
     pub fn update(
         &self,
         model_idx: u8,
@@ -1484,6 +1504,7 @@ impl Storage {
         Ok(())
     }
 
+    #[instrument(skip(self, index_val, ref_depth))]
     pub fn get(
         &self,
         model_idx: u8,
@@ -1517,6 +1538,7 @@ impl Storage {
         }
     }
 
+    #[instrument(skip(self, value, ref_depth))]
     pub fn query(
         &self,
         model_idx: u8,
@@ -1586,6 +1608,7 @@ impl Storage {
         }
     }
 
+    #[instrument(skip(self, value, ref_depth))]
     pub fn search(
         &self,
         model_idx: u8,
@@ -1646,6 +1669,7 @@ impl Storage {
     }
 
     /// !! inefficient and only useful for admin purposes
+    #[instrument(skip(self, cursor))]
     pub fn list(&self, model_idx: u8, cursor: Option<&[u8]>) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let mut index_key = BytesMut::new();
@@ -1712,6 +1736,7 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
+    #[instrument(skip(self), fields(uuid = Uuid::from_bytes(uuid).to_string()))]
     pub fn delete(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let mut index_key = BytesMut::new();

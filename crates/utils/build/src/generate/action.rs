@@ -561,21 +561,11 @@ pub fn generate_action_bindings(
             js_base = r#"/// generated
 const JS: &'static str = concat!(
     r#"globalThis.console = {
-  debug(...v) {
-    globalThis.__print(0, `${v.join(" ")}`);
-  },
-  log(...v) {
-    globalThis.__print(1, `${v.join(" ")}`);
-  },
-  info(...v) {
-    globalThis.__print(1, `${v.join(" ")}`);
-  },
-  warn(...v) {
-    globalThis.__print(2, `${v.join(" ")}`);
-  },
-  error(...v) {
-    globalThis.__print(3, `${v.join(" ")}`);
-  },
+  debug(...v) { globalThis.__print(1, `${v.join(" ")}`); },
+  log(...v) { globalThis.__print(2, `${v.join(" ")}`); },
+  info(...v) { globalThis.__print(2, `${v.join(" ")}`); },
+  warn(...v) { globalThis.__print(3, `${v.join(" ")}`); },
+  error(...v) { globalThis.__print(4, `${v.join(" ")}`); },
 };
 globalThis.Ordinary = {"#
                 .to_string();
@@ -946,9 +936,14 @@ declare namespace Ordinary {"#
             ActionTrigger::Rest {
                 route: _,
                 method: _,
-            } => {
-                //
-            }
+            } => match &action_config.accepts {
+                Kind::Json | Kind::List { kind: _ } | Kind::Object { name: _, fields: _ } => (),
+                _ => {
+                    return Err(
+                        "triggered by 'Rest' must accept kinds 'Json' | 'List' | 'Object'".into(),
+                    );
+                }
+            },
             ActionTrigger::Grpc => {}
 
             ActionTrigger::Content { name } => {
@@ -1376,7 +1371,7 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
     Ok({})
 }}
 
-pub fn search_{}_object(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn search_{}_objects(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 

@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use godfather::AdminClient;
 
+use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -228,7 +229,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .into()
             }),
         )
-        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().pretty().with_span_events(FmtSpan::CLOSE))
         .init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {

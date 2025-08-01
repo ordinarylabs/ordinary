@@ -178,7 +178,7 @@ pub enum Kind {
     Blob,
     /// text/string/characters.
     String,
-    // todo: Json,
+    Json,
     Markdown,
     /// array of values.
     List {
@@ -306,11 +306,7 @@ impl Kind {
                 let val = src.as_blob();
                 dest.push(val);
             }
-            Self::String => {
-                let val = src.as_str();
-                dest.push(val);
-            }
-            Self::Markdown => {
+            Self::String | Self::Json | Self::Markdown => {
                 let val = src.as_str();
                 dest.push(val);
             }
@@ -374,8 +370,7 @@ impl Kind {
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => ("Vec<u8>".to_string(), None),
-            Self::String => ("String".to_string(), None),
-            Self::Markdown => ("String".to_string(), None),
+            Self::String | Self::Json | Self::Markdown => ("String".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type(prefix);
                 (format!("Vec<{}>", kind), fields)
@@ -419,8 +414,7 @@ impl Kind {
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => (format!("&'{} [u8]", lifetime), None),
-            Self::String => (format!("&'{} str", lifetime), None),
-            Self::Markdown => (format!("&'{} str", lifetime), None),
+            Self::String | Self::Json | Self::Markdown => (format!("&'{} str", lifetime), None),
             Self::Enum { name: _, opts: _ } => ("u8".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime);
@@ -474,8 +468,7 @@ impl Kind {
                     )",
             ),
             Self::Blob => Some(".as_blob()"),
-            Self::String => Some(".as_str()"),
-            Self::Markdown => Some(".as_str()"),
+            Self::String | Self::Json | Self::Markdown => Some(".as_str()"),
             Self::Enum { name: _, opts: _ } => Some(".as_u8()"),
             Self::List { kind: _ } => None,
             Self::Object { name: _, fields: _ } => None,
@@ -613,10 +606,7 @@ pub fn json_to_flexbuffer_vec(
             _ => return Err("not supposed to be a number".into()),
         },
         serde_json::Value::String(v) => match kind {
-            Kind::String => {
-                vec.push(v.as_str());
-            }
-            Kind::Markdown => {
+            Kind::String | Kind::Json | Kind::Markdown => {
                 vec.push(v.as_str());
             }
             Kind::Uuid => {
@@ -670,6 +660,12 @@ pub fn json_to_flexbuffer_vec(
 
                 vec.push(&uuid_bytes[..]);
             }
+            Kind::Json => {
+                if let Kind::Json = &kind {
+                    let stringified = serde_json::to_string(&v)?;
+                    vec.push(stringified.as_str());
+                }
+            }
             _ => return Err("not array type".into()),
         },
         serde_json::Value::Object(v) => {
@@ -692,6 +688,11 @@ pub fn json_to_flexbuffer_vec(
                 }
 
                 object.end_vector();
+            }
+
+            if let Kind::Json = &kind {
+                let stringified = serde_json::to_string(&v)?;
+                vec.push(stringified.as_str());
             }
         }
     }
@@ -748,8 +749,11 @@ pub fn flexbuffer_reader_to_json(
                 .map(|v| Value::Number(v.as_u8().into()))
                 .collect(),
         ),
-        Kind::String => Value::String(val.as_str().into()),
-        Kind::Markdown => Value::String(val.as_str().into()),
+        Kind::String | Kind::Markdown => Value::String(val.as_str().into()),
+        Kind::Json => match serde_json::from_str(val.as_str()) {
+            Ok(val) => val,
+            Err(_) => Value::String(val.as_str().into()),
+        },
         Kind::Enum { name: _, opts } => {
             let opt_idx = val.as_u8();
 

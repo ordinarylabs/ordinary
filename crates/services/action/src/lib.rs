@@ -15,6 +15,7 @@ use configinator::{
 };
 
 use stewball::{ArtifactKind, RefDepth, Storage};
+use tracing::instrument;
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -259,6 +260,7 @@ impl Action {
         self.wasm(args, actions)
     }
 
+    #[instrument(skip(self, args, actions), fields(action))]
     pub fn wasm(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
@@ -303,26 +305,30 @@ impl Action {
             },
         )?;
 
-        let name = self.config.name.clone();
+        tracing::Span::current().record("action", &self.config.name);
 
         linker.func_wrap(
             "env",
             "host_trace",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                 if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                    if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                        let level = root.as_vector().idx(0).as_u8();
-                        let content = root.as_vector().idx(1).as_str();
+                    match flexbuffers::Reader::get_root(&payload[..]) {
+                        Ok(root) => {
+                            let level = root.as_vector().idx(0).as_u8();
+                            let content = root.as_vector().idx(1).as_str();
 
-                        match level {
-                            0 => tracing::debug!(action = name, "{}", content),
-                            1 => tracing::info!(action = name, "{}", content),
-                            2 => tracing::warn!(action = name, "{}", content),
-                            3 => tracing::error!(action = name, "{}", content),
-                            _ => (),
+                            match level {
+                                0 => tracing::trace!("{}", content),
+                                1 => tracing::debug!("{}", content),
+                                2 => tracing::info!("{}", content),
+                                3 => tracing::warn!("{}", content),
+                                4 => tracing::error!("{}", content),
+                                _ => (),
+                            }
+
+                            return 1;
                         }
-
-                        return 1;
+                        Err(err) => tracing::error!("{err}"),
                     }
                 }
 
@@ -338,27 +344,31 @@ impl Action {
                 "host_auth_set_token_claims",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let username = root.as_vector().idx(0).as_str().as_bytes();
-                            let src_claims = root.as_vector().idx(1).as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let username = root.as_vector().idx(0).as_str().as_bytes();
+                                let src_claims = root.as_vector().idx(1).as_vector();
 
-                            let mut builder =
-                                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-                            let mut claims_builder = builder.start_vector();
-
-                            for claim in &auth.config.access_token.claims {
-                                claim.kind.copy_to(
-                                    &src_claims.idx(claim.idx as usize),
-                                    &mut claims_builder,
+                                let mut builder = flexbuffers::Builder::new(
+                                    flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
-                            }
+                                let mut claims_builder = builder.start_vector();
 
-                            claims_builder.end_vector();
+                                for claim in &auth.config.access_token.claims {
+                                    claim.kind.copy_to(
+                                        &src_claims.idx(claim.idx as usize),
+                                        &mut claims_builder,
+                                    );
+                                }
 
-                            match auth.set_token_claims(username, builder.view()) {
-                                Ok(_) => return 1,
-                                Err(err) => tracing::error!("{err}"),
+                                claims_builder.end_vector();
+
+                                match auth.set_token_claims(username, builder.view()) {
+                                    Ok(_) => return 1,
+                                    Err(err) => tracing::error!("{err}"),
+                                }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -376,31 +386,34 @@ impl Action {
                 "host_content_get_object",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let def_idx = root_vec.idx(0).as_u8();
+                                let def_idx = root_vec.idx(0).as_u8();
 
-                            if allowed_content_defs.contains(&def_idx) {
-                                let key_or_idx_value = root_vec
-                                    .idx(1)
-                                    .as_vector()
-                                    .iter()
-                                    .map(|v| v.as_u8())
-                                    .collect::<Vec<u8>>();
+                                if allowed_content_defs.contains(&def_idx) {
+                                    let key_or_idx_value = root_vec
+                                        .idx(1)
+                                        .as_vector()
+                                        .iter()
+                                        .map(|v| v.as_u8())
+                                        .collect::<Vec<u8>>();
 
-                                let field_idx = root_vec.idx(2).as_u8();
+                                    let field_idx = root_vec.idx(2).as_u8();
 
-                                if let Ok(val) = storage.get_content_object(
-                                    def_idx,
-                                    field_idx,
-                                    &key_or_idx_value,
-                                ) {
-                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                        return res;
+                                    if let Ok(val) = storage.get_content_object(
+                                        def_idx,
+                                        field_idx,
+                                        &key_or_idx_value,
+                                    ) {
+                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                            return res;
+                                        }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -416,16 +429,19 @@ impl Action {
                 "host_content_get_objects",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let def_idx = root.as_vector().idx(0).as_u8();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let def_idx = root.as_vector().idx(0).as_u8();
 
-                            if allowed_content_defs.contains(&def_idx) {
-                                if let Ok(val) = storage.get_content_objects(def_idx) {
-                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                        return res;
+                                if allowed_content_defs.contains(&def_idx) {
+                                    if let Ok(val) = storage.get_content_objects(def_idx) {
+                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                            return res;
+                                        }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -441,23 +457,26 @@ impl Action {
                 "host_content_search_objects",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let def_idx = root_vec.idx(0).as_u8();
-                            let field_idx = root_vec.idx(1).as_u8();
+                                let def_idx = root_vec.idx(0).as_u8();
+                                let field_idx = root_vec.idx(1).as_u8();
 
-                            if allowed_content_defs.contains(&def_idx) {
-                                if let Ok(val) = storage.search_content_objects(
-                                    def_idx,
-                                    field_idx,
-                                    &root_vec.idx(2),
-                                ) {
-                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                        return res;
+                                if allowed_content_defs.contains(&def_idx) {
+                                    if let Ok(val) = storage.search_content_objects(
+                                        def_idx,
+                                        field_idx,
+                                        &root_vec.idx(2),
+                                    ) {
+                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                            return res;
+                                        }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -475,45 +494,49 @@ impl Action {
                 "host_storage_insert",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let model_idx = root_vec.idx(0).as_u8();
+                                let model_idx = root_vec.idx(0).as_u8();
 
-                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
-                                for op in ops {
-                                    if let ActionAccessModelOps::Insert = op {
-                                        let payload = root_vec.idx(1).as_vector();
+                                if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                                    for op in ops {
+                                        if let ActionAccessModelOps::Insert = op {
+                                            let payload = root_vec.idx(1).as_vector();
 
-                                        let mut builder = flexbuffers::Builder::new(
-                                            flexbuffers::BuilderOptions::SHARE_NONE,
-                                        );
-                                        let mut item = builder.start_vector();
-
-                                        for field in fields {
-                                            field.kind.copy_to(
-                                                &payload.idx(field.idx as usize - 1),
-                                                &mut item,
+                                            let mut builder = flexbuffers::Builder::new(
+                                                flexbuffers::BuilderOptions::SHARE_NONE,
                                             );
-                                        }
+                                            let mut item = builder.start_vector();
 
-                                        item.end_vector();
-
-                                        match storage.insert(model_idx, builder.view()) {
-                                            Ok(val) => {
-                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
-                                                {
-                                                    return res;
-                                                }
+                                            for field in fields {
+                                                field.kind.copy_to(
+                                                    &payload.idx(field.idx as usize - 1),
+                                                    &mut item,
+                                                );
                                             }
-                                            Err(err) => {
-                                                tracing::error!("{err}");
-                                                return 0;
+
+                                            item.end_vector();
+
+                                            match storage.insert(model_idx, builder.view()) {
+                                                Ok(val) => {
+                                                    if let Some(res) =
+                                                        write_wasm_mem(&mut caller, &val)
+                                                    {
+                                                        return res;
+                                                    }
+                                                }
+                                                Err(err) => {
+                                                    tracing::error!("{err}");
+                                                    return 0;
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -531,58 +554,61 @@ impl Action {
                 "host_storage_update",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let model_idx = root_vec.idx(0).as_u8();
+                                let model_idx = root_vec.idx(0).as_u8();
 
-                            if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
-                                for op in ops {
-                                    if let ActionAccessModelOps::Update = op {
-                                        let uuid = root_vec.idx(1).as_vector().iter().fold(
-                                            [0u8; 16],
-                                            |mut acc, v| {
-                                                let pos = acc[15];
+                                if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
+                                    for op in ops {
+                                        if let ActionAccessModelOps::Update = op {
+                                            let uuid = root_vec.idx(1).as_vector().iter().fold(
+                                                [0u8; 16],
+                                                |mut acc, v| {
+                                                    let pos = acc[15];
 
-                                                if pos != 15 {
-                                                    acc[pos as usize] = v.as_u8();
-                                                    acc[15] += 1
-                                                } else {
-                                                    acc[15] = v.as_u8();
-                                                }
+                                                    if pos != 15 {
+                                                        acc[pos as usize] = v.as_u8();
+                                                        acc[15] += 1
+                                                    } else {
+                                                        acc[15] = v.as_u8();
+                                                    }
 
-                                                acc
-                                            },
-                                        );
-
-                                        let payload = root_vec.idx(2).as_vector();
-
-                                        let mut builder = flexbuffers::Builder::new(
-                                            flexbuffers::BuilderOptions::SHARE_NONE,
-                                        );
-                                        let mut item = builder.start_vector();
-
-                                        for field in fields {
-                                            field.kind.copy_to(
-                                                &payload.idx(field.idx as usize - 1),
-                                                &mut item,
+                                                    acc
+                                                },
                                             );
-                                        }
 
-                                        item.end_vector();
+                                            let payload = root_vec.idx(2).as_vector();
 
-                                        match storage.update(model_idx, uuid, builder.view()) {
-                                            Ok(_) => {
-                                                return 1;
+                                            let mut builder = flexbuffers::Builder::new(
+                                                flexbuffers::BuilderOptions::SHARE_NONE,
+                                            );
+                                            let mut item = builder.start_vector();
+
+                                            for field in fields {
+                                                field.kind.copy_to(
+                                                    &payload.idx(field.idx as usize - 1),
+                                                    &mut item,
+                                                );
                                             }
-                                            Err(err) => {
-                                                tracing::error!("{err}");
-                                                return 0;
+
+                                            item.end_vector();
+
+                                            match storage.update(model_idx, uuid, builder.view()) {
+                                                Ok(_) => {
+                                                    return 1;
+                                                }
+                                                Err(err) => {
+                                                    tracing::error!("{err}");
+                                                    return 0;
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -600,42 +626,45 @@ impl Action {
                 "host_storage_delete",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let model_idx = root_vec.idx(0).as_u8();
+                                let model_idx = root_vec.idx(0).as_u8();
 
-                            if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
-                                for op in ops {
-                                    if let ActionAccessModelOps::Delete = op {
-                                        let uuid = root_vec.idx(1).as_vector().iter().fold(
-                                            [0u8; 16],
-                                            |mut acc, v| {
-                                                let pos = acc[15];
+                                if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
+                                    for op in ops {
+                                        if let ActionAccessModelOps::Delete = op {
+                                            let uuid = root_vec.idx(1).as_vector().iter().fold(
+                                                [0u8; 16],
+                                                |mut acc, v| {
+                                                    let pos = acc[15];
 
-                                                if pos != 15 {
-                                                    acc[pos as usize] = v.as_u8();
-                                                    acc[15] += 1
-                                                } else {
-                                                    acc[15] = v.as_u8();
+                                                    if pos != 15 {
+                                                        acc[pos as usize] = v.as_u8();
+                                                        acc[15] += 1
+                                                    } else {
+                                                        acc[15] = v.as_u8();
+                                                    }
+
+                                                    acc
+                                                },
+                                            );
+
+                                            match storage.delete(model_idx, uuid) {
+                                                Ok(_) => {
+                                                    return 1;
                                                 }
-
-                                                acc
-                                            },
-                                        );
-
-                                        match storage.delete(model_idx, uuid) {
-                                            Ok(_) => {
-                                                return 1;
-                                            }
-                                            Err(err) => {
-                                                tracing::error!("{err}");
-                                                return 0;
+                                                Err(err) => {
+                                                    tracing::error!("{err}");
+                                                    return 0;
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -653,43 +682,47 @@ impl Action {
                 "host_storage_get",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let model_idx = root_vec.idx(0).as_u8();
+                                let model_idx = root_vec.idx(0).as_u8();
 
-                            if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
-                                for op in ops {
-                                    if let ActionAccessModelOps::Get = op {
-                                        let key_or_idx_value = root_vec
-                                            .idx(1)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<Vec<u8>>();
+                                if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
+                                    for op in ops {
+                                        if let ActionAccessModelOps::Get = op {
+                                            let key_or_idx_value = root_vec
+                                                .idx(1)
+                                                .as_vector()
+                                                .iter()
+                                                .map(|v| v.as_u8())
+                                                .collect::<Vec<u8>>();
 
-                                        let field_idx = root_vec.idx(2).as_u8();
+                                            let field_idx = root_vec.idx(2).as_u8();
 
-                                        match storage.get(
-                                            model_idx,
-                                            field_idx,
-                                            &key_or_idx_value,
-                                            &RefDepth(vec![]), // todo
-                                        ) {
-                                            Ok(val) => {
-                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
-                                                {
-                                                    return res;
+                                            match storage.get(
+                                                model_idx,
+                                                field_idx,
+                                                &key_or_idx_value,
+                                                &RefDepth(vec![]), // todo
+                                            ) {
+                                                Ok(val) => {
+                                                    if let Some(res) =
+                                                        write_wasm_mem(&mut caller, &val)
+                                                    {
+                                                        return res;
+                                                    }
                                                 }
-                                            }
-                                            Err(err) => {
-                                                tracing::error!("{err}");
-                                                return 0;
+                                                Err(err) => {
+                                                    tracing::error!("{err}");
+                                                    return 0;
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -707,47 +740,51 @@ impl Action {
                 "host_storage_query",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let model_idx = root_vec.idx(0).as_u8();
+                                let model_idx = root_vec.idx(0).as_u8();
 
-                            if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
-                                for op in ops {
-                                    if let ActionAccessModelOps::Query = op {
-                                        let queryable_field = root_vec.idx(1).as_u8();
-                                        // todo: check against field
+                                if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
+                                    for op in ops {
+                                        if let ActionAccessModelOps::Query = op {
+                                            let queryable_field = root_vec.idx(1).as_u8();
+                                            // todo: check against field
 
-                                        let expression = root_vec.idx(2).as_u8();
+                                            let expression = root_vec.idx(2).as_u8();
 
-                                        let value = root_vec
-                                            .idx(3)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<Vec<u8>>();
+                                            let value = root_vec
+                                                .idx(3)
+                                                .as_vector()
+                                                .iter()
+                                                .map(|v| v.as_u8())
+                                                .collect::<Vec<u8>>();
 
-                                        match storage.query(
-                                            model_idx,
-                                            queryable_field,
-                                            expression,
-                                            &value,
-                                            &RefDepth(vec![]), // todo
-                                        ) {
-                                            Ok(val) => {
-                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
-                                                {
-                                                    return res;
+                                            match storage.query(
+                                                model_idx,
+                                                queryable_field,
+                                                expression,
+                                                &value,
+                                                &RefDepth(vec![]), // todo
+                                            ) {
+                                                Ok(val) => {
+                                                    if let Some(res) =
+                                                        write_wasm_mem(&mut caller, &val)
+                                                    {
+                                                        return res;
+                                                    }
                                                 }
-                                            }
-                                            Err(err) => {
-                                                tracing::error!("{err}");
-                                                return 0;
+                                                Err(err) => {
+                                                    tracing::error!("{err}");
+                                                    return 0;
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -765,38 +802,41 @@ impl Action {
                 "host_storage_search",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let model_idx = root.as_vector().idx(0).as_u8();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let model_idx = root.as_vector().idx(0).as_u8();
 
-                            if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
-                                for op in ops {
-                                    if let ActionAccessModelOps::Search = op {
-                                        let field_idx = root.as_vector().idx(1).as_u8();
+                                if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
+                                    for op in ops {
+                                        if let ActionAccessModelOps::Search = op {
+                                            let searchable_field = root.as_vector().idx(1).as_u8();
+                                            // todo: check against fields
 
-                                        // todo: check against fields
+                                            let value = root.as_vector().idx(2);
 
-                                        let value = root.as_vector().idx(2);
-
-                                        match storage.search(
-                                            model_idx,
-                                            field_idx,
-                                            &value,
-                                            &RefDepth(vec![]), // todo
-                                        ) {
-                                            Ok(val) => {
-                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
-                                                {
-                                                    return res;
+                                            match storage.search(
+                                                model_idx,
+                                                searchable_field,
+                                                &value,
+                                                &RefDepth(vec![]), // todo
+                                            ) {
+                                                Ok(val) => {
+                                                    if let Some(res) =
+                                                        write_wasm_mem(&mut caller, &val)
+                                                    {
+                                                        return res;
+                                                    }
                                                 }
-                                            }
-                                            Err(err) => {
-                                                tracing::error!("{err}");
-                                                return 0;
+                                                Err(err) => {
+                                                    tracing::error!("{err}");
+                                                    return 0;
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -814,35 +854,45 @@ impl Action {
                 "host_integration",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let root_vec = root.as_vector();
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
 
-                            let idx = root_vec.idx(0).as_u8();
+                                let idx = root_vec.idx(0).as_u8();
 
-                            if let Some(send_kind) = allowed_integrations.get(&idx) {
-                                if let Some(integration) = integrations.get(idx as usize) {
-                                    let payload = root_vec.idx(1);
+                                if let Some(send_kind) = allowed_integrations.get(&idx) {
+                                    if let Some(integration) = integrations.get(idx as usize) {
+                                        let payload = root_vec.idx(1);
 
-                                    let mut builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
-                                    );
-                                    let mut item = builder.start_vector();
+                                        let mut builder = flexbuffers::Builder::new(
+                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                        );
+                                        let mut item = builder.start_vector();
 
-                                    send_kind.copy_to(&payload, &mut item);
+                                        send_kind.copy_to(&payload, &mut item);
 
-                                    item.end_vector();
+                                        item.end_vector();
 
-                                    if let Ok(val) = integration.exec(&builder.view()) {
-                                        if let Some(res) = write_wasm_mem(&mut caller, &val[..]) {
-                                            return res;
+                                        match integration.exec(builder.view()) {
+                                            Ok(val) => {
+                                                if let Some(res) =
+                                                    write_wasm_mem(&mut caller, &val[..])
+                                                {
+                                                    return res;
+                                                }
+                                            }
+                                            Err(err) => tracing::error!("{err}"),
                                         }
+                                    } else {
+                                        tracing::error!("no integration at index {}", idx);
                                     }
                                 } else {
-                                    tracing::error!("no integration at index {}", idx);
+                                    tracing::error!(
+                                        "attempted to access integration not in perms."
+                                    );
                                 }
-                            } else {
-                                tracing::error!("attempted to access integration not in perms.");
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 
@@ -860,20 +910,45 @@ impl Action {
                 "host_action",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
-                        if let Some(idx) = payload.get(0) {
-                            if allowed_actions.contains(&idx) {
-                                if let Some(action) = actions.get(*idx as usize) {
-                                    if let Ok(val) = action.invoke(&payload[1..], &actions) {
-                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                            return res;
+                        match flexbuffers::Reader::get_root(&payload[..]) {
+                            Ok(root) => {
+                                let root_vec = root.as_vector();
+
+                                let idx = root_vec.idx(0).as_u8();
+
+                                if allowed_actions.contains(&idx) {
+                                    if let Some(action) = actions.get(idx as usize) {
+                                        let payload = root_vec.idx(1);
+
+                                        let mut builder = flexbuffers::Builder::new(
+                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                        );
+                                        let mut accepts = builder.start_vector();
+
+                                        action.config.accepts.copy_to(&payload, &mut accepts);
+
+                                        accepts.end_vector();
+
+                                        match action.invoke(builder.view(), &actions) {
+                                            Ok(val) => {
+                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
+                                                {
+                                                    return res;
+                                                }
+                                            }
+                                            Err(err) => tracing::error!("{err}"),
                                         }
+                                    } else {
+                                        tracing::error!("action does not exist at index {}", &idx);
                                     }
                                 } else {
-                                    tracing::error!("action does not exist at index {}", &idx);
+                                    tracing::error!(
+                                        "attempted to access action at index {} not in perms",
+                                        &idx
+                                    );
                                 }
-                            } else {
-                                tracing::error!("attempted to access action not in perms");
                             }
+                            Err(err) => tracing::error!("{err}"),
                         }
                     }
 

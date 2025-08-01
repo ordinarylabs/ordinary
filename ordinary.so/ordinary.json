@@ -766,8 +766,8 @@
           }
         }
       ],
-      "accepts": "String",
-      "returns": "String",
+      "accepts": "Json",
+      "returns": "Json",
       "triggered_by": [
         "Ordinary",
         {

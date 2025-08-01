@@ -1,21 +1,11 @@
 /// generated
 const JS: &'static str = concat!(
     r#"globalThis.console = {
-  debug(...v) {
-    globalThis.__print(0, `${v.join(" ")}`);
-  },
-  log(...v) {
-    globalThis.__print(1, `${v.join(" ")}`);
-  },
-  info(...v) {
-    globalThis.__print(1, `${v.join(" ")}`);
-  },
-  warn(...v) {
-    globalThis.__print(2, `${v.join(" ")}`);
-  },
-  error(...v) {
-    globalThis.__print(3, `${v.join(" ")}`);
-  },
+  debug(...v) { globalThis.__print(1, `${v.join(" ")}`); },
+  log(...v) { globalThis.__print(2, `${v.join(" ")}`); },
+  info(...v) { globalThis.__print(2, `${v.join(" ")}`); },
+  warn(...v) { globalThis.__print(3, `${v.join(" ")}`); },
+  error(...v) { globalThis.__print(4, `${v.join(" ")}`); },
 };
 globalThis.Ordinary = {
                   setTokenClaims(username, claims) {

@@ -305,25 +305,36 @@ impl AdminServer {
                                 }
                             })
                             .on_request(move |req: &Request<_>, _: &Span| {
-                                if log_headers {
-                                    tracing::info!(
-                                        headers = ?req.headers(),
-                                        "req"
-                                    )
-                                }
+                                let headers =
+                                    log_headers.then(|| tracing::field::debug(req.headers()));
+
+                                tracing::info!(headers, "req")
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                if log_headers {
-                                    tracing::info!(
-                                        status = res.status().as_u16(),
+                                let status = res.status().as_u16();
+
+                                let headers =
+                                    log_headers.then(|| tracing::field::debug(res.headers()));
+
+                                if status >= 500 {
+                                    tracing::error!(
+                                        status,
                                         latency = latency.as_micros() as u64,
-                                        headers = ?res.headers(),
+                                        headers,
+                                        "res"
+                                    )
+                                } else if status >= 400 {
+                                    tracing::warn!(
+                                        status,
+                                        latency = latency.as_micros() as u64,
+                                        headers,
                                         "res"
                                     )
                                 } else {
                                     tracing::info!(
-                                        status = res.status().as_u16(),
+                                        status,
                                         latency = latency.as_micros() as u64,
+                                        headers,
                                         "res"
                                     )
                                 }
