@@ -145,7 +145,8 @@
           {
             "idx": 2,
             "name": "body",
-            "kind": "Markdown"
+            "kind": "Markdown",
+            "searchable": true
           },
           {
             "idx": 3,
@@ -749,6 +750,30 @@
         {
           "Content": {
             "name": "post"
+          }
+        }
+      ]
+    },
+    {
+      "idx": 3,
+      "name": "search_posts",
+      "lang": "Rust",
+      "dir_path": "./actions/search_posts",
+      "access": [
+        {
+          "Content": {
+            "name": "post"
+          }
+        }
+      ],
+      "accepts": "String",
+      "returns": "String",
+      "triggered_by": [
+        "Ordinary",
+        {
+          "Rest": {
+            "route": "/search_posts",
+            "method": "POST"
           }
         }
       ]

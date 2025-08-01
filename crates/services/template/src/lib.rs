@@ -619,7 +619,7 @@ impl Template {
                     Query::Content(def_idx, field_idx, _kind) => {
                         let content_obj =
                             self.storage
-                                .get_content_object(def_idx, field_idx, &indexed_val)?;
+                                .get_content_object(*def_idx, *field_idx, &indexed_val)?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
@@ -632,7 +632,7 @@ impl Template {
                         fields_builder.end_vector();
                     }
                     Query::ContentMulti(def_idx) => {
-                        let content_objs = self.storage.get_content_objects(def_idx)?;
+                        let content_objs = self.storage.get_content_objects(*def_idx)?;
 
                         let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 

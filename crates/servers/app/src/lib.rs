@@ -495,7 +495,7 @@ impl App {
                             Ok((mime, res)) => {
                                 return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res);
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::warn!("{err}"),
                         }
                     }
                 }
@@ -565,16 +565,18 @@ impl App {
                                 }
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
+                                let status = res.status().as_u16();
+
                                 if log_headers {
                                     tracing::info!(
-                                        status = res.status().as_u16(),
+                                        status,
                                         latency = latency.as_micros() as u64,
                                         headers = ?res.headers(),
                                         "res"
                                     )
                                 } else {
                                     tracing::info!(
-                                        status = res.status().as_u16(),
+                                        status,
                                         latency = latency.as_micros() as u64,
                                         "res"
                                     )

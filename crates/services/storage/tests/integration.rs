@@ -69,7 +69,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             ],
             uuid: None,
             encrypted: None,
-            search_storage_mode: None,
         },
         ModelConfig {
             idx: 1,
@@ -119,7 +118,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             ],
             uuid: Some(UuidVersion::V4),
             encrypted: None,
-            search_storage_mode: None,
         },
         ModelConfig {
             idx: 2,
@@ -169,7 +167,6 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             ],
             uuid: Some(UuidVersion::V7),
             encrypted: None,
-            search_storage_mode: None,
         },
     ];
 

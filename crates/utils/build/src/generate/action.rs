@@ -1268,7 +1268,7 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
             ActionAccessPermission::Content { name } => {
                 if defined_content.len() < 1 {
                     ffi_block = format!(
-                        "{}\nfn host_content_get_object(ptr: i32, len: i32) -> i64;\nfn host_content_get_objects(ptr: i32, len: i32) -> i64;",
+                        "{}\nfn host_content_get_object(ptr: i32, len: i32) -> i64;\nfn host_content_get_objects(ptr: i32, len: i32) -> i64;\nfn host_content_search_objects(ptr: i32, len: i32) -> i64;",
                         ffi_block
                     );
                 }
@@ -1331,7 +1331,10 @@ pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
 
     let root = flexbuffers::Reader::get_root(&objects[..])?;
 
-    let out = root.as_vector().iter().map(|args| {{
+    let out = root.as_vector().iter().map(|obj| {{
+        let object = obj.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>();
+        let args = flexbuffers::Reader::get_root(&object[..]).unwrap();
+
         {}
     }}).collect::<Vec<{}>>();
 
@@ -1356,7 +1359,41 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
 
     std::mem::forget(req);
 
-    let objects = unsafe {{ host_content_get_object(ptr as i32, len as i32) }};
+    let object = unsafe {{ host_content_get_object(ptr as i32, len as i32) }};
+
+    if object == 0 {{
+        return Err("failed to get object".into());
+    }}
+
+    let object_ptr = (object >> 32) as i32;
+    let object_len = object as i32;
+
+    let object =
+    unsafe {{ Vec::from_raw_parts(object_ptr as *mut u8, object_len as usize, object_len as usize) }};
+
+    let args = flexbuffers::Reader::get_root(&object[..])?;
+
+    Ok({})
+}}
+
+pub fn search_{}_object(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.push(field);
+    req.push(value);
+
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let objects = unsafe {{ host_content_search_objects(ptr as i32, len as i32) }};
 
     if objects == 0 {{
         return Err("failed to get object".into());
@@ -1368,9 +1405,16 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
     let objects =
     unsafe {{ Vec::from_raw_parts(objects_ptr as *mut u8, objects_len as usize, objects_len as usize) }};
 
-    let args = flexbuffers::Reader::get_root(&objects[..])?;
+    let root = flexbuffers::Reader::get_root(&objects[..])?;
 
-    Ok({})
+    let out = root.as_vector().iter().map(|obj| {{
+        let object = obj.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>();
+        let args = flexbuffers::Reader::get_root(&object[..]).unwrap();
+
+        {}
+    }}).collect::<Vec<{}>>();
+
+    Ok(out)
 }}"#,
                         block,
                         content_def.name,
@@ -1395,6 +1439,18 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
                             model_map,
                             false,
                         )?,
+                        // split
+                        content_def.name,
+                        content_def.name.to_pascal_case(),
+                        content_def.idx,
+                        flex_to_struct_fill(
+                            true,
+                            content_def.name.clone(),
+                            content_def.fields.clone(),
+                            model_map,
+                            false,
+                        )?,
+                        content_def.name.to_pascal_case()
                     );
 
                     block_defs.push(block);

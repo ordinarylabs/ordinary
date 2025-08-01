@@ -377,22 +377,23 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let def_idx = root.as_vector().idx(0).as_u8();
+                            let root_vec = root.as_vector();
+
+                            let def_idx = root_vec.idx(0).as_u8();
 
                             if allowed_content_defs.contains(&def_idx) {
-                                let key_or_idx_value = root
-                                    .as_vector()
+                                let key_or_idx_value = root_vec
                                     .idx(1)
                                     .as_vector()
                                     .iter()
                                     .map(|v| v.as_u8())
                                     .collect::<Vec<u8>>();
 
-                                let field_idx = root.as_vector().idx(2).as_u8();
+                                let field_idx = root_vec.idx(2).as_u8();
 
                                 if let Ok(val) = storage.get_content_object(
-                                    &def_idx,
-                                    &field_idx,
+                                    def_idx,
+                                    field_idx,
                                     &key_or_idx_value,
                                 ) {
                                     if let Some(res) = write_wasm_mem(&mut caller, &val) {
@@ -419,7 +420,39 @@ impl Action {
                             let def_idx = root.as_vector().idx(0).as_u8();
 
                             if allowed_content_defs.contains(&def_idx) {
-                                if let Ok(val) = storage.get_content_objects(&def_idx) {
+                                if let Ok(val) = storage.get_content_objects(def_idx) {
+                                    if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        return res;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    0
+                },
+            )?;
+
+            let storage = self.storage.clone();
+            let allowed_content_defs = self.allowed_content_defs.clone();
+
+            linker.func_wrap(
+                "env",
+                "host_content_search_objects",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                        if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
+                            let root_vec = root.as_vector();
+
+                            let def_idx = root_vec.idx(0).as_u8();
+                            let field_idx = root_vec.idx(1).as_u8();
+
+                            if allowed_content_defs.contains(&def_idx) {
+                                if let Ok(val) = storage.search_content_objects(
+                                    def_idx,
+                                    field_idx,
+                                    &root_vec.idx(2),
+                                ) {
                                     if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                         return res;
                                     }
@@ -443,12 +476,14 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let model_idx = root.as_vector().idx(0).as_u8();
+                            let root_vec = root.as_vector();
+
+                            let model_idx = root_vec.idx(0).as_u8();
 
                             if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Insert = op {
-                                        let payload = root.as_vector().idx(1).as_vector();
+                                        let payload = root_vec.idx(1).as_vector();
 
                                         let mut builder = flexbuffers::Builder::new(
                                             flexbuffers::BuilderOptions::SHARE_NONE,
@@ -497,12 +532,14 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let model_idx = root.as_vector().idx(0).as_u8();
+                            let root_vec = root.as_vector();
+
+                            let model_idx = root_vec.idx(0).as_u8();
 
                             if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Update = op {
-                                        let uuid = root.as_vector().idx(1).as_vector().iter().fold(
+                                        let uuid = root_vec.idx(1).as_vector().iter().fold(
                                             [0u8; 16],
                                             |mut acc, v| {
                                                 let pos = acc[15];
@@ -518,7 +555,7 @@ impl Action {
                                             },
                                         );
 
-                                        let payload = root.as_vector().idx(2).as_vector();
+                                        let payload = root_vec.idx(2).as_vector();
 
                                         let mut builder = flexbuffers::Builder::new(
                                             flexbuffers::BuilderOptions::SHARE_NONE,
@@ -564,12 +601,14 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let model_idx = root.as_vector().idx(0).as_u8();
+                            let root_vec = root.as_vector();
+
+                            let model_idx = root_vec.idx(0).as_u8();
 
                             if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Delete = op {
-                                        let uuid = root.as_vector().idx(1).as_vector().iter().fold(
+                                        let uuid = root_vec.idx(1).as_vector().iter().fold(
                                             [0u8; 16],
                                             |mut acc, v| {
                                                 let pos = acc[15];
@@ -615,20 +654,21 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let model_idx = root.as_vector().idx(0).as_u8();
+                            let root_vec = root.as_vector();
+
+                            let model_idx = root_vec.idx(0).as_u8();
 
                             if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Get = op {
-                                        let key_or_idx_value = root
-                                            .as_vector()
+                                        let key_or_idx_value = root_vec
                                             .idx(1)
                                             .as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
                                             .collect::<Vec<u8>>();
 
-                                        let field_idx = root.as_vector().idx(2).as_u8();
+                                        let field_idx = root_vec.idx(2).as_u8();
 
                                         match storage.get(
                                             model_idx,
@@ -668,18 +708,19 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let model_idx = root.as_vector().idx(0).as_u8();
+                            let root_vec = root.as_vector();
+
+                            let model_idx = root_vec.idx(0).as_u8();
 
                             if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Query = op {
-                                        let queryable_field = root.as_vector().idx(1).as_u8();
+                                        let queryable_field = root_vec.idx(1).as_u8();
                                         // todo: check against field
 
-                                        let expression = root.as_vector().idx(2).as_u8();
+                                        let expression = root_vec.idx(2).as_u8();
 
-                                        let value = root
-                                            .as_vector()
+                                        let value = root_vec
                                             .idx(3)
                                             .as_vector()
                                             .iter()
@@ -730,27 +771,15 @@ impl Action {
                             if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
                                 for op in ops {
                                     if let ActionAccessModelOps::Search = op {
-                                        let searchable_fields = root
-                                            .as_vector()
-                                            .idx(1)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<Vec<u8>>();
+                                        let field_idx = root.as_vector().idx(1).as_u8();
 
                                         // todo: check against fields
 
-                                        let value = root
-                                            .as_vector()
-                                            .idx(2)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<Vec<u8>>();
+                                        let value = root.as_vector().idx(2);
 
                                         match storage.search(
                                             model_idx,
-                                            &searchable_fields,
+                                            field_idx,
                                             &value,
                                             &RefDepth(vec![]), // todo
                                         ) {
@@ -786,11 +815,13 @@ impl Action {
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         if let Ok(root) = flexbuffers::Reader::get_root(&payload[..]) {
-                            let idx = root.as_vector().idx(0).as_u8();
+                            let root_vec = root.as_vector();
+
+                            let idx = root_vec.idx(0).as_u8();
 
                             if let Some(send_kind) = allowed_integrations.get(&idx) {
                                 if let Some(integration) = integrations.get(idx as usize) {
-                                    let payload = root.as_vector().idx(1);
+                                    let payload = root_vec.idx(1);
 
                                     let mut builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,

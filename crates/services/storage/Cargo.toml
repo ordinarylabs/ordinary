@@ -25,3 +25,5 @@ serde_json.workspace = true
 uuid = { workspace = true }
 configinator.workspace = true
 tracing.workspace = true
+
+tantivy = "0.24.2"

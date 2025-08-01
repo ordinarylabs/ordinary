@@ -3,8 +3,8 @@ use configinator::AppConfig;
 use notatype::ContentObject;
 use serde::Deserialize;
 use skyhook::{App, SecurityMode};
-use stewball::saferlmdb::{self, EnvBuilder};
 use stewball::Storage;
+use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -54,29 +54,35 @@ pub async fn deploy(
     // todo: use real encryption key
     let encryption_key = [0u8; 32];
 
-    let auth = Arc::new(Auth::new(
-        config.domain.clone(),
-        config.auth.clone(),
-        encryption_key,
-        env.clone(),
-    ).expect("failed to create auth"));
+    let auth = Arc::new(
+        Auth::new(
+            config.domain.clone(),
+            config.auth.clone(),
+            encryption_key,
+            env.clone(),
+        )
+        .expect("failed to create auth"),
+    );
 
     let auth_clone = auth.clone();
 
-    let storage = Arc::new(stewball::Storage::new(
-        if let Some(models) = &config.models {
-            models.clone()
-        } else {
-            vec![]
-        },
-        if let Some(content) = &config.content {
-            content.definitions.clone()
-        } else {
-            vec![]
-        },
-        [0u8; 32], // todo: replace with a kdf from the encryption key above
-        env.clone(),
-    ).expect("failed to create storage"));
+    let storage = Arc::new(
+        stewball::Storage::new(
+            if let Some(models) = &config.models {
+                models.clone()
+            } else {
+                vec![]
+            },
+            if let Some(content) = &config.content {
+                content.definitions.clone()
+            } else {
+                vec![]
+            },
+            [0u8; 32], // todo: replace with a kdf from the encryption key above
+            env.clone(),
+        )
+        .expect("failed to create storage"),
+    );
 
     let storage_clone = storage.clone();
 
@@ -84,12 +90,20 @@ pub async fn deploy(
     dbs.insert(domain.clone(), (env, auth, storage));
 
     if state.secure {
-        let cert_dir_path = std::path::Path::new("./.ordinary").join(&config.domain).join("certs");
+        let cert_dir_path = std::path::Path::new("./.ordinary")
+            .join(&config.domain)
+            .join("certs");
         certifiably::generate_self_signed_localhost_certs(cert_dir_path).unwrap();
     }
 
-
-    match start_app(state.secure, state.secure_cookies, state.log_headers, config, auth_clone, storage_clone) {
+    match start_app(
+        state.secure,
+        state.secure_cookies,
+        state.log_headers,
+        config,
+        auth_clone,
+        storage_clone,
+    ) {
         Ok((port, app, kill_tx)) => {
             apps.insert(domain, (port, app, kill_tx));
 
@@ -118,21 +132,27 @@ pub async fn patch(
     let dbs = state.dbs.lock();
 
     if let Some((_env, auth, storage)) = dbs.get(&domain) {
-        match start_app(state.secure, state.secure_cookies, state.log_headers, config, auth.clone(), storage.clone()) {
+        match start_app(
+            state.secure,
+            state.secure_cookies,
+            state.log_headers,
+            config,
+            auth.clone(),
+            storage.clone(),
+        ) {
             Ok((port, app, kill_tx)) => {
                 if let Some((_port, app, kill_tx)) = apps.get(&domain) {
                     if let Err(_) = kill_tx.send(()) {
                         tracing::error!("failed to kill old {}", app.config.domain);
                     } else {
                         tracing::info!("old {} has been shut down.", app.config.domain);
-            
                     }
                 }
 
                 apps.insert(domain, (port, app, kill_tx));
 
                 return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
-            },
+            }
             Err(err) => tracing::error!("{err}"),
         }
     }
@@ -152,7 +172,7 @@ pub async fn migrate(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to migrate apps    
+    // todo: verify user has perms to migrate apps
     let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
@@ -274,7 +294,6 @@ pub async fn accounts_list(
         }
     }
 
-
     (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
 }
 
@@ -296,7 +315,6 @@ pub async fn items_list(
         match app.list_items(idx, None) {
             Ok(items) => return (StatusCode::OK, items),
             Err(err) => tracing::error!("{err}"),
-
         }
     }
 
@@ -311,21 +329,22 @@ fn start_app(
     auth: Arc<Auth>,
     storage: Arc<Storage>,
 ) -> Result<(u16, Arc<App>, tokio::sync::broadcast::Sender<()>), &'static str> {
-    let cert_dir_path = std::path::Path::new("./.ordinary").join(&config.domain.clone()).join("certs");
+    let cert_dir_path = std::path::Path::new("./.ordinary")
+        .join(&config.domain.clone())
+        .join("certs");
 
     match App::new(config, auth, storage) {
         Ok(app) => {
             let app = Arc::new(app);
-    
+
             let app_clone = app.clone();
-    
+
             let (tx, rx) = oneshot::channel();
             let (kill_tx, mut kill_rx) = tokio::sync::broadcast::channel::<()>(1);
 
-    
             std::thread::spawn(move || {
                 let domain = app_clone.config.domain.clone();
-    
+
                 if let Ok(rt) = tokio::runtime::Runtime::new() {
                     match rt.block_on(async move {
                         if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:0")).await {
@@ -368,16 +387,15 @@ fn start_app(
                     }
                 }
             });
-    
+
             if let Ok(port) = rx.recv() {
                 return Ok((port, app, kill_tx));
             }
-        },
+        }
         Err(err) => {
             tracing::error!("failed to create app: {err}");
         }
     }
 
     Err("failed at some point".into())
-
 }
