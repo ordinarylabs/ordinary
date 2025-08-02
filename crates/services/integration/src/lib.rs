@@ -106,8 +106,4 @@ impl Integration {
             _ => return Err("invalid method".into()),
         }
     }
-
-    async fn _postgres(&self) -> Result<(), Box<dyn std::error::Error>> {
-        Ok(())
-    }
 }

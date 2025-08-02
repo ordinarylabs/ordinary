@@ -37,9 +37,13 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 
                 for action in &state.registration_actions {
                     if let Some(action) = state.actions.get(*action as usize) {
-                        if let Err(err) = action.call(builder.view(), &state.actions) {
-                            tracing::error!("{err}");
-                        }
+                        let span = tracing::info_span!("action");
+
+                        span.in_scope(|| {
+                            if let Err(err) = action.call(builder.view(), &state.actions) {
+                                tracing::error!("{err}");
+                            }
+                        })
                     }
                 }
             }
@@ -113,9 +117,15 @@ pub async fn form(
 
                             for action in &state.registration_actions {
                                 if let Some(action) = state.actions.get(*action as usize) {
-                                    if let Err(err) = action.call(builder.view(), &state.actions) {
-                                        tracing::error!("{err}");
-                                    }
+                                    let span = tracing::info_span!("action");
+
+                                    span.in_scope(|| {
+                                        if let Err(err) =
+                                            action.call(builder.view(), &state.actions)
+                                        {
+                                            tracing::error!("{err}");
+                                        }
+                                    })
                                 }
                             }
                         }
@@ -221,11 +231,15 @@ pub async fn hash_only(
 
                                 for action in &state.registration_actions {
                                     if let Some(action) = state.actions.get(*action as usize) {
-                                        if let Err(err) =
-                                            action.call(builder.view(), &state.actions)
-                                        {
-                                            tracing::error!("{err}");
-                                        }
+                                        let span = tracing::info_span!("action");
+
+                                        span.in_scope(|| {
+                                            if let Err(err) =
+                                                action.call(builder.view(), &state.actions)
+                                            {
+                                                tracing::error!("{err}");
+                                            }
+                                        })
                                     }
                                 }
 
