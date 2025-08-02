@@ -142,7 +142,8 @@ pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::e
             )
         },
         !insecure,
-        false,
+        true,
+        true,
     )
     .await?;
 

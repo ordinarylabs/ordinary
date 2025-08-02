@@ -1,16 +1,19 @@
 mod ops;
 
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Extension;
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use tower::Layer;
 
 use bytes::Bytes;
 use cbwaw::Auth;
@@ -358,6 +361,7 @@ impl App {
         mode: SecurityMode<P>,
         secure_cookies: bool,
         log_headers: bool,
+        log_ips: bool,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -553,8 +557,14 @@ impl App {
                             .on_request(move |req: &Request<_>, _: &Span| {
                                 let headers =
                                     log_headers.then(|| tracing::field::debug(req.headers()));
+                                let ip = log_ips.then(|| {
+                                    req.extensions()
+                                        .get::<ConnectInfo<SocketAddr>>()
+                                        .map(|addr| tracing::field::debug(addr.ip()))
+                                });
 
                                 tracing::info!(
+                                    ip,
                                     version = ?req.version(),
                                     method = %req.method(),
                                     uri = %req.uri(),
@@ -588,15 +598,23 @@ impl App {
                     .layer(PropagateRequestIdLayer::new(request_id)),
             );
 
-        tracing::debug!(
-            "{} listening on {}",
-            self.state.config.domain,
-            listener.local_addr()?
-        );
+        let local_addr = listener.local_addr()?;
+
+        let span = tracing::info_span!("server", domain = &self.config.domain);
+        span.in_scope(|| {
+            tracing::info!("listening on {}", local_addr);
+        });
+
+        let domain = self.config.domain.clone();
 
         match mode {
             SecurityMode::Insecure => {
-                axum::serve(listener, service).await?;
+                axum::serve(
+                    listener,
+                    service.into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .await?;
+
                 Ok(())
             }
             SecurityMode::Secure(key_path, cert_path) => {
@@ -607,11 +625,18 @@ impl App {
                     let tower_service = service.clone();
                     let tls_acceptor = tls_acceptor.clone();
 
-                    let (cnx, addr) = listener.accept().await?;
+                    let (cnx, ip) = listener.accept().await?;
+
+                    let domain = domain.clone();
 
                     tokio::spawn(async move {
                         let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                            tracing::error!("error during tls handshake connection from {}", addr);
+                            let span = tracing::error_span!("app", domain = &domain);
+
+                            span.in_scope(|| {
+                                tracing::error!(ip = ?ip, "tls handshake");
+                            });
+
                             return;
                         };
 
@@ -619,7 +644,9 @@ impl App {
 
                         let hyper_service =
                             hyper::service::service_fn(move |request: Request<Incoming>| {
-                                tower_service.clone().call(request)
+                                let mut tower_service =
+                                    Extension(ConnectInfo(ip)).layer(tower_service.clone());
+                                tower_service.call(request)
                             });
 
                         let ret =
@@ -628,7 +655,11 @@ impl App {
                                 .await;
 
                         if let Err(err) = ret {
-                            tracing::warn!("error serving connection from {}: {}", addr, err);
+                            let span = tracing::error_span!("app", domain = &domain);
+
+                            span.in_scope(|| {
+                                tracing::error!(ip = ?ip, "{err}");
+                            });
                         }
                     });
                 }

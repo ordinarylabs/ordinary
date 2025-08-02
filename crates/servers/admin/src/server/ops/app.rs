@@ -102,6 +102,7 @@ pub async fn deploy(
         state.secure,
         state.secure_cookies,
         state.log_headers,
+        state.log_ips,
         config,
         auth_clone,
         storage_clone,
@@ -138,6 +139,7 @@ pub async fn patch(
             state.secure,
             state.secure_cookies,
             state.log_headers,
+            state.log_ips,
             config,
             auth.clone(),
             storage.clone(),
@@ -327,6 +329,7 @@ fn start_app(
     secure: bool,
     secure_cookies: bool,
     log_headers: bool,
+    log_ips: bool,
     config: AppConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
@@ -373,6 +376,7 @@ fn start_app(
                                     mode,
                                     secure_cookies,
                                     log_headers,
+                                    log_ips,
                                 ) => v,
                                 _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                             }

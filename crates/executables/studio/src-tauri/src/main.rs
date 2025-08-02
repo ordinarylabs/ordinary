@@ -81,7 +81,7 @@ fn main() {
             if let Ok(rt) = TokioRuntime::new() {
                 rt.block_on(async move {
                     if let Err(err) = admin
-                        .start::<&str>(godfather::SecurityMode::Insecure, false, false)
+                        .start::<&str>(godfather::SecurityMode::Insecure, false, false, false)
                         .await
                     {
                         tracing::error!("{err}");

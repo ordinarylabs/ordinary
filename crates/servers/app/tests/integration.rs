@@ -70,9 +70,15 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let app = App::new(config, auth, storage)?;
 
     tokio::spawn(async move {
-        app.start::<&str>(listener, skyhook::SecurityMode::Insecure, false, false)
-            .await
-            .unwrap();
+        app.start::<&str>(
+            listener,
+            skyhook::SecurityMode::Insecure,
+            false,
+            false,
+            false,
+        )
+        .await
+        .unwrap();
     });
 
     Ok(addr)

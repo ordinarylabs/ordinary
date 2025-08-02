@@ -2,6 +2,7 @@ mod ops;
 
 use axum::body::Bytes;
 use axum::http::Request;
+use axum::{Extension, extract::ConnectInfo};
 use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
@@ -9,6 +10,7 @@ use skyhook::App;
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
+use tower::Layer;
 
 use axum::Router;
 use axum::http::HeaderName;
@@ -21,6 +23,7 @@ use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetReques
 use uuid::Uuid;
 
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -93,6 +96,7 @@ pub struct ServerState {
     pub secure: bool,
     pub secure_cookies: bool,
     pub log_headers: bool,
+    pub log_ips: bool,
     pub auth: Arc<Auth>,
     pub apps: Arc<Mutex<BTreeMap<String, (u16, Arc<App>, tokio::sync::broadcast::Sender<()>)>>>,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
@@ -207,6 +211,7 @@ impl AdminServer {
         mode: SecurityMode<P>,
         secure_cookies: bool,
         log_headers: bool,
+        log_ips: bool,
     ) -> Result<(), Box<dyn std::error::Error>>
     where
         P: AsRef<Path>,
@@ -219,6 +224,7 @@ impl AdminServer {
             },
             secure_cookies,
             log_headers,
+            log_ips,
             auth: self.auth.clone(),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),
@@ -229,7 +235,8 @@ impl AdminServer {
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
-        let env_name = Arc::new(state.env_name.clone());
+        let env_name_arc = Arc::new(state.env_name.clone());
+        let env_name = state.env_name.clone();
 
         let service = Router::new()
             // auth ops
@@ -286,14 +293,14 @@ impl AdminServer {
                                         tracing::info_span!(
                                             "admin",
                                             id = ?rid,
-                                            env = *env_name,
+                                            env = *env_name_arc,
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "admin",
                                             id = Uuid::new_v4().to_string(),
-                                            env = *env_name,
+                                            env = *env_name_arc,
                                         )
                                     }
                                 }
@@ -301,8 +308,14 @@ impl AdminServer {
                             .on_request(move |req: &Request<_>, _: &Span| {
                                 let headers =
                                     log_headers.then(|| tracing::field::debug(req.headers()));
+                                let ip = log_ips.then(|| {
+                                    req.extensions()
+                                        .get::<ConnectInfo<SocketAddr>>()
+                                        .map(|addr| tracing::field::debug(addr.ip()))
+                                });
 
                                 tracing::info!(
+                                    ip,
                                     version = ?req.version(),
                                     method = %req.method(),
                                     uri = %req.uri(),
@@ -337,11 +350,20 @@ impl AdminServer {
             );
 
         let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await?;
-        tracing::debug!("admin listening on {}", listener.local_addr()?);
+        let local_addr = listener.local_addr()?;
+
+        let span = tracing::info_span!("server", env = &env_name);
+        span.in_scope(|| {
+            tracing::info!("listening on {}", local_addr);
+        });
 
         match mode {
             SecurityMode::Insecure => {
-                axum::serve(listener, service).await?;
+                axum::serve(
+                    listener,
+                    service.into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .await?;
             }
             SecurityMode::Secure(key_path, cert_path) => {
                 let rustls_config = rustls_server_config(key_path, cert_path)?;
@@ -351,11 +373,18 @@ impl AdminServer {
                     let tower_service = service.clone();
                     let tls_acceptor = tls_acceptor.clone();
 
-                    let (cnx, addr) = listener.accept().await?;
+                    let (cnx, ip) = listener.accept().await?;
+
+                    let env_name = env_name.clone();
 
                     tokio::spawn(async move {
                         let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                            tracing::error!("error during tls handshake connection from {}", addr);
+                            let span = tracing::error_span!("admin", env = &env_name);
+
+                            span.in_scope(|| {
+                                tracing::error!(ip = ?ip, "tls handshake");
+                            });
+
                             return;
                         };
 
@@ -363,7 +392,9 @@ impl AdminServer {
 
                         let hyper_service =
                             hyper::service::service_fn(move |request: Request<Incoming>| {
-                                tower_service.clone().call(request)
+                                let mut tower_service =
+                                    Extension(ConnectInfo(ip)).layer(tower_service.clone());
+                                tower_service.call(request)
                             });
 
                         let ret =
@@ -372,7 +403,11 @@ impl AdminServer {
                                 .await;
 
                         if let Err(err) = ret {
-                            tracing::warn!("error serving connection from {}: {}", addr, err);
+                            let span = tracing::error_span!("admin", env = &env_name);
+
+                            span.in_scope(|| {
+                                tracing::error!(ip = ?ip, "{err}");
+                            });
                         }
                     });
                 }

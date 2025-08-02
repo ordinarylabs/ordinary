@@ -194,6 +194,10 @@ pub struct Cli {
     /// whether HTTP request and response headers are logged
     #[arg(long, default_value_t = false)]
     log_headers: bool,
+
+    /// whether IP Addresses are logged with HTTP requests
+    #[arg(long, default_value_t = false)]
+    log_ips: bool,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -502,6 +506,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             },
             !cli.insecure_cookies,
             cli.log_headers,
+            cli.log_ips,
         )
         .await?;
     } else {
@@ -568,6 +573,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 },
                 !cli.insecure_cookies,
                 cli.log_headers,
+                cli.log_ips,
             )
             .await?;
     }
