@@ -1,6 +1,6 @@
 use ordinary::{
-    Claims, Comment, Params, SendPost, get_post_content, insert_comment_model, placeholder_post,
-    recv_in, send_out,
+    Claims, Params, SendPost, WriteComment, get_post_content, insert_comment_model,
+    placeholder_post, recv_in, send_out,
 };
 use std::error::Error;
 
@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     if let Ok(post) = get_post_content(8, &post_uuid) {
         if post.uuid == post_uuid {
-            let comment_uuid = insert_comment_model(Comment {
+            let comment_uuid = insert_comment_model(WriteComment {
                 reference: post_uuid,
                 body: &body,
                 author: user,

@@ -60,6 +60,8 @@ fn rust_type_to_ts_type(rs_type: &str) -> String {
     }
 }
 
+// todo: ref depth should be specified in config so it can be used to generate the structs.
+
 fn struct_to_vec_push(
     parent_name: String,
     name: String,
@@ -131,6 +133,7 @@ fn flex_to_struct_fill(
     mut fields: Vec<Field>,
     model_map: &BTreeMap<String, ModelConfig>,
     include_refs: bool,
+    is_read: bool,
 ) -> Result<String, Box<dyn Error>> {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
@@ -147,10 +150,15 @@ fn flex_to_struct_fill(
                     if let Some(ref_model) = model_map.get(&model) {
                         let filled_struct = flex_to_struct_fill(
                             true,
-                            ref_model.name.clone(),
+                            format!(
+                                "{}{}",
+                                if is_read { "Read" } else { "" },
+                                ref_model.name.to_pascal_case(),
+                            ),
                             ref_model.fields.clone(),
                             model_map,
                             false,
+                            is_read,
                         )?;
 
                         // todo: handle lists with many
@@ -165,10 +173,15 @@ fn flex_to_struct_fill(
                 if let Some((nested_name, nested_fields)) = nested_struct {
                     let filled_struct = flex_to_struct_fill(
                         arg,
-                        nested_name.clone(),
+                        format!(
+                            "{}{}",
+                            if is_read { "Read" } else { "" },
+                            nested_name.to_pascal_case(),
+                        ),
                         nested_fields,
                         model_map,
                         false,
+                        is_read,
                     )?;
 
                     // todo: handle lists
@@ -221,11 +234,8 @@ fn fields_to_struct(
     name: String,
     mut fields: Vec<Field>,
     model_map: &BTreeMap<String, ModelConfig>,
-
-    // !! "how" to include refs is important-"as uuid" should be the option when inserting
-    // !! as a full struct should be the option when reading.
-    // ?? MutComment, Comment
     include_refs: bool,
+    is_read: bool,
 ) -> (String, Vec<String>, String) {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
@@ -244,13 +254,20 @@ fn fields_to_struct(
             } => {
                 if include_refs {
                     if let Some(ref_model) = model_map.get(&model) {
+                        let ref_struct_name = format!(
+                            "{}{}",
+                            if is_read { "Read" } else { "" },
+                            ref_model.name.to_pascal_case(),
+                        );
+
                         let (nested_struct_def, double_nested_defs, external_type_defs) =
                             fields_to_struct(
                                 config,
-                                ref_model.name.clone(),
+                                ref_struct_name.clone(),
                                 ref_model.fields.clone(),
                                 model_map,
                                 false,
+                                is_read,
                             );
 
                         nested_structs.push(nested_struct_def);
@@ -262,14 +279,22 @@ fn fields_to_struct(
                         }
 
                         // todo: handle lists (many)
-                        struct_def =
-                            format!("{}  pub {}: {},\n", struct_def, field.name, ref_model.name);
+                        struct_def = format!(
+                            "{}  pub {}: {},\n",
+                            struct_def,
+                            field.name,
+                            ref_struct_name.clone()
+                        );
 
                         match config.lang {
                             ActionLang::Rust => {}
                             ActionLang::JavaScript => {
-                                type_def =
-                                    format!("{}  {}: {},\n", type_def, field.name, ref_model.name);
+                                type_def = format!(
+                                    "{}  {}: {},\n",
+                                    type_def,
+                                    field.name,
+                                    ref_struct_name.clone()
+                                );
                             }
                         }
                     }
@@ -283,10 +308,11 @@ fn fields_to_struct(
                     let (nested_struct_def, double_nested_defs, external_type_defs) =
                         fields_to_struct(
                             config,
-                            nested_name.clone(),
+                            format!("{}{}", if is_read { "Read" } else { "" }, nested_name),
                             nested_fields,
                             model_map,
                             false,
+                            is_read,
                         );
 
                     nested_structs.push(nested_struct_def);
@@ -595,6 +621,7 @@ declare namespace Ordinary {"#
         }
     };
 
+    let mut defined_models_lifetime = BTreeSet::new();
     let mut defined_models = BTreeSet::new();
     let mut defined_content = BTreeSet::new();
 
@@ -640,49 +667,56 @@ declare namespace Ordinary {"#
             auth_config.access_token.claims.clone(),
             model_map,
             false,
+            false,
         )?
     }
 
     if action_config.protected.is_some() {
         let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
 
-        let (accepts_input_name, accepts_accessor) = if let Some((struct_name, struct_fields)) =
-            accepts_struct_def
-        {
-            let (top, nested, external_type_defs) = fields_to_struct(
-                &action_config,
-                struct_name.clone(),
-                struct_fields.clone(),
-                model_map,
-                false,
-            );
+        let (accepts_input_name, accepts_accessor) =
+            if let Some((struct_name, struct_fields)) = accepts_struct_def {
+                let (top, nested, external_type_defs) = fields_to_struct(
+                    &action_config,
+                    struct_name.clone(),
+                    struct_fields.clone(),
+                    model_map,
+                    false,
+                    false,
+                );
 
-            match action_config.lang {
-                ActionLang::Rust => {}
-                ActionLang::JavaScript => {
-                    js_types = format!("{}\n{}", js_types, external_type_defs)
+                match action_config.lang {
+                    ActionLang::Rust => {}
+                    ActionLang::JavaScript => {
+                        js_types = format!("{}\n{}", js_types, external_type_defs)
+                    }
                 }
-            }
 
-            block_defs.push(top);
+                block_defs.push(top);
 
-            for nest in nested {
-                block_defs.push(nest);
-            }
+                for nest in nested {
+                    block_defs.push(nest);
+                }
 
-            let fill =
-                flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false)?;
+                let fill = flex_to_struct_fill(
+                    true,
+                    struct_name.clone(),
+                    struct_fields,
+                    model_map,
+                    false,
+                    false,
+                )?;
 
-            (struct_name, fill)
-        } else {
-            (
-                accepts_type_name,
-                format!(
-                    "args{}.into()",
-                    action_config.accepts.to_flexbuffer_accessor().unwrap()
-                ),
-            )
-        };
+                (struct_name, fill)
+            } else {
+                (
+                    accepts_type_name,
+                    format!(
+                        "args{}.into()",
+                        action_config.accepts.to_flexbuffer_accessor().unwrap()
+                    ),
+                )
+            };
 
         let block = format!(
             r#"pub fn recv_in() -> Result<({}, Claims), Box<dyn Error>> {{
@@ -728,43 +762,49 @@ declare namespace Ordinary {"#
     } else {
         let (accepts_type_name, accepts_struct_def) = action_config.accepts.to_stringified_type("");
 
-        let (accepts_input_name, accepts_accessor) = if let Some((struct_name, struct_fields)) =
-            accepts_struct_def
-        {
-            let (top, nested, external_type_defs) = fields_to_struct(
-                &&action_config,
-                struct_name.clone(),
-                struct_fields.clone(),
-                model_map,
-                false,
-            );
+        let (accepts_input_name, accepts_accessor) =
+            if let Some((struct_name, struct_fields)) = accepts_struct_def {
+                let (top, nested, external_type_defs) = fields_to_struct(
+                    &&action_config,
+                    struct_name.clone(),
+                    struct_fields.clone(),
+                    model_map,
+                    false,
+                    false,
+                );
 
-            match action_config.lang {
-                ActionLang::Rust => {}
-                ActionLang::JavaScript => {
-                    js_types = format!("{}\n{}", js_types, external_type_defs)
+                match action_config.lang {
+                    ActionLang::Rust => {}
+                    ActionLang::JavaScript => {
+                        js_types = format!("{}\n{}", js_types, external_type_defs)
+                    }
                 }
-            }
 
-            block_defs.push(top);
+                block_defs.push(top);
 
-            for nest in nested {
-                block_defs.push(nest);
-            }
+                for nest in nested {
+                    block_defs.push(nest);
+                }
 
-            let fill =
-                flex_to_struct_fill(true, struct_name.clone(), struct_fields, model_map, false)?;
+                let fill = flex_to_struct_fill(
+                    true,
+                    struct_name.clone(),
+                    struct_fields,
+                    model_map,
+                    false,
+                    false,
+                )?;
 
-            (struct_name, fill)
-        } else {
-            (
-                accepts_type_name,
-                format!(
-                    "args{}.into()",
-                    action_config.accepts.to_flexbuffer_accessor().unwrap()
-                ),
-            )
-        };
+                (struct_name, fill)
+            } else {
+                (
+                    accepts_type_name,
+                    format!(
+                        "args{}.into()",
+                        action_config.accepts.to_flexbuffer_accessor().unwrap()
+                    ),
+                )
+            };
 
         let block = format!(
             r#"pub fn recv_in() -> Result<{}, Box<dyn Error>> {{
@@ -1011,6 +1051,7 @@ declare namespace Ordinary {"#
     let mut auth_has_been_def = false;
     let mut integration_has_been_def = false;
     let mut model_insert_has_been_def = false;
+    let mut model_query_has_been_def = false;
 
     for access in &action_config.access {
         match access {
@@ -1124,11 +1165,14 @@ declare namespace Ordinary {"#
                             if let Some(model_config) = model_map.get(name) {
                                 let mut block = String::new();
 
-                                if !defined_models.contains(&model_config.name) {
+                                let input_model_struct_name =
+                                    format!("Write{}", model_config.name.clone().to_pascal_case());
+
+                                if !defined_models_lifetime.contains(&input_model_struct_name) {
                                     let (top, nested, external_type_defs) =
                                         fields_to_struct_lifetime(
                                             &action_config,
-                                            model_config.name.clone(),
+                                            input_model_struct_name.clone(),
                                             model_config.fields.clone(),
                                             model_map,
                                             true,
@@ -1143,7 +1187,7 @@ declare namespace Ordinary {"#
                                         }
                                     }
 
-                                    defined_models.insert(model_config.name.clone());
+                                    defined_models_lifetime.insert(input_model_struct_name.clone());
 
                                     block = top;
 
@@ -1191,7 +1235,7 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                     block,
                                     model_config.name,
                                     model_config.name,
-                                    model_config.name.to_pascal_case(),
+                                    input_model_struct_name,
                                     model_config.idx,
                                     struct_to_vec_push(
                                         "req".into(),
@@ -1240,7 +1284,7 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
         )?;"#,
                                             js_body,
                                             model_config.name.to_pascal_case(),
-                                            model_config.name.to_pascal_case(),
+                                            input_model_struct_name,
                                             model_config.name,
                                             model_config.name.to_pascal_case(),
                                             model_config.name.to_pascal_case(),
@@ -1258,7 +1302,169 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                 };
                             }
                         }
-                        ActionAccessModelOps::Query => {}
+                        ActionAccessModelOps::Query => {
+                            if let Some(model_config) = model_map.get(name) {
+                                if model_config
+                                    .fields
+                                    .iter()
+                                    .find(|f| f.queryable == Some(true))
+                                    .is_none()
+                                {
+                                    return Err(format!(
+                                        "no queryable fields for model {} ({})",
+                                        model_config.idx, model_config.name
+                                    )
+                                    .into());
+                                }
+
+                                if !model_query_has_been_def {
+                                    ffi_block = format!(
+                                        "{}\nfn host_model_query(ptr: i32, len: i32) -> i64;",
+                                        ffi_block
+                                    );
+
+                                    model_query_has_been_def = true;
+                                }
+
+                                let mut block = String::new();
+
+                                let output_model_struct_name =
+                                    format!("Read{}", model_config.name.clone().to_pascal_case());
+
+                                if !defined_models.contains(&output_model_struct_name) {
+                                    let (top, nested, external_type_defs) = fields_to_struct(
+                                        &action_config,
+                                        output_model_struct_name.clone(),
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        true,
+                                    );
+
+                                    match action_config.lang {
+                                        ActionLang::Rust => {}
+                                        ActionLang::JavaScript => {
+                                            js_types =
+                                                format!("{}\n{}", js_types, external_type_defs)
+                                        }
+                                    }
+
+                                    defined_models.insert(output_model_struct_name.clone());
+
+                                    block = top;
+
+                                    for nest in nested {
+                                        block = format!("{}\n{}", block, nest);
+                                    }
+                                }
+
+                                block = format!(
+                                    r#"{}
+pub fn query_{}_model(field_idx: u8, expression: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.push(field_idx);
+    req.push(expression);
+    req.push(value);
+    
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let items = unsafe {{ host_model_query(ptr as i32, len as i32) }};
+
+    if items == 0 {{
+        return Err("failed to insert".into());
+    }}
+
+    let items_ptr = (items >> 32) as i32;
+    let items_len = items as i32;
+
+    let items =
+        unsafe {{ Vec::from_raw_parts(items_ptr as *mut u8, items_len as usize, items_len as usize) }};
+
+    let root = flexbuffers::Reader::get_root(&items[..])?;
+
+    let out = root.as_vector().iter().map(|args| {{
+        {}
+    }}).collect::<Vec<{}>>();
+
+    Ok(out)
+}}"#,
+                                    block,
+                                    model_config.name,
+                                    output_model_struct_name.clone(),
+                                    model_config.idx,
+                                    flex_to_struct_fill(
+                                        true,
+                                        output_model_struct_name.clone(),
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        true,
+                                    )?,
+                                    output_model_struct_name.clone(),
+                                );
+
+                                block_defs.push(block);
+
+                                match action_config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        js_base = format!(
+                                            r#"{}
+  query{}Model(fieldIdx, expression, value) {{
+    globalThis.__query{}Model(fieldIdx, expression, value);
+    return globalThis.__query{}ModelResult;
+  }},"#,
+                                            js_base,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
+
+                                        js_body = format!(
+                                            r#"{}
+        global.set(
+            "__query{}Model",
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, expression: u8, value: Vec<u8>| -> Result<()> {{
+                if let Ok(items) = ordinary::query_{}_model(field_idx, expression, &value) {{
+                    let global = ctx.globals();
+
+                        if let Ok(items) = rquickjs_serde::to_value(ctx.clone(), items) {{
+                            global.set("__query{}ModelResult", items)?;
+                        }}
+                }}
+
+                Ok(())
+            }})?
+            .with_name("__query{}Model"),
+        )?;"#,
+                                            js_body,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                        );
+
+                                        js_types = format!(
+                                            "{}
+    function query{}Model(field_idx: number, expression: number, value: string): {}[];",
+                                            js_types,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
+                                    }
+                                };
+                            }
+                        }
                         ActionAccessModelOps::Search => {}
                         ActionAccessModelOps::Update => {}
                         ActionAccessModelOps::Get => {}
@@ -1284,6 +1490,7 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                             content_def.fields.clone(),
                             model_map,
                             true,
+                            false,
                         );
 
                         match action_config.lang {
@@ -1427,6 +1634,7 @@ pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
                             content_def.fields.clone(),
                             model_map,
                             false,
+                            false,
                         )?,
                         content_def.name.to_pascal_case(),
                         // split
@@ -1439,6 +1647,7 @@ pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
                             content_def.fields.clone(),
                             model_map,
                             false,
+                            false,
                         )?,
                         // split
                         content_def.name,
@@ -1449,6 +1658,7 @@ pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
                             content_def.name.clone(),
                             content_def.fields.clone(),
                             model_map,
+                            false,
                             false,
                         )?,
                         content_def.name.to_pascal_case()
@@ -1588,6 +1798,7 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
                                 struct_fields.clone(),
                                 model_map,
                                 false,
+                                false,
                             );
 
                             match action_config.lang {
@@ -1608,6 +1819,7 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
                                 struct_name.clone(),
                                 struct_fields,
                                 model_map,
+                                false,
                                 false,
                             )?;
 
@@ -1739,9 +1951,14 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
             js_body = format!(
                 r#"{}
         if let Ok(ret) = ctx.eval::<Value<'_>, _>(JS) {{
-            if let Ok(out) = rquickjs_serde::from_value::<{}>(ret) {{
-                if let Err(err) = ordinary::send_out(out) {{
-                    ordinary::trace(3, &err.to_string()).unwrap();
+            match rquickjs_serde::from_value::<{}>(ret) {{
+                Ok(out) => {{
+                    if let Err(err) = ordinary::send_out(out) {{
+                        ordinary::trace(4, &err.to_string()).unwrap();
+                    }}
+                }}
+                Err(err) => {{
+                    ordinary::trace(4, &err.to_string()).unwrap();
                 }}
             }}
         }}

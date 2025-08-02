@@ -641,7 +641,8 @@
           "Model": {
             "name": "comment",
             "ops": [
-              "Insert"
+              "Insert",
+              "Query"
             ]
           }
         },

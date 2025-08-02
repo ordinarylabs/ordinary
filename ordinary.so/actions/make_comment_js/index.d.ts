@@ -28,13 +28,28 @@ interface RecvPost {
 }
 
 
-interface Comment {
+interface WriteComment {
   reference: number[],
   body: string,
   author: number[],
 }
 
     function insertCommentModel(comment: Comment): number[];
+
+
+interface ReadUser {
+ username: string,
+ display_name: string,
+ pronouns: string,
+}
+
+interface ReadComment {
+ reference: number[],
+ body: string,
+  author: ReadUser,
+}
+
+    function queryCommentModel(field_idx: number, expression: number, value: string): Comment[];
 
 
 interface PostImage {

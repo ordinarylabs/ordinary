@@ -65,7 +65,7 @@ fn main() -> Result<()> {
             "__insertUserModel",
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
-                let object: ordinary::User =
+                let object: ordinary::WriteUser =
                     serde_json::from_str(&val).expect("failed to deserialize object");
 
                 if let Ok(uuid) = ordinary::insert_user_model(object) {

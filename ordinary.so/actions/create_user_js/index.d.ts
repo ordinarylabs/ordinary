@@ -8,7 +8,7 @@ interface Claims {
 
         function setTokenClaims(username: string, claims: Claims): void;
 
-interface User {
+interface WriteUser {
   username: string,
   comments: number[][],
   conversations: number[][],

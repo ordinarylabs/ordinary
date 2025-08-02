@@ -18,6 +18,10 @@ globalThis.Ordinary = {
     globalThis.__insertCommentModel(JSON.stringify(obj));
     return globalThis.__insertCommentModelResult;
   },
+  queryCommentModel(fieldIdx, expression, value) {
+    globalThis.__queryCommentModel(fieldIdx, expression, value);
+    return globalThis.__queryCommentModelResult;
+  },
   getPostContent(field, value) {
     globalThis.__getPostContent(field, value);
     return globalThis.__getPostContentResult;
@@ -79,7 +83,7 @@ fn main() -> Result<()> {
             "__insertCommentModel",
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
-                let object: ordinary::Comment =
+                let object: ordinary::WriteComment =
                     serde_json::from_str(&val).expect("failed to deserialize object");
 
                 if let Ok(uuid) = ordinary::insert_comment_model(object) {
@@ -90,6 +94,21 @@ fn main() -> Result<()> {
                 Ok(())
             })?
             .with_name("__insertCommentModel"),
+        )?;
+        global.set(
+            "__queryCommentModel",
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, expression: u8, value: Vec<u8>| -> Result<()> {
+                if let Ok(items) = ordinary::query_comment_model(field_idx, expression, &value) {
+                    let global = ctx.globals();
+
+                        if let Ok(items) = rquickjs_serde::to_value(ctx.clone(), items) {
+                            global.set("__queryCommentModelResult", items)?;
+                        }
+                }
+
+                Ok(())
+            })?
+            .with_name("__queryCommentModel"),
         )?;
         global.set(
             "__getPostContent",
@@ -110,9 +129,14 @@ fn main() -> Result<()> {
             .with_name("__getPostContent"),
         )?;
         if let Ok(ret) = ctx.eval::<Value<'_>, _>(JS) {
-            if let Ok(out) = rquickjs_serde::from_value::<[u8; 16]>(ret) {
-                if let Err(err) = ordinary::send_out(out) {
-                    ordinary::trace(3, &err.to_string()).unwrap();
+            match rquickjs_serde::from_value::<[u8; 16]>(ret) {
+                Ok(out) => {
+                    if let Err(err) = ordinary::send_out(out) {
+                        ordinary::trace(4, &err.to_string()).unwrap();
+                    }
+                }
+                Err(err) => {
+                    ordinary::trace(4, &err.to_string()).unwrap();
                 }
             }
         }
