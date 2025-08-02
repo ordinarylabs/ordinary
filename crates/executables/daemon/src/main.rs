@@ -196,7 +196,7 @@ pub struct Cli {
     log_headers: bool,
 
     /// whether IP Addresses are logged with HTTP requests
-    #[arg(long, default_value_t = false)]
+    #[arg(long, default_value_t = true)]
     log_ips: bool,
 }
 
