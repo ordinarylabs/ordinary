@@ -12,6 +12,30 @@
 </head>
 
 <body>
+    <header>
+        <nav>
+            <a href="/">
+                <img id="logo" src="/assets/logo.png"
+                    alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+            </a>
+
+            <a href="/">Studio</a>
+            <a href="/">Hosting</a>
+            <a href="/">Projects</a>
+            <a href="/">Forum</a>
+            <a href="/">Chat</a>
+        </nav>
+        <nav>
+            <a href="/">Members</a>
+            <a href="/">Users</a>
+            <a href="/">Contributors</a>
+
+            <!-- todo: only display if not logged in -->
+            <a class="login" href="/login">Login</a>
+            <a class="join" href="/register">Join</a>
+        </nav>
+    </header>
+
     <h1>{{ error.code }}</h1>
     <p>{{ error.message }}</p>
 </body>

@@ -248,6 +248,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .json()
             .with_writer(appender)
             .flatten_event(true)
+            .with_target(false)
             .with_span_events(if cli.with_timing {
                 FmtSpan::CLOSE
             } else {
@@ -278,25 +279,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 Some(
                     tracing_subscriber::fmt::layer()
                         .json()
+                        .flatten_event(true)
+                        .with_target(false)
                         .with_span_events(if cli.with_timing {
                             FmtSpan::CLOSE
                         } else {
                             FmtSpan::NONE
-                        })
-                        .with_target(false),
+                        }),
                 ),
             )
         } else {
             (
                 Some(
                     tracing_subscriber::fmt::layer()
+                        .with_target(false)
+                        .compact()
                         .with_span_events(if cli.with_timing {
                             FmtSpan::CLOSE
                         } else {
                             FmtSpan::NONE
-                        })
-                        .with_target(false)
-                        .compact(),
+                        }),
                 ),
                 None,
                 None,

@@ -11,7 +11,7 @@ use godfather::AdminServer;
 use tauri::async_runtime::TokioRuntime;
 
 use tracing::Metadata;
-use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{fmt::format::FmtSpan, util::SubscriberInitExt};
 use tracing_subscriber::{fmt::writer::MakeWriterExt, layer::SubscriberExt};
 
 fn main() {
@@ -39,7 +39,9 @@ fn main() {
     let json_log = tracing_subscriber::fmt::layer()
         .json()
         .with_writer(appender)
-        .flatten_event(true);
+        .flatten_event(true)
+        .with_target(false)
+        .with_span_events(FmtSpan::CLOSE);
 
     tracing_subscriber::registry()
         .with(

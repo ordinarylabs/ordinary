@@ -1,5 +1,9 @@
 use std::{
-    collections::{BTreeMap, BTreeSet}, error::Error, path::Path, str::FromStr, sync::Arc
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    path::Path,
+    str::FromStr,
+    sync::Arc,
 };
 
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
@@ -23,9 +27,11 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{
-        Schema, SchemaBuilder, Value as TantivyValue, INDEXED, STORED, TEXT
-    }, Index, IndexWriter, TantivyDocument, Term
+    Index, IndexWriter, TantivyDocument, Term,
+    collector::TopDocs,
+    directory::MmapDirectory,
+    query::FuzzyTermQuery,
+    schema::{INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
 };
 use tracing::instrument;
 use uuid::Uuid;
@@ -359,7 +365,10 @@ impl Storage {
             if should_build {
                 let schema = schema_builder.build();
 
-                let index_dir = search_dir.as_ref().join("model").join(config.idx.to_string());
+                let index_dir = search_dir
+                    .as_ref()
+                    .join("model")
+                    .join(config.idx.to_string());
                 std::fs::create_dir_all(&index_dir)?;
 
                 let dir = MmapDirectory::open(index_dir)?;
@@ -491,9 +500,12 @@ impl Storage {
             if should_build {
                 let schema = schema_builder.build();
 
-                let index_dir = search_dir.as_ref().join("content").join(def.idx.to_string());
+                let index_dir = search_dir
+                    .as_ref()
+                    .join("content")
+                    .join(def.idx.to_string());
                 std::fs::create_dir_all(&index_dir)?;
-                
+
                 let dir = MmapDirectory::open(index_dir)?;
                 let index = Index::open_or_create(dir, schema.clone())?;
 
@@ -595,7 +607,7 @@ impl Storage {
                                 let mut index_writer: IndexWriter = index.writer(15_000_000)?;
                                 index_writer.delete_all_documents()?;
                                 index_writer.commit()?;
-    
+
                                 seen_instances.insert(object.instance_of.clone());
                             }
 
@@ -608,11 +620,7 @@ impl Storage {
                     for field in &content_def.fields {
                         field_name_map.insert(
                             &field.name,
-                            (
-                                field.idx,
-                                field.kind.clone(),
-                                field.searchable,
-                            ),
+                            (field.idx, field.kind.clone(), field.searchable),
                         );
 
                         if field.indexed.is_some() && field.indexed.unwrap() == true {
@@ -634,10 +642,11 @@ impl Storage {
 
                                             if first_indexed {
                                                 if let Some((doc, schema, _index)) = &mut search {
-                                                    let tantivy_field = schema.get_field(&field.idx.to_string())?;
+                                                    let tantivy_field =
+                                                        schema.get_field(&field.idx.to_string())?;
                                                     doc.add_bytes(tantivy_field, &key);
                                                 }
-                    
+
                                                 first_indexed = false;
                                             }
 
@@ -662,15 +671,15 @@ impl Storage {
 
                                             if first_indexed {
                                                 if let Some((doc, schema, _index)) = &mut search {
-                                                    let tantivy_field = schema.get_field(&field.idx.to_string())?;
+                                                    let tantivy_field =
+                                                        schema.get_field(&field.idx.to_string())?;
                                                     doc.add_bytes(tantivy_field, &key);
                                                 }
-                    
+
                                                 first_indexed = false;
                                             }
 
                                             keys.insert(key);
-
                                         }
                                     }
                                     _ => {
@@ -703,9 +712,7 @@ impl Storage {
                 let mut object_vector = object_builder.start_vector();
 
                 for field in sorted_fields {
-                    if let Some((field_idx, kind, searchable)) =
-                        field_name_map.get(&field.name)
-                    {
+                    if let Some((field_idx, kind, searchable)) = field_name_map.get(&field.name) {
                         json_to_flexbuffer_vec(kind, &field.value, &mut object_vector)?;
 
                         if searchable == &Some(true) {
@@ -847,21 +854,25 @@ impl Storage {
 
                             objects_vec.end_vector();
 
-                            return Ok(Bytes::copy_from_slice(objects_builder.view()))
+                            return Ok(Bytes::copy_from_slice(objects_builder.view()));
                         } else {
-                            return Err(format!("no field idx {} for content {}", field_idx, def_idx).into())
+                            return Err(format!(
+                                "no field idx {} for content {}",
+                                field_idx, def_idx
+                            )
+                            .into());
                         }
                     } else {
-                        return Err(format!("content {} has no searchable fields", def_idx).into())
+                        return Err(format!("content {} has no searchable fields", def_idx).into());
                     }
                 } else {
-                    return Err(format!("content {} has no searchable fields", def_idx).into())
+                    return Err(format!("content {} has no searchable fields", def_idx).into());
                 }
             } else {
-                return Err(format!("content {} has no indexed fields", def_idx).into())
+                return Err(format!("content {} has no indexed fields", def_idx).into());
             }
         } else {
-            return Err(format!("no content definition at idx {}", def_idx).into())
+            return Err(format!("no content definition at idx {}", def_idx).into());
         }
     }
 
