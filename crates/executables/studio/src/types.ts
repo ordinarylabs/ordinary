@@ -1,3 +1,13 @@
+export type LogFields = Record<string, string | number | boolean>;
+
+export interface LogLine {
+    timestamp: string; // ISO string
+    level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR";
+    fields: LogFields;
+    span: LogFields;
+    spans: LogFields[];
+}
+
 export interface Project {
     path: string | null,
     config: AppConfig | null,

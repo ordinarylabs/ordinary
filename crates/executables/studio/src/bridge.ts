@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ActionLang, AppConfig, ContentObject } from './types';
+import type { ActionLang, AppConfig, ContentObject, LogLine } from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
     return await invoke('new_project', { projPath, domain });
@@ -92,9 +92,8 @@ export async function update(projPath: string): Promise<void> {
     await invoke('update', { projPath });
 }
 
-export async function getAdminLogs(projPath: string, from: string, to: string): Promise<any[]> {
+export async function getAdminLogs(projPath: string, from: string, to: string): Promise<LogLine[]> {
     const jsonLogs: string = await invoke('get_admin_logs', { projPath, from, to });
-
     return JSON.parse(jsonLogs) as any[];
 }
 

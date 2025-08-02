@@ -39,7 +39,6 @@ fn main() {
     let json_log = tracing_subscriber::fmt::layer()
         .json()
         .with_writer(appender)
-        .flatten_event(true)
         .with_target(false)
         .with_span_events(FmtSpan::CLOSE);
 

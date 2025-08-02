@@ -14,6 +14,7 @@
         ActionConfig,
         ContentDefinition,
         IntegrationConfig,
+        LogFields,
         ModelConfig,
         Project,
         TemplateConfig,
@@ -38,14 +39,16 @@
 
     let showLogs = $state(true);
 
-    function getHuman(obj: any): string {
-        return Object.keys(obj).reduce((acc, curr) => {
-            if (typeof obj[curr] == "object") {
-                return `${acc} ${curr}=${getHuman(obj[curr])}`;
-            }
+    function getHuman(obj: LogFields): string {
+        const keys = Object.keys(obj);
 
-            return `${acc} ${curr}=${obj[curr]}`;
-        }, "");
+        return (
+            keys.reduce((acc, curr, i) => {
+                const isLast = i == keys.length - 1;
+
+                return `${acc}${curr}=${obj[curr]}${isLast ? "" : ", "}`;
+            }, "{") + "}"
+        );
     }
 
     onMount(async () => {
@@ -58,10 +61,23 @@
 
             logs = (await getAdminLogs(project.project.path, from, to)).map(
                 (logLine) => {
-                    const { timestamp, level, message, ...rest } = logLine;
-                    const human = getHuman(rest);
+                    const { fields, span, spans } = logLine;
 
-                    return { ...logLine, human };
+                    const humanFields = "fields=" + getHuman(fields);
+                    const humanSpan = "span=" + getHuman(span);
+                    const humanSpans =
+                        "spans=[" +
+                        spans.reduce((acc, curr, i) => {
+                            const isLast = i == spans.length - 1;
+
+                            return `${acc}${getHuman(curr)}${isLast ? "" : ", "}`;
+                        }, "") +
+                        "]";
+
+                    return {
+                        ...logLine,
+                        human: `${humanFields} ${humanSpan} ${humanSpans}`,
+                    };
                 },
             );
         }

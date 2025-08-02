@@ -248,10 +248,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         };
 
         let json_log = tracing_subscriber::fmt::layer()
-            .with_target(false)
             .json()
             .with_writer(appender)
-            .flatten_event(true)
             .with_target(false)
             .with_span_events(if cli.with_timing {
                 FmtSpan::CLOSE
@@ -283,7 +281,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 Some(
                     tracing_subscriber::fmt::layer()
                         .json()
-                        .flatten_event(true)
                         .with_target(false)
                         .with_span_events(if cli.with_timing {
                             FmtSpan::CLOSE

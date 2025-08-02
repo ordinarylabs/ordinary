@@ -13,13 +13,13 @@ use std::sync::Arc;
 
 #[derive(Deserialize)]
 struct LogLineReqSpan {
-    domain: String,
+    domain: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct LogLine {
     timestamp: String,
-    span: LogLineReqSpan,
+    spans: Vec<LogLineReqSpan>,
 }
 
 #[axum::debug_handler]
@@ -48,10 +48,13 @@ pub async fn get(
 
                     for line in reader.lines() {
                         if let Ok(line) = line {
-                            if let Ok(log_line) = serde_json::from_str::<LogLine>(&line) {
-                                if log_line.span.domain == domain {
-                                    if log_line.timestamp < to && log_line.timestamp > from {
-                                        out_lines.push(line);
+                            if let Ok(log) = serde_json::from_str::<LogLine>(&line) {
+                                for span in log.spans {
+                                    if span.domain == Some(domain.clone()) {
+                                        if log.timestamp < to && log.timestamp > from {
+                                            out_lines.push(line);
+                                        }
+                                        break;
                                     }
                                 }
                             }
