@@ -1081,6 +1081,7 @@ dependencies = [
  "saferlmdb",
  "serde",
  "totp-rs",
+ "tracing",
  "uuid",
  "x25519-dalek",
 ]

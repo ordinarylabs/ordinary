@@ -10,6 +10,7 @@ use configinator::{
     PasswordConfig, PasswordProtocol, RefreshTokenConfig, TokenAlgorithm,
 };
 use std::error::Error;
+use tracing::instrument;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
@@ -229,235 +230,265 @@ impl Auth {
     }
 
     /// (username, client_start)
+    #[instrument(skip(self, payload), fields(username), err)]
     pub fn registration_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        let username_len = payload[0];
-        if username_len > payload.len() as u8 - 2 {
-            return Err("invalid format".into());
+        if let Some(username_len) = payload.get(0) {
+            let username_len = *username_len as usize;
+
+            if username_len > payload.len() - 2 {
+                return Err("invalid format".into());
+            }
+
+            let username = &payload[1..username_len + 1];
+            tracing::Span::current().record("username", std::str::from_utf8(username)?);
+
+            let txn = WriteTransaction::new(self.env.clone())?;
+
+            let out = {
+                let mut access = txn.access();
+
+                if let Ok(_) = access.get::<[u8], [u8]>(&self.user_db, username) {
+                    return Err("username has already been registered.".into());
+                }
+
+                if let Ok(_) = access.get::<[u8], [u8]>(&self.auth_db, username) {
+                    return Err("username has already been registered.".into());
+                }
+
+                let client_start = &payload[username_len + 1..];
+
+                let mut rng = OsRng;
+                let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
+
+                let out = crate::registration::server_start(&opaque, username, client_start)?;
+
+                let serialized_opaque = opaque.serialize();
+
+                access.put(
+                    &self.auth_db,
+                    &username[..],
+                    &serialized_opaque[..],
+                    put::Flags::empty(),
+                )?;
+
+                out
+            };
+
+            txn.commit()?;
+
+            return Ok(out);
         }
 
-        let username = &payload[1..(username_len as usize) + 1];
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        let out = {
-            let mut access = txn.access();
-
-            if let Ok(_) = access.get::<[u8], [u8]>(&self.user_db, username) {
-                return Err("username has already been registered.".into());
-            }
-
-            if let Ok(_) = access.get::<[u8], [u8]>(&self.auth_db, username) {
-                return Err("username has already been registered.".into());
-            }
-
-            let client_start = &payload[username_len as usize + 1..];
-
-            let mut rng = OsRng;
-            let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
-
-            let out = crate::registration::server_start(&opaque, username, client_start)?;
-
-            let serialized_opaque = opaque.serialize();
-
-            access.put(
-                &self.auth_db,
-                &username[..],
-                &serialized_opaque[..],
-                put::Flags::empty(),
-            )?;
-
-            out
-        };
-
-        txn.commit()?;
-
-        Ok(out)
+        Err("invalid payload of len 0".into())
     }
 
     /// (username, public_key, client_finish)
+    #[instrument(skip(self, payload), fields(username), err)]
     pub fn registration_finish(&self, payload: Bytes) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
-        let username_len = payload[0];
-        if username_len > payload.len() as u8 - 2 {
-            return Err("invalid format".into());
-        }
+        if let Some(username_len) = payload.get(0) {
+            let username_len = *username_len as usize;
 
-        let username = &payload[1..(username_len as usize) + 1];
-        let public_key: [u8; 32] =
-            payload[(username_len as usize) + 1..(username_len as usize) + 33].try_into()?;
-
-        let client_finish = &payload[username_len as usize + 33..];
-
-        let mut password_file = crate::registration::server_finish(&client_finish)?;
-
-        let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
-
-        let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
-        let totp_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let opaque_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-
-            if access.get::<[u8], [u8]>(&self.user_db, username).is_ok() {
-                return Err("username has already been registered".into());
+            if username_len > payload.len() - 2 {
+                return Err("invalid format".into());
             }
 
-            let mut encrypted_totp_mfa_secret =
-                match cipher.encrypt(&totp_nonce, totp_mfa_secret.as_ref()) {
+            let username = &payload[1..username_len + 1];
+            tracing::Span::current().record("username", std::str::from_utf8(username)?);
+
+            let public_key: [u8; 32] = payload[username_len + 1..username_len + 33].try_into()?;
+
+            let client_finish = &payload[username_len + 33..];
+
+            let mut password_file = crate::registration::server_finish(&client_finish)?;
+
+            let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
+
+            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+            let totp_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+            let opaque_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+            let txn = WriteTransaction::new(self.env.clone())?;
+
+            {
+                let mut access = txn.access();
+
+                if access.get::<[u8], [u8]>(&self.user_db, username).is_ok() {
+                    return Err("username has already been registered".into());
+                }
+
+                let mut encrypted_totp_mfa_secret =
+                    match cipher.encrypt(&totp_nonce, totp_mfa_secret.as_ref()) {
+                        Ok(v) => v,
+                        Err(err) => return Err(err.to_string().into()),
+                    };
+                encrypted_totp_mfa_secret.extend_from_slice(&totp_nonce);
+
+                password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
+
+                let serialized_opaque = access.get::<[u8], [u8]>(&self.auth_db, &username[..])?;
+                let mut encrypted_opaque = match cipher.encrypt(&opaque_nonce, serialized_opaque) {
                     Ok(v) => v,
                     Err(err) => return Err(err.to_string().into()),
                 };
-            encrypted_totp_mfa_secret.extend_from_slice(&totp_nonce);
+                encrypted_opaque.extend_from_slice(&opaque_nonce);
 
-            password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
+                password_file.splice(0..0, encrypted_opaque.iter().cloned());
 
-            let serialized_opaque = access.get::<[u8], [u8]>(&self.auth_db, &username[..])?;
-            let mut encrypted_opaque = match cipher.encrypt(&opaque_nonce, serialized_opaque) {
-                Ok(v) => v,
-                Err(err) => return Err(err.to_string().into()),
-            };
-            encrypted_opaque.extend_from_slice(&opaque_nonce);
+                access.put(
+                    &self.user_db,
+                    &username[..],
+                    &password_file,
+                    put::Flags::empty(),
+                )?;
 
-            password_file.splice(0..0, encrypted_opaque.iter().cloned());
+                access.del_key(&self.auth_db, &username[..])?;
+            }
 
-            access.put(
-                &self.user_db,
-                &username[..],
-                &password_file,
-                put::Flags::empty(),
-            )?;
+            txn.commit()?;
 
-            access.del_key(&self.auth_db, &username[..])?;
+            let public_key = PublicKey::from(public_key);
+            let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
+            let ephemeral_public_key = PublicKey::from(&ephemeral_secret);
+
+            let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
+
+            let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
+            // ?? because shared secret is ephemeral, a null nonce might be worth considering
+            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+            let mut encrypted_secret = cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
+            encrypted_secret.extend_from_slice(&nonce);
+            encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
+
+            return Ok((Bytes::from(encrypted_secret), username.to_vec()));
         }
 
-        txn.commit()?;
-
-        let public_key = PublicKey::from(public_key);
-        let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
-        let ephemeral_public_key = PublicKey::from(&ephemeral_secret);
-
-        let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
-
-        let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-        // ?? because shared secret is ephemeral, a null nonce might be worth considering
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-
-        let mut encrypted_secret = cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
-        encrypted_secret.extend_from_slice(&nonce);
-        encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
-
-        Ok((Bytes::from(encrypted_secret), username.to_vec()))
+        Err("invalid payload of len 0".into())
     }
 
     /// (username, client_start)
+    #[instrument(skip(self, payload), fields(username), err)]
     pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        let username_len = payload[0];
-        if username_len > payload.len() as u8 - 2 {
-            return Err("invalid format".into());
+        if let Some(username_len) = payload.get(0) {
+            let username_len = *username_len as usize;
+
+            if username_len > payload.len() - 2 {
+                return Err("invalid format".into());
+            }
+
+            let username = &payload[1..username_len + 1];
+            tracing::Span::current().record("username", std::str::from_utf8(username)?);
+
+            let client_start = payload[username_len + 1..].to_vec();
+
+            let txn = WriteTransaction::new(self.env.clone())?;
+
+            let message = {
+                let mut access = txn.access();
+
+                let user_record: &[u8] = access.get(&self.user_db.clone(), username)?;
+
+                let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+
+                let nonce = XNonce::from_slice(&user_record[144..168]);
+                let serialized_opaque = match cipher.decrypt(nonce, &user_record[0..144]) {
+                    Ok(v) => v,
+                    Err(err) => return Err(err.to_string().into()),
+                };
+
+                let opaque =
+                    match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized_opaque) {
+                        Ok(o) => o,
+                        Err(e) => return Err(e.to_string().into()),
+                    };
+
+                let (state, message) = crate::login::server_start(
+                    &opaque,
+                    &username,
+                    &user_record[228..420],
+                    &client_start,
+                )?;
+
+                access.put(&self.auth_db, username, &state[..], put::Flags::empty())?;
+
+                message
+            };
+
+            txn.commit()?;
+
+            return Ok(message);
         }
 
-        let username = payload[1..(username_len as usize) + 1].to_vec();
-        let client_start = payload[username_len as usize + 1..].to_vec();
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        let message = {
-            let mut access = txn.access();
-
-            let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
-
-            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
-
-            let nonce = XNonce::from_slice(&user_record[144..168]);
-            let serialized_opaque = match cipher.decrypt(nonce, &user_record[0..144]) {
-                Ok(v) => v,
-                Err(err) => return Err(err.to_string().into()),
-            };
-
-            let opaque = match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized_opaque) {
-                Ok(o) => o,
-                Err(e) => return Err(e.to_string().into()),
-            };
-
-            let (state, message) = crate::login::server_start(
-                &opaque,
-                &username,
-                &user_record[228..420],
-                &client_start,
-            )?;
-
-            access.put(&self.auth_db, &username, &state[..], put::Flags::empty())?;
-
-            message
-        };
-
-        txn.commit()?;
-
-        Ok(message)
+        Err("invalid payload of size 0".into())
     }
 
     /// (username, client_finish)
-    pub fn login_finish(&self, bytes: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        // todo: use gets instead of bracket index
-        let username_len = bytes[0];
-        if username_len > bytes.len() as u8 - 2 {
-            return Err("invalid format".into());
-        }
+    #[instrument(skip(self, payload), fields(username), err)]
+    pub fn login_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        if let Some(username_len) = payload.get(0) {
+            let username_len = *username_len as usize;
 
-        let username = bytes[1..(username_len as usize) + 1].to_vec();
-        // ?? may want to send the MFA code encrypted with the session key, on a follow up request, instead.
-        // ?? probably not the end of the world because already TLS, but if TLS is XiTM in some way
-        // ?? the Opaque KE isn't, then encrypting with session key could add a layer over the weak SHA1 TOTP.
-        let mfa_code_bytes = &bytes[(username_len as usize) + 1..(username_len as usize) + 7];
-        let client_finish = bytes[username_len as usize + 7..].to_vec();
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        let refresh_token = {
-            let mut access = txn.access();
-
-            let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
-
-            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
-
-            let nonce = XNonce::from_slice(&user_record[204..228]);
-            let mfa_secret = match cipher.decrypt(nonce, &user_record[168..204]) {
-                Ok(v) => v,
-                Err(err) => return Err(err.to_string().into()),
-            };
-
-            let mfa_code = TOTP::new(
-                // todo: base on config
-                Algorithm::SHA1,
-                6,
-                1,
-                30,
-                Secret::Raw(mfa_secret).to_bytes().unwrap(),
-                Some(self.domain.clone()),
-                std::str::from_utf8(&username)?.to_string(),
-            )?
-            .generate_current()?;
-
-            if mfa_code.as_bytes() != mfa_code_bytes {
-                return Err("mfa codes do not match".into());
+            if username_len > payload.len() - 2 {
+                return Err("invalid format".into());
             }
 
-            let server_start: &[u8] = access.get(&self.auth_db.clone(), &username)?;
+            let username = payload[1..username_len + 1].to_vec();
+            tracing::Span::current().record("username", std::str::from_utf8(&username)?);
 
-            let refresh_token = self.generate_refresh_token(&username)?;
+            // ?? may want to send the MFA code encrypted with the session key, on a follow up request, instead.
+            // ?? probably not the end of the world because already TLS, but if TLS is XiTM in some way
+            // ?? the Opaque KE isn't, then encrypting with session key could add a layer over the weak SHA1 TOTP.
+            let mfa_code_bytes = &payload[username_len + 1..username_len + 7];
+            let client_finish = payload[username_len + 7..].to_vec();
 
-            let encrypted_refresh_token =
-                crate::login::server_finish(&refresh_token[..], &client_finish, &server_start)?;
+            let txn = WriteTransaction::new(self.env.clone())?;
 
-            access.del_key(&self.auth_db, &username)?;
+            let refresh_token = {
+                let mut access = txn.access();
 
-            encrypted_refresh_token
+                let user_record: &[u8] = access.get(&self.user_db.clone(), &username)?;
+
+                let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+
+                let nonce = XNonce::from_slice(&user_record[204..228]);
+                let mfa_secret = match cipher.decrypt(nonce, &user_record[168..204]) {
+                    Ok(v) => v,
+                    Err(err) => return Err(err.to_string().into()),
+                };
+
+                let mfa_code = TOTP::new(
+                    // todo: base on config
+                    Algorithm::SHA1,
+                    6,
+                    1,
+                    30,
+                    Secret::Raw(mfa_secret).to_bytes().unwrap(),
+                    Some(self.domain.clone()),
+                    std::str::from_utf8(&username)?.to_string(),
+                )?
+                .generate_current()?;
+
+                if mfa_code.as_bytes() != mfa_code_bytes {
+                    return Err("mfa codes do not match".into());
+                }
+
+                let server_start: &[u8] = access.get(&self.auth_db.clone(), &username)?;
+
+                let refresh_token = self.generate_refresh_token(&username)?;
+
+                let encrypted_refresh_token =
+                    crate::login::server_finish(&refresh_token[..], &client_finish, &server_start)?;
+
+                access.del_key(&self.auth_db, &username)?;
+
+                encrypted_refresh_token
+            };
+
+            txn.commit()?;
+            return Ok(refresh_token);
         };
 
-        txn.commit()?;
-        return Ok(refresh_token);
+        Err("invalid payload size 0".into())
     }
 
     pub fn reset_password_start() {
@@ -469,6 +500,7 @@ impl Auth {
     }
 
     /// returns flexbuffer that is a vector of username.claim_field.claim_field...
+    #[instrument(skip(self), err)]
     pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
@@ -521,7 +553,10 @@ impl Auth {
         Ok(Bytes::copy_from_slice(builder.view()))
     }
 
+    #[instrument(skip(self, claims), fields(username), err)]
     pub fn set_token_claims(&self, username: &[u8], claims: &[u8]) -> Result<(), Box<dyn Error>> {
+        tracing::Span::current().record("username", std::str::from_utf8(username)?);
+
         let claims_root = flexbuffers::Reader::get_root(claims)?;
         let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut dest = claims_builder.start_vector();
@@ -560,8 +595,10 @@ impl Auth {
         Ok(())
     }
 
+    #[instrument(skip(self, refresh_token), fields(username), err)]
     pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let username = self.verify_refresh_token(&refresh_token[..])?;
+        tracing::Span::current().record("username", std::str::from_utf8(username)?);
 
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
@@ -580,7 +617,9 @@ impl Auth {
     }
 
     /// returns payload as bytes
+    #[instrument(skip(self, token), err)]
     pub fn verify_access_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
+        // todo: access tokens should include username, a token id and the domain they were issued from
         let payload: &'a [u8] = crate::token::verify_hmac(token, self.token_hmac_key)?;
         Ok(payload)
     }
@@ -594,8 +633,12 @@ impl Auth {
     }
 
     /// returns username as bytes
+    #[instrument(skip(self, token), fields(username), err)]
     pub fn verify_refresh_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
+        // todo: refresh tokens should have a token id and the domain they were issued from
         let username: &'a [u8] = crate::token::verify_signed(token, self.token_verifying_key)?;
+        tracing::Span::current().record("username", std::str::from_utf8(username)?);
+
         Ok(username)
     }
 }

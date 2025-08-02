@@ -21,8 +21,10 @@ fn access_token_cookie(
     secure: bool,
 ) -> CookieJar {
     let name = if secure {
+        tracing::info!("generated host access cookie");
         "__Host-ORDINARY-ACCESS-TOKEN"
     } else {
+        tracing::warn!("generated insecure access cookie");
         "ORDINARY-ACCESS-TOKEN"
     };
 
@@ -42,7 +44,9 @@ pub async fn access_get(
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
-    match state.auth.access_get(body) {
+    let span = tracing::info_span!("token", flavor = "fetch");
+
+    span.in_scope(|| match state.auth.access_get(body) {
         Ok(token) => {
             let cookie = if state.auth.config.cookies_enabled {
                 Some(access_token_cookie(
@@ -61,7 +65,7 @@ pub async fn access_get(
             tracing::warn!("{e}");
             (StatusCode::UNAUTHORIZED, None, Bytes::new())
         }
-    }
+    })
 }
 
 #[axum::debug_handler]
@@ -69,24 +73,32 @@ pub async fn access(
     State(state): State<Arc<crate::AppState>>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
-    if let Some(refresh_token) = jar.get("__Secure-ORDINARY-REFRESH-TOKEN") {
-        if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
-            if let Ok(access_token) = state
-                .auth
-                .access_get(Bytes::copy_from_slice(&refresh_token[..]))
-            {
-                return Ok((
-                    access_token_cookie(
-                        jar,
-                        &access_token,
-                        &state.auth.config,
-                        state.secure_cookies,
-                    ),
-                    Redirect::to("/"),
-                ));
-            }
-        }
-    }
+    let span = tracing::info_span!("token", flavor = "redirect");
 
-    return Err(StatusCode::UNAUTHORIZED);
+    span.in_scope(|| {
+        if let Some(refresh_token) = jar.get("__Secure-ORDINARY-REFRESH-TOKEN") {
+            if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
+                if let Ok(access_token) = state
+                    .auth
+                    .access_get(Bytes::copy_from_slice(&refresh_token[..]))
+                {
+                    return Ok((
+                        access_token_cookie(
+                            jar,
+                            &access_token,
+                            &state.auth.config,
+                            state.secure_cookies,
+                        ),
+                        Redirect::to("/"),
+                    ));
+                }
+            } else {
+                tracing::error!("failed to decode refresh cookie");
+            }
+        } else {
+            tracing::error!("no refresh cookie");
+        }
+
+        Err(StatusCode::UNAUTHORIZED)
+    })
 }

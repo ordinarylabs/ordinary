@@ -21,8 +21,10 @@ fn refresh_token_cookie(
     secure: bool,
 ) -> CookieJar {
     let name = if secure {
+        tracing::info!("generated secure refresh cookie");
         "__Secure-ORDINARY-REFRESH-TOKEN"
     } else {
+        tracing::warn!("generated insecure refresh cookie");
         "ORDINARY-REFRESH-TOKEN"
     };
 
@@ -38,13 +40,15 @@ fn refresh_token_cookie(
 
 #[axum::debug_handler]
 pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
-    match state.auth.login_start(body) {
+    let span = tracing::info_span!("auth", flavor = "wasm");
+
+    span.in_scope(|| match state.auth.login_start(body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
-    }
+    })
 }
 
 #[axum::debug_handler]
@@ -53,7 +57,9 @@ pub async fn finish(
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
-    match state.auth.login_finish(body) {
+    let span = tracing::info_span!("auth", flavor = "wasm");
+
+    span.in_scope(|| match state.auth.login_finish(body) {
         Ok(token) => {
             let cookie = if state.auth.config.cookies_enabled {
                 Some(refresh_token_cookie(
@@ -72,7 +78,7 @@ pub async fn finish(
             tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
         }
-    }
+    })
 }
 
 #[derive(Deserialize, Debug)]
@@ -89,50 +95,55 @@ pub async fn form(
     jar: CookieJar,
     Form(login_form): Form<LoginForm>,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
-    let username = login_form.username.as_bytes();
+    let span = tracing::info_span!("auth", flavor = "noscript");
 
-    if username.len() > 255 {
-        return Err(StatusCode::INTERNAL_SERVER_ERROR);
-    }
+    span.in_scope(|| {
+        let username = login_form.username.as_bytes();
 
-    let password = login_form.password.as_bytes();
-    let mfa_code = login_form.mfa_code;
+        if username.len() > 255 {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
 
-    let app_name = state.config.domain.as_bytes();
+        let password = login_form.password.as_bytes();
+        let mfa_code = login_form.mfa_code;
 
-    let mut input = app_name.to_vec();
-    input.extend_from_slice(username);
-    input.extend_from_slice(password);
+        let app_name = state.config.domain.as_bytes();
 
-    // todo: make hash algo configurable
-    let mut hasher = Sha256::new();
+        let mut input = app_name.to_vec();
+        input.extend_from_slice(username);
+        input.extend_from_slice(password);
 
-    hasher.update(&input);
+        // todo: make hash algo configurable
+        let mut hasher = Sha256::new();
 
-    let password = &hasher.finalize()[..];
+        hasher.update(&input);
 
-    match AuthClient::login_start_req(username, password) {
-        Ok((client_state, req)) => match state.auth.login_start(req) {
-            Ok(server_message) => match AuthClient::login_finish_req(
-                username,
-                password,
-                mfa_code,
-                &client_state,
-                &server_message[..],
-            ) {
-                Ok((req, session_key)) => match state.auth.login_finish(req) {
-                    Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
-                        Ok(token) => {
-                            return Ok((
-                                refresh_token_cookie(
-                                    jar,
-                                    &token,
-                                    &state.auth.config,
-                                    state.secure_cookies,
-                                ),
-                                Redirect::to("/access"),
-                            ));
-                        }
+        let password = &hasher.finalize()[..];
+
+        match AuthClient::login_start_req(username, password) {
+            Ok((client_state, req)) => match state.auth.login_start(req) {
+                Ok(server_message) => match AuthClient::login_finish_req(
+                    username,
+                    password,
+                    mfa_code,
+                    &client_state,
+                    &server_message[..],
+                ) {
+                    Ok((req, session_key)) => match state.auth.login_finish(req) {
+                        Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
+                            Ok(token) => {
+                                return Ok((
+                                    refresh_token_cookie(
+                                        jar,
+                                        &token,
+                                        &state.auth.config,
+                                        state.secure_cookies,
+                                    ),
+                                    Redirect::to("/access"),
+                                ));
+                            }
+                            Err(err) => tracing::error!("{err}"),
+                        },
                         Err(err) => tracing::error!("{err}"),
                     },
                     Err(err) => tracing::error!("{err}"),
@@ -140,11 +151,10 @@ pub async fn form(
                 Err(err) => tracing::error!("{err}"),
             },
             Err(err) => tracing::error!("{err}"),
-        },
-        Err(err) => tracing::error!("{err}"),
-    }
+        }
 
-    Err(StatusCode::INTERNAL_SERVER_ERROR)
+        Err(StatusCode::INTERNAL_SERVER_ERROR)
+    })
 }
 
 #[axum::debug_handler]
@@ -153,43 +163,48 @@ pub async fn hash_only(
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
-    if let Some(username_len) = body.get(0) {
-        let username_len = *username_len as usize;
+    let span = tracing::info_span!("auth", flavor = "js");
 
-        if body.len() < username_len + 1 + 6 + 32 {
-            return (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new());
-        }
+    span.in_scope(|| {
+        if let Some(username_len) = body.get(0) {
+            let username_len = *username_len as usize;
 
-        let username = &body[1..username_len + 1];
-        let mfa_code = &body[username_len + 1..username_len + 1 + 6];
-        let password = &body[username_len + 6 + 1..];
+            if body.len() < username_len + 1 + 6 + 32 {
+                return (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new());
+            }
 
-        if let Ok(mfa_code) = std::str::from_utf8(mfa_code) {
-            match AuthClient::login_start_req(username, password) {
-                Ok((client_state, req)) => match state.auth.login_start(req) {
-                    Ok(server_message) => match AuthClient::login_finish_req(
-                        username,
-                        password,
-                        mfa_code.into(),
-                        &client_state,
-                        &server_message[..],
-                    ) {
-                        Ok((req, session_key)) => match state.auth.login_finish(req) {
-                            Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
-                                Ok(token) => {
-                                    let cookie = if state.auth.config.cookies_enabled {
-                                        Some(refresh_token_cookie(
-                                            jar,
-                                            &token,
-                                            &state.auth.config,
-                                            state.secure_cookies,
-                                        ))
-                                    } else {
-                                        None
-                                    };
+            let username = &body[1..username_len + 1];
+            let mfa_code = &body[username_len + 1..username_len + 1 + 6];
+            let password = &body[username_len + 6 + 1..];
 
-                                    return (StatusCode::OK, cookie, token);
-                                }
+            if let Ok(mfa_code) = std::str::from_utf8(mfa_code) {
+                match AuthClient::login_start_req(username, password) {
+                    Ok((client_state, req)) => match state.auth.login_start(req) {
+                        Ok(server_message) => match AuthClient::login_finish_req(
+                            username,
+                            password,
+                            mfa_code.into(),
+                            &client_state,
+                            &server_message[..],
+                        ) {
+                            Ok((req, session_key)) => match state.auth.login_finish(req) {
+                                Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
+                                    Ok(token) => {
+                                        let cookie = if state.auth.config.cookies_enabled {
+                                            Some(refresh_token_cookie(
+                                                jar,
+                                                &token,
+                                                &state.auth.config,
+                                                state.secure_cookies,
+                                            ))
+                                        } else {
+                                            None
+                                        };
+
+                                        return (StatusCode::OK, cookie, token);
+                                    }
+                                    Err(err) => tracing::error!("{err}"),
+                                },
                                 Err(err) => tracing::error!("{err}"),
                             },
                             Err(err) => tracing::error!("{err}"),
@@ -197,11 +212,10 @@ pub async fn hash_only(
                         Err(err) => tracing::error!("{err}"),
                     },
                     Err(err) => tracing::error!("{err}"),
-                },
-                Err(err) => tracing::error!("{err}"),
+                }
             }
         }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
+        (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
+    })
 }

@@ -250,7 +250,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                 format!(
-                    "certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                    "cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
                 )
                 .into()
             }),
@@ -319,7 +319,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             danger_accept_invalid_certs,
         } => {
             let port = AdminClient::deploy(domain, app, *danger_accept_invalid_certs).await?;
-            println!("running on port: {port}");
+            tracing::info!("running on port: {port}");
         }
         Commands::Migrate { domain: _, app: _ } => {}
         Commands::List { domain: _ } => {}
@@ -328,13 +328,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             app,
             remote,
         } => {
-            println!("bridge {app} to {remote}");
+            tracing::info!("bridge {app} to {remote}");
         }
         Commands::Kill { domain: _, app } => {
-            println!("kill {app}");
+            tracing::info!("kill {app}");
         }
         Commands::Erase { domain: _, app } => {
-            println!("erase {app}");
+            tracing::info!("erase {app}");
         }
         Commands::Install {
             domain,
