@@ -918,7 +918,7 @@ impl Action {
                                         let span = tracing::info_span!("integration");
 
                                         return span.in_scope(|| {
-                                            match integration.exec(builder.view()) {
+                                            match integration.call(builder.view()) {
                                                 Ok(val) => {
                                                     if let Some(res) =
                                                         write_wasm_mem(&mut caller, &val[..])

@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use bytes::{BufMut, BytesMut};
 use configinator::{ModelConfig, UuidVersion};
@@ -172,7 +172,13 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     let content_defs = vec![];
 
-    let storage = Storage::new(model_configs, content_defs, [0u8; 32], env)?;
+    let storage = Storage::new(
+        model_configs,
+        content_defs,
+        [0u8; 32],
+        env,
+        &Path::new("store").join("search"),
+    )?;
 
     let mut user_uuids = vec![];
 

@@ -399,6 +399,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             },
             [0u8; 32], // todo: replace with a kdf from the encryption key above
             env,
+            store_path.join("search"),
         )?);
 
         tracing::debug!("instantiating app...");

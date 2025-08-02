@@ -38,6 +38,7 @@ pub async fn deploy(
         );
     }
 
+    // todo: need to use a configured path here
     let store_path = format!("./.ordinary/{}", config.domain);
     std::fs::create_dir_all(&store_path).expect("couldn't create dir for LMDB");
 
@@ -80,6 +81,7 @@ pub async fn deploy(
             },
             [0u8; 32], // todo: replace with a kdf from the encryption key above
             env.clone(),
+            std::path::Path::new(&store_path).join("search")
         )
         .expect("failed to create storage"),
     );

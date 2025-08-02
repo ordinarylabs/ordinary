@@ -1,8 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    error::Error,
-    str::FromStr,
-    sync::Arc,
+    collections::{BTreeMap, BTreeSet}, error::Error, path::Path, str::FromStr, sync::Arc
 };
 
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
@@ -26,12 +23,9 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, Term,
-    collector::TopDocs,
-    query::FuzzyTermQuery,
-    schema::{
-        INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue,
-    },
+    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{
+        Schema, SchemaBuilder, Value as TantivyValue, INDEXED, STORED, TEXT
+    }, Index, IndexWriter, TantivyDocument, Term
 };
 use tracing::instrument;
 use uuid::Uuid;
@@ -305,6 +299,7 @@ impl Storage {
         mut content_defs: Vec<ContentDefinition>,
         encryption_key: [u8; 32],
         env: Arc<Environment>,
+        search_dir: impl AsRef<Path>,
     ) -> Result<Self, Box<dyn Error>> {
         // ?? should probably have an "item_db" and a "child_db"
         // !! item_db has 16 byte UUID keys, child_db has 33 byte
@@ -364,8 +359,12 @@ impl Storage {
             if should_build {
                 let schema = schema_builder.build();
 
-                // todo: get out of ram and into the fs
-                let index = Index::create_in_ram(schema.clone());
+                let index_dir = search_dir.as_ref().join("model").join(config.idx.to_string());
+                std::fs::create_dir_all(&index_dir)?;
+
+                let dir = MmapDirectory::open(index_dir)?;
+                let index = Index::open_or_create(dir, schema.clone())?;
+
                 let reader = index
                     .reader_builder()
                     .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
@@ -492,8 +491,12 @@ impl Storage {
             if should_build {
                 let schema = schema_builder.build();
 
-                // todo: get out of ram and into the fs
-                let index = Index::create_in_ram(schema.clone());
+                let index_dir = search_dir.as_ref().join("content").join(def.idx.to_string());
+                std::fs::create_dir_all(&index_dir)?;
+                
+                let dir = MmapDirectory::open(index_dir)?;
+                let index = Index::open_or_create(dir, schema.clone())?;
+
                 let reader = index
                     .reader_builder()
                     .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
@@ -569,6 +572,8 @@ impl Storage {
                 access.del_key(&self.content_db, &del_key)?;
             }
 
+            let mut seen_instances = BTreeSet::new();
+
             for object in objects {
                 let mut keys = BTreeSet::new();
                 let mut real_fields_map = BTreeMap::new();
@@ -586,6 +591,14 @@ impl Storage {
                         self.content_search_indexes.get(content_def.idx as usize)
                     {
                         if let Some((schema, index, _reader)) = searchable {
+                            if !seen_instances.contains(&object.instance_of) {
+                                let mut index_writer: IndexWriter = index.writer(15_000_000)?;
+                                index_writer.delete_all_documents()?;
+                                index_writer.commit()?;
+    
+                                seen_instances.insert(object.instance_of.clone());
+                            }
+
                             search = Some((TantivyDocument::default(), schema, index))
                         }
                     }

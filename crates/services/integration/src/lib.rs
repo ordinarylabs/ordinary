@@ -1,6 +1,8 @@
 use bytes::Bytes;
 use configinator::{IntegrationConfig, IntegrationProtocol};
 use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
+use std::error::Error;
+use tracing::instrument;
 
 #[derive(Clone)]
 pub struct Integration {
@@ -8,11 +10,14 @@ pub struct Integration {
 }
 
 impl Integration {
-    pub fn new(config: IntegrationConfig) -> Result<Integration, Box<dyn std::error::Error>> {
+    pub fn new(config: IntegrationConfig) -> Result<Integration, Box<dyn Error>> {
         Ok(Integration { config })
     }
 
-    pub fn exec(&self, payload: &[u8]) -> Result<Bytes, Box<dyn std::error::Error>> {
+    #[instrument(skip(self, payload), fields(name), err)]
+    pub fn call(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+        tracing::Span::current().record("name", &self.config.name);
+
         match &self.config.protocol {
             IntegrationProtocol::Rest { method, headers } => {
                 let root = flexbuffers::Reader::get_root(payload)?;
@@ -39,12 +44,15 @@ impl Integration {
         }
     }
 
+    #[instrument(skip(self, body, headers), fields(endpoint), err)]
     fn rest(
         &self,
         method: &String,
         headers: &Vec<(String, String)>,
         body: String,
-    ) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    ) -> Result<serde_json::Value, Box<dyn Error>> {
+        tracing::Span::current().record("endpoint", &self.config.endpoint);
+
         let client = reqwest::blocking::Client::new();
 
         match method.as_str() {

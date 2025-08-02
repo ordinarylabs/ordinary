@@ -30,7 +30,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     send_builder_vec.end_vector();
 
-    integration.exec(send_builder.view())?;
+    integration.call(send_builder.view())?;
 
     Ok(())
 }
