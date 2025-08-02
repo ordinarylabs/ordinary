@@ -37,7 +37,7 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 
                 for action in &state.registration_actions {
                     if let Some(action) = state.actions.get(*action as usize) {
-                        if let Err(err) = action.invoke(builder.view(), &state.actions) {
+                        if let Err(err) = action.call(builder.view(), &state.actions) {
                             tracing::error!("{err}");
                         }
                     }
@@ -113,8 +113,7 @@ pub async fn form(
 
                             for action in &state.registration_actions {
                                 if let Some(action) = state.actions.get(*action as usize) {
-                                    if let Err(err) = action.invoke(builder.view(), &state.actions)
-                                    {
+                                    if let Err(err) = action.call(builder.view(), &state.actions) {
                                         tracing::error!("{err}");
                                     }
                                 }
@@ -132,7 +131,7 @@ pub async fn form(
                                     if let Some(template) = state.templates.get(idx as usize) {
                                         match std::str::from_utf8(&username_bytes) {
                                             Ok(username) => {
-                                                match template.render(
+                                                match template.template(
                                                     "/totp".into(),
                                                     None,
                                                     None,
@@ -223,7 +222,7 @@ pub async fn hash_only(
                                 for action in &state.registration_actions {
                                     if let Some(action) = state.actions.get(*action as usize) {
                                         if let Err(err) =
-                                            action.invoke(builder.view(), &state.actions)
+                                            action.call(builder.view(), &state.actions)
                                         {
                                             tracing::error!("{err}");
                                         }

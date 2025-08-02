@@ -9,6 +9,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::{collections::BTreeMap, error::Error};
 use stewball::{ArtifactKind, RefDepth, Storage};
+use tracing::instrument;
 
 use parking_lot::{Mutex, RwLock};
 
@@ -541,6 +542,7 @@ impl Template {
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff
+    #[instrument(skip(self, path, params, error, totp, claims), fields(name), err)]
     pub fn query(
         &self,
         path: String,
@@ -551,6 +553,8 @@ impl Template {
         totp: Option<(String, String)>,
         claims: &Option<Bytes>,
     ) -> Result<Bytes, Box<dyn Error>> {
+        tracing::Span::current().record("name", &self.config.name);
+
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
@@ -619,7 +623,7 @@ impl Template {
                     Query::Content(def_idx, field_idx, _kind) => {
                         let content_obj =
                             self.storage
-                                .get_content_object(*def_idx, *field_idx, &indexed_val)?;
+                                .get_content(*def_idx, *field_idx, &indexed_val)?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
@@ -632,7 +636,7 @@ impl Template {
                         fields_builder.end_vector();
                     }
                     Query::ContentMulti(def_idx) => {
-                        let content_objs = self.storage.get_content_objects(*def_idx)?;
+                        let content_objs = self.storage.get_content_many(*def_idx)?;
 
                         let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 
@@ -731,7 +735,8 @@ impl Template {
         Ok(Bytes::copy_from_slice(builder.view()))
     }
 
-    pub fn render(
+    #[instrument(skip(self, path, params, error, totp, claims), err)]
+    pub fn template(
         &self,
         path: String,
         params: Option<String>,
@@ -742,7 +747,7 @@ impl Template {
         claims: &Option<Bytes>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
         let result = self.query(path, params, error, totp, claims)?;
-        let rendered = self.wasm(&result.to_vec())?;
+        let rendered = self.render(&result.to_vec())?;
 
         Ok((self.config.mime.clone(), rendered))
     }
@@ -758,7 +763,10 @@ impl Template {
         Ok(())
     }
 
-    fn wasm(&self, args: &Vec<u8>) -> Result<Bytes, Box<dyn std::error::Error>> {
+    #[instrument(skip(self, args), fields(name), err)]
+    fn render(&self, args: &Vec<u8>) -> Result<Bytes, Box<dyn Error>> {
+        tracing::Span::current().record("name", &self.config.name);
+
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 

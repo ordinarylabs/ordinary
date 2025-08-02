@@ -14,6 +14,7 @@ use saferlmdb::{
     WriteTransaction, put,
 };
 
+#[derive(Debug)]
 pub enum ArtifactKind {
     Template,
     Action,
@@ -544,7 +545,7 @@ impl Storage {
     // ?? work should be grouped by definitions instead of letting the
     // ?? object order in content.json dictate, it should be iterated
     // ?? over once and then inserts happen by definition.
-    #[instrument(skip(self, objects))]
+    #[instrument(skip(self, objects), err)]
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -729,8 +730,8 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self, field_value))]
-    pub fn get_content_object(
+    #[instrument(skip(self, field_value), err)]
+    pub fn get_content(
         &self,
         def_idx: u8,
         field_idx: u8,
@@ -747,8 +748,8 @@ impl Storage {
         Ok(Bytes::copy_from_slice(result))
     }
 
-    #[instrument(skip(self))]
-    pub fn get_content_objects(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
+    #[instrument(skip(self), err)]
+    pub fn get_content_many(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
         let mut objects_builder =
             flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut objects_vec = objects_builder.start_vector();
@@ -785,8 +786,8 @@ impl Storage {
         Ok(Bytes::copy_from_slice(objects_builder.view()))
     }
 
-    #[instrument(skip(self, value))]
-    pub fn search_content_objects(
+    #[instrument(skip(self, value), err)]
+    pub fn search_content(
         &self,
         def_idx: u8,
         field_idx: u8,
@@ -851,6 +852,7 @@ impl Storage {
         }
     }
 
+    #[instrument(skip(self, content), err)]
     pub fn put_artifact(
         &self,
         pos: u8,
@@ -874,6 +876,7 @@ impl Storage {
         Ok(())
     }
 
+    #[instrument(skip(self), err)]
     pub fn get_artifact(&self, pos: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, pos],
@@ -888,6 +891,7 @@ impl Storage {
         Ok(Bytes::copy_from_slice(result))
     }
 
+    #[instrument(skip(self), err)]
     pub fn del_artifact(&self, pos: u8, kind: ArtifactKind) -> Result<(), Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, pos],
@@ -906,6 +910,7 @@ impl Storage {
         Ok(())
     }
 
+    #[instrument(skip(self, asset), err)]
     pub fn put_asset(&self, loc: &str, asset: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -924,6 +929,7 @@ impl Storage {
         Ok(Bytes::new())
     }
 
+    #[instrument(skip(self), err)]
     pub fn get_asset(&self, loc: &str) -> Result<Bytes, Box<dyn Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
@@ -933,6 +939,7 @@ impl Storage {
         Ok(Bytes::copy_from_slice(result))
     }
 
+    #[instrument(skip(self), err)]
     pub fn del_asset(&self, loc: &str) -> Result<Bytes, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -946,7 +953,7 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    #[instrument(skip(self, payload))]
+    #[instrument(skip(self, payload), err)]
     pub fn insert(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
@@ -1316,7 +1323,7 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
-    #[instrument(skip(self, payload), fields(uuid = Uuid::from_bytes(uuid).to_string()))]
+    #[instrument(skip(self, payload), fields(uuid = Uuid::from_bytes(uuid).to_string()), err)]
     pub fn update(
         &self,
         model_idx: u8,
@@ -1504,7 +1511,7 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self, index_val, ref_depth))]
+    #[instrument(skip(self, index_val, ref_depth), err)]
     pub fn get(
         &self,
         model_idx: u8,
@@ -1538,7 +1545,7 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, value, ref_depth))]
+    #[instrument(skip(self, value, ref_depth), err)]
     pub fn query(
         &self,
         model_idx: u8,
@@ -1608,7 +1615,7 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, value, ref_depth))]
+    #[instrument(skip(self, value, ref_depth), err)]
     pub fn search(
         &self,
         model_idx: u8,
@@ -1669,7 +1676,7 @@ impl Storage {
     }
 
     /// !! inefficient and only useful for admin purposes
-    #[instrument(skip(self, cursor))]
+    #[instrument(skip(self, cursor), err)]
     pub fn list(&self, model_idx: u8, cursor: Option<&[u8]>) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let mut index_key = BytesMut::new();
@@ -1736,7 +1743,7 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
-    #[instrument(skip(self), fields(uuid = Uuid::from_bytes(uuid).to_string()))]
+    #[instrument(skip(self), fields(uuid = Uuid::from_bytes(uuid).to_string()), err)]
     pub fn delete(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let mut index_key = BytesMut::new();

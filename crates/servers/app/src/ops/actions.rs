@@ -16,60 +16,64 @@ use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    if let Ok(root) = flexbuffers::Reader::get_root(&body[..]) {
-        let payload = root.as_vector();
+    let span = tracing::info_span!("action", trigger = "Ordinary");
 
-        let idx = payload.idx(0).as_u8();
+    span.in_scope(|| {
+        if let Ok(root) = flexbuffers::Reader::get_root(&body[..]) {
+            let payload = root.as_vector();
 
-        if let Some(action) = state.actions.get(idx as usize) {
-            let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
-            let mut payload_vec = builder.start_vector();
+            let idx = payload.idx(0).as_u8();
 
-            action
-                .config
-                .accepts
-                .copy_to(&payload.idx(1), &mut payload_vec);
+            if let Some(action) = state.actions.get(idx as usize) {
+                let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
+                let mut payload_vec = builder.start_vector();
 
-            if let Some(_check) = &action.config.protected {
-                let token = payload
-                    .idx(2)
-                    .as_vector()
-                    .iter()
-                    .map(|v| v.as_u8())
-                    .collect::<Vec<u8>>();
-                match state.auth.verify_access_token(&token) {
-                    Ok(real_claims) => {
-                        if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
-                            let mut claims_vec = payload_vec.start_vector();
+                action
+                    .config
+                    .accepts
+                    .copy_to(&payload.idx(1), &mut payload_vec);
 
-                            for field in &state.auth.config.access_token.claims {
-                                // todo: use the check to validate any claims
+                if let Some(_check) = &action.config.protected {
+                    let token = payload
+                        .idx(2)
+                        .as_vector()
+                        .iter()
+                        .map(|v| v.as_u8())
+                        .collect::<Vec<u8>>();
+                    match state.auth.verify_access_token(&token) {
+                        Ok(real_claims) => {
+                            if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
+                                let mut claims_vec = payload_vec.start_vector();
 
-                                field.kind.copy_to(
-                                    &claims_root.as_vector().idx(field.idx as usize),
-                                    &mut claims_vec,
-                                );
+                                for field in &state.auth.config.access_token.claims {
+                                    // todo: use the check to validate any claims
+
+                                    field.kind.copy_to(
+                                        &claims_root.as_vector().idx(field.idx as usize),
+                                        &mut claims_vec,
+                                    );
+                                }
+
+                                claims_vec.end_vector();
                             }
-
-                            claims_vec.end_vector();
+                        }
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            return (StatusCode::UNAUTHORIZED, Bytes::new());
                         }
                     }
-                    Err(err) => {
-                        tracing::error!("{err}");
-                        return (StatusCode::UNAUTHORIZED, Bytes::new());
-                    }
+                }
+
+                payload_vec.end_vector();
+
+                if let Ok(res) = action.call(builder.view(), &state.actions) {
+                    return (StatusCode::OK, res);
                 }
             }
-
-            payload_vec.end_vector();
-
-            if let Ok(res) = action.invoke(builder.view(), &state.actions) {
-                return (StatusCode::OK, res);
-            }
         }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    })
 }
 
 #[axum::debug_handler]
@@ -81,83 +85,87 @@ pub async fn form(
 ) -> Result<(CookieJar, Redirect), StatusCode> {
     // todo: check origin for valid template.actions routes
 
-    if let Some(idx) = state.action_route_map.get(path.as_str()) {
-        if let Some(action) = state.actions.get(*idx) {
-            let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
-            let mut payload_vec = builder.start_vector();
+    let span = tracing::info_span!("action", trigger = "Form");
 
-            if let Err(err) =
-                json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
-            {
-                tracing::error!("{err}");
-                return Err(StatusCode::INTERNAL_SERVER_ERROR);
-            }
+    span.in_scope(|| {
+        if let Some(idx) = state.action_route_map.get(path.as_str()) {
+            if let Some(action) = state.actions.get(*idx) {
+                let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
+                let mut payload_vec = builder.start_vector();
 
-            if let Some(_check) = &action.config.protected {
-                let token = if let Some(token) = jar.get("__Host-ORDINARY-ACCESS-TOKEN") {
-                    if let Ok(token) = b64.decode(token.value()) {
-                        token
+                if let Err(err) =
+                    json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
+                {
+                    tracing::error!("{err}");
+                    return Err(StatusCode::INTERNAL_SERVER_ERROR);
+                }
+
+                if let Some(_check) = &action.config.protected {
+                    let token = if let Some(token) = jar.get("__Host-ORDINARY-ACCESS-TOKEN") {
+                        if let Ok(token) = b64.decode(token.value()) {
+                            token
+                        } else {
+                            return Err(StatusCode::UNAUTHORIZED);
+                        }
                     } else {
                         return Err(StatusCode::UNAUTHORIZED);
-                    }
-                } else {
-                    return Err(StatusCode::UNAUTHORIZED);
-                };
+                    };
 
-                match state.auth.verify_access_token(&token) {
-                    Ok(real_claims) => {
-                        if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
-                            let mut claims_vec = payload_vec.start_vector();
+                    match state.auth.verify_access_token(&token) {
+                        Ok(real_claims) => {
+                            if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
+                                let mut claims_vec = payload_vec.start_vector();
 
-                            for field in &state.auth.config.access_token.claims {
-                                // todo: use the check to validate any claims
+                                for field in &state.auth.config.access_token.claims {
+                                    // todo: use the check to validate any claims
 
-                                field.kind.copy_to(
-                                    &claims_root.as_vector().idx(field.idx as usize),
-                                    &mut claims_vec,
-                                );
+                                    field.kind.copy_to(
+                                        &claims_root.as_vector().idx(field.idx as usize),
+                                        &mut claims_vec,
+                                    );
+                                }
+
+                                claims_vec.end_vector();
                             }
-
-                            claims_vec.end_vector();
                         }
-                    }
-                    Err(err) => {
-                        tracing::error!("{err}");
-                        return Err(StatusCode::UNAUTHORIZED);
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            return Err(StatusCode::UNAUTHORIZED);
+                        }
                     }
                 }
-            }
 
-            payload_vec.end_vector();
+                payload_vec.end_vector();
 
-            match action.invoke(builder.view(), &state.actions) {
-                Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
-                    Ok(_root) => {
-                        // todo: this redirect value should be a `form_redirect` field
-                        // todo: on the Action struct that gets setup on
-                        // todo: new() and not done at runtime.
-                        for trigger in &action.config.triggered_by {
-                            if let ActionTrigger::Form {
-                                route: _,
-                                method: _,
-                                redirect,
-                            } = trigger
-                            {
-                                // todo: jam in anything used from the root
-                                return Ok((jar, Redirect::to(&redirect)));
+                match action.call(builder.view(), &state.actions) {
+                    Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
+                        Ok(_root) => {
+                            // todo: this redirect value should be a `form_redirect` field
+                            // todo: on the Action struct that gets setup on
+                            // todo: new() and not done at runtime.
+                            for trigger in &action.config.triggered_by {
+                                if let ActionTrigger::Form {
+                                    route: _,
+                                    method: _,
+                                    redirect,
+                                } = trigger
+                                {
+                                    // todo: jam in anything used from the root
+                                    return Ok((jar, Redirect::to(&redirect)));
+                                }
                             }
                         }
+                        Err(err) => tracing::error!("{err}"),
+                    },
+                    Err(err) => {
+                        tracing::error!("{err}");
                     }
-                    Err(err) => tracing::error!("{err}"),
-                },
-                Err(err) => {
-                    tracing::error!("{err}");
                 }
             }
         }
-    }
 
-    Err(StatusCode::INTERNAL_SERVER_ERROR)
+        Err(StatusCode::INTERNAL_SERVER_ERROR)
+    })
 }
 
 #[axum::debug_handler]
@@ -169,48 +177,58 @@ pub async fn rest(
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    if let Some(idx) = state.action_route_map.get(path.as_str()) {
-        if let Some(action) = state.actions.get(*idx) {
-            let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
-            let mut payload_vec = builder.start_vector();
+    let span = tracing::info_span!("action", trigger = "Rest");
 
-            if let Err(err) =
-                json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
-            {
-                tracing::error!("{err}");
-                return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());
-            }
+    span.in_scope(|| {
+        if let Some(idx) = state.action_route_map.get(path.as_str()) {
+            if let Some(action) = state.actions.get(*idx) {
+                let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
+                let mut payload_vec = builder.start_vector();
 
-            if let Some(_check) = &action.config.protected {
-                if let Some(val) = headers.get("authorization") {
-                    if let Ok(str_val) = val.to_str() {
-                        if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
-                            if let Ok(token) = b64.decode(b64_token) {
-                                match state.auth.verify_access_token(&token) {
-                                    Ok(real_claims) => {
-                                        if let Ok(claims_root) =
-                                            flexbuffers::Reader::get_root(real_claims)
-                                        {
-                                            let mut claims_vec = payload_vec.start_vector();
+                if let Err(err) =
+                    json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
+                {
+                    tracing::error!("{err}");
+                    return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());
+                }
 
-                                            for field in &state.auth.config.access_token.claims {
-                                                // todo: use the check to validate any claims
+                if let Some(_check) = &action.config.protected {
+                    if let Some(val) = headers.get("authorization") {
+                        if let Ok(str_val) = val.to_str() {
+                            if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
+                                if let Ok(token) = b64.decode(b64_token) {
+                                    match state.auth.verify_access_token(&token) {
+                                        Ok(real_claims) => {
+                                            if let Ok(claims_root) =
+                                                flexbuffers::Reader::get_root(real_claims)
+                                            {
+                                                let mut claims_vec = payload_vec.start_vector();
 
-                                                field.kind.copy_to(
-                                                    &claims_root
-                                                        .as_vector()
-                                                        .idx(field.idx as usize),
-                                                    &mut claims_vec,
-                                                );
+                                                for field in &state.auth.config.access_token.claims
+                                                {
+                                                    // todo: use the check to validate any claims
+
+                                                    field.kind.copy_to(
+                                                        &claims_root
+                                                            .as_vector()
+                                                            .idx(field.idx as usize),
+                                                        &mut claims_vec,
+                                                    );
+                                                }
+
+                                                claims_vec.end_vector();
                                             }
-
-                                            claims_vec.end_vector();
+                                        }
+                                        Err(err) => {
+                                            tracing::error!("{err}");
+                                            return (
+                                                StatusCode::UNAUTHORIZED,
+                                                "unauthorized".into(),
+                                            );
                                         }
                                     }
-                                    Err(err) => {
-                                        tracing::error!("{err}");
-                                        return (StatusCode::UNAUTHORIZED, "unauthorized".into());
-                                    }
+                                } else {
+                                    return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                                 }
                             } else {
                                 return (StatusCode::UNAUTHORIZED, "unauthorized".into());
@@ -221,28 +239,26 @@ pub async fn rest(
                     } else {
                         return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                     }
-                } else {
-                    return (StatusCode::UNAUTHORIZED, "unauthorized".into());
                 }
-            }
 
-            payload_vec.end_vector();
+                payload_vec.end_vector();
 
-            match action.invoke(builder.view(), &state.actions) {
-                Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
-                    Ok(root) => {
-                        let json_res = flexbuffer_reader_to_json(&action.config.returns, root);
+                match action.call(builder.view(), &state.actions) {
+                    Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
+                        Ok(root) => {
+                            let json_res = flexbuffer_reader_to_json(&action.config.returns, root);
 
-                        return (StatusCode::OK, json_res.to_string());
+                            return (StatusCode::OK, json_res.to_string());
+                        }
+                        Err(err) => tracing::error!("{err}"),
+                    },
+                    Err(err) => {
+                        tracing::error!("{err}");
                     }
-                    Err(err) => tracing::error!("{err}"),
-                },
-                Err(err) => {
-                    tracing::error!("{err}");
                 }
             }
         }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string())
+        (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string())
+    })
 }

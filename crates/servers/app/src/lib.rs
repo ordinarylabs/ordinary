@@ -473,7 +473,7 @@ impl App {
         if let Some(template_configs) = &self.state.config.templates {
             for config in template_configs {
                 // templates
-                router = router.route(&config.route, get(ops::templates::render));
+                router = router.route(&config.route, get(ops::templates::get));
             }
         }
 
@@ -485,7 +485,7 @@ impl App {
                     if let Some(err_template) = &state.templates.get(idx as usize) {
                         // todo: base this on accept header
 
-                        match err_template.render(
+                        match err_template.template(
                             "/404".into(),
                             None,
                             Some(("Not found".into(), 404)),
@@ -538,20 +538,14 @@ impl App {
                                         tracing::info_span!(
                                             "app",
                                             id = ?rid,
-                                            version = ?req.version(),
-                                            method = %req.method(),
                                             domain = *domain,
-                                            path = %req.uri(),
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "app",
                                             id = Uuid::new_v4().to_string(),
-                                            version = ?req.version(),
-                                            method = %req.method(),
                                             domain = *domain,
-                                            path = %req.uri(),
                                         )
                                     }
                                 }
@@ -560,42 +554,32 @@ impl App {
                                 let headers =
                                     log_headers.then(|| tracing::field::debug(req.headers()));
 
-                                tracing::info!(headers, "req")
+                                tracing::info!(
+                                    version = ?req.version(),
+                                    method = %req.method(),
+                                    uri = %req.uri(),
+                                    headers,
+                                    "req"
+                                )
                             })
-                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
+                            .on_response(move |res: &Response<_>, _: Duration, _: &Span| {
                                 let status = res.status().as_u16();
 
                                 let headers =
                                     log_headers.then(|| tracing::field::debug(res.headers()));
 
                                 if status >= 500 {
-                                    tracing::error!(
-                                        status,
-                                        latency = latency.as_micros() as u64,
-                                        headers,
-                                        "res"
-                                    )
+                                    tracing::error!(status, headers, "res")
                                 } else if status >= 400 {
-                                    tracing::warn!(
-                                        status,
-                                        latency = latency.as_micros() as u64,
-                                        headers,
-                                        "res"
-                                    )
+                                    tracing::warn!(status, headers, "res")
                                 } else {
-                                    tracing::info!(
-                                        status,
-                                        latency = latency.as_micros() as u64,
-                                        headers,
-                                        "res"
-                                    )
+                                    tracing::info!(status, headers, "res")
                                 }
                             })
                             .on_failure(
-                                |error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
+                                |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
                                     tracing::error!(
                                         error = %error,
-                                        latency = latency.as_micros() as u64,
                                         "fail"
                                     )
                                 },

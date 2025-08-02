@@ -245,7 +245,10 @@ impl Action {
         })
     }
 
+    #[instrument(skip(self, src), fields(name), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+        tracing::Span::current().record("name", &self.config.name);
+
         let compiled = self.engine.precompile_module(src)?;
         self.storage
             .put_artifact(self.idx, ArtifactKind::Action, &compiled)?;
@@ -256,12 +259,10 @@ impl Action {
         Ok(())
     }
 
-    pub fn invoke(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
-        self.wasm(args, actions)
-    }
+    #[instrument(skip(self, args, actions), fields(name), err)]
+    pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
+        tracing::Span::current().record("name", &self.config.name);
 
-    #[instrument(skip(self, args, actions), fields(action))]
-    pub fn wasm(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
@@ -304,8 +305,6 @@ impl Action {
                 0
             },
         )?;
-
-        tracing::Span::current().record("action", &self.config.name);
 
         linker.func_wrap(
             "env",
@@ -363,10 +362,17 @@ impl Action {
 
                                 claims_builder.end_vector();
 
-                                match auth.set_token_claims(username, builder.view()) {
-                                    Ok(_) => return 1,
-                                    Err(err) => tracing::error!("{err}"),
-                                }
+                                let span = tracing::info_span!("auth");
+
+                                return span.in_scope(|| {
+                                    match auth.set_token_claims(username, builder.view()) {
+                                        Ok(_) => 1,
+                                        Err(err) => {
+                                            tracing::error!("{err}");
+                                            0
+                                        }
+                                    }
+                                });
                             }
                             Err(err) => tracing::error!("{err}"),
                         }
@@ -402,15 +408,21 @@ impl Action {
 
                                     let field_idx = root_vec.idx(2).as_u8();
 
-                                    if let Ok(val) = storage.get_content_object(
-                                        def_idx,
-                                        field_idx,
-                                        &key_or_idx_value,
-                                    ) {
-                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                            return res;
+                                    let span = tracing::info_span!("storage");
+
+                                    return span.in_scope(|| {
+                                        if let Ok(val) = storage.get_content(
+                                            def_idx,
+                                            field_idx,
+                                            &key_or_idx_value,
+                                        ) {
+                                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                                return res;
+                                            }
                                         }
-                                    }
+
+                                        return 0;
+                                    });
                                 }
                             }
                             Err(err) => tracing::error!("{err}"),
@@ -434,11 +446,16 @@ impl Action {
                                 let def_idx = root.as_vector().idx(0).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
-                                    if let Ok(val) = storage.get_content_objects(def_idx) {
-                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                            return res;
+                                    let span = tracing::info_span!("storage");
+
+                                    return span.in_scope(|| {
+                                        if let Ok(val) = storage.get_content_many(def_idx) {
+                                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                                return res;
+                                            }
                                         }
-                                    }
+                                        return 0;
+                                    });
                                 }
                             }
                             Err(err) => tracing::error!("{err}"),
@@ -465,15 +482,21 @@ impl Action {
                                 let field_idx = root_vec.idx(1).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
-                                    if let Ok(val) = storage.search_content_objects(
-                                        def_idx,
-                                        field_idx,
-                                        &root_vec.idx(2),
-                                    ) {
-                                        if let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                            return res;
+                                    let span = tracing::info_span!("storage");
+
+                                    return span.in_scope(|| {
+                                        if let Ok(val) = storage.search_content(
+                                            def_idx,
+                                            field_idx,
+                                            &root_vec.idx(2),
+                                        ) {
+                                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                                return res;
+                                            }
                                         }
-                                    }
+
+                                        return 0;
+                                    });
                                 }
                             }
                             Err(err) => tracing::error!("{err}"),
@@ -519,19 +542,22 @@ impl Action {
 
                                             item.end_vector();
 
-                                            match storage.insert(model_idx, builder.view()) {
-                                                Ok(val) => {
-                                                    if let Some(res) =
-                                                        write_wasm_mem(&mut caller, &val)
-                                                    {
-                                                        return res;
+                                            let span = tracing::info_span!("storage");
+
+                                            return span.in_scope(|| {
+                                                match storage.insert(model_idx, builder.view()) {
+                                                    Ok(val) => {
+                                                        if let Some(res) =
+                                                            write_wasm_mem(&mut caller, &val)
+                                                        {
+                                                            return res;
+                                                        }
                                                     }
+                                                    Err(err) => tracing::error!("{err}"),
                                                 }
-                                                Err(err) => {
-                                                    tracing::error!("{err}");
-                                                    return 0;
-                                                }
-                                            }
+
+                                                return 0;
+                                            });
                                         }
                                     }
                                 }
@@ -595,15 +621,21 @@ impl Action {
 
                                             item.end_vector();
 
-                                            match storage.update(model_idx, uuid, builder.view()) {
-                                                Ok(_) => {
-                                                    return 1;
+                                            let span = tracing::info_span!("storage");
+
+                                            return span.in_scope(|| {
+                                                match storage.update(
+                                                    model_idx,
+                                                    uuid,
+                                                    builder.view(),
+                                                ) {
+                                                    Ok(_) => {
+                                                        return 1;
+                                                    }
+                                                    Err(err) => tracing::error!("{err}"),
                                                 }
-                                                Err(err) => {
-                                                    tracing::error!("{err}");
-                                                    return 0;
-                                                }
-                                            }
+                                                return 0;
+                                            });
                                         }
                                     }
                                 }
@@ -651,15 +683,19 @@ impl Action {
                                                 },
                                             );
 
-                                            match storage.delete(model_idx, uuid) {
-                                                Ok(_) => {
-                                                    return 1;
+                                            let span = tracing::info_span!("storage");
+
+                                            return span.in_scope(|| {
+                                                match storage.delete(model_idx, uuid) {
+                                                    Ok(_) => {
+                                                        return 1;
+                                                    }
+                                                    Err(err) => {
+                                                        tracing::error!("{err}");
+                                                        return 0;
+                                                    }
                                                 }
-                                                Err(err) => {
-                                                    tracing::error!("{err}");
-                                                    return 0;
-                                                }
-                                            }
+                                            });
                                         }
                                     }
                                 }
@@ -700,24 +736,26 @@ impl Action {
 
                                             let field_idx = root_vec.idx(2).as_u8();
 
-                                            match storage.get(
-                                                model_idx,
-                                                field_idx,
-                                                &key_or_idx_value,
-                                                &RefDepth(vec![]), // todo
-                                            ) {
-                                                Ok(val) => {
-                                                    if let Some(res) =
-                                                        write_wasm_mem(&mut caller, &val)
-                                                    {
-                                                        return res;
+                                            let span = tracing::info_span!("storage");
+
+                                            return span.in_scope(|| {
+                                                match storage.get(
+                                                    model_idx,
+                                                    field_idx,
+                                                    &key_or_idx_value,
+                                                    &RefDepth(vec![]), // todo
+                                                ) {
+                                                    Ok(val) => {
+                                                        if let Some(res) =
+                                                            write_wasm_mem(&mut caller, &val)
+                                                        {
+                                                            return res;
+                                                        }
                                                     }
+                                                    Err(err) => tracing::error!("{err}"),
                                                 }
-                                                Err(err) => {
-                                                    tracing::error!("{err}");
-                                                    return 0;
-                                                }
-                                            }
+                                                return 0;
+                                            });
                                         }
                                     }
                                 }
@@ -761,25 +799,27 @@ impl Action {
                                                 .map(|v| v.as_u8())
                                                 .collect::<Vec<u8>>();
 
-                                            match storage.query(
-                                                model_idx,
-                                                queryable_field,
-                                                expression,
-                                                &value,
-                                                &RefDepth(vec![]), // todo
-                                            ) {
-                                                Ok(val) => {
-                                                    if let Some(res) =
-                                                        write_wasm_mem(&mut caller, &val)
-                                                    {
-                                                        return res;
+                                            let span = tracing::info_span!("storage");
+
+                                            return span.in_scope(|| {
+                                                match storage.query(
+                                                    model_idx,
+                                                    queryable_field,
+                                                    expression,
+                                                    &value,
+                                                    &RefDepth(vec![]), // todo
+                                                ) {
+                                                    Ok(val) => {
+                                                        if let Some(res) =
+                                                            write_wasm_mem(&mut caller, &val)
+                                                        {
+                                                            return res;
+                                                        }
                                                     }
+                                                    Err(err) => tracing::error!("{err}"),
                                                 }
-                                                Err(err) => {
-                                                    tracing::error!("{err}");
-                                                    return 0;
-                                                }
-                                            }
+                                                return 0;
+                                            });
                                         }
                                     }
                                 }
@@ -814,24 +854,26 @@ impl Action {
 
                                             let value = root.as_vector().idx(2);
 
-                                            match storage.search(
-                                                model_idx,
-                                                searchable_field,
-                                                &value,
-                                                &RefDepth(vec![]), // todo
-                                            ) {
-                                                Ok(val) => {
-                                                    if let Some(res) =
-                                                        write_wasm_mem(&mut caller, &val)
-                                                    {
-                                                        return res;
+                                            let span = tracing::info_span!("storage");
+
+                                            return span.in_scope(|| {
+                                                match storage.search(
+                                                    model_idx,
+                                                    searchable_field,
+                                                    &value,
+                                                    &RefDepth(vec![]), // todo
+                                                ) {
+                                                    Ok(val) => {
+                                                        if let Some(res) =
+                                                            write_wasm_mem(&mut caller, &val)
+                                                        {
+                                                            return res;
+                                                        }
                                                     }
+                                                    Err(err) => tracing::error!("{err}"),
                                                 }
-                                                Err(err) => {
-                                                    tracing::error!("{err}");
-                                                    return 0;
-                                                }
-                                            }
+                                                return 0;
+                                            });
                                         }
                                     }
                                 }
@@ -873,16 +915,22 @@ impl Action {
 
                                         item.end_vector();
 
-                                        match integration.exec(builder.view()) {
-                                            Ok(val) => {
-                                                if let Some(res) =
-                                                    write_wasm_mem(&mut caller, &val[..])
-                                                {
-                                                    return res;
+                                        let span = tracing::info_span!("integration");
+
+                                        return span.in_scope(|| {
+                                            match integration.exec(builder.view()) {
+                                                Ok(val) => {
+                                                    if let Some(res) =
+                                                        write_wasm_mem(&mut caller, &val[..])
+                                                    {
+                                                        return res;
+                                                    }
                                                 }
+                                                Err(err) => tracing::error!("{err}"),
                                             }
-                                            Err(err) => tracing::error!("{err}"),
-                                        }
+
+                                            return 0;
+                                        });
                                     } else {
                                         tracing::error!("no integration at index {}", idx);
                                     }
@@ -929,15 +977,21 @@ impl Action {
 
                                         accepts.end_vector();
 
-                                        match action.invoke(builder.view(), &actions) {
-                                            Ok(val) => {
-                                                if let Some(res) = write_wasm_mem(&mut caller, &val)
-                                                {
-                                                    return res;
+                                        let span = tracing::info_span!("action");
+
+                                        return span.in_scope(|| {
+                                            match action.call(builder.view(), &actions) {
+                                                Ok(val) => {
+                                                    if let Some(res) =
+                                                        write_wasm_mem(&mut caller, &val)
+                                                    {
+                                                        return res;
+                                                    }
                                                 }
+                                                Err(err) => tracing::error!("{err}"),
                                             }
-                                            Err(err) => tracing::error!("{err}"),
-                                        }
+                                            return 0;
+                                        });
                                     } else {
                                         tracing::error!("action does not exist at index {}", &idx);
                                     }

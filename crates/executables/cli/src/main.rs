@@ -18,6 +18,9 @@ mod cmd;
 pub struct Cli {
     #[command(subcommand)]
     command: Commands,
+
+    #[arg(long, default_value_t = false)]
+    pretty: bool,
 }
 
 #[derive(Subcommand)]
@@ -220,6 +223,29 @@ pub enum UserSubcommands {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+
+    let pretty_layer = if cli.pretty {
+        Some(
+            tracing_subscriber::fmt::layer()
+                .pretty()
+                .with_span_events(FmtSpan::CLOSE),
+        )
+    } else {
+        None
+    };
+
+    let ugly_layer = if !cli.pretty {
+        Some(
+            tracing_subscriber::fmt::layer()
+                .with_span_events(FmtSpan::CLOSE)
+                .with_target(false)
+                .compact(),
+        )
+    } else {
+        None
+    };
+
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
@@ -229,17 +255,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .into()
             }),
         )
-        .with(tracing_subscriber::fmt::layer().pretty().with_span_events(FmtSpan::CLOSE))
+        .with(pretty_layer)
+        .with(ugly_layer)
         .init();
-
-    match rustls::crypto::aws_lc_rs::default_provider().install_default() {
-        Ok(_) => {}
-        Err(_self) => {
-            tracing::error!("failed to install default crypto provider for rustls");
-        }
-    }
-
-    let cli = Cli::parse();
 
     match &cli.command {
         // commands for creating and running projects locally
@@ -249,6 +267,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ignore_cache,
         } => hammertime::build(project, *ignore_cache)?,
         Commands::Preview { project, insecure } => {
+            if !*insecure {
+                match rustls::crypto::aws_lc_rs::default_provider().install_default() {
+                    Ok(_) => {}
+                    Err(_self) => {
+                        tracing::error!("failed to install default crypto provider for rustls");
+                    }
+                }
+            }
+
             cmd::preview::preview(project, *insecure).await?
         }
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,

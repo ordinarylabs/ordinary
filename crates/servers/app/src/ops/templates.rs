@@ -10,7 +10,7 @@ use axum_extra::extract::CookieJar;
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
 #[axum::debug_handler]
-pub async fn render(
+pub async fn get(
     State(state): State<Arc<crate::AppState>>,
     jar: CookieJar,
     matched_path: MatchedPath,
@@ -59,7 +59,7 @@ pub async fn render(
                 }
             }
 
-            match template.render(req.uri().path().into(), params.clone(), None, None, &claims) {
+            match template.template(req.uri().path().into(), params.clone(), None, None, &claims) {
                 Ok((mime, res)) => {
                     return (StatusCode::OK, [(CONTENT_TYPE, mime)], res);
                 }
@@ -72,7 +72,7 @@ pub async fn render(
 
     if let Some(idx) = state.error_template_idx {
         if let Some(err_template) = state.templates.get(idx as usize) {
-            match err_template.render(
+            match err_template.template(
                 "/error".into(),
                 params,
                 Some(("no template for this route".into(), 404)),
@@ -100,9 +100,6 @@ pub async fn query(
     Path((idx, path)): Path<(u8, String)>,
     req: Request,
 ) -> impl IntoResponse {
-    // !! verify token, then fire off the integrations as a first step out here,
-    // !! and join them after the query.
-
     let mut claims = None;
 
     if let Some(template) = state.templates.get(idx as usize) {

@@ -11,6 +11,9 @@ use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
 pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let span = tracing::info_span!("preview", insecure);
+
+    span.in_scope(|| {});
     let path = Path::new(path);
 
     let config_str = std::fs::read_to_string(path.join("ordinary.json"))?;

@@ -8,5 +8,5 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let stringified = serde_json::to_string(&posts)?;
 
-    send_out(&stringified) //
+    send_out(&stringified)
 }

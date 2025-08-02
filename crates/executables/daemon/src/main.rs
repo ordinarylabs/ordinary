@@ -9,6 +9,7 @@ use godfather::AdminServer;
 use skyhook::App;
 use tokio::net::TcpListener;
 use tracing::level_filters::LevelFilter;
+use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -182,6 +183,10 @@ pub struct Cli {
     #[arg(long, default_value_t = LogLevel::Info)]
     log_level: LogLevel,
 
+    /// dictates whether or not timing information should be logged
+    #[arg(long, default_value_t = true)]
+    with_timing: bool,
+
     /// rate at which new log files are generated
     #[arg(long, default_value_t = LogFileRotation::Hour)]
     log_file_rotation: LogFileRotation,
@@ -239,9 +244,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         };
 
         let json_log = tracing_subscriber::fmt::layer()
+            .with_target(false)
             .json()
             .with_writer(appender)
-            .flatten_event(true);
+            .flatten_event(true)
+            .with_span_events(if cli.with_timing {
+                FmtSpan::CLOSE
+            } else {
+                FmtSpan::NONE
+            });
         Some(json_log)
     } else {
         None
@@ -249,11 +260,47 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let (base, pretty, json) = if cli.stdio_logs {
         if cli.stdio_pretty {
-            (None, Some(tracing_subscriber::fmt::layer().pretty()), None)
+            (
+                None,
+                Some(tracing_subscriber::fmt::layer().pretty().with_span_events(
+                    if cli.with_timing {
+                        FmtSpan::CLOSE
+                    } else {
+                        FmtSpan::NONE
+                    },
+                )),
+                None,
+            )
         } else if cli.stdio_json {
-            (None, None, Some(tracing_subscriber::fmt::layer().json()))
+            (
+                None,
+                None,
+                Some(
+                    tracing_subscriber::fmt::layer()
+                        .json()
+                        .with_span_events(if cli.with_timing {
+                            FmtSpan::CLOSE
+                        } else {
+                            FmtSpan::NONE
+                        })
+                        .with_target(false),
+                ),
+            )
         } else {
-            (Some(tracing_subscriber::fmt::layer()), None, None)
+            (
+                Some(
+                    tracing_subscriber::fmt::layer()
+                        .with_span_events(if cli.with_timing {
+                            FmtSpan::CLOSE
+                        } else {
+                            FmtSpan::NONE
+                        })
+                        .with_target(false)
+                        .compact(),
+                ),
+                None,
+                None,
+            )
         }
     } else {
         (None, None, None)
