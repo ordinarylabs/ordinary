@@ -18,9 +18,9 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 
     let span = tracing::info_span!(
         "action",
-        trigger = "Ordinary",
         idx = tracing::field::Empty,
         name = tracing::field::Empty,
+        trigger = "ordinary",
     );
 
     span.in_scope(|| {
@@ -95,9 +95,9 @@ pub async fn form(
 
     let span = tracing::info_span!(
         "action",
-        trigger = "Form",
         idx = tracing::field::Empty,
         name = tracing::field::Empty,
+        trigger = "form",
     );
 
     span.in_scope(|| {
@@ -195,9 +195,9 @@ pub async fn rest(
 
     let span = tracing::info_span!(
         "action",
-        trigger = "Rest",
         idx = tracing::field::Empty,
         name = tracing::field::Empty,
+        trigger = "rest",
     );
 
     span.in_scope(|| {
@@ -280,9 +280,19 @@ pub async fn rest(
                         tracing::error!("{err}");
                     }
                 }
+            } else {
+                tracing::error!("no action at for idx {}", idx);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("no action at for idx {}", idx),
+                );
             }
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string())
+        tracing::error!("no action at path {}", path.as_str());
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("no action at path {}", path.as_str()),
+        )
     })
 }
