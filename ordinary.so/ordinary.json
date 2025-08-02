@@ -785,7 +785,7 @@
   "templates": [
     {
       "idx": 0,
-      "name": "home",
+      "name": "index",
       "mime": "text/html",
       "minify": true,
       "path": "./templates/index.html",

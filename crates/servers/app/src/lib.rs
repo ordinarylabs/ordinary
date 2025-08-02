@@ -290,7 +290,7 @@ impl App {
         model_idx: u8,
         cursor: Option<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        self.state.storage.list(model_idx, cursor)
+        self.state.storage.list_model(model_idx, cursor)
     }
 
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
@@ -336,23 +336,45 @@ impl App {
     }
 
     pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
-        if let Some(template) = self.state.templates.get(pos as usize) {
-            template.set_wasm(bin)?;
+        let span = tracing::info_span!(
+            "template",
+            name = tracing::field::Empty,
+            idx = tracing::field::Empty
+        );
 
-            return Ok(template.config.name.clone());
-        } else {
-            return Err(format!("no template with idx: {}", pos).into());
-        }
+        span.in_scope(|| {
+            if let Some(template) = self.state.templates.get(pos as usize) {
+                span.record("name", &template.config.name);
+                span.record("idx", template.config.idx);
+
+                template.set_wasm(bin)?;
+
+                return Ok(template.config.name.clone());
+            } else {
+                return Err(format!("no template with idx: {}", pos).into());
+            }
+        })
     }
 
     pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
-        if let Some(action) = self.state.actions.get(pos as usize) {
-            action.set_wasm(bin)?;
+        let span = tracing::info_span!(
+            "action",
+            name = tracing::field::Empty,
+            idx = tracing::field::Empty
+        );
 
-            return Ok(action.config.name.clone());
-        } else {
-            return Err(format!("no action with idx: {}", pos).into());
-        }
+        span.in_scope(|| {
+            if let Some(action) = self.state.actions.get(pos as usize) {
+                span.record("name", &action.config.name);
+                span.record("idx", action.config.idx);
+
+                action.set_wasm(bin)?;
+
+                return Ok(action.config.name.clone());
+            } else {
+                return Err(format!("no action with idx: {}", pos).into());
+            }
+        })
     }
 
     pub async fn start<P>(
@@ -489,7 +511,7 @@ impl App {
                     if let Some(err_template) = &state.templates.get(idx as usize) {
                         // todo: base this on accept header
 
-                        match err_template.template(
+                        match err_template.render(
                             "/404".into(),
                             None,
                             Some(("Not found".into(), 404)),
@@ -541,15 +563,15 @@ impl App {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "app",
-                                            id = ?rid,
                                             domain = *domain,
+                                            id = ?rid,
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "app",
-                                            id = Uuid::new_v4().to_string(),
                                             domain = *domain,
+                                            id = Uuid::new_v4().to_string(),
                                         )
                                     }
                                 }
@@ -605,8 +627,6 @@ impl App {
             tracing::info!("listening on {}", local_addr);
         });
 
-        let domain = self.config.domain.clone();
-
         match mode {
             SecurityMode::Insecure => {
                 axum::serve(
@@ -627,12 +647,10 @@ impl App {
 
                     let (cnx, ip) = listener.accept().await?;
 
-                    let domain = domain.clone();
+                    let span = span.clone();
 
                     tokio::spawn(async move {
                         let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                            let span = tracing::error_span!("app", domain = &domain);
-
                             span.in_scope(|| {
                                 tracing::error!(ip = ?ip, "tls handshake");
                             });
@@ -655,8 +673,6 @@ impl App {
                                 .await;
 
                         if let Err(err) = ret {
-                            let span = tracing::error_span!("app", domain = &domain);
-
                             span.in_scope(|| {
                                 tracing::error!(ip = ?ip, "{err}");
                             });

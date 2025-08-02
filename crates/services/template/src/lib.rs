@@ -9,7 +9,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::{collections::BTreeMap, error::Error};
 use stewball::{ArtifactKind, RefDepth, Storage};
-use tracing::instrument;
+use tracing::{info_span, instrument};
 
 use parking_lot::{Mutex, RwLock};
 
@@ -542,7 +542,7 @@ impl Template {
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff
-    #[instrument(skip(self, path, params, error, totp, claims), fields(name), err)]
+    #[instrument(skip(self, path, params, error, totp, claims), err)]
     pub fn query(
         &self,
         path: String,
@@ -553,8 +553,6 @@ impl Template {
         totp: Option<(String, String)>,
         claims: &Option<Bytes>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        tracing::Span::current().record("name", &self.config.name);
-
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
@@ -619,11 +617,13 @@ impl Template {
                     QueryKind::None => Vec::new(),
                 };
 
+                let span = info_span!("storage");
+
                 match query {
                     Query::Content(def_idx, field_idx, _kind) => {
-                        let content_obj =
-                            self.storage
-                                .get_content(*def_idx, *field_idx, &indexed_val)?;
+                        let content_obj = span.in_scope(|| {
+                            self.storage.get_content(*def_idx, *field_idx, &indexed_val)
+                        })?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
 
@@ -636,7 +636,7 @@ impl Template {
                         fields_builder.end_vector();
                     }
                     Query::ContentMulti(def_idx) => {
-                        let content_objs = self.storage.get_content_many(*def_idx)?;
+                        let content_objs = span.in_scope(|| self.storage.list_content(*def_idx))?;
 
                         let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 
@@ -666,13 +666,15 @@ impl Template {
                     }
                     Query::Model(model_kind, field_idx, _kind, ref_depth, expression) => {
                         if let Some(exp) = expression {
-                            let items = self.storage.query(
-                                *model_kind,
-                                *field_idx,
-                                exp.as_byte(),
-                                &indexed_val,
-                                &ref_depth,
-                            )?;
+                            let items = span.in_scope(|| {
+                                self.storage.query_model(
+                                    *model_kind,
+                                    *field_idx,
+                                    exp.as_byte(),
+                                    &indexed_val,
+                                    &ref_depth,
+                                )
+                            })?;
 
                             let root = flexbuffers::Reader::get_root(&items[..])?;
 
@@ -690,12 +692,14 @@ impl Template {
 
                             item_builder.end_vector();
                         } else {
-                            let model_item = self.storage.get(
-                                *model_kind,
-                                *field_idx,
-                                &indexed_val,
-                                &ref_depth,
-                            )?;
+                            let model_item = span.in_scope(|| {
+                                self.storage.get_model(
+                                    *model_kind,
+                                    *field_idx,
+                                    &indexed_val,
+                                    &ref_depth,
+                                )
+                            })?;
 
                             let root = flexbuffers::Reader::get_root(&model_item[..])?;
 
@@ -735,23 +739,7 @@ impl Template {
         Ok(Bytes::copy_from_slice(builder.view()))
     }
 
-    #[instrument(skip(self, path, params, error, totp, claims), err)]
-    pub fn template(
-        &self,
-        path: String,
-        params: Option<String>,
-        // message and code
-        error: Option<(String, u16)>,
-        // svg qr_code and username
-        totp: Option<(String, String)>,
-        claims: &Option<Bytes>,
-    ) -> Result<(String, Bytes), Box<dyn Error>> {
-        let result = self.query(path, params, error, totp, claims)?;
-        let rendered = self.render(&result.to_vec())?;
-
-        Ok((self.config.mime.clone(), rendered))
-    }
-
+    #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
         let compiled = self.engine.precompile_module(src)?;
         self.storage
@@ -763,9 +751,18 @@ impl Template {
         Ok(())
     }
 
-    #[instrument(skip(self, args), fields(name), err)]
-    fn render(&self, args: &Vec<u8>) -> Result<Bytes, Box<dyn Error>> {
-        tracing::Span::current().record("name", &self.config.name);
+    #[instrument(skip(self, path, params, error, totp, claims), err)]
+    pub fn render(
+        &self,
+        path: String,
+        params: Option<String>,
+        // message and code
+        error: Option<(String, u16)>,
+        // svg qr_code and username
+        totp: Option<(String, String)>,
+        claims: &Option<Bytes>,
+    ) -> Result<(String, Bytes), Box<dyn Error>> {
+        let args = self.query(path, params, error, totp, claims)?;
 
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
@@ -776,7 +773,7 @@ impl Template {
         let memory_ty = MemoryType::new(1, None);
         Memory::new(&mut store, memory_ty)?;
 
-        let args = args.clone();
+        let args = args.to_vec();
 
         linker.func_wrap(
             "env",
@@ -819,6 +816,10 @@ impl Template {
             .call(&mut store, ())?;
 
         let out = out.lock();
-        Ok(Bytes::copy_from_slice(&out.clone()[..]))
+
+        Ok((
+            self.config.mime.clone(),
+            Bytes::copy_from_slice(&out.clone()[..]),
+        ))
     }
 }

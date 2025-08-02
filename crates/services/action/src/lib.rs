@@ -245,10 +245,8 @@ impl Action {
         })
     }
 
-    #[instrument(skip(self, src), fields(name), err)]
+    #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
-        tracing::Span::current().record("name", &self.config.name);
-
         let compiled = self.engine.precompile_module(src)?;
         self.storage
             .put_artifact(self.idx, ArtifactKind::Action, &compiled)?;
@@ -259,10 +257,8 @@ impl Action {
         Ok(())
     }
 
-    #[instrument(skip(self, args, actions), fields(name), err)]
+    #[instrument(skip(self, args, actions), err)]
     pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
-        tracing::Span::current().record("name", &self.config.name);
-
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
@@ -449,7 +445,7 @@ impl Action {
                                     let span = tracing::info_span!("storage");
 
                                     return span.in_scope(|| {
-                                        if let Ok(val) = storage.get_content_many(def_idx) {
+                                        if let Ok(val) = storage.list_content(def_idx) {
                                             if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
                                             }
@@ -545,7 +541,9 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.insert(model_idx, builder.view()) {
+                                                match storage
+                                                    .insert_model(model_idx, builder.view())
+                                                {
                                                     Ok(val) => {
                                                         if let Some(res) =
                                                             write_wasm_mem(&mut caller, &val)
@@ -624,7 +622,7 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.update(
+                                                match storage.update_model(
                                                     model_idx,
                                                     uuid,
                                                     builder.view(),
@@ -686,7 +684,7 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.delete(model_idx, uuid) {
+                                                match storage.delete_model(model_idx, uuid) {
                                                     Ok(_) => {
                                                         return 1;
                                                     }
@@ -739,7 +737,7 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.get(
+                                                match storage.get_model(
                                                     model_idx,
                                                     field_idx,
                                                     &key_or_idx_value,
@@ -802,7 +800,7 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.query(
+                                                match storage.query_model(
                                                     model_idx,
                                                     queryable_field,
                                                     expression,
@@ -857,7 +855,7 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.search(
+                                                match storage.search_model(
                                                     model_idx,
                                                     searchable_field,
                                                     &value,

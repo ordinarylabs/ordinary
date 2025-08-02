@@ -196,7 +196,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
         user_buffer_vec.end_vector();
 
-        let uuid = storage.insert(0, user_buffer.view())?;
+        let uuid = storage.insert_model(0, user_buffer.view())?;
         user_uuids.push(uuid);
     }
 
@@ -238,7 +238,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
         chat_buffer_vec.end_vector();
 
-        let uuid = storage.insert(1, chat_buffer.view())?;
+        let uuid = storage.insert_model(1, chat_buffer.view())?;
         chat_uuids.push(uuid);
     }
 
@@ -265,7 +265,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
                 message_buffer_vec.end_vector();
 
-                let uuid = storage.insert(2, message_buffer.view())?;
+                let uuid = storage.insert_model(2, message_buffer.view())?;
 
                 user_message_uuids
                     .entry(user_uuid)
@@ -335,7 +335,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     ]);
 
     for user_uuid in &user_uuids {
-        let user_item = storage.get(0, 0, user_uuid, &user_ref_depth)?;
+        let user_item = storage.get_model(0, 0, user_uuid, &user_ref_depth)?;
         let user_item_root = flexbuffers::Reader::get_root(&user_item[..])?;
 
         for (i, user_field) in user_item_root.as_vector().iter().enumerate() {
@@ -421,7 +421,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     ]);
 
     for chat_uuid in &chat_uuids {
-        let chat_item = storage.get(1, 0, chat_uuid, &chats_ref_depth)?;
+        let chat_item = storage.get_model(1, 0, chat_uuid, &chats_ref_depth)?;
         let chat_item_root = flexbuffers::Reader::get_root(&chat_item[..])?;
 
         for (i, chat_field) in chat_item_root.as_vector().iter().enumerate() {
@@ -479,10 +479,10 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     // add a user to a chat
 
-    storage.delete(0, user_uuids[0])?;
+    storage.delete_model(0, user_uuids[0])?;
 
     // verify their messages were deleted across all chats
-    storage.delete(1, chat_uuids[0])?;
+    storage.delete_model(1, chat_uuids[0])?;
 
     // verify all the messages from chat were deleted
 
@@ -492,19 +492,19 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         .last()
         .unwrap();
 
-    storage.delete(2, *user_3_chat_4_message_uuid)?;
+    storage.delete_model(2, *user_3_chat_4_message_uuid)?;
 
     // verify that the chat 4 doesn't still have a reference
 
     for (i, user_uuid) in user_uuids.iter().enumerate() {
         if i != 0 {
-            storage.delete(0, *user_uuid)?;
+            storage.delete_model(0, *user_uuid)?;
         }
     }
 
     for (i, chat_uuid) in chat_uuids.iter().enumerate() {
         if i != 0 {
-            storage.delete(1, *chat_uuid)?;
+            storage.delete_model(1, *chat_uuid)?;
         }
     }
 

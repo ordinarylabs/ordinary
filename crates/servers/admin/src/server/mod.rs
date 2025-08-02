@@ -292,15 +292,15 @@ impl AdminServer {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "admin",
-                                            id = ?rid,
                                             env = *env_name_arc,
+                                            id = ?rid,
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "admin",
-                                            id = Uuid::new_v4().to_string(),
                                             env = *env_name_arc,
+                                            id = Uuid::new_v4().to_string(),
                                         )
                                     }
                                 }
@@ -375,12 +375,10 @@ impl AdminServer {
 
                     let (cnx, ip) = listener.accept().await?;
 
-                    let env_name = env_name.clone();
+                    let span = span.clone();
 
                     tokio::spawn(async move {
                         let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                            let span = tracing::error_span!("admin", env = &env_name);
-
                             span.in_scope(|| {
                                 tracing::error!(ip = ?ip, "tls handshake");
                             });
@@ -403,8 +401,6 @@ impl AdminServer {
                                 .await;
 
                         if let Err(err) = ret {
-                            let span = tracing::error_span!("admin", env = &env_name);
-
                             span.in_scope(|| {
                                 tracing::error!(ip = ?ip, "{err}");
                             });

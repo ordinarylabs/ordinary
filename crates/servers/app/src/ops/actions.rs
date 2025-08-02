@@ -16,7 +16,12 @@ use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    let span = tracing::info_span!("action", trigger = "Ordinary");
+    let span = tracing::info_span!(
+        "action",
+        trigger = "Ordinary",
+        idx = tracing::field::Empty,
+        name = tracing::field::Empty,
+    );
 
     span.in_scope(|| {
         if let Ok(root) = flexbuffers::Reader::get_root(&body[..]) {
@@ -25,6 +30,9 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
             let idx = payload.idx(0).as_u8();
 
             if let Some(action) = state.actions.get(idx as usize) {
+                span.record("idx", action.config.idx);
+                span.record("name", &action.config.name);
+
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
@@ -85,11 +93,19 @@ pub async fn form(
 ) -> Result<(CookieJar, Redirect), StatusCode> {
     // todo: check origin for valid template.actions routes
 
-    let span = tracing::info_span!("action", trigger = "Form");
+    let span = tracing::info_span!(
+        "action",
+        trigger = "Form",
+        idx = tracing::field::Empty,
+        name = tracing::field::Empty,
+    );
 
     span.in_scope(|| {
         if let Some(idx) = state.action_route_map.get(path.as_str()) {
             if let Some(action) = state.actions.get(*idx) {
+                span.record("idx", action.config.idx);
+                span.record("name", &action.config.name);
+
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
@@ -177,11 +193,19 @@ pub async fn rest(
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    let span = tracing::info_span!("action", trigger = "Rest");
+    let span = tracing::info_span!(
+        "action",
+        trigger = "Rest",
+        idx = tracing::field::Empty,
+        name = tracing::field::Empty,
+    );
 
     span.in_scope(|| {
         if let Some(idx) = state.action_route_map.get(path.as_str()) {
             if let Some(action) = state.actions.get(*idx) {
+                span.record("idx", action.config.idx);
+                span.record("name", &action.config.name);
+
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 

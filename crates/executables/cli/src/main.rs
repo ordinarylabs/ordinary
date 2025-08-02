@@ -239,8 +239,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(
             tracing_subscriber::fmt::layer()
                 .with_span_events(FmtSpan::CLOSE)
-                .with_target(false)
-                .compact(),
+                .with_target(false),
         )
     } else {
         None

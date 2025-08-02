@@ -149,7 +149,7 @@ pub async fn form(
                                         if let Some(template) = state.templates.get(idx as usize) {
                                             match std::str::from_utf8(&username_bytes) {
                                                 Ok(username) => {
-                                                    match template.template(
+                                                    match template.render(
                                                         "/totp".into(),
                                                         None,
                                                         None,

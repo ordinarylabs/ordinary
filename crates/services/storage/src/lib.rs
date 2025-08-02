@@ -750,63 +750,78 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self, field_value), err)]
+    #[instrument(skip(self, def_idx, field_idx, field_value), fields(idx, name), err)]
     pub fn get_content(
         &self,
         def_idx: u8,
         field_idx: u8,
         field_value: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
-        let mut key = vec![def_idx, field_idx];
-        key.extend_from_slice(field_value);
+        if let Some(content_def) = self.content_defs.get(def_idx as usize) {
+            tracing::Span::current().record("idx", content_def.idx);
+            tracing::Span::current().record("name", &content_def.name);
 
-        let txn = ReadTransaction::new(self.env.clone())?;
+            let mut key = vec![def_idx, field_idx];
+            key.extend_from_slice(field_value);
 
-        let access = txn.access();
-        let result = access.get(&self.content_db, &key)?;
+            let txn = ReadTransaction::new(self.env.clone())?;
 
-        Ok(Bytes::copy_from_slice(result))
+            let access = txn.access();
+            let result = access.get(&self.content_db, &key)?;
+
+            return Ok(Bytes::copy_from_slice(result));
+        }
+
+        Err(format!("no content definition for idx {}", def_idx).into())
     }
 
-    #[instrument(skip(self), err)]
-    pub fn get_content_many(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
-        let mut objects_builder =
-            flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-        let mut objects_vec = objects_builder.start_vector();
+    // todo: add a limit and a cursor
+    #[instrument(skip(self, def_idx), fields(idx, name), err)]
+    pub fn list_content(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
+        if let Some(content_def) = self.content_defs.get(def_idx as usize) {
+            tracing::Span::current().record("idx", content_def.idx);
+            tracing::Span::current().record("name", &content_def.name);
 
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
+            let mut objects_builder =
+                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut objects_vec = objects_builder.start_vector();
 
-        let mut object_cursor = txn.cursor(self.content_db.clone())?;
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
 
-        let (k, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[def_idx])?;
+            let mut object_cursor = txn.cursor(self.content_db.clone())?;
 
-        objects_vec.push(v);
+            let (k, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[def_idx])?;
 
-        let initial_field = k[1];
+            objects_vec.push(v);
 
-        loop {
-            if let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
-                if k[1] != initial_field {
-                    break;
-                }
+            let initial_field = k[1];
 
-                if k[0] == def_idx {
-                    objects_vec.push(v);
+            loop {
+                if let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
+                    if k[1] != initial_field {
+                        break;
+                    }
+
+                    if k[0] == def_idx {
+                        objects_vec.push(v);
+                    } else {
+                        break;
+                    }
                 } else {
                     break;
                 }
-            } else {
-                break;
             }
+
+            objects_vec.end_vector();
+
+            return Ok(Bytes::copy_from_slice(objects_builder.view()));
         }
 
-        objects_vec.end_vector();
-
-        Ok(Bytes::copy_from_slice(objects_builder.view()))
+        Err(format!("no content definition for idx {}", def_idx).into())
     }
 
-    #[instrument(skip(self, value), err)]
+    #[instrument(skip(self, value, def_idx, field_idx), fields(idx, name), err)]
     pub fn search_content(
         &self,
         def_idx: u8,
@@ -814,6 +829,9 @@ impl Storage {
         value: &Reader<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
+            tracing::Span::current().record("idx", &content_def.idx);
+            tracing::Span::current().record("name", &content_def.name);
+
             if let Some(first_indexed_field) =
                 content_def.fields.iter().find(|v| v.indexed == Some(true))
             {
@@ -876,18 +894,18 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, content), err)]
+    #[instrument(skip(self, content, idx, kind), err)]
     pub fn put_artifact(
         &self,
-        pos: u8,
+        idx: u8,
         kind: ArtifactKind,
         content: &[u8],
     ) -> Result<(), Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         let key = match kind {
-            ArtifactKind::Action => [0, pos],
-            ArtifactKind::Template => [1, pos],
+            ArtifactKind::Action => [0, idx],
+            ArtifactKind::Template => [1, idx],
         };
 
         {
@@ -901,10 +919,10 @@ impl Storage {
     }
 
     #[instrument(skip(self), err)]
-    pub fn get_artifact(&self, pos: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
+    pub fn get_artifact(&self, idx: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
         let key = match kind {
-            ArtifactKind::Action => [0, pos],
-            ArtifactKind::Template => [1, pos],
+            ArtifactKind::Action => [0, idx],
+            ArtifactKind::Template => [1, idx],
         };
 
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -916,10 +934,10 @@ impl Storage {
     }
 
     #[instrument(skip(self), err)]
-    pub fn del_artifact(&self, pos: u8, kind: ArtifactKind) -> Result<(), Box<dyn Error>> {
+    pub fn del_artifact(&self, idx: u8, kind: ArtifactKind) -> Result<(), Box<dyn Error>> {
         let key = match kind {
-            ArtifactKind::Action => [0, pos],
-            ArtifactKind::Template => [1, pos],
+            ArtifactKind::Action => [0, idx],
+            ArtifactKind::Template => [1, idx],
         };
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -935,14 +953,14 @@ impl Storage {
     }
 
     #[instrument(skip(self, asset), err)]
-    pub fn put_asset(&self, loc: &str, asset: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn put_asset(&self, path: &str, asset: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
             access.put(
                 &self.asset_db,
-                loc.as_bytes(),
+                path.as_bytes(),
                 &asset[..],
                 put::Flags::empty(),
             )?;
@@ -954,22 +972,22 @@ impl Storage {
     }
 
     #[instrument(skip(self), err)]
-    pub fn get_asset(&self, loc: &str) -> Result<Bytes, Box<dyn Error>> {
+    pub fn get_asset(&self, path: &str) -> Result<Bytes, Box<dyn Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
-        let result = access.get(&self.asset_db, loc.as_bytes())?;
+        let result = access.get(&self.asset_db, path.as_bytes())?;
 
         Ok(Bytes::copy_from_slice(result))
     }
 
     #[instrument(skip(self), err)]
-    pub fn del_asset(&self, loc: &str) -> Result<Bytes, Box<dyn Error>> {
+    pub fn del_asset(&self, path: &str) -> Result<Bytes, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
-            access.del_key(&self.asset_db, loc.as_bytes())?;
+            access.del_key(&self.asset_db, path.as_bytes())?;
         }
 
         txn.commit()?;
@@ -977,9 +995,12 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    #[instrument(skip(self, payload), err)]
-    pub fn insert(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn Error>> {
+    #[instrument(skip(self, payload, model_idx), fields(idx, name), err)]
+    pub fn insert_model(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
+            tracing::Span::current().record("idx", &model.idx);
+            tracing::Span::current().record("name", &model.name);
+
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
 
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -1347,14 +1368,17 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
-    #[instrument(skip(self, payload), fields(uuid = Uuid::from_bytes(uuid).to_string()), err)]
-    pub fn update(
+    #[instrument(skip(self, payload, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), name, idx), err)]
+    pub fn update_model(
         &self,
         model_idx: u8,
         uuid: [u8; 16],
         payload: &[u8],
     ) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
+            tracing::Span::current().record("idx", &model.idx);
+            tracing::Span::current().record("name", &model.name);
+
             let root_vec = flexbuffers::Reader::get_root(&payload[17..])?.as_vector();
 
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -1535,8 +1559,12 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self, index_val, ref_depth), err)]
-    pub fn get(
+    #[instrument(
+        skip(self, index_val, field_idx, model_idx, ref_depth),
+        fields(idx, name),
+        err
+    )]
+    pub fn get_model(
         &self,
         model_idx: u8,
         field_idx: u8,
@@ -1544,6 +1572,9 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
+            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("name", &model_config.name);
+
             let mut index_key = BytesMut::new();
 
             index_key.put_u8(model_idx);
@@ -1569,20 +1600,27 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, value, ref_depth), err)]
-    pub fn query(
+    #[instrument(
+        skip(self, value, field_idx, model_idx, expression, ref_depth),
+        fields(idx, name),
+        err
+    )]
+    pub fn query_model(
         &self,
         model_idx: u8,
-        queryable_field: u8,
+        field_idx: u8,
         expression: u8,
         value: &[u8],
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
+            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("name", &model_config.name);
+
             let mut query_key = BytesMut::new();
 
             query_key.put_u8(model_idx);
-            query_key.put_u8(queryable_field);
+            query_key.put_u8(field_idx);
             query_key.put(value);
 
             let txn = ReadTransaction::new(self.env.clone())?;
@@ -1639,8 +1677,12 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, value, ref_depth), err)]
-    pub fn search(
+    #[instrument(
+        skip(self, value, model_idx, field_idx, ref_depth),
+        fields(idx, name),
+        err
+    )]
+    pub fn search_model(
         &self,
         model_idx: u8,
         field_idx: u8,
@@ -1648,6 +1690,9 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
+            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("name", &model_config.name);
+
             if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
                 if let Some((schema, _index, reader)) = searchable {
                     if let Some(model_field) = model_config.fields.get(field_idx as usize) {
@@ -1700,9 +1745,16 @@ impl Storage {
     }
 
     /// !! inefficient and only useful for admin purposes
-    #[instrument(skip(self, cursor), err)]
-    pub fn list(&self, model_idx: u8, cursor: Option<&[u8]>) -> Result<Bytes, Box<dyn Error>> {
+    #[instrument(skip(self, model_idx, cursor), fields(idx, name), err)]
+    pub fn list_model(
+        &self,
+        model_idx: u8,
+        cursor: Option<&[u8]>,
+    ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
+            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("name", &model_config.name);
+
             let mut index_key = BytesMut::new();
 
             index_key.put_u8(model_idx);
@@ -1767,9 +1819,12 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
-    #[instrument(skip(self), fields(uuid = Uuid::from_bytes(uuid).to_string()), err)]
-    pub fn delete(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {
+    #[instrument(skip(self, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), name, idx), err)]
+    pub fn delete_model(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
+            tracing::Span::current().record("idx", &model.idx);
+            tracing::Span::current().record("name", &model.name);
+
             let mut index_key = BytesMut::new();
 
             index_key.put_u8(model_idx);

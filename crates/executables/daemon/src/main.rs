@@ -297,7 +297,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 Some(
                     tracing_subscriber::fmt::layer()
                         .with_target(false)
-                        .compact()
                         .with_span_events(if cli.with_timing {
                             FmtSpan::CLOSE
                         } else {
