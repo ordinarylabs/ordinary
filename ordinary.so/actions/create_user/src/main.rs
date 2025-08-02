@@ -1,10 +1,10 @@
-use ordinary::{insert_user, recv_in, send_out, set_token_claims, Claims, User};
+use ordinary::{Claims, User, insert_user_model, recv_in, send_out, set_token_claims};
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let username = recv_in()?;
 
-    let uuid = insert_user(User {
+    let uuid = insert_user_model(User {
         username: &username,
         comments: vec![],
         conversations: vec![],

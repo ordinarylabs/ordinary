@@ -1,5 +1,5 @@
 export function main(username) {
-    const uuid = Ordinary.insertUser({
+    const uuid = Ordinary.insertUserModel({
         username,
         comments: [],
         conversations: [],

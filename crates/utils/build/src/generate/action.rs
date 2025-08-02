@@ -1010,6 +1010,7 @@ declare namespace Ordinary {"#
 
     let mut auth_has_been_def = false;
     let mut integration_has_been_def = false;
+    let mut model_insert_has_been_def = false;
 
     for access in &action_config.access {
         match access {
@@ -1111,10 +1112,14 @@ declare namespace Ordinary {"#
                 for op in ops {
                     match op {
                         ActionAccessModelOps::Insert => {
-                            ffi_block = format!(
-                                "{}\nfn host_storage_insert(ptr: i32, len: i32) -> i64;",
-                                ffi_block
-                            );
+                            if !model_insert_has_been_def {
+                                ffi_block = format!(
+                                    "{}\nfn host_model_insert(ptr: i32, len: i32) -> i64;",
+                                    ffi_block
+                                );
+
+                                model_insert_has_been_def = true;
+                            }
 
                             if let Some(model_config) = model_map.get(name) {
                                 let mut block = String::new();
@@ -1149,7 +1154,7 @@ declare namespace Ordinary {"#
 
                                 block = format!(
                                     r#"{}
-pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
+pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1166,7 +1171,7 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
 
     std::mem::forget(req);
 
-    let uuid = unsafe {{ host_storage_insert(ptr as i32, len as i32) }};
+    let uuid = unsafe {{ host_model_insert(ptr as i32, len as i32) }};
 
     if uuid == 0 {{
         return Err("failed to insert".into());
@@ -1204,10 +1209,10 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                     ActionLang::JavaScript => {
                                         js_base = format!(
                                             r#"{}
-  insert{}(obj) {{
+  insert{}Model(obj) {{
     // todo: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
-    globalThis.__insert{}(JSON.stringify(obj));
-    return globalThis.__insert{}Result;
+    globalThis.__insert{}Model(JSON.stringify(obj));
+    return globalThis.__insert{}ModelResult;
   }},"#,
                                             js_base,
                                             model_config.name.to_pascal_case(),
@@ -1218,31 +1223,32 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                         js_body = format!(
                                             r#"{}
         global.set(
-            "__insert{}",
+            "__insert{}Model",
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {{
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                 let object: ordinary::{} =
                     serde_json::from_str(&val).expect("failed to deserialize object");
 
-                if let Ok(uuid) = ordinary::insert_{}(object) {{
+                if let Ok(uuid) = ordinary::insert_{}_model(object) {{
                     let global = ctx.globals();
-                    global.set("__insert{}Result", uuid.to_vec())?;
+                    global.set("__insert{}ModelResult", uuid.to_vec())?;
                 }}
 
                 Ok(())
             }})?
-            .with_name("__insertComment"),
+            .with_name("__insert{}Model"),
         )?;"#,
                                             js_body,
                                             model_config.name.to_pascal_case(),
                                             model_config.name.to_pascal_case(),
                                             model_config.name,
-                                            model_config.name.to_pascal_case()
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
                                         );
 
                                         js_types = format!(
                                             "{}
-    function insert{}({}: {}): number[];",
+    function insert{}Model({}: {}): number[];",
                                             js_types,
                                             model_config.name.to_pascal_case(),
                                             model_config.name,
@@ -1263,7 +1269,7 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
             ActionAccessPermission::Content { name } => {
                 if defined_content.len() < 1 {
                     ffi_block = format!(
-                        "{}\nfn host_content_get_object(ptr: i32, len: i32) -> i64;\nfn host_content_get_objects(ptr: i32, len: i32) -> i64;\nfn host_content_search_objects(ptr: i32, len: i32) -> i64;",
+                        "{}\nfn host_content_get(ptr: i32, len: i32) -> i64;\nfn host_content_list(ptr: i32, len: i32) -> i64;\nfn host_content_search(ptr: i32, len: i32) -> i64;",
                         ffi_block
                     );
                 }
@@ -1298,7 +1304,7 @@ pub fn insert_{}({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
 
                     block = format!(
                         r#"{}
-pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1312,7 +1318,7 @@ pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
 
     std::mem::forget(req);
 
-    let objects = unsafe {{ host_content_get_objects(ptr as i32, len as i32) }};
+    let objects = unsafe {{ host_content_list(ptr as i32, len as i32) }};
 
     if objects == 0 {{
         return Err("failed to get objects".into());
@@ -1337,7 +1343,7 @@ pub fn get_{}_objects() -> Result<Vec<{}>, Box<dyn Error>> {{
 }}
 
 // todo: input should be a struct/enum and cleaner
-pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
+pub fn get_{}_content(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1354,7 +1360,7 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
 
     std::mem::forget(req);
 
-    let object = unsafe {{ host_content_get_object(ptr as i32, len as i32) }};
+    let object = unsafe {{ host_content_get(ptr as i32, len as i32) }};
 
     if object == 0 {{
         return Err("failed to get object".into());
@@ -1371,7 +1377,7 @@ pub fn get_{}_object(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
     Ok({})
 }}
 
-pub fn search_{}_objects(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1388,7 +1394,7 @@ pub fn search_{}_objects(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
 
     std::mem::forget(req);
 
-    let objects = unsafe {{ host_content_search_objects(ptr as i32, len as i32) }};
+    let objects = unsafe {{ host_content_search(ptr as i32, len as i32) }};
 
     if objects == 0 {{
         return Err("failed to get object".into());
@@ -1455,9 +1461,9 @@ pub fn search_{}_objects(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
                         ActionLang::JavaScript => {
                             js_base = format!(
                                 r#"{}
-  get{}Object(field, value) {{
-    globalThis.__get{}Object(field, value);
-    return globalThis.__get{}ObjectResult;
+  get{}Content(field, value) {{
+    globalThis.__get{}Content(field, value);
+    return globalThis.__get{}ContentResult;
   }},"#,
                                 js_base,
                                 content_def.name.to_pascal_case(),
@@ -1468,22 +1474,22 @@ pub fn search_{}_objects(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
                             js_body = format!(
                                 r#"{}
         global.set(
-            "__get{}Object",
+            "__get{}Content",
             Function::new(
                 ctx.clone(),
                 |ctx: Ctx, field: u8, val: Vec<u8>| -> Result<()> {{
-                    if let Ok(obj) = ordinary::get_{}_object(field, &val) {{
+                    if let Ok(obj) = ordinary::get_{}_content(field, &val) {{
                         let global = ctx.globals();
 
                         if let Ok(obj) = rquickjs_serde::to_value(ctx.clone(), obj) {{
-                            global.set("__get{}ObjectResult", obj)?;
+                            global.set("__get{}ContentResult", obj)?;
                         }}
                     }}
 
                     Ok(())
                 }},
             )?
-            .with_name("__get{}Object"),
+            .with_name("__get{}Content"),
         )?;"#,
                                 js_body,
                                 content_def.name.to_pascal_case(),
@@ -1494,7 +1500,7 @@ pub fn search_{}_objects(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
 
                             js_types = format!(
                                 "{}
-function get{}Object(fieldIdx: number, value: number[]): {};",
+function get{}Content(fieldIdx: number, value: number[]): {};",
                                 js_types,
                                 content_def.name.to_pascal_case(),
                                 content_def.name.to_pascal_case()

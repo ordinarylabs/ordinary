@@ -17,5 +17,5 @@ interface User {
   pronouns: string,
 }
 
-    function insertUser(user: User): number[]; 
+    function insertUserModel(user: User): number[]; 
 }

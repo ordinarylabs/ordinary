@@ -38,7 +38,7 @@ pub enum Commands {
         project: String,
 
         #[arg(short, long, default_value_t = false)]
-        ignore_cache: bool,
+        no_cache: bool,
     },
     /// run a standalone app
     Preview {
@@ -261,10 +261,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match &cli.command {
         // commands for creating and running projects locally
         Commands::New { name, domain } => itsalive::project(name, domain)?,
-        Commands::Build {
-            project,
-            ignore_cache,
-        } => hammertime::build(project, *ignore_cache)?,
+        Commands::Build { project, no_cache } => hammertime::build(project, *no_cache)?,
         Commands::Preview { project, insecure } => {
             if !*insecure {
                 match rustls::crypto::aws_lc_rs::default_provider().install_default() {

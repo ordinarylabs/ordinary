@@ -97,13 +97,13 @@ pub struct Action {
 
     can_auth_set_token_fields: bool,
 
-    can_storage_insert: bool,
-    can_storage_update: bool,
-    can_storage_delete: bool,
+    can_model_insert: bool,
+    can_model_update: bool,
+    can_model_delete: bool,
 
-    can_storage_get: bool,
-    can_storage_query: bool,
-    can_storage_search: bool,
+    can_model_get: bool,
+    can_model_query: bool,
+    can_model_search: bool,
 }
 
 impl Action {
@@ -139,13 +139,13 @@ impl Action {
 
         let mut can_auth_set_token_fields = false;
 
-        let mut can_storage_insert = false;
-        let mut can_storage_update = false;
-        let mut can_storage_delete = false;
+        let mut can_model_insert = false;
+        let mut can_model_update = false;
+        let mut can_model_delete = false;
 
-        let mut can_storage_get = false;
-        let mut can_storage_query = false;
-        let mut can_storage_search = false;
+        let mut can_model_get = false;
+        let mut can_model_query = false;
+        let mut can_model_search = false;
 
         for access in &config.access {
             match access {
@@ -173,13 +173,13 @@ impl Action {
                         if model_config.name == *name {
                             for op in ops {
                                 match op {
-                                    ActionAccessModelOps::Insert => can_storage_insert = true,
-                                    ActionAccessModelOps::Update => can_storage_update = true,
-                                    ActionAccessModelOps::Delete => can_storage_delete = true,
+                                    ActionAccessModelOps::Insert => can_model_insert = true,
+                                    ActionAccessModelOps::Update => can_model_update = true,
+                                    ActionAccessModelOps::Delete => can_model_delete = true,
 
-                                    ActionAccessModelOps::Get => can_storage_get = true,
-                                    ActionAccessModelOps::Query => can_storage_query = true,
-                                    ActionAccessModelOps::Search => can_storage_search = true,
+                                    ActionAccessModelOps::Get => can_model_get = true,
+                                    ActionAccessModelOps::Query => can_model_query = true,
+                                    ActionAccessModelOps::Search => can_model_search = true,
                                 }
                             }
 
@@ -235,13 +235,13 @@ impl Action {
 
             can_auth_set_token_fields,
 
-            can_storage_insert,
-            can_storage_update,
-            can_storage_delete,
+            can_model_insert,
+            can_model_update,
+            can_model_delete,
 
-            can_storage_get,
-            can_storage_query,
-            can_storage_search,
+            can_model_get,
+            can_model_query,
+            can_model_search,
         })
     }
 
@@ -385,7 +385,7 @@ impl Action {
 
             linker.func_wrap(
                 "env",
-                "host_content_get_object",
+                "host_content_get",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -434,7 +434,7 @@ impl Action {
 
             linker.func_wrap(
                 "env",
-                "host_content_get_objects",
+                "host_content_list",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -467,7 +467,7 @@ impl Action {
 
             linker.func_wrap(
                 "env",
-                "host_content_search_objects",
+                "host_content_search",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -504,13 +504,13 @@ impl Action {
             )?;
         }
 
-        if self.can_storage_insert {
+        if self.can_model_insert {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
-                "host_storage_insert",
+                "host_model_insert",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -569,13 +569,13 @@ impl Action {
             )?;
         }
 
-        if self.can_storage_update {
+        if self.can_model_update {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
-                "host_storage_update",
+                "host_model_update",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -647,13 +647,13 @@ impl Action {
             )?;
         }
 
-        if self.can_storage_delete {
+        if self.can_model_delete {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
-                "host_storage_delete",
+                "host_model_delete",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -707,13 +707,13 @@ impl Action {
             )?;
         }
 
-        if self.can_storage_get {
+        if self.can_model_get {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
-                "host_storage_get",
+                "host_model_get",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -767,13 +767,13 @@ impl Action {
             )?;
         }
 
-        if self.can_storage_query {
+        if self.can_model_query {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
-                "host_storage_query",
+                "host_model_query",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -831,13 +831,13 @@ impl Action {
             )?;
         }
 
-        if self.can_storage_search {
+        if self.can_model_search {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
 
             linker.func_wrap(
                 "env",
-                "host_storage_search",
+                "host_model_search",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {

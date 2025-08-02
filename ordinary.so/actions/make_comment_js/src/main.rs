@@ -13,14 +13,14 @@ globalThis.Ordinary = {
     globalThis.__placeholderPost(JSON.stringify(send));
     return globalThis.__placeholderPostResult;
   },
-  insertComment(obj) {
+  insertCommentModel(obj) {
     // todo: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
-    globalThis.__insertComment(JSON.stringify(obj));
-    return globalThis.__insertCommentResult;
+    globalThis.__insertCommentModel(JSON.stringify(obj));
+    return globalThis.__insertCommentModelResult;
   },
-  getPostObject(field, value) {
-    globalThis.__getPostObject(field, value);
-    return globalThis.__getPostObjectResult;
+  getPostContent(field, value) {
+    globalThis.__getPostContent(field, value);
+    return globalThis.__getPostContentResult;
   },
 };"#,
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/index.js")),
@@ -76,38 +76,38 @@ fn main() -> Result<()> {
             .with_name("__placeholderPost"),
         )?;
         global.set(
-            "__insertComment",
+            "__insertCommentModel",
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                 let object: ordinary::Comment =
                     serde_json::from_str(&val).expect("failed to deserialize object");
 
-                if let Ok(uuid) = ordinary::insert_comment(object) {
+                if let Ok(uuid) = ordinary::insert_comment_model(object) {
                     let global = ctx.globals();
-                    global.set("__insertCommentResult", uuid.to_vec())?;
+                    global.set("__insertCommentModelResult", uuid.to_vec())?;
                 }
 
                 Ok(())
             })?
-            .with_name("__insertComment"),
+            .with_name("__insertCommentModel"),
         )?;
         global.set(
-            "__getPostObject",
+            "__getPostContent",
             Function::new(
                 ctx.clone(),
                 |ctx: Ctx, field: u8, val: Vec<u8>| -> Result<()> {
-                    if let Ok(obj) = ordinary::get_post_object(field, &val) {
+                    if let Ok(obj) = ordinary::get_post_content(field, &val) {
                         let global = ctx.globals();
 
                         if let Ok(obj) = rquickjs_serde::to_value(ctx.clone(), obj) {
-                            global.set("__getPostObjectResult", obj)?;
+                            global.set("__getPostContentResult", obj)?;
                         }
                     }
 
                     Ok(())
                 },
             )?
-            .with_name("__getPostObject"),
+            .with_name("__getPostContent"),
         )?;
         if let Ok(ret) = ctx.eval::<Value<'_>, _>(JS) {
             if let Ok(out) = rquickjs_serde::from_value::<[u8; 16]>(ret) {

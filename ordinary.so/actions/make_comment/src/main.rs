@@ -1,6 +1,6 @@
 use ordinary::{
-    get_post_object, insert_comment, placeholder_post, recv_in, send_out, Claims, Comment, Params,
-    SendPost,
+    Claims, Comment, Params, SendPost, get_post_content, insert_comment_model, placeholder_post,
+    recv_in, send_out,
 };
 use std::error::Error;
 
@@ -13,11 +13,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         userId: 2,
     })?;
 
-    ordinary::trace(1, &format!("inside: {:?}", res));
-
-    if let Ok(post) = get_post_object(8, &post_uuid) {
+    if let Ok(post) = get_post_content(8, &post_uuid) {
         if post.uuid == post_uuid {
-            let comment_uuid = insert_comment(Comment {
+            let comment_uuid = insert_comment_model(Comment {
                 reference: post_uuid,
                 body: &body,
                 author: user,

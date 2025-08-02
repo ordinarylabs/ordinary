@@ -34,7 +34,7 @@ interface Comment {
   author: number[],
 }
 
-    function insertComment(comment: Comment): number[];
+    function insertCommentModel(comment: Comment): number[];
 
 
 interface PostImage {
@@ -56,5 +56,5 @@ interface Post {
  uuid: number[],
 }
 
-function getPostObject(fieldIdx: number, value: number[]): Post; 
+function getPostContent(fieldIdx: number, value: number[]): Post; 
 }
