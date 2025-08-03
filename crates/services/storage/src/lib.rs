@@ -768,7 +768,7 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self, def_idx, field_idx, field_value), fields(idx, name), err)]
+    #[instrument(skip(self, def_idx, field_idx, field_value), fields(definition, name), err)]
     pub fn get_content(
         &self,
         def_idx: u8,
@@ -776,7 +776,7 @@ impl Storage {
         field_value: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            tracing::Span::current().record("idx", content_def.idx);
+            tracing::Span::current().record("definition", content_def.idx);
             tracing::Span::current().record("name", &content_def.name);
 
             if let Some(field) = content_def.fields.get(field_idx as usize) {
@@ -812,10 +812,10 @@ impl Storage {
     }
 
     // todo: add a limit and a cursor
-    #[instrument(skip(self, def_idx), fields(idx, name), err)]
+    #[instrument(skip(self, def_idx), fields(definition, name), err)]
     pub fn list_content(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            tracing::Span::current().record("idx", content_def.idx);
+            tracing::Span::current().record("definition", content_def.idx);
             tracing::Span::current().record("name", &content_def.name);
 
             let mut count = 0;
@@ -862,7 +862,7 @@ impl Storage {
         Err(format!("no content definition for idx {}", def_idx).into())
     }
 
-    #[instrument(skip(self, value, def_idx, field_idx), fields(idx, name), err)]
+    #[instrument(skip(self, value, def_idx, field_idx), fields(definition, name), err)]
     pub fn search_content(
         &self,
         def_idx: u8,
@@ -870,7 +870,7 @@ impl Storage {
         value: &Reader<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            tracing::Span::current().record("idx", &content_def.idx);
+            tracing::Span::current().record("definition", &content_def.idx);
             tracing::Span::current().record("name", &content_def.name);
 
             if let Some(first_indexed_field) =
@@ -1048,10 +1048,10 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    #[instrument(skip(self, payload, model_idx), fields(idx, name), err)]
+    #[instrument(skip(self, payload, model_idx), fields(model, name), err)]
     pub fn insert_model(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("idx", &model.idx);
+            tracing::Span::current().record("model", &model.idx);
             tracing::Span::current().record("name", &model.name);
 
             let mut size: isize = 0;
@@ -1468,7 +1468,7 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
-    #[instrument(skip(self, payload, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), name, idx), err)]
+    #[instrument(skip(self, payload, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), name, model), err)]
     pub fn update_model(
         &self,
         model_idx: u8,
@@ -1476,7 +1476,7 @@ impl Storage {
         payload: &[u8],
     ) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("idx", &model.idx);
+            tracing::Span::current().record("model", &model.idx);
             tracing::Span::current().record("name", &model.name);
 
             let root_vec = flexbuffers::Reader::get_root(&payload[17..])?.as_vector();
@@ -1661,7 +1661,7 @@ impl Storage {
 
     #[instrument(
         skip(self, index_val, field_idx, model_idx, ref_depth),
-        fields(idx, name),
+        fields(model, name),
         err
     )]
     pub fn get_model(
@@ -1672,7 +1672,7 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("model", &model_config.idx);
             tracing::Span::current().record("name", &model_config.name);
 
             let Some(idx) = (field_idx as usize).checked_sub(1) else {
@@ -1724,7 +1724,7 @@ impl Storage {
 
     #[instrument(
         skip(self, value, field_idx, model_idx, expression, ref_depth),
-        fields(idx, name),
+        fields(model, name),
         err
     )]
     pub fn query_model(
@@ -1736,7 +1736,7 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("model", &model_config.idx);
             tracing::Span::current().record("name", &model_config.name);
 
             let Some(idx) = (field_idx as usize).checked_sub(1) else {
@@ -1837,7 +1837,7 @@ impl Storage {
 
     #[instrument(
         skip(self, value, model_idx, field_idx, ref_depth),
-        fields(idx, name),
+        fields(model, name),
         err
     )]
     pub fn search_model(
@@ -1848,7 +1848,7 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("model", &model_config.idx);
             tracing::Span::current().record("name", &model_config.name);
 
             if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
@@ -1910,14 +1910,14 @@ impl Storage {
     }
 
     /// !! inefficient and only useful for admin purposes
-    #[instrument(skip(self, model_idx, cursor), fields(idx, name), err)]
+    #[instrument(skip(self, model_idx, cursor), fields(model, name), err)]
     pub fn list_model(
         &self,
         model_idx: u8,
         cursor: Option<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("idx", &model_config.idx);
+            tracing::Span::current().record("model", &model_config.idx);
             tracing::Span::current().record("name", &model_config.name);
 
             let mut index_key = BytesMut::new();
@@ -1989,10 +1989,10 @@ impl Storage {
     }
 
     // todo: add a 'criteria' param to validate additional detail about object prior to mutation
-    #[instrument(skip(self, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), name, idx), err)]
+    #[instrument(skip(self, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), name, model), err)]
     pub fn delete_model(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("idx", &model.idx);
+            tracing::Span::current().record("model", &model.idx);
             tracing::Span::current().record("name", &model.name);
 
             let mut index_key = BytesMut::new();
