@@ -784,14 +784,14 @@ struct {}<'a> {{"#,
                     format!("root.as_vector().idx({}).as_vector()", special_param_idx);
 
                 base_struct_def = format!("{}\nqr_code: &'a str,", base_struct_def);
-                base_struct_def = format!("{}\nusername: &'a str,", base_struct_def);
+                base_struct_def = format!("{}\naccount: &'a str,", base_struct_def);
 
                 ref_instantiations = format!(
                     "{}\nqr_code: {}.idx(0).as_str(),",
                     ref_instantiations, base_access
                 );
                 ref_instantiations = format!(
-                    "{}\nusername: {}.idx(1).as_str(),",
+                    "{}\naccount: {}.idx(1).as_str(),",
                     ref_instantiations, base_access
                 );
 

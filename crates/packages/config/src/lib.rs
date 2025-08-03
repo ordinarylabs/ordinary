@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Check {
     // todo: what to validate the token against
-    // ?? i.e "token.fields.username is included in list of post.author.followers.usernames"
+    // ?? i.e "token.fields.account is included in list of post.author.followers.accounts"
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -35,14 +35,14 @@ pub struct AccessTokenConfig {
     pub rotation: u32,
     /// Token claims structuring.
     ///
-    /// Note: `idx` starts at 1 to create space for system claims (id, domain, and username).
+    /// Note: `idx` starts at 1 to create space for system claims (id, domain, and account).
     pub claims: Vec<Field>,
 }
 
 /// Configuration for client password hashing.
 ///
 /// When javascript or WASM modes are enabled, passwords are
-/// hashed with the application name, and username, before transit
+/// hashed with the application name, and account, before transit
 /// (or in the case of WASM prior to the Opaque client operations
 /// if Opaque is selected for the PasswordProtocol).
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -170,7 +170,7 @@ pub enum TemplateRefFieldBind {
     /// Bind this property to a token field.
     Token {
         /// Name of the field that this property should bind to.
-        /// (i.e "username" if you'd like to have an "/account" route
+        /// (i.e "account" if you'd like to have an "/account" route
         /// that interprets the request based on the logged in user's
         /// token claims/fields).
         field: String,

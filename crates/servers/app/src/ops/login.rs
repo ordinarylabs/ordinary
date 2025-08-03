@@ -83,7 +83,7 @@ pub async fn finish(
 
 #[derive(Deserialize, Debug)]
 pub struct LoginForm {
-    username: String,
+    account: String,
     password: String,
     mfa_code: String,
 }
@@ -98,9 +98,9 @@ pub async fn form(
     let span = tracing::info_span!("auth", flavor = "noscript");
 
     span.in_scope(|| {
-        let username = login_form.username.as_bytes();
+        let account = login_form.account.as_bytes();
 
-        if username.len() > 255 {
+        if account.len() > 255 {
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
 
@@ -110,7 +110,7 @@ pub async fn form(
         let app_name = state.config.domain.as_bytes();
 
         let mut input = app_name.to_vec();
-        input.extend_from_slice(username);
+        input.extend_from_slice(account);
         input.extend_from_slice(password);
 
         // todo: make hash algo configurable
@@ -120,10 +120,10 @@ pub async fn form(
 
         let password = &hasher.finalize()[..];
 
-        match AuthClient::login_start_req(username, password) {
+        match AuthClient::login_start_req(account, password) {
             Ok((client_state, req)) => match state.auth.login_start(req) {
                 Ok(server_message) => match AuthClient::login_finish_req(
-                    username,
+                    account,
                     password,
                     mfa_code,
                     &client_state,
@@ -166,22 +166,22 @@ pub async fn hash_only(
     let span = tracing::info_span!("auth", flavor = "js");
 
     span.in_scope(|| {
-        if let Some(username_len) = body.get(0) {
-            let username_len = *username_len as usize;
+        if let Some(account_len) = body.get(0) {
+            let account_len = *account_len as usize;
 
-            if body.len() < username_len + 1 + 6 + 32 {
+            if body.len() < account_len + 1 + 6 + 32 {
                 return (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new());
             }
 
-            let username = &body[1..username_len + 1];
-            let mfa_code = &body[username_len + 1..username_len + 1 + 6];
-            let password = &body[username_len + 6 + 1..];
+            let account = &body[1..account_len + 1];
+            let mfa_code = &body[account_len + 1..account_len + 1 + 6];
+            let password = &body[account_len + 6 + 1..];
 
             if let Ok(mfa_code) = std::str::from_utf8(mfa_code) {
-                match AuthClient::login_start_req(username, password) {
+                match AuthClient::login_start_req(account, password) {
                     Ok((client_state, req)) => match state.auth.login_start(req) {
                         Ok(server_message) => match AuthClient::login_finish_req(
-                            username,
+                            account,
                             password,
                             mfa_code.into(),
                             &client_state,

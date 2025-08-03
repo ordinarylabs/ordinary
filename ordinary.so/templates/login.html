@@ -30,7 +30,7 @@
             loginForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
 
-                const username = loginForm.elements['login-username'].value;
+                const account = loginForm.elements['login-account'].value;
                 const password = loginForm.elements['login-password'].value;
                 const mfa_code = loginForm.elements['login-mfa-code'].value;
 
@@ -39,7 +39,7 @@
                     await init();
 
                     try {
-                        await login(username, password, mfa_code, '{{ globals.site_name }}', false);
+                        await login(account, password, mfa_code, '{{ globals.site_name }}', false);
                         location.replace('/');
                     } catch (err) {
                         console.error(err);
@@ -48,7 +48,7 @@
                     const { login } = await import('/assets/js/client.js');
 
                     try {
-                        await login(username, password, mfa_code, '{{ globals.site_name }}', true);
+                        await login(account, password, mfa_code, '{{ globals.site_name }}', true);
                         location.replace('/');
                     } catch (err) {
                         console.error(err);
@@ -88,8 +88,8 @@
         <form action="/login" method="post" id="login-form">
             <h2>Log in</h2>
 
-            <label for="login-username">Username</label>
-            <input id="login-username" name="username" type="text">
+            <label for="login-account">Username</label>
+            <input id="login-account" name="account" type="text">
             <label for="login-password">Password</label>
             <input id="login-password" name="password" type="password">
             <label for="login-mfa-code" name="mfa_code">MFA Code</label>

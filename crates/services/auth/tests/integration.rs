@@ -25,24 +25,24 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     )?);
 
     // registration start
-    let (state, req) = AuthClient::registration_start_req(b"username", b"password")?;
+    let (state, req) = AuthClient::registration_start_req(b"account", b"password")?;
     let res = auth.registration_start(req)?;
 
     // registration finish
     let (private_key, req) =
-        AuthClient::registration_finish_req(b"username", b"password", &state, &res)?;
+        AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
     let (res, _) = auth.registration_finish(req)?;
 
     let mfa_code =
-        AuthClient::decrypt_totp_mfa_code(res, private_key, "test".into(), "username".into())?;
+        AuthClient::decrypt_totp_mfa_code(res, private_key, "test".into(), "account".into())?;
 
     // login start
-    let (state, req) = AuthClient::login_start_req(b"username", b"password")?;
+    let (state, req) = AuthClient::login_start_req(b"account", b"password")?;
     let res = auth.login_start(req)?;
 
     // login finish
     let (req, session_key) =
-        AuthClient::login_finish_req(b"username", b"password", mfa_code, &state, &res)?;
+        AuthClient::login_finish_req(b"account", b"password", mfa_code, &state, &res)?;
     let res = auth.login_finish(req)?;
 
     let refresh_token = AuthClient::decrypt_token(res, &session_key)?;

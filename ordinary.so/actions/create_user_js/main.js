@@ -1,15 +1,15 @@
-export function main(username) {
+export function main(account) {
     const uuid = Ordinary.insertUserModel({
-        username,
+        username: account,
         comments: [],
         conversations: [],
         messages: [],
-        display_name: username,
+        display_name: account,
         pronouns: "",
     });
 
     Ordinary.setTokenClaims(
-        username,
+        account,
         { user: uuid, role: 1 },
     );
 }

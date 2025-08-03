@@ -10,13 +10,13 @@ use rand::rngs::OsRng;
 /// message
 pub fn server_start(
     setup: &ServerSetup<DefaultCipherSuite>,
-    username: &[u8],
+    account: &[u8],
     client_start: &[u8],
 ) -> Result<Bytes, Box<dyn std::error::Error>> {
     match ServerRegistration::<DefaultCipherSuite>::start(
         setup,
         RegistrationRequest::deserialize(client_start).unwrap(),
-        username,
+        account,
     ) {
         Ok(start_result) => Ok(Bytes::copy_from_slice(
             &start_result.message.serialize()[..],

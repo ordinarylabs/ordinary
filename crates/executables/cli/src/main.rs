@@ -63,7 +63,7 @@ pub enum Commands {
     Login {
         domain: String,
 
-        username: String,
+        account: String,
         password: String,
         mfa_code: String,
 
@@ -213,12 +213,12 @@ pub enum UserSubcommands {
     /// create a user
     Create {
         app: String,
-        username: String,
+        account: String,
         password: String,
         permissions: Vec<Permission>,
     },
     /// delete a user
-    Delete { app: String, username: String },
+    Delete { app: String, account: String },
 }
 
 #[tokio::main]
@@ -279,14 +279,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // commands for interacting with deployment server
         Commands::Login {
             domain,
-            username,
+            account,
             password,
             mfa_code,
             danger_accept_invalid_certs,
         } => {
             AdminClient::login(
                 domain,
-                username,
+                account,
                 password,
                 mfa_code,
                 *danger_accept_invalid_certs,
@@ -299,14 +299,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             UserSubcommands::List => {}
             UserSubcommands::Create {
                 app: _,
-                username: _,
+                account: _,
                 password: _,
                 permissions: _,
             } => {}
-            UserSubcommands::Delete {
-                app: _,
-                username: _,
-            } => {}
+            UserSubcommands::Delete { app: _, account: _ } => {}
         },
 
         Commands::Deploy {

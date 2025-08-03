@@ -341,7 +341,7 @@ impl Action {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
-                                let username = root.as_vector().idx(0).as_str().as_bytes();
+                                let account = root.as_vector().idx(0).as_str().as_bytes();
                                 let src_claims = root.as_vector().idx(1).as_vector();
 
                                 let mut builder = flexbuffers::Builder::new(
@@ -363,7 +363,7 @@ impl Action {
                                 let span = tracing::info_span!("auth");
 
                                 return span.in_scope(|| {
-                                    match auth.set_claims(username, builder.view()) {
+                                    match auth.set_claims(account, builder.view()) {
                                         Ok(_) => 1,
                                         Err(err) => {
                                             tracing::error!("{err}");

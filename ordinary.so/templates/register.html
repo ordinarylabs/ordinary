@@ -34,7 +34,7 @@
             registerForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
 
-                const username = registerForm.elements['register-username'].value;
+                const account = registerForm.elements['register-account'].value;
                 const password = registerForm.elements['register-password'].value;
 
                 if (flavor == 'wasm') {
@@ -42,7 +42,7 @@
                     await init();
 
                     try {
-                        qrCodeElement.innerHTML = await register(username, password, '{{ globals.site_name }}');
+                        qrCodeElement.innerHTML = await register(account, password, '{{ globals.site_name }}');
 
                         registerForm.classList.add('hidden');
                         mfaConfirm.classList.remove('hidden');
@@ -53,7 +53,7 @@
                     const { register } = await import('/assets/js/client.js');
 
                     try {
-                        qrCodeElement.innerHTML = await register(username, password, '{{ globals.site_name }}');
+                        qrCodeElement.innerHTML = await register(account, password, '{{ globals.site_name }}');
 
                         registerForm.classList.add('hidden');
                         mfaConfirm.classList.remove('hidden');
@@ -66,7 +66,7 @@
             mfaConfirmForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
 
-                const username = registerForm.elements['register-username'].value;
+                const account = registerForm.elements['register-account'].value;
                 const password = registerForm.elements['register-password'].value;
                 const mfa_code = mfaConfirmForm.elements['register-mfa-code'].value;
 
@@ -75,7 +75,7 @@
                     await init();
 
                     try {
-                        await login(username, password, mfa_code, '{{ globals.site_name }}', false);
+                        await login(account, password, mfa_code, '{{ globals.site_name }}', false);
                         location.replace('/');
                     } catch (err) {
                         console.error(err);
@@ -84,7 +84,7 @@
                     const { login } = await import('/assets/js/client.js');
 
                     try {
-                        await login(username, password, mfa_code, '{{ globals.site_name }}', true);
+                        await login(account, password, mfa_code, '{{ globals.site_name }}', true);
                         location.replace('/');
                     } catch (err) {
                         console.error(err);
@@ -125,8 +125,8 @@
         <form action="/register" method="post" id="register-form">
             <h2>Register</h2>
 
-            <label for="register-username">Username</label>
-            <input id="register-username" name="username" type="text">
+            <label for="register-account">Username</label>
+            <input id="register-account" name="account" type="text">
             <label for="register-password">Password</label>
             <input id="register-password" name="password" type="password">
 

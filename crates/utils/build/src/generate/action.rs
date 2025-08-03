@@ -1070,11 +1070,11 @@ declare namespace Ordinary {"#
 
                                     let block = format!(
                                         r#"
-    pub fn set_claims(username: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
+    pub fn set_claims(account: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut req = builder.start_vector();
     
-        req.push(username);
+        req.push(account);
     
         {}
     
@@ -1108,9 +1108,9 @@ declare namespace Ordinary {"#
                                         ActionLang::JavaScript => {
                                             js_base = format!(
                                                 r#"{}
-                  setTokenClaims(username, claims) {{
+                  setTokenClaims(account, claims) {{
                     // todo start: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
-                    globalThis.__setTokenClaims(username, JSON.stringify(claims));
+                    globalThis.__setTokenClaims(account, JSON.stringify(claims));
                   }},"#,
                                                 js_base,
                                             );
@@ -1121,12 +1121,12 @@ declare namespace Ordinary {"#
                             "__setTokenClaims",
                             Function::new(
                                 ctx.clone(),
-                                |_ctx: Ctx, username: String, claims: String| -> Result<()> {{
+                                |_ctx: Ctx, account: String, claims: String| -> Result<()> {{
                                     // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                                     let claims: ordinary::Claims =
                                         serde_json::from_str(&claims).expect("failed to deserialize claims");
                 
-                                    ordinary::set_claims(&username, claims).expect("claims not set");
+                                    ordinary::set_claims(&account, claims).expect("claims not set");
                 
                                     Ok(())
                                 }},
@@ -1138,7 +1138,7 @@ declare namespace Ordinary {"#
 
                                             js_types = format!(
                                                 "{}
-        function setTokenClaims(username: string, claims: Claims): void;",
+        function setTokenClaims(account: string, claims: Claims): void;",
                                                 js_types,
                                             );
                                         }

@@ -6,7 +6,7 @@ interface Claims {
   role: number,
 }
 
-        function setTokenClaims(username: string, claims: Claims): void;
+        function setTokenClaims(account: string, claims: Claims): void;
 
 interface WriteUser {
   username: string,

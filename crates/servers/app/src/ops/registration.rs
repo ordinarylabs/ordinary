@@ -27,12 +27,12 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
     let span = tracing::info_span!("auth", flavor = "wasm");
 
     span.in_scope(|| match state.auth.registration_finish(body) {
-        Ok((v, username_bytes)) => {
-            if let Ok(username) = std::str::from_utf8(&username_bytes) {
+        Ok((v, account_bytes)) => {
+            if let Ok(account) = std::str::from_utf8(&account_bytes) {
                 let mut builder =
                     flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut vec_builder = builder.start_vector();
-                vec_builder.push(username);
+                vec_builder.push(account);
 
                 // empty claims
                 vec_builder.push(());
@@ -63,7 +63,7 @@ pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 
 #[derive(Deserialize, Debug)]
 pub struct RegisterForm {
-    username: String,
+    account: String,
     password: String,
 }
 
@@ -76,13 +76,13 @@ pub async fn form(
     let span = tracing::info_span!("auth", flavor = "noscript");
 
     span.in_scope(|| {
-        let username = register_form.username.as_bytes();
+        let account = register_form.account.as_bytes();
 
-        if username.len() > 255 {
+        if account.len() > 255 {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 [(CONTENT_TYPE, "text/plain".to_string())],
-                Bytes::copy_from_slice(b"encoded username cannot be more than 255 bytes!"),
+                Bytes::copy_from_slice(b"encoded account cannot be more than 255 bytes!"),
             );
         }
 
@@ -91,7 +91,7 @@ pub async fn form(
         let app_name = state.config.domain.as_bytes();
 
         let mut input = app_name.to_vec();
-        input.extend_from_slice(username);
+        input.extend_from_slice(account);
         input.extend_from_slice(password);
 
         // todo: make hash algo configurable
@@ -101,22 +101,22 @@ pub async fn form(
 
         let password = &hasher.finalize()[..];
 
-        match AuthClient::registration_start_req(username, password) {
+        match AuthClient::registration_start_req(account, password) {
             Ok((client_state, req)) => match state.auth.registration_start(req) {
                 Ok(server_message) => match AuthClient::registration_finish_req(
-                    username,
+                    account,
                     password,
                     &client_state,
                     &server_message[..],
                 ) {
                     Ok((private_key, req)) => match state.auth.registration_finish(req) {
-                        Ok((res, username_bytes)) => {
-                            if let Ok(username) = std::str::from_utf8(&username_bytes) {
+                        Ok((res, account_bytes)) => {
+                            if let Ok(account) = std::str::from_utf8(&account_bytes) {
                                 let mut builder = flexbuffers::Builder::new(
                                     flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut vec_builder = builder.start_vector();
-                                vec_builder.push(username);
+                                vec_builder.push(account);
 
                                 // empty claims
                                 vec_builder.push(());
@@ -142,20 +142,20 @@ pub async fn form(
                                 res,
                                 private_key,
                                 state.config.domain.clone(),
-                                register_form.username,
+                                register_form.account,
                             ) {
                                 Ok(qr_code) => {
                                     if let Some(idx) = state.mfa_totp_template_idx {
                                         if let Some(template) = state.templates.get(idx as usize) {
-                                            match std::str::from_utf8(&username_bytes) {
-                                                Ok(username) => {
+                                            match std::str::from_utf8(&account_bytes) {
+                                                Ok(account) => {
                                                     match template.render(
                                                         "/totp".into(),
                                                         None,
                                                         None,
                                                         Some((
                                                             qr_code.clone(),
-                                                            username.to_string(),
+                                                            account.to_string(),
                                                         )),
                                                         &None,
                                                     ) {
@@ -208,10 +208,10 @@ pub async fn hash_only(
     let span = tracing::info_span!("auth", flavor = "js");
 
     span.in_scope(|| {
-        if let Some(username_len) = body.get(0) {
-            let username_len = *username_len as usize;
+        if let Some(account_len) = body.get(0) {
+            let account_len = *account_len as usize;
 
-            if body.len() < username_len + 1 + 32 {
+            if body.len() < account_len + 1 + 32 {
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     [("content-type", "text/plain")],
@@ -219,25 +219,25 @@ pub async fn hash_only(
                 );
             }
 
-            let username_bytes = &body[1..username_len + 1];
-            let password = &body[username_len + 1..];
+            let account_bytes = &body[1..account_len + 1];
+            let password = &body[account_len + 1..];
 
-            match AuthClient::registration_start_req(username_bytes, password) {
+            match AuthClient::registration_start_req(account_bytes, password) {
                 Ok((client_state, req)) => match state.auth.registration_start(req) {
                     Ok(server_message) => match AuthClient::registration_finish_req(
-                        username_bytes,
+                        account_bytes,
                         password,
                         &client_state,
                         &server_message[..],
                     ) {
                         Ok((private_key, req)) => match state.auth.registration_finish(req) {
-                            Ok((res, username_bytes)) => {
-                                if let Ok(username) = std::str::from_utf8(&username_bytes) {
+                            Ok((res, account_bytes)) => {
+                                if let Ok(account) = std::str::from_utf8(&account_bytes) {
                                     let mut builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut vec_builder = builder.start_vector();
-                                    vec_builder.push(username);
+                                    vec_builder.push(account);
 
                                     // empty claims
                                     vec_builder.push(());
@@ -262,7 +262,7 @@ pub async fn hash_only(
                                         res,
                                         private_key,
                                         state.config.domain.clone(),
-                                        username.into(),
+                                        account.into(),
                                     ) {
                                         Ok(qr_code) => {
                                             return (

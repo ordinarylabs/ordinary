@@ -2,32 +2,32 @@ import { getAccess, OAT, ORT } from '/assets/js/core.js';
 
 async function hash(
     app_name,
-    username,
+    account,
     password,
 ) {
     const txt_encoder = new TextEncoder();
 
     const encoded_app_name = txt_encoder.encode(app_name);
-    const encoded_username = txt_encoder.encode(username);
+    const encoded_account = txt_encoder.encode(account);
     const encoded_password = txt_encoder.encode(password);
 
-    const all = new Uint8Array([...encoded_app_name, ...encoded_username, ...encoded_password]);
+    const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
 
     // todo: make the hashing algo configurable
     const hash = await window.crypto.subtle.digest('SHA-256', all);
 
-    return [encoded_username, new Uint8Array(hash)];
+    return [encoded_account, new Uint8Array(hash)];
 }
 
 export async function register(
-    username,
+    account,
     password,
     app_name,
 ) {
-    const [encoded_username, password_hash] = await hash(app_name, username, password);
-    if (encoded_username.length > 255) throw new Error('encoded username cannot be longer than 255 bytes');
+    const [encoded_account, password_hash] = await hash(app_name, account, password);
+    if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
-    const body = new Uint8Array([encoded_username.length, ...encoded_username, ...password_hash]);
+    const body = new Uint8Array([encoded_account.length, ...encoded_account, ...password_hash]);
 
     const res = await fetch('/register', {
         method: 'PUT',
@@ -41,19 +41,19 @@ export async function register(
 }
 
 export async function login(
-    username,
+    account,
     password,
     mfa_code,
     app_name,
     get_cookies,
 ) {
-    const [encoded_username, password_hash] = await hash(app_name, username, password);
-    if (encoded_username.length > 255) throw new Error('encoded username cannot be longer than 255 bytes');
+    const [encoded_account, password_hash] = await hash(app_name, account, password);
+    if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
     const txt_encoder = new TextEncoder();
     const encoded_mfa = txt_encoder.encode(mfa_code);
 
-    const body = new Uint8Array([encoded_username.length, ...encoded_username, ...encoded_mfa, ...password_hash]);
+    const body = new Uint8Array([encoded_account.length, ...encoded_account, ...encoded_mfa, ...password_hash]);
 
     const res = await fetch('/login', {
         method: 'PUT',

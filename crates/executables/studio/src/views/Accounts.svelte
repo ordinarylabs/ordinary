@@ -22,7 +22,7 @@
         <table>
             <tbody>
                 <tr>
-                    <th>username</th>
+                    <th>account</th>
                     {#each project.project.config?.auth?.access_token.claims ?? [] as claim}
                         <th>{claim.name}</th>
                     {/each}

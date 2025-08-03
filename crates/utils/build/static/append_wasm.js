@@ -2,16 +2,16 @@ import { getAccess, OAT, ORT } from '/assets/js/core.js';
 
 async function hash(
     app_name,
-    username,
+    account,
     password,
 ) {
     const encoder = new TextEncoder();
 
     const encoded_app_name = encoder.encode(app_name);
-    const encoded_username = encoder.encode(username);
+    const encoded_account = encoder.encode(account);
     const encoded_password = encoder.encode(password);
 
-    const all = new Uint8Array([...encoded_app_name, ...encoded_username, ...encoded_password]);
+    const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
 
     // todo: make the hashing algo configurable
     const hash = await window.crypto.subtle.digest('SHA-256', all);
@@ -20,13 +20,13 @@ async function hash(
 }
 
 export async function register(
-    username,
+    account,
     password,
     app_name,
 ) {
-    const password_hash = await hash(app_name, username, password);
+    const password_hash = await hash(app_name, account, password);
 
-    const start_req = registration_start_req(username, password_hash);
+    const start_req = registration_start_req(account, password_hash);
 
     const start_res = await fetch('/registration_start', {
         method: 'PUT',
@@ -35,7 +35,7 @@ export async function register(
     const server_message = await start_res.bytes();
 
     const finish_req = registration_finish_req(
-        username, password_hash, start_req.client_state, server_message
+        account, password_hash, start_req.client_state, server_message
     );
 
     const finish_res = await fetch('/registration_finish', {
@@ -44,21 +44,21 @@ export async function register(
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
-    const mfa_qr_code = decrypt_totp_mfa(encrypted_totp_mfa, finish_req.private_key, app_name, username);
+    const mfa_qr_code = decrypt_totp_mfa(encrypted_totp_mfa, finish_req.private_key, app_name, account);
 
     return mfa_qr_code;
 }
 
 export async function login(
-    username,
+    account,
     password,
     mfa_code,
     app_name,
     get_cookies,
 ) {
-    const password_hash = await hash(app_name, username, password);
+    const password_hash = await hash(app_name, account, password);
 
-    const start_req = login_start_req(username, password_hash);
+    const start_req = login_start_req(account, password_hash);
 
     const start_res = await fetch('/login_start', {
         method: 'PUT',
@@ -67,7 +67,7 @@ export async function login(
     const server_message = await start_res.bytes();
 
     const finish_req = login_finish_req(
-        username, password_hash, mfa_code, start_req.client_state, server_message
+        account, password_hash, mfa_code, start_req.client_state, server_message
     );
 
     const finish_res = await fetch('/login_finish', {

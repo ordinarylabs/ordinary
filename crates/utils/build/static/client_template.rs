@@ -84,10 +84,10 @@ impl RegistrationStartReq {
 
 #[wasm_bindgen]
 pub fn registration_start_req(
-    username: String,
+    account: String,
     password: Vec<u8>,
 ) -> Result<RegistrationStartReq, String> {
-    match AuthClient::registration_start_req(username.as_bytes(), &password) {
+    match AuthClient::registration_start_req(account.as_bytes(), &password) {
         Ok((client_state, request)) => Ok(RegistrationStartReq {
             client_state,
             request: request.to_vec(),
@@ -116,13 +116,13 @@ impl RegistrationFinishReq {
 
 #[wasm_bindgen]
 pub fn registration_finish_req(
-    username: String,
+    account: String,
     password: Vec<u8>,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
 ) -> Result<RegistrationFinishReq, String> {
     match AuthClient::registration_finish_req(
-        username.as_bytes(),
+        account.as_bytes(),
         &password,
         &client_state,
         &server_message,
@@ -140,14 +140,14 @@ pub fn decrypt_totp_mfa(
     response: Vec<u8>,
     private_key: Vec<u8>,
     app_name: String,
-    username: String,
+    account: String,
 ) -> Result<String, String> {
     let private_key: [u8; 32] = match private_key.try_into() {
         Ok(key) => key,
         Err(_) => return Err("private key is not 32 bytes".into()),
     };
 
-    match AuthClient::decrypt_totp_mfa_qr(Bytes::from(response), private_key, app_name, username) {
+    match AuthClient::decrypt_totp_mfa_qr(Bytes::from(response), private_key, app_name, account) {
         Ok(qr_code) => Ok(qr_code),
         Err(err) => Err(err.to_string()),
     }
@@ -172,8 +172,8 @@ impl LoginStartReq {
 }
 
 #[wasm_bindgen]
-pub fn login_start_req(username: String, password: Vec<u8>) -> Result<LoginStartReq, String> {
-    match AuthClient::login_start_req(username.as_bytes(), &password) {
+pub fn login_start_req(account: String, password: Vec<u8>) -> Result<LoginStartReq, String> {
+    match AuthClient::login_start_req(account.as_bytes(), &password) {
         Ok((client_state, request)) => Ok(LoginStartReq {
             client_state,
             request: request.to_vec(),
@@ -202,14 +202,14 @@ impl LoginFinishReq {
 
 #[wasm_bindgen]
 pub fn login_finish_req(
-    username: String,
+    account: String,
     password: Vec<u8>,
     mfa_code: String,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
 ) -> Result<LoginFinishReq, String> {
     match AuthClient::login_finish_req(
-        username.as_bytes(),
+        account.as_bytes(),
         &password,
         mfa_code,
         &client_state,

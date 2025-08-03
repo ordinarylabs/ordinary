@@ -2,19 +2,19 @@ use ordinary::{insert_user_model, recv_in, send_out, set_claims, Claims, WriteUs
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let username = recv_in()?;
+    let account = recv_in()?;
 
     let uuid = insert_user_model(WriteUser {
-        username: &username,
+        username: &account,
         comments: vec![],
         conversations: vec![],
         messages: vec![], // todo: should not generate field if one-to-many
-        display_name: &username,
+        display_name: &account,
         pronouns: "",
     })?;
 
     set_claims(
-        &username,
+        &account,
         Claims {
             user: uuid,
             role: 1,

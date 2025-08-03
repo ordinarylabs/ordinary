@@ -18,7 +18,7 @@ use crate::DefaultCipherSuite;
 /// (state, message)
 pub fn server_start(
     setup: &ServerSetup<DefaultCipherSuite>,
-    username: &[u8],
+    account: &[u8],
     password_file: &[u8],
     client_start: &[u8],
 ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
@@ -30,7 +30,7 @@ pub fn server_start(
         setup,
         Some(password_file),
         CredentialRequest::deserialize(client_start).unwrap(),
-        username,
+        account,
         ServerLoginStartParameters::default(),
     )
     .unwrap();

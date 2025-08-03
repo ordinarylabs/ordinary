@@ -8,9 +8,9 @@ const JS: &'static str = concat!(
   error(...v) { globalThis.__print(4, `${v.join(" ")}`); },
 };
 globalThis.Ordinary = {
-                  setTokenClaims(username, claims) {
+                  setTokenClaims(account, claims) {
                     // todo start: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
-                    globalThis.__setTokenClaims(username, JSON.stringify(claims));
+                    globalThis.__setTokenClaims(account, JSON.stringify(claims));
                   },
   insertUserModel(obj) {
     // todo: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
@@ -49,12 +49,12 @@ fn main() -> Result<()> {
                             "__setTokenClaims",
                             Function::new(
                                 ctx.clone(),
-                                |_ctx: Ctx, username: String, claims: String| -> Result<()> {
+                                |_ctx: Ctx, account: String, claims: String| -> Result<()> {
                                     // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                                     let claims: ordinary::Claims =
                                         serde_json::from_str(&claims).expect("failed to deserialize claims");
                 
-                                    ordinary::set_claims(&username, claims).expect("claims not set");
+                                    ordinary::set_claims(&account, claims).expect("claims not set");
                 
                                     Ok(())
                                 },

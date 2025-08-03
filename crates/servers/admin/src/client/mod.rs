@@ -35,7 +35,7 @@ impl AdminClient {
     #[instrument(level = "debug")]
     pub async fn login(
         domain: &str,
-        username: &str,
+        account: &str,
         password: &str,
         mfa_code: &str,
         danger_accept_invalid_certs: Option<bool>,
@@ -49,7 +49,7 @@ impl AdminClient {
         let client = client_builder.build()?;
 
         let (state, login_start_req) =
-            AuthClient::login_start_req(username.as_bytes(), password.as_bytes())?;
+            AuthClient::login_start_req(account.as_bytes(), password.as_bytes())?;
 
         tracing::debug!("login starting...");
         let login_start_res = client
@@ -62,7 +62,7 @@ impl AdminClient {
             .await?;
 
         let (login_finish_req, session_key) = AuthClient::login_finish_req(
-            username.as_bytes(),
+            account.as_bytes(),
             password.as_bytes(),
             mfa_code.to_string(),
             &state,
@@ -348,7 +348,7 @@ impl AdminClient {
         for account in root.as_vector().iter() {
             let mut account_out = vec![];
 
-            let username_bytes = account
+            let account_bytes = account
                 .as_vector()
                 .idx(0)
                 .as_vector()
@@ -356,8 +356,8 @@ impl AdminClient {
                 .map(|v| v.as_u8())
                 .collect::<Vec<u8>>();
 
-            let username = std::str::from_utf8(&username_bytes)?;
-            account_out.push(Value::from(username));
+            let account_name = std::str::from_utf8(&account_bytes)?;
+            account_out.push(Value::from(account_name));
 
             if let Some(auth_config) = &config.auth {
                 for claim_field in &auth_config.access_token.claims {

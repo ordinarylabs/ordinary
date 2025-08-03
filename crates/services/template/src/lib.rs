@@ -549,7 +549,7 @@ impl Template {
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
-        // svg qr_code and username
+        // svg qr_code and account
         totp: Option<(String, String)>,
         claims: &Option<Bytes>,
     ) -> Result<Bytes, Box<dyn Error>> {
@@ -758,7 +758,7 @@ impl Template {
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
-        // svg qr_code and username
+        // svg qr_code and account
         totp: Option<(String, String)>,
         claims: &Option<Bytes>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {

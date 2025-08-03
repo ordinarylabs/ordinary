@@ -92,7 +92,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     // register
 
-    let (state, reg_start_req) = AuthClient::registration_start_req(b"username", b"password")?;
+    let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password")?;
 
     let reg_start_res = client
         .put(format!("http://{addr}/registration_start"))
@@ -103,7 +103,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let (private_key, reg_finish_req) =
-        AuthClient::registration_finish_req(b"username", b"password", &state, &reg_start_res)?;
+        AuthClient::registration_finish_req(b"account", b"password", &state, &reg_start_res)?;
 
     let reg_finish_res = client
         .put(format!("http://{addr}/registration_finish"))
@@ -117,12 +117,12 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         reg_finish_res,
         private_key,
         "test".into(),
-        "username".into(),
+        "account".into(),
     )?;
 
     // login
 
-    let (state, login_start_req) = AuthClient::login_start_req(b"username", b"password")?;
+    let (state, login_start_req) = AuthClient::login_start_req(b"account", b"password")?;
     let login_start_res = client
         .put(format!("http://{addr}/login_start"))
         .body(login_start_req)
@@ -132,7 +132,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let (login_finish_req, session_key) =
-        AuthClient::login_finish_req(b"username", b"password", mfa_code, &state, &login_start_res)?;
+        AuthClient::login_finish_req(b"account", b"password", mfa_code, &state, &login_start_res)?;
     let login_finish_res = client
         .put(format!("http://{addr}/login_finish"))
         .body(login_finish_req)

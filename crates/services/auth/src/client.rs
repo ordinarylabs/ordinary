@@ -13,32 +13,32 @@ use totp_rs::{Algorithm, Secret, TOTP};
 pub struct AuthClient {}
 
 impl AuthClient {
-    /// username_len.username.client_start
+    /// account_len.account.client_start
     /// (client_state, payload)
     pub fn registration_start_req(
-        username: &[u8],
+        account: &[u8],
         password: &[u8],
     ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
-        let username_len = username.len();
-        if username_len > crate::MAX_USERNAME_LEN as usize {
-            return Err("username is too long".into());
+        let account_len = account.len();
+        if account_len > crate::MAX_USERNAME_LEN as usize {
+            return Err("account is too long".into());
         }
 
-        let mut buf = BytesMut::with_capacity(1 + username_len + client_start.len());
+        let mut buf = BytesMut::with_capacity(1 + account_len + client_start.len());
 
-        buf.put_u8(username_len as u8);
-        buf.put(&username[..]);
+        buf.put_u8(account_len as u8);
+        buf.put(&account[..]);
         buf.put(&client_start[..]);
 
         Ok((client_state, buf.into()))
     }
 
-    /// username_len.username.client_finish
+    /// account_len.account.client_finish
     /// payload
     pub fn registration_finish_req(
-        username: &[u8],
+        account: &[u8],
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
@@ -46,9 +46,9 @@ impl AuthClient {
         let client_finish =
             crate::registration::client_finish(password, client_state, server_message)?;
 
-        let username_len = username.len();
-        if username_len > crate::MAX_USERNAME_LEN as usize {
-            return Err("username is too long".into());
+        let account_len = account.len();
+        if account_len > crate::MAX_USERNAME_LEN as usize {
+            return Err("account is too long".into());
         }
 
         let static_secret = StaticSecret::random_from_rng(OsRng);
@@ -56,10 +56,10 @@ impl AuthClient {
 
         let private_key = *static_secret.as_bytes();
 
-        let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
+        let mut buf = BytesMut::with_capacity(1 + account_len + client_finish.len());
 
-        buf.put_u8(username_len as u8);
-        buf.put(&username[..]);
+        buf.put_u8(account_len as u8);
+        buf.put(&account[..]);
         buf.put(&public_key.as_bytes()[..]);
         buf.put(&client_finish[..]);
 
@@ -70,7 +70,7 @@ impl AuthClient {
         response: Bytes,
         private_key: [u8; 32],
         app_name: String,
-        username: String,
+        account: String,
     ) -> Result<TOTP, Box<dyn std::error::Error>> {
         let static_secret = StaticSecret::from(private_key);
         let public_key_bytes: [u8; 32] = response[60..92].try_into()?;
@@ -93,7 +93,7 @@ impl AuthClient {
             30,
             Secret::Raw(secret.clone()).to_bytes()?,
             Some(app_name),
-            username,
+            account,
         )?;
 
         Ok(totp)
@@ -103,9 +103,9 @@ impl AuthClient {
         response: Bytes,
         private_key: [u8; 32],
         app_name: String,
-        username: String,
+        account: String,
     ) -> Result<String, Box<dyn std::error::Error>> {
-        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, username)?;
+        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let code = totp.generate_current()?;
         Ok(code)
     }
@@ -114,41 +114,41 @@ impl AuthClient {
         response: Bytes,
         private_key: [u8; 32],
         app_name: String,
-        username: String,
+        account: String,
     ) -> Result<String, Box<dyn std::error::Error>> {
-        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, username)?;
+        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
 
         let svg = to_svg_string(&qr, 4);
         Ok(svg)
     }
 
-    /// username_len.username.client_start
+    /// account_len.account.client_start
     /// (client_state, payload)
     pub fn login_start_req(
-        username: &[u8],
+        account: &[u8],
         password: &[u8],
     ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
         let (client_state, client_start) = crate::login::client_start(password)?;
 
-        let username_len = username.len();
-        if username_len > crate::MAX_USERNAME_LEN as usize {
-            return Err("username is too long".into());
+        let account_len = account.len();
+        if account_len > crate::MAX_USERNAME_LEN as usize {
+            return Err("account is too long".into());
         }
 
-        let mut buf = BytesMut::with_capacity(1 + username_len + client_start.len());
+        let mut buf = BytesMut::with_capacity(1 + account_len + client_start.len());
 
-        buf.put_u8(username_len as u8);
-        buf.put(&username[..]);
+        buf.put_u8(account_len as u8);
+        buf.put(&account[..]);
         buf.put(&client_start[..]);
 
         Ok((client_state, buf.into()))
     }
 
-    /// username_len.username.client_finish
+    /// account_len.account.client_finish
     /// payload
     pub fn login_finish_req(
-        username: &[u8],
+        account: &[u8],
         password: &[u8],
         mfa_code: String,
         client_state: &[u8],
@@ -157,15 +157,15 @@ impl AuthClient {
         let (client_finish, session_key) =
             crate::login::client_finish(password, client_state, server_message)?;
 
-        let username_len = username.len();
-        if username_len > crate::MAX_USERNAME_LEN as usize {
-            return Err("username is too long".into());
+        let account_len = account.len();
+        if account_len > crate::MAX_USERNAME_LEN as usize {
+            return Err("account is too long".into());
         }
 
-        let mut buf = BytesMut::with_capacity(1 + username_len + client_finish.len());
+        let mut buf = BytesMut::with_capacity(1 + account_len + client_finish.len());
 
-        buf.put_u8(username_len as u8);
-        buf.put(username);
+        buf.put_u8(account_len as u8);
+        buf.put(account);
         buf.put(mfa_code.as_bytes());
         buf.put(&client_finish[..]);
 
