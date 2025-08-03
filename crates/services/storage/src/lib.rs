@@ -779,18 +779,36 @@ impl Storage {
             tracing::Span::current().record("idx", content_def.idx);
             tracing::Span::current().record("name", &content_def.name);
 
-            let mut key = vec![def_idx, field_idx];
-            key.extend_from_slice(field_value);
+            if let Some(field) = content_def.fields.get(field_idx as usize) {
+                match field.kind {
+                    Kind::String => tracing::info!(field = field.idx, name = field.name, value = std::str::from_utf8(field_value)?),
+                    Kind::Uuid => {
+                        if field_value.len() == 16 {
+                            let uuid: [u8; 16] = field_value[0..16].try_into()?;
+                            tracing::info!(field = field.idx, name = field.name, value = Uuid::from_bytes(uuid).to_string())
+                        } else {
+                            return Err("uuid is not 16 bytes".into());
+                        }
+                    },
+                    // todo: support indexing other field kinds
+                    _ => tracing::error!("kind {:?} not yet supported as indexable", field.kind),
+                }
 
-            let txn = ReadTransaction::new(self.env.clone())?;
-
-            let access = txn.access();
-            let result = access.get(&self.content_db, &key)?;
-
-            return Ok(Bytes::copy_from_slice(result));
+                let mut key = vec![def_idx, field_idx];
+                key.extend_from_slice(field_value);
+    
+                let txn = ReadTransaction::new(self.env.clone())?;
+    
+                let access = txn.access();
+                let result = access.get(&self.content_db, &key)?;
+    
+                return Ok(Bytes::copy_from_slice(result));
+            } else {
+                return Err(format!("no field idx {} for content definition {}", field_idx, def_idx).into())
+            }
+        } else {
+            return Err(format!("no content definition for idx {}", def_idx).into())
         }
-
-        Err(format!("no content definition for idx {}", def_idx).into())
     }
 
     // todo: add a limit and a cursor
@@ -1663,11 +1681,11 @@ impl Storage {
 
             if let Some(field) = model_config.fields.get(idx) {
                 match field.kind {
-                    Kind::String => tracing::info!(field = field.name, value = std::str::from_utf8(index_val)?),
+                    Kind::String => tracing::info!(field = field.idx, name = field.name, value = std::str::from_utf8(index_val)?),
                     Kind::Uuid => {
                         if index_val.len() == 16 {
                             let uuid: [u8; 16] = index_val[0..16].try_into()?;
-                            tracing::info!(field = field.name, value = Uuid::from_bytes(uuid).to_string())
+                            tracing::info!(field = field.idx, name = field.name, value = Uuid::from_bytes(uuid).to_string())
                         } else {
                             return Err("uuid is not 16 bytes".into());
                         }
@@ -1735,11 +1753,11 @@ impl Storage {
                 };
 
                 match field.kind {
-                    Kind::String => tracing::info!(field = field.name, expression = exp, value = std::str::from_utf8(value)?),
+                    Kind::String => tracing::info!(field = field.idx, name = field.name, expression = exp, value = std::str::from_utf8(value)?),
                     Kind::Uuid => {
                         if value.len() == 16 {
                             let uuid: [u8; 16] = value[0..16].try_into()?;
-                            tracing::info!(field = field.name, expression = exp, value = Uuid::from_bytes(uuid).to_string())
+                            tracing::info!(field = field.idx, name = field.name, expression = exp, value = Uuid::from_bytes(uuid).to_string())
                         } else {
                             return Err("uuid value is not 16 bytes".into());
                         }
