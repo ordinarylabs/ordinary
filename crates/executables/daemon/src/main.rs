@@ -198,6 +198,10 @@ pub struct Cli {
     /// whether IP Addresses are logged with HTTP requests
     #[arg(long, default_value_t = true)]
     log_ips: bool,
+
+    /// whether storage sizes are logged
+    #[arg(long, default_value_t = true)]
+    log_size: bool,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -402,6 +406,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             [0u8; 32], // todo: replace with a kdf from the encryption key above
             env,
             store_path.join("search"),
+            cli.log_size,
         )?);
 
         tracing::debug!("instantiating app...");
@@ -570,6 +575,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 !cli.insecure_cookies,
                 cli.log_headers,
                 cli.log_ips,
+                cli.log_size,
             )
             .await?;
     }

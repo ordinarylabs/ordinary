@@ -8,8 +8,7 @@ export function main(params, claims) {
             author: claims.user
         });
 
-        let posts = Ordinary.queryCommentModel(1, 2, params.post_uuid);
-        console.log(JSON.stringify(posts));
+        Ordinary.queryCommentModel(1, 2, params.post_uuid);
 
         return uuid;
     }

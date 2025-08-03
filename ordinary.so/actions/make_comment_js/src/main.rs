@@ -128,17 +128,22 @@ fn main() -> Result<()> {
             )?
             .with_name("__getPostContent"),
         )?;
-        if let Ok(ret) = ctx.eval::<Value<'_>, _>(JS) {
-            match rquickjs_serde::from_value::<[u8; 16]>(ret) {
-                Ok(out) => {
-                    if let Err(err) = ordinary::send_out(out) {
+        match ctx.eval::<Value<'_>, _>(JS) {
+            Ok(ret) => {
+                match rquickjs_serde::from_value::<[u8; 16]>(ret) {
+                    Ok(out) => {
+                        if let Err(err) = ordinary::send_out(out) {
+                            ordinary::trace(4, &err.to_string()).unwrap();
+                        }
+                    }
+                    Err(err) => {
                         ordinary::trace(4, &err.to_string()).unwrap();
                     }
                 }
-                Err(err) => {
-                    ordinary::trace(4, &err.to_string()).unwrap();
-                }
             }
+            Err(err) => {
+                ordinary::trace(4, &err.to_string()).unwrap();
+            } 
         }
 
         Ok(())

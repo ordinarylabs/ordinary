@@ -65,6 +65,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         [0u8; 32], // todo: replace with a kdf from the encryption key above
         env.clone(),
         std::path::Path::new(&store_path).join("search"),
+        false,
     )?);
 
     let app = App::new(config, auth, storage)?;

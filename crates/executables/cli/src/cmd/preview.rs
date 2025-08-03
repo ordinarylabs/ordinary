@@ -55,6 +55,7 @@ pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::e
         [0u8; 32], // todo: replace with a kdf from the encryption key above
         env.clone(),
         Path::new(&store_path).join("search"),
+        true,
     )?);
 
     let app = Arc::new(App::new(config.clone(), auth, storage)?);

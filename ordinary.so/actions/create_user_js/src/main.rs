@@ -77,12 +77,22 @@ fn main() -> Result<()> {
             })?
             .with_name("__insertUserModel"),
         )?;
-        if let Ok(ret) = ctx.eval::<Value<'_>, _>(JS) {
-            if let Ok(out) = rquickjs_serde::from_value::<()>(ret) {
-                if let Err(err) = ordinary::send_out(out) {
-                    ordinary::trace(3, &err.to_string()).unwrap();
+        match ctx.eval::<Value<'_>, _>(JS) {
+            Ok(ret) => {
+                match rquickjs_serde::from_value::<()>(ret) {
+                    Ok(out) => {
+                        if let Err(err) = ordinary::send_out(out) {
+                            ordinary::trace(4, &err.to_string()).unwrap();
+                        }
+                    }
+                    Err(err) => {
+                        ordinary::trace(4, &err.to_string()).unwrap();
+                    }
                 }
             }
+            Err(err) => {
+                ordinary::trace(4, &err.to_string()).unwrap();
+            } 
         }
 
         Ok(())

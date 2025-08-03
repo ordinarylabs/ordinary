@@ -178,6 +178,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         [0u8; 32],
         env,
         &Path::new("store").join("search"),
+        false,
     )?;
 
     let mut user_uuids = vec![];

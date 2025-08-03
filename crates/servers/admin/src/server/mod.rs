@@ -97,6 +97,7 @@ pub struct ServerState {
     pub secure_cookies: bool,
     pub log_headers: bool,
     pub log_ips: bool,
+    pub log_size: bool,
     pub auth: Arc<Auth>,
     pub apps: Arc<Mutex<BTreeMap<String, (u16, Arc<App>, tokio::sync::broadcast::Sender<()>)>>>,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
@@ -212,6 +213,7 @@ impl AdminServer {
         secure_cookies: bool,
         log_headers: bool,
         log_ips: bool,
+        log_size: bool,
     ) -> Result<(), Box<dyn std::error::Error>>
     where
         P: AsRef<Path>,
@@ -225,6 +227,7 @@ impl AdminServer {
             secure_cookies,
             log_headers,
             log_ips,
+            log_size,
             auth: self.auth.clone(),
             apps: Arc::new(Mutex::new(BTreeMap::new())),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),

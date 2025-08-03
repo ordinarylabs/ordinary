@@ -274,10 +274,20 @@ pub async fn rest(
 
                             return (StatusCode::OK, json_res.to_string());
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            return (
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                format!("error deserializing the result of action {}", idx),
+                            );
+                        }
                     },
                     Err(err) => {
                         tracing::error!("{err}");
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            format!("error when calling action {}", idx),
+                        );
                     }
                 }
             } else {
