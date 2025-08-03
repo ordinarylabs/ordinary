@@ -27,12 +27,12 @@
       "rotation": 604800,
       "claims": [
         {
-          "idx": 0,
+          "idx": 1,
           "name": "user",
           "kind": "Uuid"
         },
         {
-          "idx": 1,
+          "idx": 2,
           "name": "role",
           "kind": {
             "Enum": {

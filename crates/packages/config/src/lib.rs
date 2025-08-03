@@ -34,6 +34,8 @@ pub struct AccessTokenConfig {
     /// How frequently the key is rotated (seconds).
     pub rotation: u32,
     /// Token claims structuring.
+    ///
+    /// Note: `idx` starts at 1 to create space for system claims (id, domain, and username).
     pub claims: Vec<Field>,
 }
 

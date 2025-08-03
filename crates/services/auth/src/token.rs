@@ -58,6 +58,16 @@ pub fn generate_signed(
     }
 }
 
+pub fn extract_signed_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
+    if token.len() >= 4 + 64 {
+        let claims: &'a [u8] = &token[4 + 64..];
+
+        Ok(claims)
+    } else {
+        return Err("no signature for token".into());
+    }
+}
+
 pub fn verify_signed<'a>(
     token: &'a [u8],
     public_key: [u8; 32],

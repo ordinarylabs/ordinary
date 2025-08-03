@@ -11,6 +11,7 @@ use configinator::{
 };
 use std::error::Error;
 use tracing::instrument;
+use uuid::Uuid;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
@@ -22,8 +23,11 @@ pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
-use crate::keys::{KeyAlg, decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair};
 use crate::{DefaultCipherSuite, keys::decrypt_256_bit_key};
+use crate::{
+    keys::{KeyAlg, decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair},
+    token::extract_signed_no_check,
+};
 
 pub struct Auth {
     domain: String,
@@ -230,7 +234,7 @@ impl Auth {
     }
 
     /// (username, client_start)
-    #[instrument(skip(self, payload), fields(username), err)]
+    #[instrument(skip(self, payload), err)]
     pub fn registration_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         if let Some(username_len) = payload.get(0) {
             let username_len = *username_len as usize;
@@ -240,7 +244,7 @@ impl Auth {
             }
 
             let username = &payload[1..username_len + 1];
-            tracing::Span::current().record("username", std::str::from_utf8(username)?);
+            tracing::info!(username = std::str::from_utf8(username)?);
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -283,7 +287,7 @@ impl Auth {
     }
 
     /// (username, public_key, client_finish)
-    #[instrument(skip(self, payload), fields(username), err)]
+    #[instrument(skip(self, payload), err)]
     pub fn registration_finish(&self, payload: Bytes) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
         if let Some(username_len) = payload.get(0) {
             let username_len = *username_len as usize;
@@ -293,7 +297,7 @@ impl Auth {
             }
 
             let username = &payload[1..username_len + 1];
-            tracing::Span::current().record("username", std::str::from_utf8(username)?);
+            tracing::info!(username = std::str::from_utf8(username)?);
 
             let public_key: [u8; 32] = payload[username_len + 1..username_len + 33].try_into()?;
 
@@ -334,6 +338,13 @@ impl Auth {
 
                 password_file.splice(0..0, encrypted_opaque.iter().cloned());
 
+                let mut empty_claims_builder =
+                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                let empty_claims_vec = empty_claims_builder.start_vector();
+                empty_claims_vec.end_vector();
+
+                password_file.extend_from_slice(empty_claims_builder.view());
+
                 access.put(
                     &self.user_db,
                     &username[..],
@@ -367,7 +378,7 @@ impl Auth {
     }
 
     /// (username, client_start)
-    #[instrument(skip(self, payload), fields(username), err)]
+    #[instrument(skip(self, payload), err)]
     pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         if let Some(username_len) = payload.get(0) {
             let username_len = *username_len as usize;
@@ -377,7 +388,7 @@ impl Auth {
             }
 
             let username = &payload[1..username_len + 1];
-            tracing::Span::current().record("username", std::str::from_utf8(username)?);
+            tracing::info!(username = std::str::from_utf8(username)?);
 
             let client_start = payload[username_len + 1..].to_vec();
 
@@ -423,7 +434,7 @@ impl Auth {
     }
 
     /// (username, client_finish)
-    #[instrument(skip(self, payload), fields(username), err)]
+    #[instrument(skip(self, payload), err)]
     pub fn login_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         if let Some(username_len) = payload.get(0) {
             let username_len = *username_len as usize;
@@ -433,7 +444,7 @@ impl Auth {
             }
 
             let username = payload[1..username_len + 1].to_vec();
-            tracing::Span::current().record("username", std::str::from_utf8(&username)?);
+            tracing::info!(username = std::str::from_utf8(&username)?);
 
             // ?? may want to send the MFA code encrypted with the session key, on a follow up request, instead.
             // ?? probably not the end of the world because already TLS, but if TLS is XiTM in some way
@@ -553,13 +564,17 @@ impl Auth {
         Ok(Bytes::copy_from_slice(builder.view()))
     }
 
-    #[instrument(skip(self, claims), fields(username), err)]
-    pub fn set_token_claims(&self, username: &[u8], claims: &[u8]) -> Result<(), Box<dyn Error>> {
-        tracing::Span::current().record("username", std::str::from_utf8(username)?);
+    #[instrument(skip(self, claims, username), err)]
+    pub fn set_claims(&self, username: &[u8], claims: &[u8]) -> Result<(), Box<dyn Error>> {
+        let str_username = std::str::from_utf8(username)?;
 
         let claims_root = flexbuffers::Reader::get_root(claims)?;
+
         let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut dest = claims_builder.start_vector();
+
+        let system_claims_gap = dest.start_vector();
+        system_claims_gap.end_vector();
 
         for claim in &self.config.access_token.claims {
             let src = claims_root.as_vector().idx(claim.idx as usize);
@@ -592,53 +607,163 @@ impl Auth {
 
         txn.commit()?;
 
+        tracing::info!(username = str_username);
+
         Ok(())
     }
 
-    #[instrument(skip(self, refresh_token), fields(username), err)]
+    #[instrument(skip(self, refresh_token), err)]
     pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let username = self.verify_refresh_token(&refresh_token[..])?;
-        tracing::Span::current().record("username", std::str::from_utf8(username)?);
+
+        let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut dest = claims_builder.start_vector();
 
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let user_record: &[u8] = access.get(&self.user_db.clone(), &username[..])?;
+        let user_record: &[u8] = access.get(&self.user_db.clone(), username.as_bytes())?;
 
-        self.generate_access_token(&user_record[420..])
-    }
+        let user_claims = flexbuffers::Reader::get_root(&user_record[420..])?.as_vector();
 
-    fn generate_access_token(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
-        crate::token::generate_hmac(
-            payload,
+        let mut system_claims = dest.start_vector();
+
+        let token_id = Uuid::new_v4();
+
+        system_claims.push(&token_id.as_bytes()[..]);
+        system_claims.push(self.domain.as_str());
+        system_claims.push(username);
+
+        system_claims.end_vector();
+
+        for claim in &self.config.access_token.claims {
+            let src = user_claims.idx(claim.idx as usize);
+            claim.kind.copy_to(&src, &mut dest);
+        }
+
+        dest.end_vector();
+
+        let access_token = crate::token::generate_hmac(
+            claims_builder.view(),
             self.config.access_token.lifetime,
             self.token_hmac_key,
-        )
+        )?;
+
+        tracing::info!(token = token_id.to_string(), "generated");
+        Ok(access_token)
     }
 
     /// returns payload as bytes
     #[instrument(skip(self, token), err)]
     pub fn verify_access_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
-        // todo: access tokens should include username, a token id and the domain they were issued from
-        let payload: &'a [u8] = crate::token::verify_hmac(token, self.token_hmac_key)?;
-        Ok(payload)
+        let claims: &'a [u8] = crate::token::verify_hmac(token, self.token_hmac_key)?;
+
+        let claims_vec = flexbuffers::Reader::get_root(claims)?.as_vector();
+
+        let system_claims = claims_vec.idx(0).as_vector();
+
+        let token_uuid_bytes =
+            system_claims
+                .idx(0)
+                .as_vector()
+                .iter()
+                .fold([0u8; 16], |mut acc, v| {
+                    let pos = acc[15];
+
+                    if pos != 15 {
+                        acc[pos as usize] = v.as_u8();
+                        acc[15] += 1
+                    } else {
+                        acc[15] = v.as_u8();
+                    }
+
+                    acc
+                });
+
+        let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
+        let claims_domain = system_claims.idx(1).as_str();
+        let claims_username = system_claims.idx(2).as_str();
+
+        if claims_domain == self.domain {
+            tracing::info!(
+                username = claims_username,
+                token = claims_uuid_str,
+                "verified"
+            );
+
+            Ok(claims)
+        } else {
+            return Err(format!(
+                "domain {} does not match for user {} with token {}",
+                claims_domain, claims_username, claims_uuid_str
+            )
+            .into());
+        }
     }
 
+    #[instrument(skip(self, username), err)]
     fn generate_refresh_token(&self, username: &[u8]) -> Result<Bytes, Box<dyn Error>> {
-        crate::token::generate_signed(
-            username,
+        let str_username = std::str::from_utf8(username)?;
+
+        let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut system_claims = claims_builder.start_vector();
+
+        let token_id = Uuid::new_v4();
+
+        system_claims.push(&token_id.as_bytes()[..]);
+        system_claims.push(self.domain.as_str());
+        system_claims.push(str_username);
+
+        system_claims.end_vector();
+
+        let refresh_token = crate::token::generate_signed(
+            claims_builder.view(),
             self.config.refresh_token.lifetime,
             self.token_signing_key,
-        )
+        )?;
+
+        tracing::info!(token = token_id.to_string(), "generated");
+
+        Ok(refresh_token)
     }
 
     /// returns username as bytes
-    #[instrument(skip(self, token), fields(username), err)]
-    pub fn verify_refresh_token<'a>(&self, token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
-        // todo: refresh tokens should have a token id and the domain they were issued from
-        let username: &'a [u8] = crate::token::verify_signed(token, self.token_verifying_key)?;
-        tracing::Span::current().record("username", std::str::from_utf8(username)?);
+    #[instrument(skip(self, token), err)]
+    pub fn verify_refresh_token<'a>(&self, token: &'a [u8]) -> Result<&'a str, Box<dyn Error>> {
+        let claims = extract_signed_no_check(token)?;
+        let claims_vec = flexbuffers::Reader::get_root(claims)?.as_vector();
 
-        Ok(username)
+        let token_uuid_bytes =
+            claims_vec
+                .idx(0)
+                .as_vector()
+                .iter()
+                .fold([0u8; 16], |mut acc, v| {
+                    let pos = acc[15];
+
+                    if pos != 15 {
+                        acc[pos as usize] = v.as_u8();
+                        acc[15] += 1
+                    } else {
+                        acc[15] = v.as_u8();
+                    }
+
+                    acc
+                });
+
+        let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
+        let claims_domain = claims_vec.idx(1).as_str();
+        let claims_username = claims_vec.idx(2).as_str();
+
+        // todo: use verifying key based on domain (for 3rd party access)
+        crate::token::verify_signed(token, self.token_verifying_key)?;
+
+        tracing::info!(
+            domain = claims_domain,
+            username = claims_username,
+            token = claims_uuid_str,
+            "verified"
+        );
+        Ok(claims_username)
     }
 }

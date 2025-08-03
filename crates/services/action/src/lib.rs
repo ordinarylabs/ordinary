@@ -336,7 +336,7 @@ impl Action {
 
             linker.func_wrap(
                 "env",
-                "host_auth_set_token_claims",
+                "host_auth_set_claims",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
@@ -348,10 +348,12 @@ impl Action {
                                     flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut claims_builder = builder.start_vector();
+                                let system_claims_gap = claims_builder.start_vector();
+                                system_claims_gap.end_vector();
 
                                 for claim in &auth.config.access_token.claims {
                                     claim.kind.copy_to(
-                                        &src_claims.idx(claim.idx as usize),
+                                        &src_claims.idx(claim.idx as usize - 1),
                                         &mut claims_builder,
                                     );
                                 }
@@ -361,7 +363,7 @@ impl Action {
                                 let span = tracing::info_span!("auth");
 
                                 return span.in_scope(|| {
-                                    match auth.set_token_claims(username, builder.view()) {
+                                    match auth.set_claims(username, builder.view()) {
                                         Ok(_) => 1,
                                         Err(err) => {
                                             tracing::error!("{err}");

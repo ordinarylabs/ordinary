@@ -54,7 +54,7 @@ fn main() -> Result<()> {
                                     let claims: ordinary::Claims =
                                         serde_json::from_str(&claims).expect("failed to deserialize claims");
                 
-                                    ordinary::set_token_claims(&username, claims).expect("claims not set");
+                                    ordinary::set_claims(&username, claims).expect("claims not set");
                 
                                     Ok(())
                                 },

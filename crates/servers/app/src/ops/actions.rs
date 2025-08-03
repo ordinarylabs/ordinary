@@ -53,6 +53,9 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
                             if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
                                 let mut claims_vec = payload_vec.start_vector();
 
+                                let empty_system_claims = claims_vec.start_vector();
+                                empty_system_claims.end_vector();
+
                                 for field in &state.auth.config.access_token.claims {
                                     // todo: use the check to validate any claims
 
@@ -131,6 +134,9 @@ pub async fn form(
                         Ok(real_claims) => {
                             if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
                                 let mut claims_vec = payload_vec.start_vector();
+
+                                let empty_system_claims = claims_vec.start_vector();
+                                empty_system_claims.end_vector();
 
                                 for field in &state.auth.config.access_token.claims {
                                     // todo: use the check to validate any claims
@@ -227,6 +233,9 @@ pub async fn rest(
                                                 flexbuffers::Reader::get_root(real_claims)
                                             {
                                                 let mut claims_vec = payload_vec.start_vector();
+
+                                                let empty_system_claims = claims_vec.start_vector();
+                                                empty_system_claims.end_vector();
 
                                                 for field in &state.auth.config.access_token.claims
                                                 {

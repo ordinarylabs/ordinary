@@ -1,4 +1,4 @@
-use ordinary::{Claims, WriteUser, insert_user_model, recv_in, send_out, set_token_claims};
+use ordinary::{insert_user_model, recv_in, send_out, set_claims, Claims, WriteUser};
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         pronouns: "",
     })?;
 
-    set_token_claims(
+    set_claims(
         &username,
         Claims {
             user: uuid,

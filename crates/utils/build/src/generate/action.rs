@@ -1060,7 +1060,7 @@ declare namespace Ordinary {"#
                     match op {
                         ActionAccessAuthOps::SetTokenFields => {
                             ffi_block = format!(
-                                "{}\nfn host_auth_set_token_claims(ptr: i32, len: i32) -> i32;",
+                                "{}\nfn host_auth_set_claims(ptr: i32, len: i32) -> i32;",
                                 ffi_block
                             );
 
@@ -1070,7 +1070,7 @@ declare namespace Ordinary {"#
 
                                     let block = format!(
                                         r#"
-    pub fn set_token_claims(username: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
+    pub fn set_claims(username: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut req = builder.start_vector();
     
@@ -1087,7 +1087,7 @@ declare namespace Ordinary {"#
     
         std::mem::forget(req);
     
-        unsafe {{ host_auth_set_token_claims(ptr as i32, len as i32) }};
+        unsafe {{ host_auth_set_claims(ptr as i32, len as i32) }};
     
         Ok(())
     }}
@@ -1126,7 +1126,7 @@ declare namespace Ordinary {"#
                                     let claims: ordinary::Claims =
                                         serde_json::from_str(&claims).expect("failed to deserialize claims");
                 
-                                    ordinary::set_token_claims(&username, claims).expect("claims not set");
+                                    ordinary::set_claims(&username, claims).expect("claims not set");
                 
                                     Ok(())
                                 }},
