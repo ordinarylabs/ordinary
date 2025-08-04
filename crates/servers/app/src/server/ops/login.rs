@@ -39,7 +39,10 @@ fn refresh_token_cookie(
 }
 
 #[axum::debug_handler]
-pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
+pub async fn start(
+    State(state): State<Arc<crate::server::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flavor = "wasm");
 
     span.in_scope(|| match state.auth.login_start(body) {
@@ -53,7 +56,7 @@ pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
 
 #[axum::debug_handler]
 pub async fn finish(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -91,7 +94,7 @@ pub struct LoginForm {
 /// for <noscript> users
 #[axum::debug_handler]
 pub async fn form(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
     Form(login_form): Form<LoginForm>,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
@@ -159,7 +162,7 @@ pub async fn form(
 
 #[axum::debug_handler]
 pub async fn hash_only(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {

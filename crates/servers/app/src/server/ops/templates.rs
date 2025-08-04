@@ -11,7 +11,7 @@ use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
 #[axum::debug_handler]
 pub async fn get(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
     matched_path: MatchedPath,
     req: Request,
@@ -108,7 +108,7 @@ pub async fn get(
 
 #[axum::debug_handler]
 pub async fn query(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     Path((idx, path)): Path<(u8, String)>,
     req: Request,
 ) -> impl IntoResponse {

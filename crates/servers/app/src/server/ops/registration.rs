@@ -10,7 +10,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 #[axum::debug_handler]
-pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
+pub async fn start(State(state): State<Arc<crate::server::AppState>>, body: Bytes) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flavor = "wasm");
 
     span.in_scope(|| match state.auth.registration_start(body) {
@@ -23,7 +23,7 @@ pub async fn start(State(state): State<Arc<crate::AppState>>, body: Bytes) -> im
 }
 
 #[axum::debug_handler]
-pub async fn finish(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
+pub async fn finish(State(state): State<Arc<crate::server::AppState>>, body: Bytes) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flavor = "wasm");
 
     span.in_scope(|| match state.auth.registration_finish(body) {
@@ -70,7 +70,7 @@ pub struct RegisterForm {
 /// for <noscript> users
 #[axum::debug_handler]
 pub async fn form(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flavor = "noscript");
@@ -202,7 +202,7 @@ pub async fn form(
 
 #[axum::debug_handler]
 pub async fn hash_only(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flavor = "js");

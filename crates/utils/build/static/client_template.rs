@@ -2,7 +2,9 @@
 use askama::Template;
 use bytes::Bytes;
 use cbwaw::AuthClient;
+use notatype::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use serde::Serialize;
+use std::error::Error;
 use wasm_bindgen::prelude::*;
 
 // todo: should be able to configure which filters a template uses, to decrease wasm size
@@ -234,4 +236,59 @@ pub fn decrypt_token(response: Vec<u8>, session_key: Vec<u8>) -> Result<Vec<u8>,
 #[wasm_bindgen]
 pub fn access_get_req(refresh_token: Vec<u8>) -> Result<Vec<u8>, String> {
     Ok(AuthClient::access_get_req(&refresh_token).to_vec())
+}
+
+fn invoke_req_from_json_and_kind_str(
+    idx: u8,
+    json_str: &str,
+    kind_str: &str,
+    token: Vec<u8>,
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let kind: Kind = serde_json::from_str(kind_str)?;
+    let value: serde_json::Value = serde_json::from_str(json_str)?;
+
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder_vec = builder.start_vector();
+
+    builder_vec.push(idx);
+
+    json_to_flexbuffer_vec(&kind, &value, &mut builder_vec)?;
+
+    if token.len() > 0 {
+        builder_vec.push(&token[..]);
+    }
+
+    builder_vec.end_vector();
+
+    Ok(builder.view().to_vec())
+}
+
+#[wasm_bindgen]
+pub fn invoke_req(
+    idx: u8,
+    json_str: String,
+    kind_str: String,
+    token: Vec<u8>,
+) -> Result<Vec<u8>, String> {
+    match invoke_req_from_json_and_kind_str(idx, &json_str, &kind_str, token) {
+        Ok(val) => Ok(val),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+fn invoke_res_from_kind_str(kind_str: &str, payload: Vec<u8>) -> Result<String, Box<dyn Error>> {
+    let kind: Kind = serde_json::from_str(kind_str)?;
+    let root = flexbuffers::Reader::get_root(&payload[..])?;
+
+    let json_res = flexbuffer_reader_to_json(&kind, root);
+
+    Ok(json_res.to_string())
+}
+
+#[wasm_bindgen]
+pub fn invoke_res(kind_str: String, payload: Vec<u8>) -> Result<String, String> {
+    match invoke_res_from_kind_str(&kind_str, payload) {
+        Ok(val) => Ok(val),
+        Err(err) => Err(err.to_string()),
+    }
 }

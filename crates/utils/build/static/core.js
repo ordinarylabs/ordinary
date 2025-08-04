@@ -1,12 +1,30 @@
 export const OAT = 'ORDINARY_ACCESS_TOKEN';
 export const ORT = 'ORDINARY_REFRESH_TOKEN';
 
+export async function getReflection() {
+    const lsKey = 'ORDINARY_REFLECTION';
+
+    const reflection = localStorage.getItem(lsKey);
+
+    if (reflection) {
+        // todo: compare versions
+        return JSON.parse(reflection);
+    }
+
+    const res = await fetch('/.ordinary/reflection');
+    const json = await res.json();
+
+    localStorage.setItem(lsKey, json);
+
+    return json;
+}
+
 export async function getFlag(flagName) {
-    const flag = localStorage.getItem(`ORDINARY_FLAG_${flagName.toUpperCase()}`);
+    const lsKey = `ORDINARY_FLAG_${flagName.toUpperCase()}`;
+    const flag = localStorage.getItem(lsKey);
 
     if (!flag) {
-        const res = await fetch('/.ordinary/reflection');
-        const reflection = await res.json();
+        const reflection = await getReflection();
 
         for (let i = 0; i < reflection.flags.length; i += 1) {
             const flag = reflection.flags[i];
@@ -22,7 +40,7 @@ export async function getFlag(flagName) {
                     acc += option.percentage;
 
                     if (acc >= select) {
-                        localStorage.setItem(`ORDINARY_FLAG_${flagName.toUpperCase()}`, option.name);
+                        localStorage.setItem(lsKey, option.name);
                         return option.name;
                     }
                 }

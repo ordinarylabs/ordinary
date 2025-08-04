@@ -13,7 +13,10 @@ use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
 #[axum::debug_handler]
-pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> impl IntoResponse {
+pub async fn invoke(
+    State(state): State<Arc<crate::server::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
     let span = tracing::info_span!(
@@ -89,7 +92,7 @@ pub async fn invoke(State(state): State<Arc<crate::AppState>>, body: Bytes) -> i
 
 #[axum::debug_handler]
 pub async fn form(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,
     jar: CookieJar,
     body: Form<serde_json::Value>,
@@ -192,7 +195,7 @@ pub async fn form(
 
 #[axum::debug_handler]
 pub async fn rest(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,
     headers: HeaderMap,
     body: Json<serde_json::Value>,

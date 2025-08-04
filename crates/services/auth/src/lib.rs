@@ -9,6 +9,8 @@ pub mod keys;
 
 pub mod login;
 pub mod registration;
+
+#[cfg(feature = "core")]
 pub mod token;
 
 #[cfg(feature = "core")]
@@ -31,4 +33,4 @@ impl CipherSuite for DefaultCipherSuite {
     type Ksf = Argon2<'static>;
 }
 
-pub const MAX_USERNAME_LEN: u8 = 255;
+pub const MAX_ACCOUNT_LEN: u8 = 255;

@@ -8,13 +8,13 @@ use axum::response::IntoResponse;
 
 #[axum::debug_handler]
 pub async fn get(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     Path(path): Path<String>,
 ) -> impl IntoResponse {
     get_asset_to_res(state, path)
 }
 
-pub fn get_asset_to_res(state: Arc<crate::AppState>, path: String) -> impl IntoResponse {
+pub fn get_asset_to_res(state: Arc<crate::server::AppState>, path: String) -> impl IntoResponse {
     let span = tracing::info_span!("assets");
 
     span.in_scope(|| {
@@ -23,7 +23,9 @@ pub fn get_asset_to_res(state: Arc<crate::AppState>, path: String) -> impl IntoR
         span.in_scope(|| {
             if let Ok(asset) = state.storage.get_asset(&path) {
                 if let Ok(reader) = flexbuffers::Reader::get_root(&asset[..]) {
-                    if let Ok(crate::Asset(mime, content)) = crate::Asset::deserialize(reader) {
+                    if let Ok(crate::server::Asset(mime, content)) =
+                        crate::server::Asset::deserialize(reader)
+                    {
                         if let Ok(mime) = HeaderValue::from_str(&mime) {
                             return (
                                 StatusCode::OK,

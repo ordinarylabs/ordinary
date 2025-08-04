@@ -1,4 +1,4 @@
-import { getAccess, OAT, ORT } from '/assets/js/core.js';
+import { getReflection, getAccess, OAT, ORT } from '/assets/js/core.js';
 
 async function hash(
     app_name,
@@ -85,10 +85,29 @@ export async function login(
     return refresh_token;
 }
 
-export async function invoke(action, payload) {
-    const token = await getAccess(false);
+export async function invoke(actionId, payload) {
+    const reflection = await getReflection();
 
-    // pipe it through the WASM module which will convert JSON to flexbuffers, and push the
-    // token onto the front of the binary payload.
+    for (let i = 0; i < reflection.actions.length; i += 1) {
+        const action = reflection.actions[i];
 
+        if ((action.name == actionId || action.idx == actionId) && action.triggered_by.includes("Ordinary")) {
+            // todo: compress before sending
+
+            const res = await fetch('/invoke', {
+                method: 'PUT',
+                body: invoke_req(
+                    action.idx,
+                    JSON.stringify(payload),
+                    JSON.stringify(action.accepts),
+                    action.protected ? await getAccess(false) : new Uint8Array(),
+                ),
+            });
+
+            const res_bytes = await res.bytes();
+
+            const res_json = invoke_res(JSON.stringify(action.returns), res_bytes);
+            return JSON.parse(res_json);
+        }
+    }
 }

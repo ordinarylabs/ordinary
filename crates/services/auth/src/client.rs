@@ -22,7 +22,7 @@ impl AuthClient {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
         let account_len = account.len();
-        if account_len > crate::MAX_USERNAME_LEN as usize {
+        if account_len > crate::MAX_ACCOUNT_LEN as usize {
             return Err("account is too long".into());
         }
 
@@ -47,7 +47,7 @@ impl AuthClient {
             crate::registration::client_finish(password, client_state, server_message)?;
 
         let account_len = account.len();
-        if account_len > crate::MAX_USERNAME_LEN as usize {
+        if account_len > crate::MAX_ACCOUNT_LEN as usize {
             return Err("account is too long".into());
         }
 
@@ -132,7 +132,7 @@ impl AuthClient {
         let (client_state, client_start) = crate::login::client_start(password)?;
 
         let account_len = account.len();
-        if account_len > crate::MAX_USERNAME_LEN as usize {
+        if account_len > crate::MAX_ACCOUNT_LEN as usize {
             return Err("account is too long".into());
         }
 
@@ -158,7 +158,7 @@ impl AuthClient {
             crate::login::client_finish(password, client_state, server_message)?;
 
         let account_len = account.len();
-        if account_len > crate::MAX_USERNAME_LEN as usize {
+        if account_len > crate::MAX_ACCOUNT_LEN as usize {
             return Err("account is too long".into());
         }
 

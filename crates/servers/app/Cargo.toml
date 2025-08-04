@@ -12,6 +12,11 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
 
+[features]
+default = ["server", "client"]
+client = []
+server = []
+
 [dependencies]
 stewball.workspace = true
 startmeup.workspace = true
@@ -34,6 +39,7 @@ heck.workspace = true
 notatype.workspace = true
 configinator.workspace = true
 ed25519-dalek.workspace = true
+zstd.workspace = true
 
 tokio-rustls.workspace = true
 tower-service.workspace = true

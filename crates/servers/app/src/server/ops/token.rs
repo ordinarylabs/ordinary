@@ -40,7 +40,7 @@ fn access_token_cookie(
 
 #[axum::debug_handler]
 pub async fn access_get(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -70,7 +70,7 @@ pub async fn access_get(
 
 #[axum::debug_handler]
 pub async fn access(
-    State(state): State<Arc<crate::AppState>>,
+    State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
     let span = tracing::info_span!("token", flavor = "redirect");

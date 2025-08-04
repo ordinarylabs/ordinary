@@ -1075,11 +1075,9 @@ dependencies = [
  "fexbluffers",
  "notatype",
  "opaque-ke",
- "parking_lot",
  "qrcodegen",
  "rand 0.8.5",
  "saferlmdb",
- "serde",
  "totp-rs",
  "tracing",
  "uuid",
@@ -6503,6 +6501,7 @@ dependencies = [
  "tower-service",
  "tracing",
  "uuid",
+ "zstd",
 ]
 
 [[package]]
