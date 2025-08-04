@@ -656,10 +656,10 @@ impl AdminClient {
             .await?;
         tracing::debug!("{}/wasm/client.js written to assets.", version);
 
-        tracing::debug!("writing wasm/{}/client_bg.wasm to assets...", version);
+        tracing::debug!("writing {}/wasm/client_bg.wasm to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/wasm/{}/client_bg.wasm",
+                "{domain}/assets_write/{}/{}/wasm/client_bg.wasm",
                 strip_http(app_domain),
                 version,
             ))
@@ -673,7 +673,7 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::debug!("wasm/{}/client_bg.wasm written to assets.", version);
+        tracing::debug!("{}/wasm/client_bg.wasm written to assets.", version);
 
         Ok(())
     }

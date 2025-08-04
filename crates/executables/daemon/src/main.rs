@@ -469,7 +469,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .as_bytes(),
         )?;
         app.put_asset(
-            &format!("wasm/{}/client_bg.wasm", config.version),
+            &format!("{}/wasm/client_bg.wasm", config.version),
             &client_wasm,
         )?;
 

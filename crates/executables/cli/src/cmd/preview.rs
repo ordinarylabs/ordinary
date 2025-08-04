@@ -111,7 +111,7 @@ pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::e
             .as_bytes(),
     )?;
     app.put_asset(
-        &format!("wasm/{}/client_bg.wasm", config.version),
+        &format!("{}/wasm/client_bg.wasm", config.version),
         &client_wasm,
     )?;
 
