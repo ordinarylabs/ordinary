@@ -10,6 +10,7 @@ use std::time::Duration;
 use axum::Extension;
 use axum::Router;
 use axum::extract::{ConnectInfo, State};
+use axum::http::HeaderValue;
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
@@ -52,6 +53,7 @@ use tokio_rustls::{
 };
 
 const REQUEST_ID_HEADER: &'static str = "request-id";
+const REDACTED: &'static str = "REDACTED";
 
 fn rustls_server_config(
     key: impl AsRef<Path>,
@@ -577,8 +579,31 @@ impl App {
                                 }
                             })
                             .on_request(move |req: &Request<_>, _: &Span| {
-                                let headers =
-                                    log_headers.then(|| tracing::field::debug(req.headers()));
+                                let headers = log_headers.then(|| {
+                                    let mut log_headers = req.headers().clone();
+
+                                    if log_headers.contains_key("authorization") {
+                                        log_headers.insert(
+                                            "authorization",
+                                            HeaderValue::from_static(REDACTED),
+                                        );
+                                    }
+
+                                    if log_headers.contains_key("proxy-authorization") {
+                                        log_headers.insert(
+                                            "proxy-authorization",
+                                            HeaderValue::from_static(REDACTED),
+                                        );
+                                    }
+
+                                    if log_headers.contains_key("cookie") {
+                                        log_headers
+                                            .insert("cookie", HeaderValue::from_static(REDACTED));
+                                    }
+
+                                    tracing::field::debug(log_headers)
+                                });
+
                                 let ip = log_ips.then(|| {
                                     req.extensions()
                                         .get::<ConnectInfo<SocketAddr>>()
@@ -595,10 +620,20 @@ impl App {
                                 )
                             })
                             .on_response(move |res: &Response<_>, _: Duration, _: &Span| {
-                                let status = res.status().as_u16();
+                                let headers = log_headers.then(|| {
+                                    let mut log_headers = res.headers().clone();
 
-                                let headers =
-                                    log_headers.then(|| tracing::field::debug(res.headers()));
+                                    if log_headers.contains_key("set-cookie") {
+                                        log_headers.insert(
+                                            "set-cookie",
+                                            HeaderValue::from_static(REDACTED),
+                                        );
+                                    }
+
+                                    tracing::field::debug(log_headers)
+                                });
+
+                                let status = res.status().as_u16();
 
                                 if status >= 500 {
                                     tracing::error!(status, headers, "res")

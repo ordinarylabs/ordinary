@@ -1,7 +1,7 @@
 export const OAT = 'ORDINARY_ACCESS_TOKEN';
 export const ORT = 'ORDINARY_REFRESH_TOKEN';
 
-export async function getReflection() {
+export async function getReflection(withCookies) {
     const lsKey = 'ORDINARY_REFLECTION';
 
     const reflection = localStorage.getItem(lsKey);
@@ -11,20 +11,25 @@ export async function getReflection() {
         return JSON.parse(reflection);
     }
 
-    const res = await fetch('/.ordinary/reflection');
+    const res = await fetch('/.ordinary/reflection', {
+        credentials: withCookies ? 'include' : 'omit',
+        headers: {
+            'request-id': crypto.randomUUID(),
+        },
+    });
     const json = await res.json();
 
-    localStorage.setItem(lsKey, json);
+    localStorage.setItem(lsKey, JSON.stringify(json));
 
     return json;
 }
 
-export async function getFlag(flagName) {
+export async function getFlag(flagName, withCookies) {
     const lsKey = `ORDINARY_FLAG_${flagName.toUpperCase()}`;
     const flag = localStorage.getItem(lsKey);
 
     if (!flag) {
-        const reflection = await getReflection();
+        const reflection = await getReflection(withCookies);
 
         for (let i = 0; i < reflection.flags.length; i += 1) {
             const flag = reflection.flags[i];
@@ -51,7 +56,7 @@ export async function getFlag(flagName) {
     return flag;
 }
 
-async function refetchAccess(get_cookies) {
+async function refetchAccess(reqId, withCookies) {
     const refresh_token = localStorage.getItem(ORT);
 
     if (!refresh_token) {
@@ -71,7 +76,10 @@ async function refetchAccess(get_cookies) {
     const access_res = await fetch('/access_get', {
         method: 'PUT',
         body: refresh_token_bytes,
-        credentials: get_cookies ? 'include' : 'omit',
+        credentials: withCookies ? 'include' : 'omit',
+        headers: {
+            'request-id': reqId ?? crypto.randomUUID(),
+        },
     });
 
     const token = await access_res.bytes();
@@ -80,17 +88,17 @@ async function refetchAccess(get_cookies) {
     return token;
 }
 
-export async function getAccess(get_cookies) {
+export async function getAccess(reqId, withCookies) {
     const access_token = localStorage.getItem(OAT);
 
     if (!access_token) {
-        return refetchAccess(get_cookies);
+        return refetchAccess(reqId, withCookies);
     } else {
         const access_token_bytes = new Uint8Array(JSON.parse(access_token));
         const exp = new DataView(access_token_bytes.buffer).getUint32(0, false);
 
         if (exp < Math.round(new Date().getTime() / 1000)) {
-            return refetchAccess(get_cookies);
+            return refetchAccess(reqId, withCookies);
         }
 
         return access_token_bytes;

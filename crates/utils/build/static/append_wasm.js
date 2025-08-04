@@ -28,9 +28,14 @@ export async function register(
 
     const start_req = registration_start_req(account, password_hash);
 
+    const req_id = crypto.randomUUID();
+
     const start_res = await fetch('/registration_start', {
         method: 'PUT',
         body: start_req.request,
+        headers: {
+            'request-id': req_id,
+        },
     });
     const server_message = await start_res.bytes();
 
@@ -41,6 +46,9 @@ export async function register(
     const finish_res = await fetch('/registration_finish', {
         method: 'PUT',
         body: finish_req.request,
+        headers: {
+            'request-id': req_id,
+        },
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
@@ -60,9 +68,14 @@ export async function login(
 
     const start_req = login_start_req(account, password_hash);
 
+    const req_id = crypto.randomUUID();
+
     const start_res = await fetch('/login_start', {
         method: 'PUT',
         body: start_req.request,
+        headers: {
+            'request-id': req_id,
+        },
     });
     const server_message = await start_res.bytes();
 
@@ -74,6 +87,9 @@ export async function login(
         method: 'PUT',
         body: finish_req.request,
         credentials: get_cookies ? 'include' : 'omit',
+        headers: {
+            'request-id': req_id,
+        },
     });
     const encrypted_token = await finish_res.bytes();
 
@@ -94,6 +110,8 @@ export async function invoke(actionId, payload) {
         if ((action.name == actionId || action.idx == actionId) && action.triggered_by.includes("Ordinary")) {
             // todo: compress before sending
 
+            const req_id = crypto.randomUUID();
+
             const res = await fetch('/invoke', {
                 method: 'PUT',
                 body: invoke_req(
@@ -102,6 +120,9 @@ export async function invoke(actionId, payload) {
                     JSON.stringify(action.accepts),
                     action.protected ? await getAccess(false) : new Uint8Array(),
                 ),
+                headers: {
+                    'request-id': req_id,
+                },
             });
 
             const res_bytes = await res.bytes();

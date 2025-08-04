@@ -32,6 +32,9 @@ export async function register(
     const res = await fetch('/register', {
         method: 'PUT',
         body,
+        headers: {
+            'request-id': crypto.randomUUID(),
+        },
     });
 
     // ?? this should be X25519 DH and AES-GCM'd in JS
@@ -59,6 +62,9 @@ export async function login(
         method: 'PUT',
         body,
         credentials: get_cookies ? 'include' : 'omit',
+        headers: {
+            'request-id': crypto.randomUUID(),
+        },
     });
 
     // ?? this should be X25519 DH and AES-GCM'd in JS as an added layer over tls
@@ -70,8 +76,8 @@ export async function login(
     return refresh_token;
 }
 
-export async function getAccessB64(get_cookies) {
-    const token = await getAccess(get_cookies);
+export async function getAccessB64(getCookies) {
+    const token = await getAccess(null, getCookies);
 
     const base64Token = (await new Promise((resolve) => {
         const reader = new FileReader();
