@@ -387,6 +387,7 @@ impl Kind {
         &self,
         prefix: &str,
         lifetime: &str,
+        cow_str: bool,
     ) -> (String, Option<(String, Vec<Field>)>) {
         match self {
             Self::Ref {
@@ -414,10 +415,17 @@ impl Kind {
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => (format!("&'{} [u8]", lifetime), None),
-            Self::String | Self::Json | Self::Markdown => (format!("&'{} str", lifetime), None),
+            Self::String | Self::Json | Self::Markdown => (
+                if cow_str {
+                    format!("std::borrow::Cow<'{}, str>", lifetime)
+                } else {
+                    format!("&'{} str", lifetime)
+                },
+                None,
+            ),
             Self::Enum { name: _, opts: _ } => ("u8".to_string(), None),
             Self::List { kind } => {
-                let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime);
+                let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime, cow_str);
                 (format!("Vec<{}>", kind), fields)
             }
             Self::Object { name, fields } => {

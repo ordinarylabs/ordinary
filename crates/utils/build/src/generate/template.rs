@@ -182,7 +182,9 @@ struct {}<'a> {{{}
                         tracing::error!("template must list fields for object '{name}'.")
                     }
                     _ => {
-                        let (t, _) = field.kind.to_stringified_type_w_lifetime(&base_name, "a");
+                        let (t, _) = field
+                            .kind
+                            .to_stringified_type_w_lifetime(&base_name, "a", false);
                         def_fields = format!("{}\n  {}: {},", def_fields, field.name, t);
 
                         let mut access = base_access.clone();

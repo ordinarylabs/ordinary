@@ -810,13 +810,16 @@ impl Template {
             linker.module(&mut store, "", &module)?;
         }
 
-        linker
+        if linker
             .get_default(&mut store, "")?
             .typed::<(), ()>(&store)?
-            .call(&mut store, ())?;
+            .call(&mut store, ())
+            .is_err()
+        {
+            return Err("wasm call failed".into());
+        }
 
         let out = out.lock();
-
         Ok((
             self.config.mime.clone(),
             Bytes::copy_from_slice(&out.clone()[..]),

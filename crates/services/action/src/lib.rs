@@ -313,11 +313,11 @@ impl Action {
                             let content = root.as_vector().idx(1).as_str();
 
                             match level {
-                                0 => tracing::trace!("{}", content),
-                                1 => tracing::debug!("{}", content),
-                                2 => tracing::info!("{}", content),
-                                3 => tracing::warn!("{}", content),
-                                4 => tracing::error!("{}", content),
+                                0 => tracing::trace!("{:?}", content),
+                                1 => tracing::debug!("{:?}", content),
+                                2 => tracing::info!("{:?}", content),
+                                3 => tracing::warn!("{:?}", content),
+                                4 => tracing::error!("{:?}", content),
                                 _ => (),
                             }
 
@@ -1015,10 +1015,14 @@ impl Action {
             linker.module(&mut store, "", &module)?;
         }
 
-        linker
+        if linker
             .get_default(&mut store, "")?
             .typed::<(), ()>(&store)?
-            .call(&mut store, ())?;
+            .call(&mut store, ())
+            .is_err()
+        {
+            return Err("wasm call failed".into());
+        }
 
         let out = out.lock();
         Ok(Bytes::copy_from_slice(&out.clone()[..]))

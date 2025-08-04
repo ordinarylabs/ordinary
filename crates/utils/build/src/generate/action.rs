@@ -54,8 +54,7 @@ fn rust_type_to_ts_type(rs_type: &str) -> String {
         "f64" => "number".to_string(),
         "[u8; 16]" => "number[]".to_string(),
         "Vec<u8>" => "number[]".to_string(),
-        "String" => "string".to_string(),
-        "&'a str" => "string".to_string(),
+        "String" | "&'a str" | "std::borrow::Cow<'a, str>" => "string".to_string(),
         _ => "void".to_string(),
     }
 }
@@ -68,6 +67,7 @@ fn struct_to_vec_push(
     mut fields: Vec<Field>,
     model_map: &BTreeMap<String, ModelConfig>,
     include_refs: bool,
+    cow_str: bool,
 ) -> String {
     let mut block = format!("let mut {}_vec = {}.start_vector();", name, parent_name);
 
@@ -115,6 +115,16 @@ fn struct_to_vec_push(
                     "{}\n   {}_vec.push(&{}.{}[..]);",
                     block, name, name, field.name
                 );
+            }
+            notatype::Kind::String => {
+                if cow_str {
+                    block = format!(
+                        "{}\n   {}_vec.push({}.{}.as_ref());",
+                        block, name, name, field.name
+                    );
+                } else {
+                    block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
+                }
             }
             _ => {
                 block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
@@ -377,6 +387,7 @@ fn fields_to_struct_lifetime(
     model_map: &BTreeMap<String, ModelConfig>,
     include_refs: bool,
     is_write: bool,
+    cow_str: bool,
 ) -> (String, Vec<String>, String) {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
@@ -427,6 +438,7 @@ fn fields_to_struct_lifetime(
                                     model_map,
                                     false,
                                     is_write,
+                                    cow_str,
                                 );
 
                             nested_structs.push(nested_struct_def);
@@ -473,9 +485,10 @@ fn fields_to_struct_lifetime(
                 }
             }
             _ => {
-                let (type_name, nested_struct) = field
-                    .kind
-                    .to_stringified_type_w_lifetime(&name.to_pascal_case(), "a");
+                let (type_name, nested_struct) =
+                    field
+                        .kind
+                        .to_stringified_type_w_lifetime(&name.to_pascal_case(), "a", cow_str);
 
                 if let Some((nested_name, nested_fields)) = nested_struct {
                     let (nested_struct_def, double_nested_defs, external_type_defs) =
@@ -486,6 +499,7 @@ fn fields_to_struct_lifetime(
                             model_map,
                             false,
                             is_write,
+                            cow_str,
                         );
 
                     nested_structs.push(nested_struct_def);
@@ -508,7 +522,7 @@ fn fields_to_struct_lifetime(
                         }
                     }
                 } else {
-                    if type_name.contains("&'a") {
+                    if type_name.contains("'a") {
                         struct_def = format!(
                             "{}  #[serde(borrow)]\n  pub {}: {},\n",
                             struct_def, field.name, type_name
@@ -546,7 +560,7 @@ fn fields_to_struct_lifetime(
         }
     }
 
-    if struct_def.contains("&'a") {
+    if struct_def.contains("'a") {
         needs_lifetime = true;
     }
 
@@ -577,6 +591,11 @@ pub fn generate_action_bindings(
     integrations_map: &BTreeMap<String, IntegrationConfig>,
     auth_config: &Option<AuthConfig>,
 ) -> Result<(String, Option<(String, String, String)>), Box<dyn Error>> {
+    let use_cow_str = match action_config.lang {
+        ActionLang::JavaScript => true,
+        ActionLang::Rust => false,
+    };
+
     let mut js_base = String::new();
     let mut js_body = String::new();
     let mut js_types = String::new();
@@ -603,6 +622,8 @@ fn print(lvl: u8, s: String) {
 }
 
 fn main() -> Result<()> {
+    std::panic::set_hook(Box::new(|info| print(4, info.to_string())));
+
     let rt = Runtime::new()?;
     let ctx = Context::full(&rt)?;
 
@@ -646,6 +667,7 @@ declare namespace Ordinary {"#
             model_map,
             false,
             false,
+            use_cow_str,
         );
 
         match action_config.lang {
@@ -847,7 +869,7 @@ declare namespace Ordinary {"#
 
     let (returns_type_name, returns_struct_def) = action_config
         .returns
-        .to_stringified_type_w_lifetime("", "a");
+        .to_stringified_type_w_lifetime("", "a", use_cow_str);
 
     let (returns_name, returns_builder) = if let Some((struct_name, struct_fields)) =
         returns_struct_def
@@ -859,6 +881,7 @@ declare namespace Ordinary {"#
             model_map,
             false,
             false,
+            use_cow_str,
         );
 
         match action_config.lang {
@@ -878,6 +901,7 @@ declare namespace Ordinary {"#
             struct_fields,
             model_map,
             true,
+            use_cow_str,
         );
 
         (struct_name, fill)
@@ -1098,6 +1122,7 @@ declare namespace Ordinary {"#
                                             auth_config.access_token.claims.clone(),
                                             model_map,
                                             false,
+                                            use_cow_str,
                                         )
                                     );
 
@@ -1177,6 +1202,7 @@ declare namespace Ordinary {"#
                                             model_map,
                                             true,
                                             true,
+                                            use_cow_str,
                                         );
 
                                     match action_config.lang {
@@ -1242,7 +1268,8 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                         model_config.name.clone(),
                                         model_config.fields.clone(),
                                         model_map,
-                                        true
+                                        true,
+                                        use_cow_str,
                                     )
                                 );
 
@@ -1271,7 +1298,7 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {{
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                 let object: ordinary::{} =
-                    serde_json::from_str(&val).expect("failed to deserialize object");
+                    serde_json::from_str(val.as_str()).expect("failed to deserialize object");
 
                 if let Ok(uuid) = ordinary::insert_{}_model(object) {{
                     let global = ctx.globals();
@@ -1732,7 +1759,7 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
                 if let Some(integration_config) = integrations_map.get(name) {
                     let (send_type_name, send_struct_def) = integration_config
                         .send
-                        .to_stringified_type_w_lifetime("", "a");
+                        .to_stringified_type_w_lifetime("", "a", use_cow_str);
 
                     let (send_name, send_builder) =
                         if let Some((struct_name, struct_fields)) = send_struct_def {
@@ -1743,6 +1770,7 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
                                 model_map,
                                 false,
                                 false,
+                                use_cow_str,
                             );
 
                             match action_config.lang {
@@ -1767,7 +1795,8 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
                                     "send".to_string(),
                                     struct_fields,
                                     model_map,
-                                    true
+                                    true,
+                                    use_cow_str,
                                 ),
                                 "req.end_vector();"
                             );
@@ -1895,7 +1924,7 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
                 |ctx: Ctx, send: String| -> Result<()> {{
                     // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                     let send: ordinary::{} =
-                        serde_json::from_str(&send).expect("failed to deserialize send");
+                        serde_json::from_str(send.as_str()).expect("failed to deserialize send");
 
                     if let Ok(recv) = ordinary::{}(send) {{
                         let global = ctx.globals();

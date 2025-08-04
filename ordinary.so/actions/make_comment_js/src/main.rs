@@ -38,6 +38,8 @@ fn print(lvl: u8, s: String) {
 }
 
 fn main() -> Result<()> {
+    std::panic::set_hook(Box::new(|info| print(4, info.to_string())));
+
     let rt = Runtime::new()?;
     let ctx = Context::full(&rt)?;
 
@@ -64,7 +66,7 @@ fn main() -> Result<()> {
                 |ctx: Ctx, send: String| -> Result<()> {
                     // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                     let send: ordinary::SendPost =
-                        serde_json::from_str(&send).expect("failed to deserialize send");
+                        serde_json::from_str(send.as_str()).expect("failed to deserialize send");
 
                     if let Ok(recv) = ordinary::placeholder_post(send) {
                         let global = ctx.globals();
@@ -84,7 +86,7 @@ fn main() -> Result<()> {
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {
                 // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                 let object: ordinary::WriteComment =
-                    serde_json::from_str(&val).expect("failed to deserialize object");
+                    serde_json::from_str(val.as_str()).expect("failed to deserialize object");
 
                 if let Ok(uuid) = ordinary::insert_comment_model(object) {
                     let global = ctx.globals();
