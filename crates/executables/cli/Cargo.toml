@@ -16,7 +16,7 @@ categories = ["command-line-utilities", "web-programming", "wasm"]
 [dependencies]
 godfather = { path = "../../servers/admin", default-features = false, features = [
     "client",
-], version = "0.5.1" }
+], version = "0.5.2" }
 
 tokio.workspace = true
 hammertime.workspace = true
@@ -35,3 +35,4 @@ clap.workspace = true
 tracing-subscriber.workspace = true
 certifiably.workspace = true
 tikv-jemallocator.workspace = true
+bytesize.workspace = true

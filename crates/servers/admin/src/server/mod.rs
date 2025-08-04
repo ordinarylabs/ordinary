@@ -181,10 +181,13 @@ impl AdminServer {
             env_name
         ))?)?;
 
+        let mapsize: usize = 16384 * 2560;
+        tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(16384 * 2560).unwrap();
+            env_builder.set_mapsize(mapsize).unwrap();
             env_builder.set_maxdbs(10).unwrap();
             env_builder
                 .open(

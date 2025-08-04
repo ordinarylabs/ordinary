@@ -39,6 +39,7 @@ heck.workspace = true
 notatype.workspace = true
 configinator.workspace = true
 ed25519-dalek.workspace = true
+x25519-dalek.workspace = true
 zstd.workspace = true
 
 tokio-rustls.workspace = true
@@ -47,6 +48,8 @@ tower-service.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 uuid.workspace = true
+
+aes-gcm = "0.10.3"
 
 axum-extra = { version = "0.10.1", features = ["cookie"] }
 

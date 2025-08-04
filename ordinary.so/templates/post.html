@@ -38,7 +38,7 @@
                     await invoke('make_comment', {
                         post_uuid: commentForm.elements['post-uuid'].value,
                         body: commentForm.elements['comment-body'].value,
-                    });
+                    }, 'gzip');
                 } else if (flavor == 'js') {
                     const { getAccessB64 } = await import('/assets/{{ version }}/js/client.js');
                     const token = await getAccessB64(true);

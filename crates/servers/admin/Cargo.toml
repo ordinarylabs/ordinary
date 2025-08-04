@@ -52,6 +52,7 @@ reqwest = { workspace = true, optional = true }
 uuid.workspace = true
 
 zstd.workspace = true
+bytesize.workspace = true
 
 mime = "0.3.17"
 totp-rs = "5.7.0"

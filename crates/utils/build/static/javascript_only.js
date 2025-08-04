@@ -1,4 +1,4 @@
-import { getAccess, OAT, ORT } from '/assets/{{ version }}/js/core.js';
+import { getAccess, getReflection, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -13,8 +13,10 @@ async function hash(
 
     const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
 
-    // todo: make the hashing algo configurable
-    const hash = await window.crypto.subtle.digest('SHA-256', all);
+    const reflection = await getReflection();
+
+    const alg = ALG[reflection.auth.password.client_hash]
+    const hash = await window.crypto.subtle.digest(alg, all);
 
     return [encoded_account, new Uint8Array(hash)];
 }
@@ -27,7 +29,24 @@ export async function register(
     const [encoded_account, password_hash] = await hash(app_name, account, password);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
-    const body = new Uint8Array([encoded_account.length, ...encoded_account, ...password_hash]);
+    const keypair = await window.crypto.subtle.generateKey(
+        {
+            name: 'X25519',
+        },
+        true,
+        ["deriveKey"],
+    );
+
+    const pubKeyBytes = new Uint8Array(
+        await window.crypto.subtle.exportKey("raw", keypair.publicKey),
+    );
+
+    const body = new Uint8Array([
+        encoded_account.length,
+        ...encoded_account,
+        ...password_hash,
+        ...pubKeyBytes,
+    ]);
 
     const res = await fetch('/register', {
         method: 'PUT',
@@ -37,10 +56,43 @@ export async function register(
         },
     });
 
-    // ?? this should be X25519 DH and AES-GCM'd in JS
-    const mfa_qr_code = await res.text();
+    const res_bytes = await res.bytes();
 
-    return mfa_qr_code;
+    const ephemeralPubKey = await window.crypto.subtle.importKey(
+        'raw',
+        res_bytes.slice(0, 32),
+        {
+            name: 'X25519',
+        },
+        false,
+        []
+    );
+
+    const nonce = res_bytes.slice(32, 44);
+    const ciphertext = res_bytes.slice(44);
+
+    const sharedSecret = await window.crypto.subtle.deriveKey(
+        {
+            name: 'X25519',
+            public: ephemeralPubKey,
+        },
+        keypair.privateKey,
+        {
+            name: 'AES-GCM',
+            length: 256,
+        },
+        false,
+        ["decrypt"],
+    );
+
+    const decrypted = await window.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: nonce },
+        sharedSecret,
+        ciphertext,
+    );
+
+    const decoder = new TextDecoder();
+    return decoder.decode(decrypted);
 }
 
 export async function login(

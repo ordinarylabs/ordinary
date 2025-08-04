@@ -1,4 +1,4 @@
-import { getReflection, getAccess, OAT, ORT } from '/assets/{{ version }}/js/core.js';
+import { getReflection, getAccess, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -13,8 +13,10 @@ async function hash(
 
     const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
 
-    // todo: make the hashing algo configurable
-    const hash = await window.crypto.subtle.digest('SHA-256', all);
+    const reflection = await getReflection();
+
+    const alg = ALG[reflection.auth.password.client_hash]
+    const hash = await window.crypto.subtle.digest(alg, all);
 
     return new Uint8Array(hash)
 }
@@ -101,27 +103,43 @@ export async function login(
     return refresh_token;
 }
 
-export async function invoke(actionId, payload) {
+export async function invoke(actionId, payload, compress) {
     const reflection = await getReflection();
 
     for (let i = 0; i < reflection.actions.length; i += 1) {
         const action = reflection.actions[i];
 
         if ((action.name == actionId || action.idx == actionId) && action.triggered_by.includes("Ordinary")) {
-            // todo: compress before sending
-
             const req_id = crypto.randomUUID();
+
+            let req = invoke_req(
+                action.idx,
+                JSON.stringify(payload),
+                JSON.stringify(action.accepts),
+                action.protected ? await getAccess(false) : new Uint8Array(),
+            );
+
+            let includeCompressionHeader = false;
+
+            if (compress) {
+                const stream = new Blob([req], { type: 'application/octet-stream' }).stream();
+
+                const compressed = await (new Response(stream.pipeThrough(
+                    new CompressionStream(compress),
+                ))).bytes();
+
+                if (compressed.length < req.length) {
+                    includeCompressionHeader = true;
+                    req = compressed;
+                }
+            }
 
             const res = await fetch('/invoke', {
                 method: 'PUT',
-                body: invoke_req(
-                    action.idx,
-                    JSON.stringify(payload),
-                    JSON.stringify(action.accepts),
-                    action.protected ? await getAccess(false) : new Uint8Array(),
-                ),
+                body: req,
                 headers: {
                     'request-id': req_id,
+                    ...(compress && includeCompressionHeader ? { 'content-encoding': compress } : {}),
                 },
             });
 

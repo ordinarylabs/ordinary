@@ -1,6 +1,12 @@
 export const OAT = 'ORDINARY_ACCESS_TOKEN';
 export const ORT = 'ORDINARY_REFRESH_TOKEN';
 
+export const ALG = {
+    'Sha512': 'SHA-512',
+    'Sha384': 'SHA-384',
+    'Sha256': 'SHA-256',
+};
+
 export async function getReflection(withCookies) {
     const lsKey = 'ORDINARY_REFLECTION';
 

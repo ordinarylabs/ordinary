@@ -1,6 +1,8 @@
 export function main(params, claims) {
     const post = Ordinary.getPostContent(8, params.post_uuid);
 
+    console.log(params.body);
+
     if (post) {
         const uuid = Ordinary.insertCommentModel({
             reference: params.post_uuid,

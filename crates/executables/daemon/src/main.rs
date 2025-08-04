@@ -366,10 +366,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let store_path = Path::new(&cli.data_dir).join(&config.domain).join("store");
         std::fs::create_dir_all(&store_path)?;
 
+        // todo: should be configurable with cli
+        let mapsize: usize = 16384 * 64 * 100; // 100 MiB
+        tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(16384 * 2560).unwrap();
+            env_builder.set_mapsize(mapsize).unwrap();
             env_builder.set_maxdbs(10).unwrap();
             env_builder
                 .open(

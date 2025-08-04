@@ -31,8 +31,8 @@ notatype.workspace = true
 configinator.workspace = true
 flexbuffers.workspace = true
 qrcodegen.workspace = true
+x25519-dalek.workspace = true
 
 totp-rs = { version = "5.7.0", features = ["otpauth", "gen_secret"] }
-x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
 opaque-ke = { version = "3.0.0", features = ["argon2"] }
 tracing.workspace = true

@@ -110,7 +110,7 @@ impl AuthClient {
         Ok(code)
     }
 
-    pub fn decrypt_totp_mfa_qr(
+    pub fn decrypt_totp_mfa_to_qr_svg(
         response: Bytes,
         private_key: [u8; 32],
         app_name: String,

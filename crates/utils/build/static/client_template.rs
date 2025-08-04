@@ -149,7 +149,12 @@ pub fn decrypt_totp_mfa(
         Err(_) => return Err("private key is not 32 bytes".into()),
     };
 
-    match AuthClient::decrypt_totp_mfa_qr(Bytes::from(response), private_key, app_name, account) {
+    match AuthClient::decrypt_totp_mfa_to_qr_svg(
+        Bytes::from(response),
+        private_key,
+        app_name,
+        account,
+    ) {
         Ok(qr_code) => Ok(qr_code),
         Err(err) => Err(err.to_string()),
     }

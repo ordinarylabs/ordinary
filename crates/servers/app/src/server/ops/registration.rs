@@ -1,13 +1,20 @@
 use std::sync::Arc;
 
+use aes_gcm::{
+    Aes256Gcm,
+    Key, // Or `Aes128Gcm`
+    aead::{Aead, AeadCore, KeyInit, OsRng},
+};
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
+use bytes::{BufMut, BytesMut};
 use cbwaw::AuthClient;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use x25519_dalek::{EphemeralSecret, PublicKey};
 
 #[axum::debug_handler]
 pub async fn start(
@@ -144,7 +151,7 @@ pub async fn form(
                                 }
                             }
 
-                            match AuthClient::decrypt_totp_mfa_qr(
+                            match AuthClient::decrypt_totp_mfa_to_qr_svg(
                                 res,
                                 private_key,
                                 state.config.domain.clone(),
@@ -217,16 +224,19 @@ pub async fn hash_only(
         if let Some(account_len) = body.get(0) {
             let account_len = *account_len as usize;
 
-            if body.len() < account_len + 1 + 32 {
-                return (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    [("content-type", "text/plain")],
-                    String::from("error!"),
-                );
+            if body.len() < account_len + 1 + 32 + 32 {
+                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
             }
 
             let account_bytes = &body[1..account_len + 1];
-            let password = &body[account_len + 1..];
+            let password = &body[account_len + 1..account_len + 33];
+            let public_key: [u8; 32] = match body[account_len + 33..].try_into() {
+                Ok(pk) => pk,
+                Err(err) => {
+                    tracing::error!("{err}");
+                    return (StatusCode::EXPECTATION_FAILED, Bytes::new());
+                }
+            };
 
             match AuthClient::registration_start_req(account_bytes, password) {
                 Ok((client_state, req)) => match state.auth.registration_start(req) {
@@ -264,18 +274,38 @@ pub async fn hash_only(
                                         }
                                     }
 
-                                    match AuthClient::decrypt_totp_mfa_qr(
+                                    match AuthClient::decrypt_totp_mfa_to_qr_svg(
                                         res,
                                         private_key,
                                         state.config.domain.clone(),
                                         account.into(),
                                     ) {
                                         Ok(qr_code) => {
-                                            return (
-                                                StatusCode::OK,
-                                                [("content-type", "text/html")],
-                                                qr_code,
+                                            let public_key = PublicKey::from(public_key);
+                                            let ephemeral_secret =
+                                                EphemeralSecret::random_from_rng(OsRng);
+                                            let ephemeral_public_key =
+                                                PublicKey::from(&ephemeral_secret);
+
+                                            let shared_secret =
+                                                ephemeral_secret.diffie_hellman(&public_key);
+
+                                            let key = Key::<Aes256Gcm>::from_slice(
+                                                shared_secret.as_bytes(),
                                             );
+
+                                            let cipher = Aes256Gcm::new(&key);
+                                            let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
+                                            let ciphertext =
+                                                cipher.encrypt(&nonce, qr_code.as_ref()).unwrap();
+
+                                            let mut res = BytesMut::new();
+
+                                            res.put(&ephemeral_public_key.as_bytes()[..]);
+                                            res.put(&nonce[..]);
+                                            res.put(&ciphertext[..]);
+
+                                            return (StatusCode::OK, res.into());
                                         }
                                         Err(err) => tracing::error!("{err}"),
                                     }
@@ -291,10 +321,6 @@ pub async fn hash_only(
             }
         }
 
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            [("content-type", "text/plain")],
-            String::from("error!"),
-        )
+        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
     })
 }
