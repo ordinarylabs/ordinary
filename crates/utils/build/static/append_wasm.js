@@ -1,4 +1,4 @@
-import { getReflection, getAccess, OAT, ORT } from '/assets/js/core.js';
+import { getReflection, getAccess, OAT, ORT } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,

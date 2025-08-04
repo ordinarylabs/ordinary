@@ -566,14 +566,27 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         app_domain: &str,
+        version: &str,
         access_token: &Vec<u8>,
         danger_accept_invalid_certs: Option<bool>,
     ) -> Result<(), Box<dyn Error>> {
-        let core_js = std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?;
-        let js_client_js =
-            std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?;
-        let client_js =
-            std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?;
+        let core_js =
+            std::fs::read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
+                .replace("{{ version }}", version)
+                .as_bytes()
+                .to_vec();
+        let js_client_js = std::fs::read_to_string(
+            Path::new(proj_path).join(".ordinary/gen/client/js/client.js"),
+        )?
+        .replace("{{ version }}", version)
+        .as_bytes()
+        .to_vec();
+        let client_js = std::fs::read_to_string(
+            Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"),
+        )?
+        .replace("{{ version }}", version)
+        .as_bytes()
+        .to_vec();
         let client_wasm = std::fs::read(
             Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
         )?;
@@ -586,11 +599,12 @@ impl AdminClient {
 
         let client = client_builder.build()?;
 
-        tracing::debug!("writing js/core.js to assets...");
+        tracing::debug!("writing {}/js/core.js to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/js/core.js",
-                strip_http(app_domain)
+                "{domain}/assets_write/{}/{}/js/core.js",
+                strip_http(app_domain),
+                version,
             ))
             .body(compress_zstd(&core_js[..])?)
             .header("Content-Encoding", "zstd")
@@ -602,13 +616,14 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::debug!("js/core.js written to assets.");
+        tracing::debug!("{}/js/core.js written to assets.", version);
 
-        tracing::debug!("writing js/client.js to assets...");
+        tracing::debug!("writing {}/js/client.js to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/js/client.js",
-                strip_http(app_domain)
+                "{domain}/assets_write/{}/{}/js/client.js",
+                strip_http(app_domain),
+                version,
             ))
             .body(compress_zstd(&js_client_js[..])?)
             .header("Content-Encoding", "zstd")
@@ -620,13 +635,14 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::debug!("js/client.js written to assets.");
+        tracing::debug!("{}/js/client.js written to assets.", version);
 
-        tracing::debug!("writing wasm/client.js to assets...");
+        tracing::debug!("writing {}/wasm/client.js to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/wasm/client.js",
-                strip_http(app_domain)
+                "{domain}/assets_write/{}/{}/wasm/client.js",
+                strip_http(app_domain),
+                version
             ))
             .body(compress_zstd(&client_js[..])?)
             .header("Content-Encoding", "zstd")
@@ -638,13 +654,14 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::debug!("wasm/client.js written to assets.");
+        tracing::debug!("{}/wasm/client.js written to assets.", version);
 
-        tracing::debug!("writing wasm/client_bg.wasm to assets...");
+        tracing::debug!("writing wasm/{}/client_bg.wasm to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/wasm/client_bg.wasm",
-                strip_http(app_domain)
+                "{domain}/assets_write/{}/wasm/{}/client_bg.wasm",
+                strip_http(app_domain),
+                version,
             ))
             .body(compress_zstd(&client_wasm[..])?)
             .header("Content-Encoding", "zstd")
@@ -656,7 +673,7 @@ impl AdminClient {
             .await?
             .bytes()
             .await?;
-        tracing::debug!("wasm/client_bg.wasm written to assets.");
+        tracing::debug!("wasm/{}/client_bg.wasm written to assets.", version);
 
         Ok(())
     }
@@ -681,6 +698,7 @@ impl AdminClient {
                 domain,
                 proj_path,
                 &config.domain,
+                &config.version,
                 &access_token,
                 danger_accept_invalid_certs,
             )
@@ -751,6 +769,7 @@ impl AdminClient {
                 domain,
                 proj_path,
                 &config.domain,
+                &config.version,
                 &access_token,
                 danger_accept_invalid_certs,
             )
@@ -821,6 +840,7 @@ impl AdminClient {
                 domain,
                 proj_path,
                 &config.domain,
+                &config.version,
                 &access_token,
                 danger_accept_invalid_certs,
             )
@@ -894,6 +914,7 @@ impl AdminClient {
                 domain,
                 proj_path,
                 &config.domain,
+                &config.version,
                 &access_token,
                 danger_accept_invalid_certs,
             )

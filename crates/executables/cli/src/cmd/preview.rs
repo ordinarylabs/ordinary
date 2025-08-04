@@ -89,15 +89,31 @@ pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::e
         })?;
     }
 
-    let core_js = std::fs::read(path.join("./.ordinary/gen/client/js/core.js"))?;
-    let js_client_js = std::fs::read(path.join("./.ordinary/gen/client/js/client.js"))?;
-    let client_js = std::fs::read(path.join("./.ordinary/gen/client/wasm/client.js"))?;
+    let core_js = std::fs::read_to_string(path.join("./.ordinary/gen/client/js/core.js"))?;
+    let js_client_js = std::fs::read_to_string(path.join("./.ordinary/gen/client/js/client.js"))?;
+    let client_js = std::fs::read_to_string(path.join("./.ordinary/gen/client/wasm/client.js"))?;
     let client_wasm = std::fs::read(path.join("./.ordinary/gen/client/wasm/client_bg_opt.wasm"))?;
 
-    app.put_asset("js/core.js", &core_js)?;
-    app.put_asset("js/client.js", &js_client_js)?;
-    app.put_asset("wasm/client.js", &client_js)?;
-    app.put_asset("wasm/client_bg.wasm", &client_wasm)?;
+    app.put_asset(
+        &format!("{}/js/core.js", config.version),
+        &core_js.replace("{{ version }}", &config.version).as_bytes(),
+    )?;
+    app.put_asset(
+        &format!("{}/js/client.js", config.version),
+        &js_client_js
+            .replace("{{ version }}", &config.version)
+            .as_bytes(),
+    )?;
+    app.put_asset(
+        &format!("{}/wasm/client.js", config.version),
+        &client_js
+            .replace("{{ version }}", &config.version)
+            .as_bytes(),
+    )?;
+    app.put_asset(
+        &format!("wasm/{}/client_bg.wasm", config.version),
+        &client_wasm,
+    )?;
 
     if let Some(actions) = config.actions {
         for config in actions {

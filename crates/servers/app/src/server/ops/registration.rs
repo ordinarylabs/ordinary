@@ -10,7 +10,10 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 #[axum::debug_handler]
-pub async fn start(State(state): State<Arc<crate::server::AppState>>, body: Bytes) -> impl IntoResponse {
+pub async fn start(
+    State(state): State<Arc<crate::server::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flavor = "wasm");
 
     span.in_scope(|| match state.auth.registration_start(body) {
@@ -23,7 +26,10 @@ pub async fn start(State(state): State<Arc<crate::server::AppState>>, body: Byte
 }
 
 #[axum::debug_handler]
-pub async fn finish(State(state): State<Arc<crate::server::AppState>>, body: Bytes) -> impl IntoResponse {
+pub async fn finish(
+    State(state): State<Arc<crate::server::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flavor = "wasm");
 
     span.in_scope(|| match state.auth.registration_finish(body) {

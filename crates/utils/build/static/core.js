@@ -7,8 +7,11 @@ export async function getReflection(withCookies) {
     const reflection = localStorage.getItem(lsKey);
 
     if (reflection) {
-        // todo: compare versions
-        return JSON.parse(reflection);
+        const json = JSON.parse(reflection);
+
+        if (json.version == '{{ version }}') {
+            return json;
+        }
     }
 
     const res = await fetch('/.ordinary/reflection', {
