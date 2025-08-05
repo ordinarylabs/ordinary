@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Extension;
+use axum::Json;
 use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderValue;
@@ -72,6 +73,15 @@ fn rustls_server_config(
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
     Ok(Arc::new(config))
+}
+
+#[derive(Deserialize)]
+struct ClientEvent {
+    correlation: String,
+    ts: String,
+    lvl: String,
+    msg: String,
+    fields: BTreeMap<String, String>,
 }
 
 pub enum SecurityMode<T: AsRef<Path>> {
@@ -425,6 +435,28 @@ impl App {
             .route("/register", put(ops::registration::hash_only))
             .route("/login", put(ops::login::hash_only))
             // display the config of the service
+            .route(
+                "/events",
+                put(
+                    |Json(events): Json<Vec<ClientEvent>>| async move {
+                        let span = tracing::info_span!("client");
+
+                        span.in_scope(|| {
+                            for event in events {
+                                match event.lvl.as_ref() {
+                                    "trace" => tracing::trace!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
+                                    "debug" => tracing::debug!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
+                                    "info" => tracing::info!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
+                                    "warn" => tracing::warn!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
+                                    _ => tracing::error!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
+                                };
+                            }
+                        });
+
+                        (StatusCode::OK, Bytes::new())
+                    },
+                ),
+            )
             .route(
                 "/.ordinary/reflection",
                 get(|State(state): State<Arc<AppState>>| async move {

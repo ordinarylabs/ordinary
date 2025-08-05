@@ -1,4 +1,4 @@
-import { getReflection, getAccess, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
+import { getReflection, getAccess, getAppHeaders, tryCompress, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -27,17 +27,12 @@ export async function register(
     app_name,
 ) {
     const password_hash = await hash(app_name, account, password);
-
     const start_req = registration_start_req(account, password_hash);
-
-    const req_id = crypto.randomUUID();
 
     const start_res = await fetch('/registration_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: {
-            'request-id': req_id,
-        },
+        headers: getAppHeaders(),
     });
     const server_message = await start_res.bytes();
 
@@ -48,9 +43,7 @@ export async function register(
     const finish_res = await fetch('/registration_finish', {
         method: 'PUT',
         body: finish_req.request,
-        headers: {
-            'request-id': req_id,
-        },
+        headers: getAppHeaders(),
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
@@ -67,17 +60,12 @@ export async function login(
     get_cookies,
 ) {
     const password_hash = await hash(app_name, account, password);
-
     const start_req = login_start_req(account, password_hash);
-
-    const req_id = crypto.randomUUID();
 
     const start_res = await fetch('/login_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: {
-            'request-id': req_id,
-        },
+        headers: getAppHeaders(),
     });
     const server_message = await start_res.bytes();
 
@@ -89,9 +77,7 @@ export async function login(
         method: 'PUT',
         body: finish_req.request,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: {
-            'request-id': req_id,
-        },
+        headers: getAppHeaders(),
     });
     const encrypted_token = await finish_res.bytes();
 
@@ -103,43 +89,28 @@ export async function login(
     return refresh_token;
 }
 
-export async function invoke(actionId, payload, compress) {
+export async function invoke(actionId, payload) {
     const reflection = await getReflection();
 
     for (let i = 0; i < reflection.actions.length; i += 1) {
         const action = reflection.actions[i];
 
         if ((action.name == actionId || action.idx == actionId) && action.triggered_by.includes("Ordinary")) {
-            const req_id = crypto.randomUUID();
-
-            let req = invoke_req(
+            const req = invoke_req(
                 action.idx,
                 JSON.stringify(payload),
                 JSON.stringify(action.accepts),
                 action.protected ? await getAccess(false) : new Uint8Array(),
             );
 
-            let includeCompressionHeader = false;
-
-            if (compress) {
-                const stream = new Blob([req], { type: 'application/octet-stream' }).stream();
-
-                const compressed = await (new Response(stream.pipeThrough(
-                    new CompressionStream(compress),
-                ))).bytes();
-
-                if (compressed.length < req.length) {
-                    includeCompressionHeader = true;
-                    req = compressed;
-                }
-            }
+            const send = await tryCompress(req, 'application/octet-stream');
 
             const res = await fetch('/invoke', {
                 method: 'PUT',
-                body: req,
+                body: send.body,
                 headers: {
-                    'request-id': req_id,
-                    ...(compress && includeCompressionHeader ? { 'content-encoding': compress } : {}),
+                    ...getAppHeaders(),
+                    ...send.headers,
                 },
             });
 

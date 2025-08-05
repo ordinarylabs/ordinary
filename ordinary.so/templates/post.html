@@ -22,7 +22,7 @@
     <script async src="https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.4.7"></script>
 
     <script type="module" defer>
-        import { getFlag } from '/assets/{{ version }}/js/core.js';
+        import { getFlag, tryCompress, getAppHeaders } from '/assets/{{ version }}/js/core.js';
         const flavor = await getFlag('flavor');
 
         if (flavor != 'noscript') {
@@ -38,20 +38,23 @@
                     await invoke('make_comment', {
                         post_uuid: commentForm.elements['post-uuid'].value,
                         body: commentForm.elements['comment-body'].value,
-                    }, 'gzip');
+                    });
                 } else if (flavor == 'js') {
                     const { getAccessB64 } = await import('/assets/{{ version }}/js/client.js');
                     const token = await getAccessB64(true);
 
+                    const req = await tryCompress(JSON.stringify({
+                        post_uuid: commentForm.elements['post-uuid'].value,
+                        body: commentForm.elements['comment-body'].value,
+                    }), 'application/json');
+
                     await fetch('/make_comment', {
                         method: 'PUT',
-                        body: JSON.stringify({
-                            post_uuid: commentForm.elements['post-uuid'].value,
-                            body: commentForm.elements['comment-body'].value,
-                        }),
+                        body: req.body,
                         headers: {
                             'Authorization': `Ordinary ${token}`,
-                            'Content-Type': 'application/json',
+                            ...getAppHeaders(),
+                            ...req.headers,
                         },
                     });
                 }

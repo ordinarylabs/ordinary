@@ -1,6 +1,52 @@
 use notatype::{Field, Kind};
 use serde::{Deserialize, Serialize};
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct ClientLoggingConfig {
+    /// bottom end of the delayed delivery range (seconds)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    min_delay: Option<u32>,
+    /// top end of delayed delivery range (seconds)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    max_delay: Option<u32>,
+    /// max number of events to be buffered on the client
+    /// prior to flush.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    max_buffer: Option<u16>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct ServerLoggingConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    ips: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    headers: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    credentials: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    timing: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    sizes: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LoggingConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    client: Option<ClientLoggingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    server: Option<ServerLoggingConfig>,
+}
+
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Check {
     // todo: what to validate the token against
@@ -675,6 +721,10 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub port: Option<u16>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub logging: Option<LoggingConfig>,
     /// Configures error handling.
     ///
     /// Note: If not included just the error message will be

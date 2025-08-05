@@ -1,4 +1,4 @@
-import { getAccess, getReflection, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
+import { getAccess, getReflection, getAppHeaders, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -51,9 +51,7 @@ export async function register(
     const res = await fetch('/register', {
         method: 'PUT',
         body,
-        headers: {
-            'request-id': crypto.randomUUID(),
-        },
+        headers: getAppHeaders(),
     });
 
     const res_bytes = await res.bytes();
@@ -114,12 +112,9 @@ export async function login(
         method: 'PUT',
         body,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: {
-            'request-id': crypto.randomUUID(),
-        },
+        headers: getAppHeaders(),
     });
 
-    // ?? this should be X25519 DH and AES-GCM'd in JS as an added layer over tls
     const refresh_token = await res.bytes();
 
     localStorage.setItem(ORT, JSON.stringify([...refresh_token]));
@@ -129,7 +124,7 @@ export async function login(
 }
 
 export async function getAccessB64(getCookies) {
-    const token = await getAccess(null, getCookies);
+    const token = await getAccess(getCookies);
 
     const base64Token = (await new Promise((resolve) => {
         const reader = new FileReader();

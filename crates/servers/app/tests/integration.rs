@@ -13,6 +13,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         domain: "example.com".into(),
         version: "0.1.0".into(),
         port: Some(8080),
+        logging: None,
         error: None,
         auth: None,
         globals: None,

@@ -14,6 +14,7 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
         version: "0.1.0".into(),
 
         port: None,
+        logging: None,
         // todo: set this on last arm of path
         globals: None,
 

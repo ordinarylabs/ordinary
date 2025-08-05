@@ -2,6 +2,13 @@
   "domain": "ordinary.so",
   "version": "0.1.0",
   "port": 8080,
+  "logging": {
+    "client": {
+      "min_delay": 5,
+      "max_delay": 10,
+      "max_buffer": 20
+    }
+  },
   "error": {
     "template": "error"
   },
