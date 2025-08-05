@@ -21,7 +21,10 @@
     <script async src="https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.4.7"></script>
 
     <script type="module" defer>
-        import { getFlag } from '/assets/{{ version }}/js/core.js';
+        import { events, getFlag } from '/assets/{{ version }}/js/core.js';
+
+        events.info('loaded');
+
         const flavor = await getFlag('flavor');
 
         if (flavor != 'noscript') {
@@ -41,7 +44,7 @@
                         await login(account, password, mfa_code, '{{ globals.site_name }}', false);
                         location.replace('/');
                     } catch (err) {
-                        console.error(err);
+                        events.error('failed', { err: err.message });
                     }
                 } else if (flavor == 'js') {
                     const { login } = await import('/assets/{{ version }}/js/client.js');
@@ -50,7 +53,7 @@
                         await login(account, password, mfa_code, '{{ globals.site_name }}', true);
                         location.replace('/');
                     } catch (err) {
-                        console.error(err);
+                        events.error('failed', { err: err.message });
                     }
                 }
             });
@@ -91,12 +94,12 @@
             <input id="login-account" name="account" type="text">
             <label for="login-password">Password</label>
             <input id="login-password" name="password" type="password">
-            <label for="login-mfa-code" name="mfa_code">MFA Code</label>
-            <input id="login-mfa-code" type="text">
+            <label for="login-mfa-code">MFA Code</label>
+            <input id="login-mfa-code" name="mfa_code" type="text">
 
             <input type="submit" value="Log in">
 
-            <p>Don't have an account? <a href="/register">Register</a>, instead!</p>
+            <p>Don't have an account?&nbsp;<a href="/register">Register</a>, instead!</p>
         </form>
     </main>
     <footer></footer>

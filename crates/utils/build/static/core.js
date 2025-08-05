@@ -108,8 +108,10 @@ async function getFlags() {
     const reflection = await getReflection();
     const flags = {};
 
+
     for (let i = 0; i < reflection.flags.length; i += 1) {
         const name = reflection.flags[i].name;
+
 
         flags[name] = await getFlag(name);
     }
@@ -122,7 +124,7 @@ async function base64encode(value) {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
 
-        reader.readAsDataURL(new Blob([value]));
+        reader.readAsDataURL(new Blob([value], { type: 'application/octet-stream' }));
     })).split('base64,')[1];
 
     return string;
@@ -283,7 +285,6 @@ async function flushEvents(db, immediate) {
 
         if (outEvents.length) {
             const stringifiedEvents = JSON.stringify(outEvents);
-            console.log(stringifiedEvents);
 
             const req = await tryCompress(
                 JSON.stringify(outEvents),
@@ -306,8 +307,8 @@ async function flushEvents(db, immediate) {
 
 async function recordEvent(lvl, msg, fields) {
     const now = new Date();
-
     const flags = await getFlags();
+
     const event = {
         ts: now.toISOString(),
         lvl,

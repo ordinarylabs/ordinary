@@ -684,7 +684,7 @@
           "Form": {
             "route": "/make_comment",
             "method": "POST",
-            "redirect": "posts/{post_uuid}/comments"
+            "redirect": "posts/{accepts.post_uuid}/comments"
           }
         },
         {
@@ -1246,7 +1246,17 @@
       "mime": "text/html",
       "path": "./templates/confirm.html",
       "route": "/confirm",
-      "cache": "Never"
+      "cache": "Never",
+      "fields": [
+        {
+          "name": "description",
+          "kind": "String",
+          "value": "Register for an account, so that you can comment and unlock access to exclusive content."
+        }
+      ],
+      "globals": [
+        "site_name"
+      ]
     },
     {
       "idx": 10,

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ globals.site_name }} | Confirm</title>
+    <meta name="description" content="{{ template.description }}">
+
+    <link rel="stylesheet" href="/assets/themes/ordinary.css">
+
+    <!-- todo: only include in dev builds -->
+    <script async src="https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.4.7"></script>
+</head>
+
+<body>
+    <header>
+        <nav>
+            <a href="/">
+                <img id="logo" src="/assets/logo.png"
+                    alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+            </a>
+            <a href="/">Hosting</a>
+            <a href="/">Projects</a>
+            <a href="/">Forum</a>
+            <a href="/">About</a>
+            <a href="/">Shop</a>
+        </nav>
+        <!-- todo: only display if not logged in -->
+        <nav>
+            <a class="login" href="/login">Login</a>
+            <a class="join" href="/register">Join</a>
+        </nav>
+    </header>
+    <main>
+        <form id="mfa-confirm-form" action="/login" method="post">
+            <div id="confirm-qr-code">{{ totp.qr_code | safe }}</div>
+
+            <h2>Confirmation</h2>
+
+            <input hidden name="account" type="text" value="{{ totp.account }}">
+
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password">
+
+            <label for="login-mfa-code">MFA Code</label>
+            <input id="login-mfa-code" name="mfa_code" type="text">
+
+            <input type="submit" value="Confirm">
+        </form>
+    </main>
+    <footer></footer>
+</body>

@@ -798,3 +798,71 @@ pub fn flexbuffer_reader_to_json(
         }
     }
 }
+
+pub fn flexbuffer_reader_to_path_component(
+    kind: &Kind,
+    val: &flexbuffers::Reader<&[u8]>,
+) -> String {
+    match kind {
+        Kind::Ref {
+            model: _,
+            field: _,
+            many: _,
+        } => {
+            // todo
+            String::new()
+        }
+        Kind::Void => String::new(),
+        Kind::Bool => format!("{}", val.as_bool()),
+        Kind::U8 => format!("{}", val.as_u8()),
+        Kind::I8 => format!("{}", val.as_i8()),
+        Kind::U16 => format!("{}", val.as_u16()),
+        Kind::I16 => format!("{}", val.as_i16()),
+        Kind::U32 => format!("{}", val.as_u32()),
+        Kind::I32 => format!("{}", val.as_i32()),
+        Kind::U64 => format!("{}", val.as_u64()),
+        Kind::I64 => format!("{}", val.as_i64()),
+        Kind::Timestamp { unit } => match unit {
+            TimeUnit::Seconds => format!("{}", val.as_i64()),
+        },
+        Kind::F32 => format!(
+            "{}",
+            serde_json::Number::from_f64(val.as_f32() as f64).unwrap()
+        ),
+        Kind::F64 => format!("{}", serde_json::Number::from_f64(val.as_f64()).unwrap()),
+        Kind::Uuid => Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
+            let pos = acc[15];
+
+            if pos != 15 {
+                acc[pos as usize] = v.as_u8();
+                acc[15] += 1
+            } else {
+                acc[15] = v.as_u8();
+            }
+
+            acc
+        }))
+        .to_string(),
+        Kind::Blob => format!(""),
+        Kind::String | Kind::Markdown => val.as_str().into(),
+        Kind::Json => match serde_json::from_str(val.as_str()) {
+            Ok(val) => val,
+            Err(_) => val.as_str().into(),
+        },
+        Kind::Enum { name: _, opts } => {
+            let opt_idx = val.as_u8();
+
+            for opt in opts {
+                if opt.idx == opt_idx {
+                    return opt.name.clone();
+                }
+            }
+
+            format!("")
+        }
+        Kind::List { kind: _ } => format!("todo"),
+        Kind::Object { name: _, fields: _ } => {
+            format!("todo")
+        }
+    }
+}

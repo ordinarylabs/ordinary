@@ -8,7 +8,9 @@ use axum::{Form, Json};
 use axum_extra::extract::CookieJar;
 use configinator::ActionTrigger;
 use flexbuffers::BuilderOptions;
-use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
+use notatype::{
+    Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component, json_to_flexbuffer_vec,
+};
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
@@ -96,7 +98,7 @@ pub async fn form(
     path: MatchedPath,
     jar: CookieJar,
     body: Form<serde_json::Value>,
-) -> Result<(CookieJar, Redirect), StatusCode> {
+) -> Result<Redirect, StatusCode> {
     // todo: check origin for valid template.actions routes
 
     let span = tracing::info_span!(
@@ -164,10 +166,7 @@ pub async fn form(
 
                 match action.call(builder.view(), &state.actions) {
                     Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
-                        Ok(_root) => {
-                            // todo: this redirect value should be a `form_redirect` field
-                            // todo: on the Action struct that gets setup on
-                            // todo: new() and not done at runtime.
+                        Ok(root) => {
                             for trigger in &action.config.triggered_by {
                                 if let ActionTrigger::Form {
                                     route: _,
@@ -175,8 +174,74 @@ pub async fn form(
                                     redirect,
                                 } = trigger
                                 {
-                                    // todo: jam in anything used from the root
-                                    return Ok((jar, Redirect::to(&redirect)));
+                                    let mut redirect = redirect.clone();
+
+                                    if let Ok(payload_root) =
+                                        flexbuffers::Reader::get_root(builder.view())
+                                    {
+                                        if redirect.contains("{accepts}") {
+                                            redirect = redirect.replace(
+                                                "{accepts}",
+                                                &flexbuffer_reader_to_path_component(
+                                                    &action.config.returns,
+                                                    &payload_root.as_vector().idx(0),
+                                                ),
+                                            );
+                                        }
+
+                                        if redirect.contains("{accepts.") {
+                                            if let Kind::Object { name: _, fields } =
+                                                &action.config.accepts
+                                            {
+                                                let accepts_vec =
+                                                    payload_root.as_vector().idx(0).as_vector();
+
+                                                for field in fields {
+                                                    redirect = redirect.replace(
+                                                        &format!("{{accepts.{}}}", field.name),
+                                                        &flexbuffer_reader_to_path_component(
+                                                            &field.kind,
+                                                            &accepts_vec.idx(field.idx as usize),
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // todo: handle `accepts` lists
+                                    }
+
+                                    if redirect.contains("{returns}") {
+                                        redirect = redirect.replace(
+                                            "{returns}",
+                                            &flexbuffer_reader_to_path_component(
+                                                &action.config.returns,
+                                                &root,
+                                            ),
+                                        );
+                                    }
+
+                                    if redirect.contains("{returns.") {
+                                        if let Kind::Object { name: _, fields } =
+                                            &action.config.returns
+                                        {
+                                            let root_vec = root.as_vector();
+
+                                            for field in fields {
+                                                redirect = redirect.replace(
+                                                    &format!("{{returns.{}}}", field.name),
+                                                    &flexbuffer_reader_to_path_component(
+                                                        &field.kind,
+                                                        &root_vec.idx(field.idx as usize),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // todo: handle `returns` lists
+
+                                    return Ok(Redirect::to(&redirect));
                                 }
                             }
                         }
