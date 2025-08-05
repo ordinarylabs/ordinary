@@ -1,4 +1,4 @@
-import { getReflection, getAccess, getAppHeaders, tryCompress, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
+import { getReflection, getAccess, getHeaders, tryCompress, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -16,7 +16,7 @@ async function hash(
     const reflection = await getReflection();
 
     const alg = ALG[reflection.auth.password.client_hash]
-    const hash = await window.crypto.subtle.digest(alg, all);
+    const hash = await crypto.subtle.digest(alg, all);
 
     return new Uint8Array(hash)
 }
@@ -26,13 +26,15 @@ export async function register(
     password,
     app_name,
 ) {
+    await __wbg_init();
+
     const password_hash = await hash(app_name, account, password);
     const start_req = registration_start_req(account, password_hash);
 
     const start_res = await fetch('/registration_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: getAppHeaders(),
+        headers: getHeaders({ cookies: false }),
     });
     const server_message = await start_res.bytes();
 
@@ -43,7 +45,7 @@ export async function register(
     const finish_res = await fetch('/registration_finish', {
         method: 'PUT',
         body: finish_req.request,
-        headers: getAppHeaders(),
+        headers: getHeaders({ cookies: false }),
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
@@ -59,13 +61,15 @@ export async function login(
     app_name,
     get_cookies,
 ) {
+    await __wbg_init();
+
     const password_hash = await hash(app_name, account, password);
     const start_req = login_start_req(account, password_hash);
 
     const start_res = await fetch('/login_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: getAppHeaders(),
+        headers: getHeaders({ cookies: false }),
     });
     const server_message = await start_res.bytes();
 
@@ -77,7 +81,7 @@ export async function login(
         method: 'PUT',
         body: finish_req.request,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: getAppHeaders(),
+        headers: getHeaders({ cookies: false }),
     });
     const encrypted_token = await finish_res.bytes();
 
@@ -90,6 +94,8 @@ export async function login(
 }
 
 export async function invoke(actionId, payload) {
+    await __wbg_init();
+
     const reflection = await getReflection();
 
     for (let i = 0; i < reflection.actions.length; i += 1) {
@@ -109,7 +115,7 @@ export async function invoke(actionId, payload) {
                 method: 'PUT',
                 body: send.body,
                 headers: {
-                    ...getAppHeaders(),
+                    ...getHeaders({ cookies: false }),
                     ...send.headers,
                 },
             });

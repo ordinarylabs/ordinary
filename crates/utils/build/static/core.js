@@ -2,8 +2,9 @@ export const OAT = 'ORDINARY_ACCESS_TOKEN';
 export const ORT = 'ORDINARY_REFRESH_TOKEN';
 
 const MIN_EVENT_DELAY_S = 5;
-const MAX_EVENT_DELAY_S = 20;
-const MAX_EVENT_BUFFER = 100;
+const MAX_EVENT_DELAY_S = 10;
+const MAX_EVENT_BUFFER = 20;
+const MAX_EVENT_BATCH = 15;
 
 export const ALG = {
     // 'Sha512': 'SHA-512',
@@ -27,11 +28,85 @@ function getCorrelationId() {
     return newCorrelationId;
 }
 
-export function getAppHeaders() {
+export async function getHeaders({
+    cookies = true,
+    requestId = true,
+    correlationId = true,
+    authorization = false,
+} = {}) {
+    const token = await getAccess(cookies);
+
     return {
-        'request-id': crypto.randomUUID(),
-        'correlation-id': getCorrelationId(),
+        ...(requestId ? { 'request-id': crypto.randomUUID() } : {}),
+        ...(correlationId ? { 'correlation-id': getCorrelationId() } : {}),
+        ...(authorization ? { 'authorization': `Ordinary ${await base64encode(token)}` } : {}),
     }
+}
+
+export async function getReflection() {
+    const reflection = localStorage.getItem(REFLECTION);
+
+    if (reflection) {
+        // todo: decompress
+        const json = JSON.parse(atob(reflection));
+
+        if (json.version == '{{ version }}') {
+            return json;
+        }
+    }
+
+    const res = await fetch('/.ordinary/reflection', {
+        headers: getHeaders(),
+    });
+    const json = await res.json();
+
+    // todo: compress
+    localStorage.setItem(REFLECTION, await base64encode(JSON.stringify(json)));
+
+    return json;
+}
+
+export async function getFlag(flagName) {
+    const FLAG = `ORDINARY_FLAG_${flagName.toUpperCase()}`;
+    const flag = localStorage.getItem(FLAG);
+
+    if (!flag) {
+        const reflection = await getReflection();
+
+        for (let i = 0; i < reflection.flags.length; i += 1) {
+            const flag = reflection.flags[i];
+
+            if (flag.name == flagName) {
+                const select = Math.floor(Math.random() * 101);
+
+                let acc = 0;
+
+                for (let j = 0; j < flag.options.length; j += 1) {
+                    const option = flag.options[j];
+
+                    acc += option.percentage;
+
+                    if (acc >= select) {
+                        localStorage.setItem(FLAG, option.name);
+                        return option.name;
+                    }
+                }
+            }
+        };
+    }
+
+    return flag;
+}
+
+async function base64encode(value) {
+    const string = (await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+
+        reader.readAsDataURL(new Blob([value]));
+    })).split('base64,')[1];
+
+    return string;
 }
 
 export async function tryCompress(value, mime) {
@@ -46,10 +121,6 @@ export async function tryCompress(value, mime) {
     ))).bytes()
 
     const [deflateRes, gzipRes] = await Promise.all([deflate, gzip]);
-
-    console.log(deflateRes);
-    console.log(gzipRes);
-    console.log(value.length);
 
     if (gzipRes.length <= deflateRes.length && gzipRes.length < value.length) {
         return {
@@ -77,60 +148,6 @@ export async function tryCompress(value, mime) {
     }
 }
 
-export async function getReflection(withCookies) {
-    const reflection = localStorage.getItem(REFLECTION);
-
-    if (reflection) {
-        const json = JSON.parse(reflection);
-
-        if (json.version == '{{ version }}') {
-            return json;
-        }
-    }
-
-    const res = await fetch('/.ordinary/reflection', {
-        credentials: withCookies ? 'include' : 'omit',
-        headers: getAppHeaders(),
-    });
-    const json = await res.json();
-
-    localStorage.setItem(REFLECTION, JSON.stringify(json));
-
-    return json;
-}
-
-export async function getFlag(flagName, withCookies) {
-    const FLAG = `ORDINARY_FLAG_${flagName.toUpperCase()}`;
-    const flag = localStorage.getItem(FLAG);
-
-    if (!flag) {
-        const reflection = await getReflection(withCookies);
-
-        for (let i = 0; i < reflection.flags.length; i += 1) {
-            const flag = reflection.flags[i];
-
-            if (flag.name == flagName) {
-                const select = Math.floor(Math.random() * 101);
-
-                let acc = 0;
-
-                for (let j = 0; j < flag.options.length; j += 1) {
-                    const option = flag.options[j];
-
-                    acc += option.percentage;
-
-                    if (acc >= select) {
-                        localStorage.setItem(FLAG, option.name);
-                        return option.name;
-                    }
-                }
-            }
-        };
-    }
-
-    return flag;
-}
-
 async function refetchAccess(withCookies) {
     const refresh_token = localStorage.getItem(ORT);
 
@@ -152,7 +169,7 @@ async function refetchAccess(withCookies) {
         method: 'PUT',
         body: refresh_token_bytes,
         credentials: withCookies ? 'include' : 'omit',
-        headers: getAppHeaders(),
+        headers: getHeaders(),
     });
 
     const token = await access_res.bytes();
@@ -178,19 +195,88 @@ export async function getAccess(withCookies) {
     }
 }
 
-async function triggerEvent(lvl, msg, fields) {
+async function getActualDelayS() {
     const maxDelayS = (await getReflection())?.logging?.client?.max_delay ?? MAX_EVENT_DELAY_S;
     const minDelayS = (await getReflection())?.logging?.client?.min_delay ?? MIN_EVENT_DELAY_S;
+
+    return Math.floor(Math.random() * (maxDelayS - minDelayS + 1) + minDelayS);
+}
+
+let eventFlushTimeout = null;
+
+async function flushEventsDelayed(db) {
+    if (eventFlushTimeout) clearTimeout(eventFlushTimeout);
+
+    eventFlushTimeout = setTimeout(() => {
+        flushEvents(db);
+    }, (await getActualDelayS()) * 1000);
+}
+
+async function flushEvents(db, immediate) {
     const maxBuffer = (await getReflection())?.logging?.client?.max_buffer ?? MAX_EVENT_BUFFER;
+    const maxBatch = (await getReflection())?.logging?.client?.max_buffer ?? MAX_EVENT_BATCH;
+
+    const actualDelayS = await getActualDelayS();
 
     const now = new Date();
-
-    const actualDelayS = Math.floor(Math.random() * (maxDelayS - minDelayS + 1) + minDelayS);
     now.setHours(now.getSeconds() - actualDelayS);
-
     const tsThreshold = now.toISOString();
 
-    const event = { ts: now.toISOString, lvl, correlation: getCorrelationId(), msg, fields };
+    const eventsStore = db
+        .transaction("events", "readwrite")
+        .objectStore("events");
+
+    const lvlIndex = eventsStore.index("lvl");
+
+    const outEvents = immediate ? [immediate] : [];
+    let lastCount = 0;
+
+    lvlIndex.openCursor().onsuccess = async (evt) => {
+        const cursor = evt.target.result;
+
+        if (cursor) {
+            lastCount = lvlIndex.count();
+
+            if (cursor.value.ts < tsThreshold || lastCount > maxBuffer || outEvents.length < maxBatch) {
+                outEvents.push(cursor.value);
+                eventsStore.delete(cursor.primaryKey);
+
+                cursor.continue();
+                return;
+            }
+        }
+
+        const stringifiedEvents = JSON.stringify(outEvents);
+        console.log(stringifiedEvents);
+
+        const req = await tryCompress(
+            JSON.stringify(outEvents),
+            'application/json'
+        );
+
+        await fetch(`/events`, {
+            method: 'PUT',
+            body: req.body,
+            headers: {
+                ...getHeaders(),
+                ...req.headers,
+            },
+        });
+
+        if (lastCount) flushEventsDelayed(db);
+    };
+}
+
+async function recordEvent(lvl, msg, fields = {}) {
+    const now = new Date();
+    const event = {
+        ts: now.toISOString(),
+        lvl,
+        path: window.location.pathname,
+        correlation: getCorrelationId(),
+        fields,
+        msg,
+    };
 
     const eventsDB = window.indexedDB.open("OrdinaryEvents", 1);
 
@@ -209,62 +295,26 @@ async function triggerEvent(lvl, msg, fields) {
         eventsStore.createIndex("lvl", "lvl", { unique: false });
     };
 
-    let outEvents = [];
+    eventsDB.onsuccess = (evt) => {
+        const db = evt.target.result;
 
-    if (lvl == 'error') {
-        outEvents.push(event);
-    }
+        if (lvl == 'error') {
+            flushEvents(db, event);
+        } else {
+            const eventsStore = db
+                .transaction("events", "readwrite")
+                .objectStore("events")
 
-    eventsDB.onsuccess = () => {
-        const db = evt.eventsDB;
-
-        const eventsStore = db
-            .transaction("events", "readwrite")
-            .objectStore("events");
-
-        const lvlIndex = eventsStore.index("lvl");
-
-        lvlIndex.openCursor().onsuccess = (evt) => {
-            const cursor = evt.target.result;
-
-            if (cursor) {
-                if (cursor.ts < tsThreshold) {
-                    outEvents.push(cursor);
-                    eventsStore.delete(cursor.ts);
-
-                    cursor.continue();
-                } else if (lvlIndex.count() > maxBuffer) {
-                    outEvents.push(cursor);
-                    eventsStore.delete(cursor.ts);
-
-                    cursor.continue();
-                }
-            }
-        };
-
-        if (lvl != 'error') {
             eventsStore.add(event);
+            flushEventsDelayed(db);
         }
     };
-
-    if (outEvents.length > 0) {
-        const req = await tryCompress(JSON.stringify(outEvents), 'application/json');
-
-        await fetch(`/events`, {
-            method: 'PUT',
-            body: req.body,
-            headers: {
-                ...getAppHeaders(),
-                ...req.headers,
-            },
-        });
-    }
 }
 
 export const events = {
-    trace: (msg, fields) => triggerEvent('trace', msg, fields),
-    debug: (msg, fields) => triggerEvent('debug', msg, fields),
-    info: (msg, fields) => triggerEvent('info', msg, fields),
-    warn: (msg, fields) => triggerEvent('warn', msg, fields),
-    error: (msg, fields) => triggerEvent('error', msg, fields),
+    trace: (msg, fields) => recordEvent('trace', msg, fields),
+    debug: (msg, fields) => recordEvent('debug', msg, fields),
+    info: (msg, fields) => recordEvent('info', msg, fields),
+    warn: (msg, fields) => recordEvent('warn', msg, fields),
+    error: (msg, fields) => recordEvent('error', msg, fields),
 };

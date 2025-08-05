@@ -22,8 +22,10 @@
     <script async src="https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.4.7"></script>
 
     <script type="module" defer>
-        import { getFlag, tryCompress, getAppHeaders } from '/assets/{{ version }}/js/core.js';
+        import { getFlag, tryCompress, getHeaders, events } from '/assets/{{ version }}/js/core.js';
         const flavor = await getFlag('flavor');
+
+        events.info('loaded', { flavor, version: '{{ version }}' });
 
         if (flavor != 'noscript') {
             const commentForm = document.getElementById('comment-form');
@@ -31,32 +33,25 @@
             commentForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
 
+                const args = {
+                    post_uuid: commentForm.elements['post-uuid'].value,
+                    body: commentForm.elements['comment-body'].value,
+                };
+
                 if (flavor == 'wasm') {
-                    const { default: init, invoke } = await import('/assets/{{ version }}/wasm/client.js');
-                    await init();
-
-                    await invoke('make_comment', {
-                        post_uuid: commentForm.elements['post-uuid'].value,
-                        body: commentForm.elements['comment-body'].value,
-                    });
+                    try {
+                        const { invoke } = await import('/assets/{{ version }}/wasm/client.js');
+                        await invoke('make_comment', args);
+                    } catch (err) {
+                        events.error('failed', { err: err.message });
+                    }
                 } else if (flavor == 'js') {
-                    const { getAccessB64 } = await import('/assets/{{ version }}/js/client.js');
-                    const token = await getAccessB64(true);
-
-                    const req = await tryCompress(JSON.stringify({
-                        post_uuid: commentForm.elements['post-uuid'].value,
-                        body: commentForm.elements['comment-body'].value,
-                    }), 'application/json');
-
-                    await fetch('/make_comment', {
-                        method: 'PUT',
-                        body: req.body,
-                        headers: {
-                            'Authorization': `Ordinary ${token}`,
-                            ...getAppHeaders(),
-                            ...req.headers,
-                        },
-                    });
+                    try {
+                        const { rest } = await import('/assets/{{ version }}/js/client.js');
+                        await rest('PUT', '/make_comment', true, args);
+                    } catch (err) {
+                        events.error('failed', { err: err.message });
+                    }
                 }
 
                 commentForm.elements['comment-body'].value = '';

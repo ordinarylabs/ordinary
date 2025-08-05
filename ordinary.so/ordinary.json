@@ -6,7 +6,8 @@
     "client": {
       "min_delay": 5,
       "max_delay": 10,
-      "max_buffer": 20
+      "max_buffer": 20,
+      "max_batch": 15
     }
   },
   "error": {

@@ -81,6 +81,7 @@ struct ClientEvent {
     ts: String,
     lvl: String,
     msg: String,
+    path: String,
     fields: BTreeMap<String, String>,
 }
 
@@ -437,25 +438,31 @@ impl App {
             // display the config of the service
             .route(
                 "/events",
-                put(
-                    |Json(events): Json<Vec<ClientEvent>>| async move {
-                        let span = tracing::info_span!("client");
+                put(|Json(events): Json<Vec<ClientEvent>>| async move {
+                    let span = tracing::info_span!("client");
 
-                        span.in_scope(|| {
-                            for event in events {
-                                match event.lvl.as_ref() {
-                                    "trace" => tracing::trace!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
-                                    "debug" => tracing::debug!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
-                                    "info" => tracing::info!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
-                                    "warn" => tracing::warn!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
-                                    _ => tracing::error!(ts = event.ts, correlation = event.correlation, fields = ?event.fields, "{:?}", event.msg),
-                                };
-                            }
-                        });
+                    span.in_scope(|| {
+                        for ClientEvent {
+                            lvl,
+                            ts,
+                            path,
+                            correlation,
+                            fields,
+                            msg,
+                        } in events
+                        {
+                            match lvl.as_ref() {
+                                "trace" => tracing::trace!(ts, path, correlation, ?fields, "{msg}"),
+                                "debug" => tracing::debug!(ts, path, correlation, ?fields, "{msg}"),
+                                "info" => tracing::info!(ts, path, correlation, ?fields, "{msg}"),
+                                "warn" => tracing::warn!(ts, path, correlation, ?fields, "{msg}"),
+                                _ => tracing::error!(ts, path, correlation, ?fields, "{msg}"),
+                            };
+                        }
+                    });
 
-                        (StatusCode::OK, Bytes::new())
-                    },
-                ),
+                    (StatusCode::OK, Bytes::new())
+                }),
             )
             .route(
                 "/.ordinary/reflection",

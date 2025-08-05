@@ -1,4 +1,4 @@
-import { getAccess, getReflection, getAppHeaders, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
+import { getReflection, getHeaders, tryCompress, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -16,7 +16,7 @@ async function hash(
     const reflection = await getReflection();
 
     const alg = ALG[reflection.auth.password.client_hash]
-    const hash = await window.crypto.subtle.digest(alg, all);
+    const hash = await crypto.subtle.digest(alg, all);
 
     return [encoded_account, new Uint8Array(hash)];
 }
@@ -29,7 +29,7 @@ export async function register(
     const [encoded_account, password_hash] = await hash(app_name, account, password);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
-    const keypair = await window.crypto.subtle.generateKey(
+    const keypair = await crypto.subtle.generateKey(
         {
             name: 'X25519',
         },
@@ -38,7 +38,7 @@ export async function register(
     );
 
     const pubKeyBytes = new Uint8Array(
-        await window.crypto.subtle.exportKey("raw", keypair.publicKey),
+        await crypto.subtle.exportKey("raw", keypair.publicKey),
     );
 
     const body = new Uint8Array([
@@ -51,12 +51,12 @@ export async function register(
     const res = await fetch('/register', {
         method: 'PUT',
         body,
-        headers: getAppHeaders(),
+        headers: getHeaders(),
     });
 
     const res_bytes = await res.bytes();
 
-    const ephemeralPubKey = await window.crypto.subtle.importKey(
+    const ephemeralPubKey = await crypto.subtle.importKey(
         'raw',
         res_bytes.slice(0, 32),
         {
@@ -69,7 +69,7 @@ export async function register(
     const nonce = res_bytes.slice(32, 44);
     const ciphertext = res_bytes.slice(44);
 
-    const sharedSecret = await window.crypto.subtle.deriveKey(
+    const sharedSecret = await crypto.subtle.deriveKey(
         {
             name: 'X25519',
             public: ephemeralPubKey,
@@ -83,7 +83,7 @@ export async function register(
         ["decrypt"],
     );
 
-    const decrypted = await window.crypto.subtle.decrypt(
+    const decrypted = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: nonce },
         sharedSecret,
         ciphertext,
@@ -112,7 +112,7 @@ export async function login(
         method: 'PUT',
         body,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: getAppHeaders(),
+        headers: getHeaders({ cookies: get_cookies }),
     });
 
     const refresh_token = await res.bytes();
@@ -123,15 +123,32 @@ export async function login(
     return refresh_token;
 }
 
-export async function getAccessB64(getCookies) {
-    const token = await getAccess(getCookies);
+export async function rest(
+    method,
+    path,
+    authorization = false,
+    object = null,
+) {
+    if (object && method != 'GET') {
+        const { body, headers } = await tryCompress(
+            JSON.stringify(object),
+            'application/json'
+        );
 
-    const base64Token = (await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-
-        reader.readAsDataURL(new Blob([token]));
-    })).split('base64,')[1];
-
-    return base64Token;
+        return fetch(path, {
+            method,
+            body,
+            headers: {
+                ...headers,
+                ...getHeaders({ authorization }),
+            },
+        })
+    } else {
+        return fetch(path, {
+            method,
+            headers: {
+                ...getHeaders({ authorization }),
+            },
+        })
+    }
 }

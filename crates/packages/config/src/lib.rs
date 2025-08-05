@@ -16,6 +16,10 @@ struct ClientLoggingConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     max_buffer: Option<u16>,
+    /// sets the max number of events in a given request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    max_batch: Option<u16>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

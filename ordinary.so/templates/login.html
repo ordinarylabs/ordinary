@@ -35,8 +35,7 @@
                 const mfa_code = loginForm.elements['login-mfa-code'].value;
 
                 if (flavor == 'wasm') {
-                    const { default: init, login } = await import('/assets/{{ version }}/wasm/client.js');
-                    await init();
+                    const { login } = await import('/assets/{{ version }}/wasm/client.js');
 
                     try {
                         await login(account, password, mfa_code, '{{ globals.site_name }}', false);

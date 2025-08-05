@@ -38,8 +38,7 @@
                 const password = registerForm.elements['register-password'].value;
 
                 if (flavor == 'wasm') {
-                    const { default: init, register } = await import('/assets/{{ version }}/wasm/client.js');
-                    await init();
+                    const { register } = await import('/assets/{{ version }}/wasm/client.js');
 
                     try {
                         qrCodeElement.innerHTML = await register(account, password, '{{ globals.site_name }}');
@@ -71,8 +70,7 @@
                 const mfa_code = mfaConfirmForm.elements['register-mfa-code'].value;
 
                 if (flavor == 'wasm') {
-                    const { default: init, login } = await import('/assets/{{ version }}/wasm/client.js');
-                    await init();
+                    const { login } = await import('/assets/{{ version }}/wasm/client.js');
 
                     try {
                         await login(account, password, mfa_code, '{{ globals.site_name }}', false);
