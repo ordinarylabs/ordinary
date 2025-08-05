@@ -1690,58 +1690,69 @@ impl Storage {
             tracing::Span::current().record("model", &model_config.idx);
             tracing::Span::current().record("name", &model_config.name);
 
-            let Some(idx) = (field_idx as usize).checked_sub(1) else {
-                return Err("invalid field idx".into());
-            };
-
-            if let Some(field) = model_config.fields.get(idx) {
-                match field.kind {
-                    Kind::String => tracing::info!(
-                        field = field.idx,
-                        name = field.name,
-                        value = std::str::from_utf8(index_val)?
-                    ),
-                    Kind::Uuid => {
-                        if index_val.len() == 16 {
-                            let uuid: [u8; 16] = index_val[0..16].try_into()?;
-                            tracing::info!(
-                                field = field.idx,
-                                name = field.name,
-                                value = Uuid::from_bytes(uuid).to_string()
-                            )
-                        } else {
-                            return Err("uuid is not 16 bytes".into());
+            if let Some(idx) = (field_idx as usize).checked_sub(1) {
+                if let Some(field) = model_config.fields.get(idx) {
+                    match field.kind {
+                        Kind::String => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            value = std::str::from_utf8(index_val)?
+                        ),
+                        Kind::Uuid => {
+                            if index_val.len() == 16 {
+                                let uuid: [u8; 16] = index_val[0..16].try_into()?;
+                                tracing::info!(
+                                    field = field.idx,
+                                    name = field.name,
+                                    value = Uuid::from_bytes(uuid).to_string()
+                                )
+                            } else {
+                                return Err("uuid is not 16 bytes".into());
+                            }
+                        }
+                        // todo: support indexing other field kinds
+                        _ => {
+                            tracing::error!("kind {:?} not yet supported as indexable", field.kind)
                         }
                     }
-                    // todo: support indexing other field kinds
-                    _ => tracing::error!("kind {:?} not yet supported as indexable", field.kind),
+                } else {
+                    return Err(
+                        format!("no field for idx {} on model {}", field_idx, model_idx).into(),
+                    );
                 }
-
-                let mut index_key = BytesMut::new();
-
-                index_key.put_u8(model_idx);
-                index_key.put_u8(field_idx);
-                index_key.put(index_val);
-
-                let mut result_builder =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut item_vec = result_builder.start_vector();
-
-                let txn = ReadTransaction::new(self.env.clone())?;
-                let access = txn.access();
-
-                let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
-
-                self.build_item(model_config, &access, item_key, &mut item_vec, ref_depth)?;
-
-                item_vec.end_vector();
-
-                Ok(Bytes::copy_from_slice(result_builder.view()))
             } else {
-                return Err(
-                    format!("no field for idx {} on model {}", field_idx, model_idx).into(),
-                );
-            }
+                if index_val.len() == 16 {
+                    let uuid: [u8; 16] = index_val[0..16].try_into()?;
+                    tracing::info!(
+                        field = 0,
+                        name = "uuid",
+                        value = Uuid::from_bytes(uuid).to_string()
+                    )
+                } else {
+                    return Err("uuid is not 16 bytes".into());
+                }
+            };
+
+            let mut index_key = BytesMut::new();
+
+            index_key.put_u8(model_idx);
+            index_key.put_u8(field_idx);
+            index_key.put(index_val);
+
+            let mut result_builder =
+                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut item_vec = result_builder.start_vector();
+
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
+
+            let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+
+            self.build_item(model_config, &access, item_key, &mut item_vec, ref_depth)?;
+
+            item_vec.end_vector();
+
+            Ok(Bytes::copy_from_slice(result_builder.view()))
         } else {
             return Err(format!("no model for idx {}", model_idx).into());
         }
@@ -1764,110 +1775,121 @@ impl Storage {
             tracing::Span::current().record("model", &model_config.idx);
             tracing::Span::current().record("name", &model_config.name);
 
-            let Some(idx) = (field_idx as usize).checked_sub(1) else {
-                return Err("invalid field idx".into());
+            let exp = match expression {
+                0 => "gte",
+                1 => "lte",
+                2 => "eq",
+                3 => "begins_with",
+                _ => return Err(format!("invalid expression {}", expression).into()),
             };
 
-            if let Some(field) = model_config.fields.get(idx) {
-                let exp = match expression {
-                    0 => "gte",
-                    1 => "lte",
-                    2 => "eq",
-                    3 => "begins_with",
-                    _ => return Err(format!("invalid expression {}", expression).into()),
-                };
-
-                match field.kind {
-                    Kind::String => tracing::info!(
-                        field = field.idx,
-                        name = field.name,
-                        expression = exp,
-                        value = std::str::from_utf8(value)?
-                    ),
-                    Kind::Uuid => {
-                        if value.len() == 16 {
-                            let uuid: [u8; 16] = value[0..16].try_into()?;
-                            tracing::info!(
-                                field = field.idx,
-                                name = field.name,
-                                expression = exp,
-                                value = Uuid::from_bytes(uuid).to_string()
-                            )
-                        } else {
-                            return Err("uuid value is not 16 bytes".into());
-                        }
-                    }
-                    // todo: support indexing other field kinds
-                    _ => tracing::error!("kind {:?} not yet supported as queryable", field.kind),
-                }
-
-                let mut query_key = BytesMut::new();
-
-                query_key.put_u8(model_idx);
-                query_key.put_u8(field_idx);
-                query_key.put(value);
-
-                let mut count = 0;
-
-                let txn = ReadTransaction::new(self.env.clone())?;
-                let access = txn.access();
-
-                let mut builder =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut result = builder.start_vector();
-
-                match expression {
-                    // gte
-                    0 => {
-                        // todo
-                    }
-                    // lte
-                    1 => {
-                        // todo
-                    }
-                    // eq
-                    2 => {
-                        if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
-                            let root = flexbuffers::Reader::get_root(keys)?;
-
-                            for key in root.as_vector().iter() {
-                                let mut item_key = BytesMut::new();
-
-                                for item_key_byte in key.as_vector().iter() {
-                                    item_key.put_u8(item_key_byte.as_u8());
-                                }
-
-                                let mut item_vec = result.start_vector();
-                                self.build_item(
-                                    model_config,
-                                    &access,
-                                    &item_key[..],
-                                    &mut item_vec,
-                                    ref_depth,
-                                )?;
-
-                                item_vec.end_vector();
-                                // todo: include children in count
-                                count += 1;
+            if let Some(idx) = (field_idx as usize).checked_sub(1) {
+                if let Some(field) = model_config.fields.get(idx) {
+                    match field.kind {
+                        Kind::String => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = std::str::from_utf8(value)?
+                        ),
+                        Kind::Uuid => {
+                            if value.len() == 16 {
+                                let uuid: [u8; 16] = value[0..16].try_into()?;
+                                tracing::info!(
+                                    field = field.idx,
+                                    name = field.name,
+                                    expression = exp,
+                                    value = Uuid::from_bytes(uuid).to_string()
+                                )
+                            } else {
+                                return Err("uuid value is not 16 bytes".into());
                             }
                         }
+                        // todo: support indexing other field kinds
+                        _ => {
+                            tracing::error!("kind {:?} not yet supported as queryable", field.kind)
+                        }
                     }
-                    // begins with
-                    3 => {
-                        // todo
-                    }
-                    _ => {}
+                } else {
+                    return Err(
+                        format!("no field for idx {} on model {}", field_idx, model_idx).into(),
+                    );
                 }
-
-                result.end_vector();
-                tracing::info!(count);
-
-                Ok(Bytes::copy_from_slice(builder.view()))
             } else {
-                return Err(
-                    format!("no field for idx {} on model {}", field_idx, model_idx).into(),
-                );
+                if value.len() == 16 {
+                    let uuid: [u8; 16] = value[0..16].try_into()?;
+                    tracing::info!(
+                        field = 0,
+                        name = "uuid",
+                        expression = exp,
+                        value = Uuid::from_bytes(uuid).to_string()
+                    )
+                } else {
+                    return Err("uuid value is not 16 bytes".into());
+                }
+            };
+
+            let mut query_key = BytesMut::new();
+
+            query_key.put_u8(model_idx);
+            query_key.put_u8(field_idx);
+            query_key.put(value);
+
+            let mut count = 0;
+
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
+
+            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut result = builder.start_vector();
+
+            match expression {
+                // gte
+                0 => {
+                    // todo
+                }
+                // lte
+                1 => {
+                    // todo
+                }
+                // eq
+                2 => {
+                    if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
+                        let root = flexbuffers::Reader::get_root(keys)?;
+
+                        for key in root.as_vector().iter() {
+                            let mut item_key = BytesMut::new();
+
+                            for item_key_byte in key.as_vector().iter() {
+                                item_key.put_u8(item_key_byte.as_u8());
+                            }
+
+                            let mut item_vec = result.start_vector();
+                            self.build_item(
+                                model_config,
+                                &access,
+                                &item_key[..],
+                                &mut item_vec,
+                                ref_depth,
+                            )?;
+
+                            item_vec.end_vector();
+                            // todo: include children in count
+                            count += 1;
+                        }
+                    }
+                }
+                // begins with
+                3 => {
+                    // todo
+                }
+                _ => {}
             }
+
+            result.end_vector();
+            tracing::info!(count);
+
+            Ok(Bytes::copy_from_slice(builder.view()))
         } else {
             return Err(format!("no model for idx {}", model_idx).into());
         }
@@ -1891,55 +1913,60 @@ impl Storage {
 
             if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
                 if let Some((schema, _index, reader)) = searchable {
-                    let Some(idx) = (field_idx as usize).checked_sub(1) else {
-                        return Err("invalid field idx".into());
+                    let field_kind = if let Some(idx) = (field_idx as usize).checked_sub(1) {
+                        if let Some(model_field) = model_config.fields.get(idx) {
+                            model_field.kind.clone()
+                        } else {
+                            return Err(format!(
+                                "no field idx {} for model {}",
+                                field_idx, model_idx
+                            )
+                            .into());
+                        }
+                    } else {
+                        Kind::Uuid
                     };
 
-                    if let Some(model_field) = model_config.fields.get(idx) {
-                        let field = schema.get_field(&field_idx.to_string())?;
+                    let field = schema.get_field(&field_idx.to_string())?;
 
-                        let term = get_term(&model_field.kind, field, value)?;
-                        let query = FuzzyTermQuery::new(term, 2, true);
+                    let term = get_term(&field_kind, field, value)?;
+                    let query = FuzzyTermQuery::new(term, 2, true);
 
-                        let searcher = reader.searcher();
-                        // todo: limit should be configurable
-                        let docs = searcher.search(&query, &TopDocs::with_limit(10))?;
+                    let searcher = reader.searcher();
+                    // todo: limit should be configurable
+                    let docs = searcher.search(&query, &TopDocs::with_limit(10))?;
 
-                        // todo: include child objects in the count
-                        tracing::info!(count = docs.len());
+                    // todo: include child objects in the count
+                    tracing::info!(count = docs.len());
 
-                        let mut results_builder =
-                            flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-                        let mut results_vec = results_builder.start_vector();
+                    let mut results_builder =
+                        flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    let mut results_vec = results_builder.start_vector();
 
-                        let txn = ReadTransaction::new(self.env.clone())?;
-                        let access = txn.access();
+                    let txn = ReadTransaction::new(self.env.clone())?;
+                    let access = txn.access();
 
-                        for (_score, doc_addr) in docs {
-                            let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                            if let Some(item_key) = doc.get_first(schema.get_field("0")?) {
-                                if let Some(item_key) = item_key.as_bytes() {
-                                    let mut item_vec = results_vec.start_vector();
+                    for (_score, doc_addr) in docs {
+                        let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                        if let Some(item_key) = doc.get_first(schema.get_field("0")?) {
+                            if let Some(item_key) = item_key.as_bytes() {
+                                let mut item_vec = results_vec.start_vector();
 
-                                    self.build_item(
-                                        model_config,
-                                        &access,
-                                        item_key,
-                                        &mut item_vec,
-                                        ref_depth,
-                                    )?;
-                                    item_vec.end_vector();
-                                }
+                                self.build_item(
+                                    model_config,
+                                    &access,
+                                    item_key,
+                                    &mut item_vec,
+                                    ref_depth,
+                                )?;
+                                item_vec.end_vector();
                             }
                         }
-
-                        results_vec.end_vector();
-
-                        return Ok(Bytes::copy_from_slice(results_builder.view()));
                     }
-                    return Err(
-                        format!("no field idx {} for model {}", field_idx, model_idx).into(),
-                    );
+
+                    results_vec.end_vector();
+
+                    return Ok(Bytes::copy_from_slice(results_builder.view()));
                 }
             }
             return Err(format!("no searchable index for idx {}", model_idx).into());
