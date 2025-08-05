@@ -1,4 +1,4 @@
-import { getReflection, getHeaders, tryCompress, OAT, ORT, ALG } from '/assets/{{ version }}/js/core.js';
+import { getReflection, getHeaders, setRefresh, tryCompress, ALG } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -117,8 +117,7 @@ export async function login(
 
     const refresh_token = await res.bytes();
 
-    localStorage.setItem(ORT, JSON.stringify([...refresh_token]));
-    localStorage.removeItem(OAT);
+    await setRefresh(refresh_token);
 
     return refresh_token;
 }

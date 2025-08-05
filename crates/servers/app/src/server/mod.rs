@@ -75,14 +75,18 @@ fn rustls_server_config(
     Ok(Arc::new(config))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 struct ClientEvent {
     correlation: String,
     ts: String,
     lvl: String,
+    version: String,
     msg: String,
     path: String,
-    fields: BTreeMap<String, String>,
+    query: Option<String>,
+    fragment: Option<String>,
+    flags: Option<BTreeMap<String, String>>,
+    fields: Option<BTreeMap<String, String>>,
 }
 
 pub enum SecurityMode<T: AsRef<Path>> {
@@ -442,21 +446,86 @@ impl App {
                     let span = tracing::info_span!("client");
 
                     span.in_scope(|| {
-                        for ClientEvent {
-                            lvl,
-                            ts,
-                            path,
-                            correlation,
-                            fields,
-                            msg,
-                        } in events
-                        {
+                        for event in events {
+                            let ClientEvent {
+                                lvl,
+                                ts,
+                                version,
+                                path,
+                                query,
+                                fragment,
+                                correlation,
+                                fields,
+                                flags,
+                                msg,
+                            } = event;
+
+                            let fields = match fields {
+                                Some(fields) => Some(tracing::field::debug(fields)),
+                                None => None,
+                            };
+
+                            let flags = match flags {
+                                Some(flags) => Some(tracing::field::debug(flags)),
+                                None => None,
+                            };
+
                             match lvl.as_ref() {
-                                "trace" => tracing::trace!(ts, path, correlation, ?fields, "{msg}"),
-                                "debug" => tracing::debug!(ts, path, correlation, ?fields, "{msg}"),
-                                "info" => tracing::info!(ts, path, correlation, ?fields, "{msg}"),
-                                "warn" => tracing::warn!(ts, path, correlation, ?fields, "{msg}"),
-                                _ => tracing::error!(ts, path, correlation, ?fields, "{msg}"),
+                                "trace" => tracing::trace!(
+                                    ts,
+                                    version,
+                                    path,
+                                    query,
+                                    fragment,
+                                    correlation,
+                                    fields,
+                                    flags,
+                                    "{msg}"
+                                ),
+                                "debug" => tracing::debug!(
+                                    ts,
+                                    version,
+                                    path,
+                                    query,
+                                    fragment,
+                                    correlation,
+                                    fields,
+                                    flags,
+                                    "{msg}"
+                                ),
+                                "info" => tracing::info!(
+                                    ts,
+                                    version,
+                                    path,
+                                    query,
+                                    fragment,
+                                    correlation,
+                                    fields,
+                                    flags,
+                                    "{msg}"
+                                ),
+                                "warn" => tracing::warn!(
+                                    ts,
+                                    version,
+                                    path,
+                                    query,
+                                    fragment,
+                                    correlation,
+                                    fields,
+                                    flags,
+                                    "{msg}"
+                                ),
+                                _ => tracing::error!(
+                                    ts,
+                                    version,
+                                    path,
+                                    query,
+                                    fragment,
+                                    correlation,
+                                    fields,
+                                    flags,
+                                    "{msg}"
+                                ),
                             };
                         }
                     });

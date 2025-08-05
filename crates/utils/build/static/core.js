@@ -1,5 +1,7 @@
-export const OAT = 'ORDINARY_ACCESS_TOKEN';
-export const ORT = 'ORDINARY_REFRESH_TOKEN';
+const ACCESS_TOKEN = 'ORDINARY_ACCESS_TOKEN';
+const REFRESH_TOKEN = 'ORDINARY_REFRESH_TOKEN';
+const REFLECTION = 'ORDINARY_REFLECTION';
+const CORRELATION = 'ORDINARY_CORRELATION_ID';
 
 const MIN_EVENT_DELAY_S = 5;
 const MAX_EVENT_DELAY_S = 10;
@@ -12,8 +14,6 @@ export const ALG = {
     'Sha256': 'SHA-256',
 };
 
-const REFLECTION = 'ORDINARY_REFLECTION';
-const CORRELATION = 'ORDINARY_CORRELATION_ID';
 
 function getCorrelationId() {
     const correlationId = sessionStorage.getItem(CORRELATION);
@@ -34,7 +34,7 @@ export async function getHeaders({
     correlationId = true,
     authorization = false,
 } = {}) {
-    const token = await getAccess(cookies);
+    const token = authorization ? await getAccess(cookies) : new Uint8Array();
 
     return {
         ...(requestId ? { 'request-id': crypto.randomUUID() } : {}),
@@ -47,8 +47,12 @@ export async function getReflection() {
     const reflection = localStorage.getItem(REFLECTION);
 
     if (reflection) {
-        // todo: decompress
-        const json = JSON.parse(atob(reflection));
+        const [compression, encoded] = reflection.split(',');
+
+        const decoded = base64decode(encoded);
+        const decompressed = decompress(decoded, 'application/json', compression);
+
+        const json = await decompressed.json();
 
         if (json.version == '{{ version }}') {
             return json;
@@ -60,8 +64,10 @@ export async function getReflection() {
     });
     const json = await res.json();
 
-    // todo: compress
-    localStorage.setItem(REFLECTION, await base64encode(JSON.stringify(json)));
+    const [compression, compressed] = await compress(JSON.stringify(json), 'application/json');
+    const encoded = await base64encode(compressed);
+
+    localStorage.setItem(REFLECTION, `${compression},${encoded}`);
 
     return json;
 }
@@ -98,6 +104,19 @@ export async function getFlag(flagName) {
     return flag;
 }
 
+async function getFlags() {
+    const reflection = await getReflection();
+    const flags = {};
+
+    for (let i = 0; i < reflection.flags.length; i += 1) {
+        const name = reflection.flags[i].name;
+
+        flags[name] = await getFlag(name);
+    }
+
+    return flags;
+}
+
 async function base64encode(value) {
     const string = (await new Promise((resolve) => {
         const reader = new FileReader();
@@ -109,90 +128,106 @@ async function base64encode(value) {
     return string;
 }
 
-export async function tryCompress(value, mime) {
+function base64decode(value) {
+    const string = atob(value);
+    const bytes = new Uint8Array(new ArrayBuffer(string.length));
+
+    for (let i = 0; i < string.length; i++) {
+        bytes[i] = string.charCodeAt(i);
+    }
+
+    return bytes;
+}
+
+async function compress(value, mime) {
     const blob = new Blob([value], { type: mime });
 
-    const deflate = (new Response(blob.stream().pipeThrough(
+    const deflate = await (new Response(blob.stream().pipeThrough(
         new CompressionStream('deflate'),
     ))).bytes();
 
-    const gzip = (new Response(blob.stream().pipeThrough(
-        new CompressionStream('gzip'),
-    ))).bytes()
+    return ['deflate', deflate];
+}
 
-    const [deflateRes, gzipRes] = await Promise.all([deflate, gzip]);
+function decompress(value, mime, compression) {
+    const blob = new Blob([value], { type: mime });
 
-    if (gzipRes.length <= deflateRes.length && gzipRes.length < value.length) {
-        return {
-            body: gzipRes,
-            headers: {
-                'content-encoding': 'gzip',
-                'content-type': mime
-            },
-        }
-    } else if (deflateRes.length < gzipRes.length && deflateRes.length < value.length) {
-        return {
-            body: deflateRes,
-            headers: {
-                'content-encoding': 'deflate',
-                'content-type': mime
-            },
-        }
-    } else {
-        return {
-            body: value,
-            headers: {
-                'content-type': mime
-            },
-        }
-    }
+    const decompressed = (new Response(blob.stream().pipeThrough(
+        new DecompressionStream(compression),
+    )));
+
+    return decompressed;
+}
+
+export async function tryCompress(value, mime) {
+    const [compression, compressed] = await compress(value, mime)
+    const useCompressed = compressed.length < value.length;
+
+    return {
+        body: useCompressed ? compressed : value,
+        headers: {
+            'content-type': mime,
+            ...(useCompressed ? { 'content-encoding': compression } : {}),
+        },
+    };
+}
+
+export async function setRefresh(token) {
+    const encoded = await base64encode(token);
+    localStorage.setItem(REFRESH_TOKEN, encoded);
+    localStorage.removeItem(ACCESS_TOKEN);
 }
 
 async function refetchAccess(withCookies) {
-    const refresh_token = localStorage.getItem(ORT);
+    const encoded = localStorage.getItem(REFRESH_TOKEN);
 
-    if (!refresh_token) {
+    if (!encoded) {
         throw new Error('not logged in.');
     }
 
-    const refresh_token_bytes = new Uint8Array(JSON.parse(refresh_token));
-    const exp = new DataView(refresh_token_bytes.buffer).getUint32(0, false);
+    const refresh_token = base64decode(encoded);
+    const exp = new DataView(refresh_token.buffer).getUint32(0, false);
 
     if (exp < Math.round(new Date().getTime() / 1000)) {
-        localStorage.removeItem(ORT);
-        localStorage.removeItem(OAT);
+        localStorage.removeItem(REFRESH_TOKEN);
+        localStorage.removeItem(ACCESS_TOKEN);
 
         throw new Error('refresh token expired.');
     }
 
     const access_res = await fetch('/access_get', {
         method: 'PUT',
-        body: refresh_token_bytes,
+        body: refresh_token,
         credentials: withCookies ? 'include' : 'omit',
         headers: getHeaders(),
     });
 
     const token = await access_res.bytes();
-    localStorage.setItem(OAT, JSON.stringify([...token]));
+    await setAccess(token);
 
     return token;
 }
 
+async function setAccess(token) {
+    const encoded = await base64encode(token);
+    localStorage.setItem(ACCESS_TOKEN, encoded);
+}
+
 export async function getAccess(withCookies) {
-    const access_token = localStorage.getItem(OAT);
+    const encoded = localStorage.getItem(ACCESS_TOKEN);
 
-    if (!access_token) {
+    if (!encoded) {
         return refetchAccess(withCookies);
-    } else {
-        const access_token_bytes = new Uint8Array(JSON.parse(access_token));
-        const exp = new DataView(access_token_bytes.buffer).getUint32(0, false);
-
-        if (exp < Math.round(new Date().getTime() / 1000)) {
-            return refetchAccess(withCookies);
-        }
-
-        return access_token_bytes;
     }
+
+    const access_token = base64decode(encoded);
+    const exp = new DataView(access_token.buffer).getUint32(0, false);
+
+    if (exp < Math.round(new Date().getTime() / 1000)) {
+        return refetchAccess(withCookies);
+    }
+
+    return access_token;
 }
 
 async function getActualDelayS() {
@@ -246,39 +281,47 @@ async function flushEvents(db, immediate) {
             }
         }
 
-        const stringifiedEvents = JSON.stringify(outEvents);
-        console.log(stringifiedEvents);
+        if (outEvents.length) {
+            const stringifiedEvents = JSON.stringify(outEvents);
+            console.log(stringifiedEvents);
 
-        const req = await tryCompress(
-            JSON.stringify(outEvents),
-            'application/json'
-        );
+            const req = await tryCompress(
+                JSON.stringify(outEvents),
+                'application/json'
+            );
 
-        await fetch(`/events`, {
-            method: 'PUT',
-            body: req.body,
-            headers: {
-                ...getHeaders(),
-                ...req.headers,
-            },
-        });
+            await fetch(`/events`, {
+                method: 'PUT',
+                body: req.body,
+                headers: {
+                    ...getHeaders(),
+                    ...req.headers,
+                },
+            });
 
-        if (lastCount) flushEventsDelayed(db);
+            if (lastCount) flushEventsDelayed(db);
+        }
     };
 }
 
-async function recordEvent(lvl, msg, fields = {}) {
+async function recordEvent(lvl, msg, fields) {
     const now = new Date();
+
+    const flags = await getFlags();
     const event = {
         ts: now.toISOString(),
         lvl,
-        path: window.location.pathname,
+        version: '{{ version }}',
+        path: location.pathname,
         correlation: getCorrelationId(),
-        fields,
+        query: location.search ? location.search : null,
+        fragment: location.hash ? location.hash : null,
+        fields: fields ?? null,
+        flags: Object.getOwnPropertyNames(flags).length ? flags : null,
         msg,
     };
 
-    const eventsDB = window.indexedDB.open("OrdinaryEvents", 1);
+    const eventsDB = indexedDB.open("OrdinaryEvents", 1);
 
     eventsDB.onerror = (evt) => {
         console.error(evt);
