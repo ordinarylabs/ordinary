@@ -32,7 +32,7 @@ fn strip_http<'a>(domain: &'a str) -> &'a str {
 
 impl AdminClient {
     /// log in to deployment server
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn login(
         domain: &str,
         account: &str,
@@ -167,7 +167,7 @@ impl AdminClient {
     }
 
     /// build project locally
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn build(proj_path: &str) -> Result<(), Box<dyn Error>> {
         tracing::debug!("building project...");
 
@@ -179,7 +179,7 @@ impl AdminClient {
     }
 
     /// deploy app to a deployment server
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn deploy(
         domain: &str,
         proj_path: &str,
@@ -223,7 +223,7 @@ impl AdminClient {
     }
 
     /// patch app config on deployment server
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn patch(
         domain: &str,
         proj_path: &str,
@@ -267,7 +267,7 @@ impl AdminClient {
     }
 
     /// kill app on deployment server
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn kill(
         domain: &str,
         proj_path: &str,
@@ -308,7 +308,7 @@ impl AdminClient {
     }
 
     /// list accounts for an app
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn accounts_list(
         domain: &str,
         proj_path: &str,
@@ -378,7 +378,7 @@ impl AdminClient {
     }
 
     /// list items by their model index
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn items_list(
         domain: &str,
         proj_path: &str,
@@ -443,7 +443,7 @@ impl AdminClient {
     }
 
     /// write a single asset
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn write(
         domain: &str,
         proj_path: &str,
@@ -493,7 +493,7 @@ impl AdminClient {
     }
 
     /// write all assets in assets dir_path
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn write_all(
         domain: &str,
         proj_path: &str,
@@ -679,7 +679,7 @@ impl AdminClient {
     }
 
     /// upload a single template
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn upload(
         domain: &str,
         proj_path: &str,
@@ -751,7 +751,7 @@ impl AdminClient {
     }
 
     /// upload all templates
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn upload_all(
         domain: &str,
         proj_path: &str,
@@ -821,7 +821,7 @@ impl AdminClient {
     }
 
     /// install single action
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn install(
         domain: &str,
         proj_path: &str,
@@ -896,7 +896,7 @@ impl AdminClient {
     }
 
     /// install all actions
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn install_all(
         domain: &str,
         proj_path: &str,
@@ -964,7 +964,7 @@ impl AdminClient {
         Ok(())
     }
 
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn update(
         domain: &str,
         proj_path: &str,
@@ -1010,7 +1010,7 @@ impl AdminClient {
         Ok(())
     }
 
-    #[instrument(level = "debug")]
+    #[instrument(level = "debug", err)]
     pub async fn get_logs(
         domain: &str,
         proj_path: &str,

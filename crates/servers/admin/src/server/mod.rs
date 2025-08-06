@@ -181,7 +181,7 @@ impl AdminServer {
             env_name
         ))?)?;
 
-        let mapsize: usize = 16384 * 2560;
+        let mapsize: usize = 16384 * 64 * 100;
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
         let env = Arc::new(unsafe {

@@ -21,7 +21,7 @@ pub async fn preview(path: &String, insecure: bool) -> Result<(), Box<dyn std::e
 
     std::fs::create_dir_all(&store_path)?;
 
-    let mapsize: usize = 16384 * 2560;
+    let mapsize: usize = 16384 * 64 * 100;
     tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
     let env = Arc::new(unsafe {

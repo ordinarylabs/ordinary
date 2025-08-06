@@ -42,7 +42,7 @@ pub async fn deploy(
     let store_path = format!("./.ordinary/{}", config.domain);
     std::fs::create_dir_all(&store_path).expect("couldn't create dir for LMDB");
 
-    let mapsize: usize = 16384 * 2560;
+    let mapsize: usize = 16384 * 64 * 100;
     tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
     let env = Arc::new(unsafe {
