@@ -11,20 +11,62 @@ use godfather::AdminClient;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[tauri::command]
-async fn check_for_installed_components() -> Result<Vec<&'static str>, ()> {
-    tracing::info!("checking host for installed lang components...");
+async fn check_for_installed_components() -> Result<Vec<String>, ()> {
+    tracing::info!("checking host for installed components...");
 
     let mut list = Vec::new();
 
-    if let Ok(output) = Command::new("cargo").output() {
+    if let Ok(output) = Command::new("cargo").args(["--version"]).output() {
         if output.status.success() {
-            list.push("Rust")
+            list.push(format!(
+                "cargo-{}",
+                std::str::from_utf8(&output.stdout)
+                    .unwrap()
+                    .split(" ")
+                    .nth(1)
+                    .unwrap(),
+            ));
         }
     }
 
-    if let Ok(output) = Command::new("npm").args(["version"]).output() {
+    if let Ok(output) = Command::new("ordinary").args(["--version"]).output() {
+        let mut out = format!(
+            "ordinary-{}",
+            std::str::from_utf8(&output.stdout)
+                .unwrap()
+                .split(" ")
+                .nth(1)
+                .unwrap(),
+        );
+        out.pop();
+
         if output.status.success() {
-            list.push("JavaScript")
+            list.push(out);
+        }
+    }
+
+    if let Ok(output) = Command::new("ordinaryd").args(["--version"]).output() {
+        let mut out = format!(
+            "ordinaryd-{}",
+            std::str::from_utf8(&output.stdout)
+                .unwrap()
+                .split(" ")
+                .nth(1)
+                .unwrap(),
+        );
+        out.pop();
+
+        if output.status.success() {
+            list.push(out)
+        }
+    }
+
+    if let Ok(output) = Command::new("pnpm").args(["--version"]).output() {
+        if output.status.success() {
+            let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
+
+            out.pop();
+            list.push(out)
         }
     }
 
@@ -73,6 +115,39 @@ async fn install_rust_toolchain() -> Result<(), ()> {
 }
 
 #[tauri::command]
+async fn install_ordinary_cli() -> Result<(), ()> {
+    tracing::info!("installing ordinary CLI...");
+
+    match Command::new("cargo").args(["install", "ordinary"]).output() {
+        Ok(_) => {
+            tracing::info!("ordinary CLI installed")
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install ordinary CLI");
+        }
+    };
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_ordinaryd() -> Result<(), ()> {
+    tracing::info!("installing ordinaryd...");
+
+    match Command::new("cargo")
+        .args(["install", "ordinaryd"])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("ordinaryd installed")
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install ordinaryd");
+        }
+    };
+    Ok(())
+}
+
+#[tauri::command]
 async fn install_js_toolchain() -> Result<(), ()> {
     tracing::info!("installing js components...");
 
@@ -88,10 +163,10 @@ async fn install_js_toolchain() -> Result<(), ()> {
         ])
         .output()
     {
-        Ok(_) => match Command::new("volta").args(["install", "npm"]).output() {
+        Ok(_) => match Command::new("volta").args(["install", "pnpm"]).output() {
             Ok(_) => {}
             Err(err) => {
-                tracing::error!("failed to install npm: {}", err);
+                tracing::error!("failed to install pnpm: {}", err);
             }
         },
         Err(err) => {
@@ -102,13 +177,16 @@ async fn install_js_toolchain() -> Result<(), ()> {
     Ok(())
 }
 
-// todo: add a "build single template/asset"
 #[tauri::command]
 async fn build(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::build(proj_path).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
-    };
+    match Command::new("ordinary").args(["build", proj_path]).output() {
+        Ok(_) => {
+            tracing::info!("project built");
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to build");
+        }
+    }
 
     Ok(())
 }
@@ -460,6 +538,8 @@ pub fn run() {
             new_content_obj,
             check_for_installed_components,
             install_rust_toolchain,
+            install_ordinary_cli,
+            install_ordinaryd,
             install_js_toolchain,
             build,
             login,

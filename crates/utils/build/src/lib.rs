@@ -182,8 +182,8 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                             let curr_dir = current_dir()?;
                             set_current_dir(path)?;
 
-                            Command::new("npm").args(["install"]).output()?;
-                            Command::new("npm").args(["run", "build"]).output()?;
+                            Command::new("pnpm").args(["install"]).output()?;
+                            Command::new("pnpm").args(["run", "build"]).output()?;
 
                             set_current_dir(curr_dir)?;
                         }

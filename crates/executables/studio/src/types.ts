@@ -157,7 +157,10 @@ export interface IntegrationConfig {
     recv: Kind,
 }
 
-export type ActionLang = 'Rust' | 'JavaScript';
+type SemVer = `${number}.${number}.${number}`;
+export type HostComponent = `ordinary-${SemVer}` | `ordinaryd-${SemVer}` | `cargo-${SemVer}` | `pnpm-${SemVer}`;
+
+export type ActionLang = `Rust` | `JavaScript`;
 
 type AuthOp = 'SetTokenFields';
 

@@ -1,15 +1,22 @@
 <script lang="ts">
-    import { installJsToolchain, installRustToolchain } from "../../bridge";
-    import type { ActionLang } from "../../types";
+    import {
+        installJsToolchain,
+        installOrdinaryCli,
+        installOrdinaryd,
+        installRustToolchain,
+    } from "../../bridge";
+    import type { ActionLang, HostComponent } from "../../types";
     import JavaScript from "../icons/JavaScript.svelte";
     import Question from "../icons/Question.svelte";
     import Rust from "../icons/Rust.svelte";
 
     let {
         language,
+        component,
         onclose,
     }: {
-        language: ActionLang;
+        language?: ActionLang;
+        component?: HostComponent;
         onclose: () => void;
     } = $props();
 
@@ -18,17 +25,28 @@
     async function install() {
         isLoading.loading = true;
 
-        switch (language) {
-            case "Rust": {
-                installRustToolchain();
-                break;
+        if (language) {
+            switch (language) {
+                case "Rust": {
+                    installRustToolchain();
+                    break;
+                }
+                case "JavaScript": {
+                    installJsToolchain();
+                    break;
+                }
+                default:
+                    break;
             }
-            case "JavaScript": {
-                installJsToolchain();
-                break;
+        }
+
+        if (component) {
+            if (component.includes("ordinary-")) {
+                installOrdinaryCli();
             }
-            default:
-                break;
+            if (component.includes("ordinaryd-")) {
+                installOrdinaryd();
+            }
         }
 
         isLoading.loading = false;
@@ -39,18 +57,30 @@
 <section>
     <span>
         <h4>
-            {#if language == "Rust"}
-                <Rust />
-            {:else if language == "JavaScript"}
-                <JavaScript />
+            {#if language}
+                {#if language == "Rust"}
+                    <Rust />
+                {:else if language == "JavaScript"}
+                    <JavaScript />
+                {/if}
+                {language}
             {/if}
-            {language}
+
+            {#if component}
+                {component}
+            {/if}
         </h4>
         {#if isLoading.loading}<div class="loader"></div>{/if}
     </span>
     <p>
-        It looks like the toolchain for the {language} programming language is not
-        installed.
+        {#if language}
+            It looks like the toolchain for the {language} programming language is
+            not installed.
+        {/if}
+
+        {#if component}
+            It looks like the component {component} has not been installed yet.
+        {/if}
     </p>
     <span>
         <span></span>

@@ -6,6 +6,7 @@
   import { getSetProjPath } from "../state";
   import type {
     ActionLang,
+    HostComponent,
     IdentityChildren,
     InteractionChildren,
     ParentView,
@@ -153,13 +154,14 @@
     setIdentityChild,
   });
 
-  let installedComponents: { langs: Set<ActionLang> } = $state({
-    langs: new Set(),
+  let installedComponents: { components: Set<HostComponent> } = $state({
+    components: new Set(),
   });
 
   onMount(async () => {
-    const installedComponentLangs = await checkForInstalledComponents();
-    installedComponents.langs = installedComponentLangs;
+    const newInstalledComponents = await checkForInstalledComponents();
+    console.log(newInstalledComponents);
+    installedComponents.components = newInstalledComponents;
 
     await login();
 
@@ -202,16 +204,40 @@
     langs: [],
   });
 
+  let hostComponentsToInstall: { components: HostComponent[] } = $state({
+    components: [],
+  });
+
   $effect(() => {
     const toInstallSet = new Set<ActionLang>();
+    const componentsToInstallSet = new Set<HostComponent>();
+
+    if (!installedComponents.components.has("ordinary-0.5.3")) {
+      componentsToInstallSet.add("ordinary-0.5.3");
+    }
+
+    if (!installedComponents.components.has("ordinaryd-0.5.3")) {
+      componentsToInstallSet.add("ordinaryd-0.5.3");
+    }
 
     project.config?.actions?.forEach((action) => {
-      if (!installedComponents.langs.has(action.lang)) {
+      let component: HostComponent | null = null;
+
+      if (action.lang == "Rust") {
+        // todo: versions probably shouldn't be hard coded
+        component = "cargo-1.88.0";
+      } else if (action.lang == "JavaScript") {
+        // todo: versions probably shouldn't be hard coded
+        component = "pnpm-10.13.1";
+      }
+
+      if (component && !installedComponents.components.has(component)) {
         toInstallSet.add(action.lang);
       }
     });
 
     languageToolchainsToInstall.langs = [...toInstallSet];
+    hostComponentsToInstall.components = [...componentsToInstallSet];
   });
 </script>
 
@@ -265,6 +291,16 @@
         onclose={() =>
           (languageToolchainsToInstall.langs =
             languageToolchainsToInstall.langs.filter((val) => val != lang))}
+      />
+    {/each}
+    {#each hostComponentsToInstall.components as component}
+      <AdditionalSoftware
+        {component}
+        onclose={() =>
+          (hostComponentsToInstall.components =
+            hostComponentsToInstall.components.filter(
+              (val) => val != component,
+            ))}
       />
     {/each}
   {:else}

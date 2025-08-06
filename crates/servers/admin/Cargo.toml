@@ -14,14 +14,12 @@ categories = []
 
 [features]
 default = ["server", "client"]
-client = ["dep:hammertime", "dep:reqwest"]
+client = ["dep:reqwest"]
 server = ["dep:skyhook", "dep:stewball"]
 
 [dependencies]
 skyhook = { workspace = true, optional = true }
 stewball = { workspace = true, optional = true }
-
-hammertime = { workspace = true, optional = true }
 
 configinator.workspace = true
 cbwaw.workspace = true

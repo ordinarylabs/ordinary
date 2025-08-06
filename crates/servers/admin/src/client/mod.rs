@@ -166,18 +166,6 @@ impl AdminClient {
         }
     }
 
-    /// build project locally
-    #[instrument(level = "debug", err)]
-    pub async fn build(proj_path: &str) -> Result<(), Box<dyn Error>> {
-        tracing::debug!("building project...");
-
-        hammertime::build(proj_path, false)?;
-
-        tracing::debug!("project built.");
-
-        Ok(())
-    }
-
     /// deploy app to a deployment server
     #[instrument(level = "debug", err)]
     pub async fn deploy(
