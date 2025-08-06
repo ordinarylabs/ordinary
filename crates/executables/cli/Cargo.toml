@@ -16,7 +16,7 @@ categories = ["command-line-utilities", "web-programming", "wasm"]
 [dependencies]
 godfather = { path = "../../servers/admin", default-features = false, features = [
     "client",
-], version = "0.5.2" }
+], version = "0.5.3" }
 
 tokio.workspace = true
 hammertime.workspace = true

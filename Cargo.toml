@@ -11,7 +11,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.5.2"
+version = "0.5.3"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -21,22 +21,22 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 ## internal
-notatype = { path = "./crates/packages/types", version = "0.5.2" }
-configinator = { path = "./crates/packages/config", version = "0.5.2" }
+notatype = { path = "./crates/packages/types", version = "0.5.3" }
+configinator = { path = "./crates/packages/config", version = "0.5.3" }
 
-skyhook = { path = "./crates/servers/app", version = "0.5.2" }
-godfather = { path = "./crates/servers/admin", version = "0.5.2" }
+skyhook = { path = "./crates/servers/app", version = "0.5.3" }
+godfather = { path = "./crates/servers/admin", version = "0.5.3" }
 
-cbwaw = { path = "./crates/services/auth", version = "0.5.2" }
-stewball = { path = "./crates/services/storage", version = "0.5.2" }
-startmeup = { path = "./crates/services/action", version = "0.5.2" }
-stencilr = { path = "./crates/services/template", version = "0.5.2" }
-gobetween = { path = "./crates/services/integration", version = "0.5.2" }
+cbwaw = { path = "./crates/services/auth", version = "0.5.3" }
+stewball = { path = "./crates/services/storage", version = "0.5.3" }
+startmeup = { path = "./crates/services/action", version = "0.5.3" }
+stencilr = { path = "./crates/services/template", version = "0.5.3" }
+gobetween = { path = "./crates/services/integration", version = "0.5.3" }
 
-hammertime = { path = "./crates/utils/build", version = "0.5.2" }
-moar = { path = "./crates/utils/download", version = "0.5.2" }
-itsalive = { path = "./crates/utils/new", version = "0.5.2" }
-certifiably = { path = "./crates/utils/certs", version = "0.5.2" }
+hammertime = { path = "./crates/utils/build", version = "0.5.3" }
+moar = { path = "./crates/utils/download", version = "0.5.3" }
+itsalive = { path = "./crates/utils/new", version = "0.5.3" }
+certifiably = { path = "./crates/utils/certs", version = "0.5.3" }
 
 ## external
 base64 = "0.22.1"
