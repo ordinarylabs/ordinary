@@ -186,8 +186,9 @@
           });
         }
 
-        update(projPath);
         await build(projPath);
+
+        update(projPath);
         writeAll(projPath);
         uploadAll(projPath);
         installAll(projPath);

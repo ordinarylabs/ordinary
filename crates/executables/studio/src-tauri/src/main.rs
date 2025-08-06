@@ -46,13 +46,13 @@ fn main() {
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                 format!(
-                    "cbwaw=debug,certifiably=debug,krystalship=debug,hammertime=debug,godfather=debug,stencilr=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                    "stewball=debug,cbwaw=debug,certifiably=debug,krystalship=debug,hammertime=debug,godfather=debug,stencilr=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
                 )
                 .into()
             }),
         )
         .with(json_log)
-        .with(tracing_subscriber::fmt::layer().pretty())
+        .with(tracing_subscriber::fmt::layer())
         .init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {
