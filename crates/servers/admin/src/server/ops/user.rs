@@ -12,13 +12,19 @@ pub async fn list(
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    // todo: validate that this token can list users
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("list_users");
 
-    (StatusCode::OK, Bytes::new())
+    span.in_scope(|| {
+        tracing::info!("listing");
+
+        // todo: validate that this token can list users
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 #[axum::debug_handler]
@@ -27,13 +33,18 @@ pub async fn create(
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    // todo: validate that this token can create users
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("create_user");
 
-    (StatusCode::OK, Bytes::new())
+    span.in_scope(|| {
+        tracing::info!("creating");
+        // todo: validate that this token can create users
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 #[axum::debug_handler]
@@ -42,11 +53,17 @@ pub async fn delete(
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    // todo: validate that this token can delete users
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("delete_user");
 
-    (StatusCode::OK, Bytes::new())
+    span.in_scope(|| {
+        tracing::info!("deleting");
+
+        // todo: validate that this token can delete users
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        (StatusCode::OK, Bytes::new())
+    })
 }

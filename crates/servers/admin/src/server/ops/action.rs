@@ -8,23 +8,27 @@ use std::sync::Arc;
 #[axum::debug_handler]
 pub async fn install(
     State(state): State<Arc<crate::server::ServerState>>,
-    Path((domain, path)): Path<(String, String)>,
+    Path((domain, idx)): Path<(String, u8)>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    // todo: check claims
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("install", domain, idx);
 
-    if let Ok(idx) = path.parse::<u8>() {
+    span.in_scope(|| {
+        tracing::info!("installing");
+
+        // todo: check claims
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
         let apps = state.apps.lock();
 
         if let Some((_, app, _)) = apps.get(&domain) {
             match app.set_action(idx, &body[..]) {
                 Ok(name) => {
-                    tracing::info!("action ({}) '{}' installed", idx, name);
+                    tracing::info!(name, "action installed");
                     return (StatusCode::OK, Bytes::new());
                 }
                 Err(err) => {
@@ -32,7 +36,7 @@ pub async fn install(
                 }
             }
         }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    })
 }

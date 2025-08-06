@@ -32,7 +32,7 @@ fn strip_http<'a>(domain: &'a str) -> &'a str {
 
 impl AdminClient {
     /// log in to deployment server
-    #[instrument(level = "debug", err)]
+    #[instrument(level = "debug", skip(password, mfa_code), err)]
     pub async fn login(
         domain: &str,
         account: &str,
@@ -415,31 +415,36 @@ impl AdminClient {
             .bytes()
             .await?;
 
-        let root = flexbuffers::Reader::get_root(&res[..])?;
+        if res.len() > 0 {
+            let root = flexbuffers::Reader::get_root(&res[..])?;
 
-        let mut out = vec![];
+            let mut out = vec![];
 
-        if let Some(models) = &config.models {
-            if let Some(model) = models.iter().find(|m| m.idx == model_idx) {
-                for item in root.as_vector().iter() {
-                    let mut item_out = vec![];
+            if let Some(models) = &config.models {
+                if let Some(model) = models.iter().find(|m| m.idx == model_idx) {
+                    for item in root.as_vector().iter() {
+                        let mut item_out = vec![];
 
-                    for field in &model.fields {
-                        let json_val = flexbuffer_reader_to_json(
-                            &field.kind,
-                            item.as_vector().idx(field.idx as usize),
-                        );
-                        item_out.push(json_val);
+                        for field in &model.fields {
+                            let json_val = flexbuffer_reader_to_json(
+                                &field.kind,
+                                item.as_vector().idx(field.idx as usize),
+                            );
+                            item_out.push(json_val);
+                        }
+
+                        out.push(item_out);
                     }
-
-                    out.push(item_out);
                 }
             }
+
+            tracing::debug!("done.");
+
+            Ok(serde_json::to_string(&out)?)
+        } else {
+            let vec: Vec<u8> = vec![];
+            Ok(serde_json::to_string(&vec)?)
         }
-
-        tracing::debug!("done.");
-
-        Ok(serde_json::to_string(&out)?)
     }
 
     /// write a single asset

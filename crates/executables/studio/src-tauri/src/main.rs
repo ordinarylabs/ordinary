@@ -52,7 +52,7 @@ fn main() {
             }),
         )
         .with(json_log)
-        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().with_target(false).with_span_events(FmtSpan::CLOSE))
         .init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {

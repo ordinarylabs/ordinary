@@ -11,6 +11,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
+use tracing::instrument;
 
 use std::sync::Arc;
 
@@ -20,104 +21,119 @@ pub async fn deploy(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    // todo: validate claims
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
-
-    let config: AppConfig = serde_json::from_str(&body).unwrap();
-    let domain = config.domain.clone();
-
-    let mut apps = state.apps.lock();
-
-    if let Some((port, _, _)) = apps.get(&domain) {
-        return (
-            StatusCode::CONFLICT,
-            Bytes::copy_from_slice(&port.to_be_bytes()),
-        );
-    }
-
-    // todo: need to use a configured path here
-    let store_path = format!("./.ordinary/{}", config.domain);
-    std::fs::create_dir_all(&store_path).expect("couldn't create dir for LMDB");
-
-    let mapsize: usize = 16384 * 64 * 100;
-    tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
-
-    let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new().unwrap();
-        env_builder.set_maxreaders(126).unwrap();
-        env_builder.set_mapsize(mapsize).unwrap();
-        env_builder.set_maxdbs(10).unwrap();
-        env_builder
-            .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
-            .unwrap()
-    });
-
-    // todo: use real encryption key
-    let encryption_key = [0u8; 32];
-
-    let auth = Arc::new(
-        Auth::new(
-            config.domain.clone(),
-            config.auth.clone(),
-            encryption_key,
-            env.clone(),
-        )
-        .expect("failed to create auth"),
+    let span = tracing::info_span!(
+        "deploy",
+        domain = tracing::field::Empty,
+        version = tracing::field::Empty
     );
 
-    let auth_clone = auth.clone();
+    span.in_scope(|| {
+        tracing::info!("deploying");
 
-    let storage = Arc::new(
-        stewball::Storage::new(
-            if let Some(models) = &config.models {
-                models.clone()
-            } else {
-                vec![]
-            },
-            if let Some(content) = &config.content {
-                content.definitions.clone()
-            } else {
-                vec![]
-            },
-            [0u8; 32], // todo: replace with a kdf from the encryption key above
-            env.clone(),
-            std::path::Path::new(&store_path).join("search"),
-            state.log_size,
-        )
-        .expect("failed to create storage"),
-    );
+        // todo: validate claims
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
 
-    let storage_clone = storage.clone();
+        let config: AppConfig = serde_json::from_str(&body).unwrap();
+        let domain = config.domain.clone();
 
-    let mut dbs = state.dbs.lock();
-    dbs.insert(domain.clone(), (env, auth, storage));
+        span.record("domain", &domain);
+        span.record("version", &config.version);
 
-    if state.secure {
-        let cert_dir_path = std::path::Path::new("./.ordinary")
-            .join(&config.domain)
-            .join("certs");
-        certifiably::generate_self_signed_localhost_certs(cert_dir_path).unwrap();
-    }
+        let mut apps = state.apps.lock();
 
-    match start_app(
-        state.secure,
-        state.secure_cookies,
-        state.log_headers,
-        state.log_ips,
-        config,
-        auth_clone,
-        storage_clone,
-    ) {
-        Ok((port, app, kill_tx)) => {
-            apps.insert(domain, (port, app, kill_tx));
-
-            return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
+        if let Some((port, _, _)) = apps.get(&domain) {
+            return (
+                StatusCode::CONFLICT,
+                Bytes::copy_from_slice(&port.to_be_bytes()),
+            );
         }
-        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new()),
-    }
+
+        // todo: need to use a configured path here
+        let store_path = format!("./.ordinary/{}", config.domain);
+        std::fs::create_dir_all(&store_path).expect("couldn't create dir for LMDB");
+
+        let mapsize: usize = 16384 * 64 * 100;
+        tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+
+        let env = Arc::new(unsafe {
+            let mut env_builder = EnvBuilder::new().unwrap();
+            env_builder.set_maxreaders(126).unwrap();
+            env_builder.set_mapsize(mapsize).unwrap();
+            env_builder.set_maxdbs(10).unwrap();
+            env_builder
+                .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
+                .unwrap()
+        });
+
+        // todo: use real encryption key
+        let encryption_key = [0u8; 32];
+
+        let auth = Arc::new(
+            Auth::new(
+                config.domain.clone(),
+                config.auth.clone(),
+                encryption_key,
+                env.clone(),
+            )
+            .expect("failed to create auth"),
+        );
+
+        let auth_clone = auth.clone();
+
+        let storage = Arc::new(
+            stewball::Storage::new(
+                if let Some(models) = &config.models {
+                    models.clone()
+                } else {
+                    vec![]
+                },
+                if let Some(content) = &config.content {
+                    content.definitions.clone()
+                } else {
+                    vec![]
+                },
+                [0u8; 32], // todo: replace with a kdf from the encryption key above
+                env.clone(),
+                std::path::Path::new(&store_path).join("search"),
+                state.log_size,
+            )
+            .expect("failed to create storage"),
+        );
+
+        let storage_clone = storage.clone();
+
+        let mut dbs = state.dbs.lock();
+        dbs.insert(domain.clone(), (env, auth, storage));
+
+        if state.secure {
+            let cert_dir_path = std::path::Path::new("./.ordinary")
+                .join(&config.domain)
+                .join("certs");
+            certifiably::generate_self_signed_localhost_certs(cert_dir_path).unwrap();
+        }
+
+        match start_app(
+            state.secure,
+            state.secure_cookies,
+            state.log_headers,
+            state.log_ips,
+            config,
+            auth_clone,
+            storage_clone,
+        ) {
+            Ok((port, app, kill_tx)) => {
+                tracing::info!(port, "deployed");
+
+                apps.insert(domain, (port, app, kill_tx));
+
+                return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
+            }
+            Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new()),
+        }
+    })
 }
 
 #[axum::debug_handler]
@@ -126,46 +142,59 @@ pub async fn patch(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    // todo: validate claims
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!(
+        "patch",
+        domain = tracing::field::Empty,
+        version = tracing::field::Empty
+    );
 
-    let config: AppConfig = serde_json::from_str(&body).unwrap();
-    let domain = config.domain.clone();
+    span.in_scope(|| {
+        tracing::info!("patching");
 
-    let mut apps = state.apps.lock();
-    let dbs = state.dbs.lock();
+        // todo: validate claims
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
 
-    if let Some((_env, auth, storage)) = dbs.get(&domain) {
-        match start_app(
-            state.secure,
-            state.secure_cookies,
-            state.log_headers,
-            state.log_ips,
-            config,
-            auth.clone(),
-            storage.clone(),
-        ) {
-            Ok((port, app, kill_tx)) => {
-                if let Some((_port, app, kill_tx)) = apps.get(&domain) {
-                    if let Err(_) = kill_tx.send(()) {
-                        tracing::error!("failed to kill old {}", app.config.domain);
-                    } else {
-                        tracing::info!("old {} has been shut down.", app.config.domain);
+        let config: AppConfig = serde_json::from_str(&body).unwrap();
+        let domain = config.domain.clone();
+
+        span.record("domain", &domain);
+        span.record("version", &config.version);
+
+        let mut apps = state.apps.lock();
+        let dbs = state.dbs.lock();
+
+        if let Some((_env, auth, storage)) = dbs.get(&domain) {
+            match start_app(
+                state.secure,
+                state.secure_cookies,
+                state.log_headers,
+                state.log_ips,
+                config,
+                auth.clone(),
+                storage.clone(),
+            ) {
+                Ok((port, app, kill_tx)) => {
+                    if let Some((port, app, kill_tx)) = apps.get(&domain) {
+                        if let Err(err) = kill_tx.send(()) {
+                            tracing::error!(%err, "kill failed");
+                        } else {
+                            tracing::info!(port, version = &app.config.version, "killed");
+                        }
                     }
+
+                    apps.insert(domain, (port, app, kill_tx));
+
+                    return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
                 }
-
-                apps.insert(domain, (port, app, kill_tx));
-
-                return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
+                Err(err) => tracing::error!(%err, "start failed"),
             }
-            Err(err) => tracing::error!("{err}"),
         }
-    }
 
-    (StatusCode::OK, Bytes::new())
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 #[derive(Deserialize)]
@@ -180,23 +209,36 @@ pub async fn migrate(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to migrate apps
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!(
+        "migrate",
+        domain = tracing::field::Empty,
+        version = tracing::field::Empty
+    );
 
-    let MigrateBody { config, _content }: MigrateBody = serde_json::from_str(&body).unwrap();
-    let domain = config.domain.clone();
+    span.in_scope(|| {
+        tracing::info!("migrating");
 
-    let apps = state.apps.lock();
+        // todo: verify user has perms to migrate apps
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
 
-    if let Some((_port, _app, _)) = apps.get(&domain) {
-        // todo: update the app config
-        // todo: and rip over all the models and content to reformat them
-    }
+        let MigrateBody { config, _content }: MigrateBody = serde_json::from_str(&body).unwrap();
+        let domain = config.domain.clone();
 
-    (StatusCode::OK, Bytes::new())
+        span.record("domain", &domain);
+        span.record("version", &config.version);
+
+        let apps = state.apps.lock();
+
+        if let Some((_port, _app, _)) = apps.get(&domain) {
+            // todo: update the app config
+            // todo: and rip over all the models and content to reformat them
+        }
+
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 #[axum::debug_handler]
@@ -235,23 +277,29 @@ pub async fn kill(
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to kill app
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("kill", domain);
 
-    let apps = state.apps.lock();
+    span.in_scope(|| {
+        tracing::info!("killing");
 
-    if let Some((_, app, kill_tx)) = apps.get(&domain) {
-        if let Err(_) = kill_tx.send(()) {
-            tracing::error!("failed to kill {}", app.config.domain);
-        } else {
-            tracing::info!("{} has been shut down", app.config.domain);
+        // todo: verify user has perms to kill app
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        let apps = state.apps.lock();
+
+        if let Some((port, app, kill_tx)) = apps.get(&domain) {
+            if let Err(err) = kill_tx.send(()) {
+                tracing::error!(%err, "kill failed");
+            } else {
+                tracing::info!(port, version = &app.config.version, "killed");
+            }
         }
-    }
 
-    (StatusCode::OK, Bytes::new())
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 #[axum::debug_handler]
@@ -260,25 +308,31 @@ pub async fn erase(
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to erase app
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("erase", domain);
 
-    let apps = state.apps.lock();
+    span.in_scope(|| {
+        tracing::info!("erasing");
 
-    if let Some((_, app, kill_tx)) = apps.get(&domain) {
-        if let Err(_) = kill_tx.send(()) {
-            tracing::error!("failed to kill {}", app.config.domain);
-        } else {
-            tracing::info!("{} has been shut down", app.config.domain);
+        // todo: verify user has perms to erase app
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        let apps = state.apps.lock();
+
+        if let Some((port, app, kill_tx)) = apps.get(&domain) {
+            if let Err(err) = kill_tx.send(()) {
+                tracing::error!(%err, "kill failed");
+            } else {
+                tracing::info!(port, version = &app.config.version, "killed");
+            }
         }
-    }
 
-    // todo: erase
+        // todo: erase
 
-    (StatusCode::OK, Bytes::new())
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 #[axum::debug_handler]
@@ -287,22 +341,28 @@ pub async fn accounts_list(
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to list the accounts in the app
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("account_list", domain);
 
-    let apps = state.apps.lock();
+    span.in_scope(|| {
+        tracing::info!("listing");
 
-    if let Some((_, app, _)) = apps.get(&domain) {
-        match app.list_accounts() {
-            Ok(accounts) => return (StatusCode::OK, accounts),
-            Err(err) => tracing::error!("{err}"),
+        // todo: verify user has perms to list the accounts in the app
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        let apps = state.apps.lock();
+
+        if let Some((_, app, _)) = apps.get(&domain) {
+            match app.list_accounts() {
+                Ok(accounts) => return (StatusCode::OK, accounts),
+                Err(err) => tracing::error!(%err, "failed to list accounts"),
+            }
         }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    })
 }
 
 #[axum::debug_handler]
@@ -311,24 +371,31 @@ pub async fn items_list(
     headers: HeaderMap,
     Path((domain, idx)): Path<(String, u8)>,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to list the items in the app
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("items_list", domain, idx);
 
-    let apps = state.apps.lock();
+    span.in_scope(|| {
+        tracing::info!("listing");
 
-    if let Some((_, app, _)) = apps.get(&domain) {
-        match app.list_items(idx, None) {
-            Ok(items) => return (StatusCode::OK, items),
-            Err(err) => tracing::error!("{err}"),
+        // todo: verify user has perms to list the items in the app
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        let apps = state.apps.lock();
+
+        if let Some((_, app, _)) = apps.get(&domain) {
+            match app.list_items(idx, None) {
+                Ok(items) => return (StatusCode::OK, items),
+                Err(err) => tracing::error!(%err, "failed to list items"),
+            }
         }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    })
 }
 
+#[instrument(skip(config, auth, storage))]
 fn start_app(
     secure: bool,
     secure_cookies: bool,

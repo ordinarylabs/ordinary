@@ -28,33 +28,39 @@ pub async fn get(
     Path((domain, from, to)): Path<(String, String, String)>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    // todo: validate claims
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, String::new()),
-    };
+    let span = tracing::info_span!("get_logs", domain, from, to);
 
-    let log_dir = std::path::Path::new("./.ordinary/environments")
-        .join(&state.env_name)
-        .join("logs");
+    span.in_scope(|| {
+        tracing::info!("getting logs");
 
-    let mut out_lines = vec![];
+        // todo: validate claims
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, String::new()),
+        };
 
-    if let Ok(log_files) = std::fs::read_dir(log_dir) {
-        for file_path in log_files {
-            if let Ok(file_path) = file_path {
-                if let Ok(log_file) = File::open(file_path.path()) {
-                    let reader = BufReader::new(log_file);
+        let log_dir = std::path::Path::new("./.ordinary/environments")
+            .join(&state.env_name)
+            .join("logs");
 
-                    for line in reader.lines() {
-                        if let Ok(line) = line {
-                            if let Ok(log) = serde_json::from_str::<LogLine>(&line) {
-                                for span in log.spans {
-                                    if span.domain == Some(domain.clone()) {
-                                        if log.timestamp < to && log.timestamp > from {
-                                            out_lines.push(line);
+        let mut out_lines = vec![];
+
+        if let Ok(log_files) = std::fs::read_dir(log_dir) {
+            for file_path in log_files {
+                if let Ok(file_path) = file_path {
+                    if let Ok(log_file) = File::open(file_path.path()) {
+                        let reader = BufReader::new(log_file);
+
+                        for line in reader.lines() {
+                            if let Ok(line) = line {
+                                if let Ok(log) = serde_json::from_str::<LogLine>(&line) {
+                                    for span in log.spans {
+                                        if span.domain == Some(domain.clone()) {
+                                            if log.timestamp < to && log.timestamp > from {
+                                                out_lines.push(line);
+                                            }
+                                            break;
                                         }
-                                        break;
                                     }
                                 }
                             }
@@ -63,7 +69,8 @@ pub async fn get(
                 }
             }
         }
-    }
 
-    (StatusCode::OK, format!("[{}]", out_lines.join(",")))
+        tracing::info!(count = out_lines.len(), "lines retrieved");
+        (StatusCode::OK, format!("[{}]", out_lines.join(",")))
+    })
 }

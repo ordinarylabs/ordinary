@@ -8,31 +8,35 @@ use std::sync::Arc;
 #[axum::debug_handler]
 pub async fn upload(
     State(state): State<Arc<crate::server::ServerState>>,
-    Path((domain, path)): Path<(String, String)>,
+    Path((domain, idx)): Path<(String, u8)>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    // todo: validate claims
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("upload", domain, idx);
 
-    if let Ok(idx) = path.parse::<u8>() {
+    span.in_scope(|| {
+        tracing::info!("uploading");
+
+        // todo: validate claims
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
         let apps = state.apps.lock();
 
         if let Some((_, app, _)) = apps.get(&domain) {
             match app.set_template(idx, &body[..]) {
                 Ok(name) => {
-                    tracing::info!("template ({}) '{}' installed", idx, name);
+                    tracing::info!(name, "template uploaded");
                     return (StatusCode::OK, Bytes::new());
                 }
                 Err(err) => {
-                    tracing::error!("{err}");
+                    tracing::error!(%err, "failed to set template");
                 }
             }
         }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    })
 }

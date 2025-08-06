@@ -14,29 +14,35 @@ pub async fn update(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    // todo: validate claims
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
-        Ok(claims) => claims,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("update", domain);
 
-    match serde_json::from_str::<Vec<ContentObject>>(&body) {
-        Ok(objects) => {
-            let apps = state.apps.lock();
+    span.in_scope(|| {
+        tracing::info!("updating");
 
-            if let Some((_, app, _)) = apps.get(&domain) {
-                if let Err(err) = app.update_content(objects) {
-                    tracing::error!("{err}");
-                } else {
-                    tracing::info!("updated");
-                    return (StatusCode::OK, Bytes::new());
+        // todo: validate claims
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+            Ok(claims) => claims,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        match serde_json::from_str::<Vec<ContentObject>>(&body) {
+            Ok(objects) => {
+                let apps = state.apps.lock();
+
+                if let Some((_, app, _)) = apps.get(&domain) {
+                    if let Err(err) = app.update_content(objects) {
+                        tracing::error!(%err, "failed to update content");
+                    } else {
+                        tracing::info!("content updated");
+                        return (StatusCode::OK, Bytes::new());
+                    }
                 }
             }
+            Err(err) => {
+                tracing::error!(%err, "failed to deserialize");
+            }
         }
-        Err(err) => {
-            tracing::error!("{err}");
-        }
-    }
 
-    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    })
 }
