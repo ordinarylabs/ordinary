@@ -511,7 +511,8 @@ footer {
     gap: 2px;
     width: 500px;
     margin-left: calc(50% - 250px);
-    margin-top: 50px;
+    margin-top: 40px;
+    margin-bottom: 10px;
 }
 
 .activity-history-graph>span {

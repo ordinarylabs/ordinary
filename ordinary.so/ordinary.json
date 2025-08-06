@@ -1476,6 +1476,9 @@
       "route": "/account",
       "cache": "Never",
       "protected": {},
+      "globals": [
+        "site_name"
+      ],
       "models": [
         {
           "idx": 0,

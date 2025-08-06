@@ -12,6 +12,12 @@
 
     <!-- todo: only include in dev builds -->
     <script async src="https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.4.7"></script>
+
+    <script>
+        import { events } from '/assets/{{ version }}/js/core.js';
+
+        events.info('loaded');
+    </script>
 </head>
 
 <body>
