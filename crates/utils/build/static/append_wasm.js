@@ -7,6 +7,8 @@ const MIN_KEY_SYNC_DELAY_S = 60 * 5;
 // !! should never be included in events
 const ORDINARY_DEVICE_ID = 'ORDINARY_DEVICE_ID';
 
+// audience > channel > member > device
+
 async function registerKeysForAudience(audience, verifier, pub) {
     // todo: post keys up to app
     // !! receiving back the public keys for this audience
@@ -25,22 +27,31 @@ async function registerKeysForAudience(audience, verifier, pub) {
     };
 }
 
-function getMembersPubKeys(members) {
-    return Object.keys(members).reduce((acc, memberId) => {
-        const member = members[memberId];
+function extractFromMembers(pubKey, members) {
+    const memberIds = Object.keys(members);
 
-        const keys = Object.keys(member).map((deviceId) => {
-            return member[deviceId][1];
-        });
+    let ids;
+    let keys = [];
 
-        return [...acc, ...keys];
-    }, []);
+    for (let i = 0; i < memberIds.length; i += 1) {
+        const deviceIds = Object.keys(members[memberIds[i]]);
+
+        for (let j = 0; j < deviceIds.length; j += 1) {
+            keys = [...keys, ...deviceIds[i][1]];
+
+            if (deviceIds[i][1] == pubKey) {
+                ids = {
+                    member: memberIds[i],
+                    device: deviceIds[j],
+                }
+            }
+        }
+    }
+
+    return { ids, keys }
 }
 
 function getAudienceSendKeys(audience) {
-    // todo: check for audience keys
-    // ?? generate and register if none
-
     return new Promise((res) => {
         const keysDB = indexedDB.open("OrdinaryKeys", 1);
 
@@ -78,9 +89,10 @@ function getAudienceSendKeys(audience) {
                     updated_at: new Date().valueOf(),
                 });
 
-                const pubKeys = getMembersPubKeys(members);
+                const { ids, keys: pubKeys } = extractFromMembers(pub, members);
 
-                resolve({
+                res({
+                    ids,
                     audiencePubKeys: pubKeys,
                     devicePrivKeys: [fingerprint, priv],
                 });
@@ -88,9 +100,11 @@ function getAudienceSendKeys(audience) {
 
             audienceStore.onsuccess = (evt) => {
                 const { members, device } = evt.result.value;
-                const pubKeys = getMembersPubKeys(members);
+                const { ids, keys: pubKeys } = extractFromMembers(pub, members);
 
-                resolve({
+
+                res({
+                    ids,
                     audiencePubKeys: pubKeys,
                     devicePrivKeys: [device[0], device[2]],
                 });
@@ -102,14 +116,20 @@ function getAudienceSendKeys(audience) {
 export async function obfuscate(value) {
     await __wbg_init();
 
-    let bytes;
+    let kind = 0;
+    let bytes = value;
 
     if (typeof value == 'string') {
         const encoder = new TextEncoder();
+        kind = 1;
         bytes = encoder.encode(value);
     }
 
-    const { devicePrivKeys: [fingerprint, privKey], audiencePubKeys } = await getAudienceSendKeys();
+    const {
+        ids: { member, device },
+        devicePrivKeys: [fingerprint, privKey],
+        audiencePubKeys
+    } = await getAudienceSendKeys();
 
     const obfuscated = encrypt_dh(
         fingerprint,
@@ -117,10 +137,14 @@ export async function obfuscate(value) {
         privKey,
         new Uint8Array([...audiencePubKeys.flat()])
     );
+
+    return new Uint8Array([...member, ...device, kind, ...obfuscated])
 }
 
 export async function reveal(value) {
+    // todo
 
+    // ?? channel, member and device keys can/should be ratcheted
 }
 
 async function hash(
