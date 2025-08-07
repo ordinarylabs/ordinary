@@ -694,6 +694,11 @@ pub struct ActionConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub protected: Option<Check>,
+    /// whether or not the storage interactions
+    /// are executed under a single transaction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub transactional: Option<bool>,
     /// Which Ordinary Application resources the action has access to.
     pub access: Vec<ActionAccessPermission>,
     /// Input definition for the action.

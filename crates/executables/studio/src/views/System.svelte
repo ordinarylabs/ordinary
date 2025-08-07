@@ -14,7 +14,6 @@
         ActionConfig,
         ContentDefinition,
         IntegrationConfig,
-        LogFields,
         ModelConfig,
         Project,
         TemplateConfig,
@@ -29,59 +28,8 @@
     import AuthNode from "../components/nodes/AuthNode.svelte";
     import AgentNode from "../components/nodes/AgentNode.svelte";
     import IntegrationNode from "../components/nodes/Integration.svelte";
-    import { getAdminLogs } from "../bridge";
-    import Close from "../components/icons/Close.svelte";
-    import Tune from "../components/icons/Tune.svelte";
 
     let project: { project: Project } = getContext("project");
-
-    let logs = $state([] as any[]);
-
-    let showLogs = $state(true);
-
-    function getHuman(obj: LogFields): string {
-        const keys = Object.keys(obj);
-
-        return (
-            keys.reduce((acc, curr, i) => {
-                const isLast = i == keys.length - 1;
-
-                return `${acc}${curr}=${obj[curr]}${isLast ? "" : ", "}`;
-            }, "{") + "}"
-        );
-    }
-
-    onMount(async () => {
-        if (project.project.path) {
-            const now = new Date();
-
-            const to = now.toISOString();
-            now.setHours(now.getHours() - 1);
-            const from = now.toISOString();
-
-            logs = (await getAdminLogs(project.project.path, from, to)).map(
-                (logLine) => {
-                    const { fields, span, spans } = logLine;
-
-                    const humanFields = "fields=" + getHuman(fields);
-                    const humanSpan = "span=" + getHuman(span);
-                    const humanSpans =
-                        "spans=[" +
-                        spans.reduce((acc, curr, i) => {
-                            const isLast = i == spans.length - 1;
-
-                            return `${acc}${getHuman(curr)}${isLast ? "" : ", "}`;
-                        }, "") +
-                        "]";
-
-                    return {
-                        ...logLine,
-                        human: `${humanFields} ${humanSpan} ${humanSpans}`,
-                    };
-                },
-            );
-        }
-    });
 
     const dagreGraph = new dagre.graphlib.Graph();
     dagreGraph.setDefaultEdgeLabel(() => ({}));
@@ -468,90 +416,9 @@
     </div>
 </section>
 
-<button
-    id="logs-toggle"
-    style="right: {showLogs ? 'calc(40vw - 2px)' : '0'};"
-    onclick={() => (showLogs = !showLogs)}
->
-    {#if showLogs}
-        <Close />
-    {:else}
-        <Tune />
-    {/if}
-</button>
-
-{#if showLogs}
-    <section id="logs">
-        {#each logs as logLine}
-            <div>
-                {#if logLine.level == "TRACE"}
-                    <span class="trace-lvl">{logLine.level}</span>
-                {:else if logLine.level == "DEBUG"}
-                    <span class="debug-lvl">{logLine.level}</span>
-                {:else if logLine.level == "INFO"}
-                    <span class="info-lvl">{logLine.level}</span>
-                {:else if logLine.level == "WARN"}
-                    <span class="warn-lvl">{logLine.level}</span>
-                {:else if logLine.level == "ERROR"}
-                    <span class="error-lvl">{logLine.level}</span>
-                {/if}
-                <span>{logLine.timestamp}</span>
-                <span>{logLine.message}</span>
-                <span>{logLine.human}</span>
-            </div>
-        {/each}
-    </section>
-{/if}
-
 <style>
     section {
-        width: 100vw;
+        width: calc(100vw - 251px);
         height: calc(100vh - 66px);
-    }
-
-    #logs-toggle {
-        position: fixed;
-        height: fit-content;
-        width: fit-content;
-        border-bottom-right-radius: 0;
-        border-top-right-radius: 0;
-    }
-
-    #logs {
-        position: fixed;
-        right: 0;
-        top: 66px;
-        height: calc(100vh - 66px);
-        width: 40vw;
-        background-color: black;
-        color: white;
-        overflow-y: auto;
-        overflow-x: auto;
-    }
-
-    #logs > div {
-        white-space: nowrap;
-        font-family: monospace;
-        padding: 2px 8px;
-    }
-
-    .trace-lvl {
-        color: indigo;
-    }
-
-    .debug-lvl {
-        color: blue;
-    }
-
-    .info-lvl {
-        color: green;
-    }
-
-    .warn-lvl {
-        color: yellow;
-    }
-
-    .error-lvl {
-        color: red;
     }
 </style>

@@ -8,6 +8,8 @@
     import Settings from "./icons/Settings.svelte";
     import Overview from "./icons/Overview.svelte";
     import Presentation from "./icons/Presentation.svelte";
+    import Stats from "./icons/Stats.svelte";
+    import StatsSolid from "./icons/StatsSolid.svelte";
 
     const view: {
         view: { parent: ParentView };
@@ -65,7 +67,11 @@
             aria-label="Overview"
             title="Overview"
         >
-            <Overview />
+            {#if view.view.parent == "overview"}
+                <StatsSolid />
+            {:else}
+                <Stats />
+            {/if}
         </button>
     </span>
 </nav>

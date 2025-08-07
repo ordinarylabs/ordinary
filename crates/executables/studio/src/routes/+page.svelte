@@ -9,6 +9,7 @@
     HostComponent,
     IdentityChildren,
     InteractionChildren,
+    OverviewChildren,
     ParentView,
     PresentationChildren,
     Project,
@@ -33,7 +34,7 @@
   import Content from "../views/Content.svelte";
   import Integrations from "../views/Integrations.svelte";
   import Models from "../views/Models.svelte";
-  import Overview from "../views/Overview.svelte";
+  import System from "../views/System.svelte";
   import Templates from "../views/Templates.svelte";
   import Themes from "../views/Themes.svelte";
   import Dock from "../components/Dock.svelte";
@@ -41,12 +42,15 @@
   import StaticTree from "../components/trees/Static.svelte";
   import InteractionTree from "../components/trees/Interaction.svelte";
   import IdentityTree from "../components/trees/Identity.svelte";
+  import OverviewTree from "../components/trees/Overview.svelte";
   import Settings from "../views/Settings.svelte";
   import Components from "../views/Components.svelte";
   import Flags from "../views/Flags.svelte";
   import AdditionalSoftware from "../components/modals/AdditionalSoftware.svelte";
   import Security from "../views/Security.svelte";
   import Accounts from "../views/Accounts.svelte";
+  import Dashboard from "../views/Dashboard.svelte";
+  import Logs from "../views/Logs.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
   let projectPaths = $state<{ paths: string[] }>({ paths: [] });
@@ -66,6 +70,7 @@
     model: string | null;
     integration: string | null;
     identity: IdentityChildren;
+    overview: OverviewChildren;
   }>({
     parent: "presentation",
     presentation: "templates",
@@ -80,6 +85,7 @@
     model: null,
     integration: null,
     identity: "accounts",
+    overview: "system",
   });
 
   function setProject(newProject: Project) {
@@ -112,6 +118,10 @@
     view.identity = child;
   }
 
+  function setOverviewChild(child: OverviewChildren) {
+    view.overview = child;
+  }
+
   function setTemplate(template: string) {
     view.template = template;
   }
@@ -136,6 +146,9 @@
     view.integration = integration;
   }
 
+  // todo: flags should shift to accounts and models should shift to static
+  // todo: static should be renamed to storage.
+
   setContext("project", { project, setProject });
   setContext("projectPaths", projectPaths);
   setContext("assetPaths", assetPaths);
@@ -152,6 +165,7 @@
     setModel,
     setIntegration,
     setIdentityChild,
+    setOverviewChild,
   });
 
   let installedComponents: { components: Set<HostComponent> } = $state({
@@ -282,7 +296,14 @@
     {:else if view.parent == "settings"}
       <Settings />
     {:else if view.parent == "overview"}
-      <Overview />
+      <OverviewTree />
+      {#if view.overview == "system"}
+        <System />
+      {:else if view.overview == "dashboard"}
+        <Dashboard />
+      {:else if view.overview == "logs"}
+        <Logs />
+      {/if}
     {/if}
     <Dock />
     {#each languageToolchainsToInstall.langs as lang}

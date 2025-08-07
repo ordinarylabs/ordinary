@@ -41,6 +41,11 @@ export type IdentityChildren =
     | "accounts"
     | "security";
 
+export type OverviewChildren =
+    | "system"
+    | "dashboard"
+    | "logs";
+
 
 export interface Field {
     idx: number,
