@@ -1268,17 +1268,6 @@
     },
     {
       "idx": 11,
-      "name": "webfinger",
-      "mime": "application/jrd+json",
-      "path": "./templates/.well-known/webfinger.json",
-      "route": "/.well-known/webfinger",
-      "globals": [
-        "icon",
-        "creator_handle"
-      ]
-    },
-    {
-      "idx": 12,
       "name": "status",
       "mime": "text/html",
       "path": "./templates/status.html",
@@ -1321,7 +1310,7 @@
       ]
     },
     {
-      "idx": 13,
+      "idx": 12,
       "name": "project",
       "mime": "text/html",
       "path": "./templates/project.html",
@@ -1346,7 +1335,7 @@
       ]
     },
     {
-      "idx": 14,
+      "idx": 13,
       "name": "about",
       "mime": "text/html",
       "path": "./templates/about.html",
@@ -1354,7 +1343,7 @@
       "cache": "Static"
     },
     {
-      "idx": 15,
+      "idx": 14,
       "name": "hosting",
       "mime": "text/html",
       "path": "./templates/hosting.html",
@@ -1362,7 +1351,7 @@
       "cache": "Static"
     },
     {
-      "idx": 16,
+      "idx": 15,
       "name": "chat",
       "mime": "text/html",
       "path": "./templates/chat.html",
@@ -1370,7 +1359,7 @@
       "cache": "Static"
     },
     {
-      "idx": 17,
+      "idx": 16,
       "name": "forum",
       "mime": "text/html",
       "path": "./templates/forum.html",
@@ -1378,7 +1367,7 @@
       "cache": "Static"
     },
     {
-      "idx": 18,
+      "idx": 17,
       "name": "media",
       "mime": "text/html",
       "path": "./templates/media.html",
@@ -1425,7 +1414,7 @@
       ]
     },
     {
-      "idx": 19,
+      "idx": 18,
       "name": "user",
       "mime": "text/html",
       "path": "./templates/user.html",
@@ -1469,7 +1458,7 @@
       ]
     },
     {
-      "idx": 20,
+      "idx": 19,
       "name": "account",
       "mime": "text/html",
       "path": "./templates/account.html",

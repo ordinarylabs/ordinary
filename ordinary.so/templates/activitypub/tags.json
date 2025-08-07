@@ -1,7 +1,0 @@
-{
-    "@context": "https://www.w3.org/ns/activitystreams",
-    "id": "https://{{ domain }}/users/{{ globals.creator_handle }}/collections/tags",
-    "type": "Collection",
-    "totalItems": 0,
-    "items": []
-}
