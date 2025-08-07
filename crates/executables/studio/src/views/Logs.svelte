@@ -1,7 +1,7 @@
 <script lang="ts">
     import { getContext, onMount } from "svelte";
     import type { LogFields, Project } from "../types";
-    import { getAdminLogs } from "../bridge";
+    import { getLogs } from "../bridge";
 
     let project: { project: Project } = getContext("project");
     let logs = $state([] as any[]);
@@ -26,7 +26,7 @@
             now.setHours(now.getHours() - 1);
             const from = now.toISOString();
 
-            logs = (await getAdminLogs(project.project.path, from, to))
+            logs = (await getLogs(project.project.path, from, to))
                 .map((logLine) => {
                     const { fields, span, spans } = logLine;
 

@@ -75,8 +75,14 @@ pub async fn access(
 ) -> Result<(CookieJar, Redirect), StatusCode> {
     let span = tracing::info_span!("token", flavor = "redirect");
 
+    let cookie_name = if state.secure_cookies {
+        "__Secure-ORDINARY-REFRESH-TOKEN"
+    } else {
+        "ORDINARY-REFRESH-TOKEN"
+    };
+
     span.in_scope(|| {
-        if let Some(refresh_token) = jar.get("__Secure-ORDINARY-REFRESH-TOKEN") {
+        if let Some(refresh_token) = jar.get(cookie_name) {
             if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
                 if let Ok(access_token) = state
                     .auth

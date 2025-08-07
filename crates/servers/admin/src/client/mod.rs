@@ -336,7 +336,7 @@ impl AdminClient {
         for account in root.as_vector().iter() {
             let mut account_out = vec![];
 
-            let account_bytes = account
+            let account_name_bytes = account
                 .as_vector()
                 .idx(0)
                 .as_vector()
@@ -344,14 +344,14 @@ impl AdminClient {
                 .map(|v| v.as_u8())
                 .collect::<Vec<u8>>();
 
-            let account_name = std::str::from_utf8(&account_bytes)?;
+            let account_name = std::str::from_utf8(&account_name_bytes)?;
             account_out.push(Value::from(account_name));
 
             if let Some(auth_config) = &config.auth {
                 for claim_field in &auth_config.access_token.claims {
                     let json_val = flexbuffer_reader_to_json(
                         &claim_field.kind,
-                        account.as_vector().idx(claim_field.idx as usize + 1),
+                        account.as_vector().idx(claim_field.idx as usize),
                     );
                     account_out.push(json_val);
                 }

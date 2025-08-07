@@ -125,7 +125,13 @@ pub async fn form(
                 }
 
                 if let Some(_check) = &action.config.protected {
-                    let token = if let Some(token) = jar.get("__Host-ORDINARY-ACCESS-TOKEN") {
+                    let cookie_name = if state.secure_cookies {
+                        "__Host-ORDINARY-ACCESS-TOKEN"
+                    } else {
+                        "ORDINARY-ACCESS-TOKEN"
+                    };
+
+                    let token = if let Some(token) = jar.get(cookie_name) {
                         if let Ok(token) = b64.decode(token.value()) {
                             token
                         } else {

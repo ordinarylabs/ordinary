@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex};
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 
 use configinator::AppConfig;
-use godfather::AdminClient;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[tauri::command]
@@ -317,18 +316,52 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
-async fn accounts_list(proj_path: &str) -> Result<String, String> {
-    match AdminClient::accounts_list("http://localhost:8080", proj_path, false).await {
-        Ok(json_accounts) => Ok(json_accounts),
-        Err(err) => Err(format!("{err}").into()),
+async fn accounts_list(proj_path: &str) -> Result<String, ()> {
+    match Command::new("ordinary")
+        .args([
+            "list-accounts",
+            "http://localhost:8080",
+            proj_path,
+            "--clean-json-to-stdio",
+        ])
+        .output()
+    {
+        Ok(res) => {
+            let accounts_json = std::str::from_utf8(&res.stdout).unwrap();
+
+            tracing::info!("accounts retrieved");
+            Ok(accounts_json.to_string())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to get accounts");
+            Err(())
+        }
     }
 }
 
 #[tauri::command]
-async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, String> {
-    match AdminClient::items_list("http://localhost:8080", proj_path, model_idx, false).await {
-        Ok(json_items) => Ok(json_items),
-        Err(err) => Err(format!("{err}").into()),
+async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
+    match Command::new("ordinary")
+        .args([
+            "list-items",
+            "http://localhost:8080",
+            proj_path,
+            "--model",
+            &model_idx.to_string(),
+            "--clean-json-to-stdio",
+        ])
+        .output()
+    {
+        Ok(res) => {
+            let items_json = std::str::from_utf8(&res.stdout).unwrap();
+
+            tracing::info!("items retrieved");
+            Ok(items_json.to_string())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to get items");
+            Err(())
+        }
     }
 }
 
@@ -463,10 +496,30 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
-async fn get_admin_logs(proj_path: &str, from: &str, to: &str) -> Result<String, String> {
-    match AdminClient::get_logs("http://localhost:8080", proj_path, from, to, false).await {
-        Ok(logs_json) => Ok(logs_json),
-        Err(err) => Err(format!("{err}").into()),
+async fn get_logs(proj_path: &str, from: &str, to: &str) -> Result<String, ()> {
+    match Command::new("ordinary")
+        .args([
+            "logs",
+            "http://localhost:8080",
+            proj_path,
+            "--to",
+            to,
+            "--from",
+            from,
+            "--clean-json-to-stdio",
+        ])
+        .output()
+    {
+        Ok(res) => {
+            let logs_json = std::str::from_utf8(&res.stdout).unwrap();
+
+            tracing::info!("logs retrieved");
+            Ok(logs_json.to_string())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to get logs");
+            Err(())
+        }
     }
 }
 
@@ -660,7 +713,7 @@ pub fn run() {
             install,
             install_all,
             update,
-            get_admin_logs,
+            get_logs,
             download,
             get_config,
             get_assets_paths,

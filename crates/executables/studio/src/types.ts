@@ -162,7 +162,8 @@ export interface IntegrationConfig {
     recv: Kind,
 }
 
-type SemVer = `${number}.${number}.${number}`;
+type OptionalPre = '' | `-${string}`
+type SemVer = `${number}.${number}.${number}${OptionalPre}`;
 export type HostComponent = `ordinary-${SemVer}` | `ordinaryd-${SemVer}` | `cargo-${SemVer}` | `pnpm-${SemVer}`;
 
 export type ActionLang = `Rust` | `JavaScript`;

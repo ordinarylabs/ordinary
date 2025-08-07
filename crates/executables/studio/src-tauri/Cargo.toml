@@ -25,7 +25,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-godfather.workspace = true
+godfather = { path = "../../../servers/admin", default-features = false, features = [
+    "server",
+], version = "0.5.6" }
+
 configinator.workspace = true
 moar.workspace = true
 itsalive.workspace = true
