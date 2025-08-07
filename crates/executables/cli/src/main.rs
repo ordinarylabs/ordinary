@@ -16,6 +16,10 @@ pub struct Cli {
 
     #[arg(long, default_value_t = false)]
     pretty: bool,
+
+    /// DANGER: only use when working with self-signed localhost certs
+    #[arg(long, default_value_t = false)]
+    danger_accept_invalid_certs: bool,
 }
 
 #[derive(Subcommand)]
@@ -32,8 +36,9 @@ pub enum Commands {
         /// project path
         project: String,
 
+        /// rebuild whole project even if nothing has changed
         #[arg(short, long, default_value_t = false)]
-        no_cache: bool,
+        ignore_cache: bool,
     },
     /// run a standalone app
     Preview {
@@ -57,9 +62,6 @@ pub enum Commands {
         account: String,
         password: String,
         mfa_code: String,
-
-        /// used for self-signed localhost certs
-        danger_accept_invalid_certs: Option<bool>,
     },
     /// log out of the deployment environment
     Logout { domain: String },
@@ -81,8 +83,21 @@ pub enum Commands {
         /// app dir
         app: String,
 
-        /// used for self-signed localhost certs
-        danger_accept_invalid_certs: Option<bool>,
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_port_to_stdio: bool,
+    },
+    /// patch an app config to a deployment server
+    Patch {
+        /// deployment server domain
+        domain: String,
+
+        /// app dir
+        app: String,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_port_to_stdio: bool,
     },
     /// redeploy a running app (typically used for config updates)
     Migrate { domain: String, app: String },
@@ -110,9 +125,13 @@ pub enum Commands {
         app: String,
         /// action name
         action: String,
+    },
+    /// install all actions from local project onto an app
+    InstallAll {
+        domain: String,
 
-        /// used for self-signed localhost certs
-        danger_accept_invalid_certs: Option<bool>,
+        /// App path
+        app: String,
     },
     /// upload a template to an app
     Upload {
@@ -123,9 +142,14 @@ pub enum Commands {
         app: String,
         /// template name
         template: String,
+    },
+    /// upload all templates from local project to an app
+    UploadAll {
+        /// deployment server
+        domain: String,
 
-        /// used for self-signed localhost certs
-        danger_accept_invalid_certs: Option<bool>,
+        /// App path
+        app: String,
     },
     /// write an asset to an app
     Write {
@@ -134,11 +158,17 @@ pub enum Commands {
 
         /// App path
         app: String,
+
         /// Asset path relative to app
         asset: String,
+    },
+    /// write all assets from local to an app
+    WriteAll {
+        /// deployment server
+        domain: String,
 
-        /// used for self-signed localhost certs
-        danger_accept_invalid_certs: Option<bool>,
+        /// App path
+        app: String,
     },
     /// update the content
     Update {
@@ -147,9 +177,6 @@ pub enum Commands {
 
         /// App path
         app: String,
-
-        /// used for self-signed localhost certs
-        danger_accept_invalid_certs: Option<bool>,
     },
 }
 
@@ -252,7 +279,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match &cli.command {
         // commands for creating and running projects locally
         Commands::New { name, domain } => itsalive::project(name, domain)?,
-        Commands::Build { project, no_cache } => hammertime::build(project, *no_cache)?,
+        Commands::Build {
+            project,
+            ignore_cache,
+        } => hammertime::build(project, *ignore_cache)?,
         Commands::Preview { project } => {
             match Command::new("ordinaryd")
                 .args([
@@ -279,14 +309,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             account,
             password,
             mfa_code,
-            danger_accept_invalid_certs,
         } => {
             AdminClient::login(
                 domain,
                 account,
                 password,
                 mfa_code,
-                *danger_accept_invalid_certs,
+                cli.danger_accept_invalid_certs,
             )
             .await?;
         }
@@ -306,10 +335,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Deploy {
             domain,
             app,
-            danger_accept_invalid_certs,
+            clean_port_to_stdio,
         } => {
-            let port = AdminClient::deploy(domain, app, *danger_accept_invalid_certs).await?;
-            tracing::info!("running on port: {port}");
+            let port = AdminClient::deploy(domain, app, cli.danger_accept_invalid_certs).await?;
+
+            if clean_port_to_stdio == &true {
+                print!("{port}");
+            } else {
+                tracing::info!("running on port: {port}");
+            }
+        }
+        Commands::Patch {
+            domain,
+            app,
+            clean_port_to_stdio,
+        } => {
+            let port = AdminClient::patch(domain, app, cli.danger_accept_invalid_certs).await?;
+
+            if clean_port_to_stdio == &true {
+                print!("{port}");
+            } else {
+                tracing::info!("running on port: {port}");
+            }
         }
         Commands::Migrate { domain: _, app: _ } => {}
         Commands::List { domain: _ } => {}
@@ -320,8 +367,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             tracing::info!("bridge {app} to {remote}");
         }
-        Commands::Kill { domain: _, app } => {
-            tracing::info!("kill {app}");
+        Commands::Kill { domain, app } => {
+            AdminClient::kill(domain, app, cli.danger_accept_invalid_certs).await?;
         }
         Commands::Erase { domain: _, app } => {
             tracing::info!("erase {app}");
@@ -330,32 +377,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             domain,
             app,
             action,
-            danger_accept_invalid_certs,
         } => {
-            AdminClient::install(domain, app, action, *danger_accept_invalid_certs).await?;
+            AdminClient::install(domain, app, action, cli.danger_accept_invalid_certs).await?;
+        }
+        Commands::InstallAll { domain, app } => {
+            AdminClient::install_all(domain, app, cli.danger_accept_invalid_certs).await?;
         }
         Commands::Upload {
             domain,
             app,
             template,
-            danger_accept_invalid_certs,
         } => {
-            AdminClient::upload(domain, app, template, *danger_accept_invalid_certs).await?;
+            AdminClient::upload(domain, app, template, cli.danger_accept_invalid_certs).await?;
         }
-        Commands::Write {
-            domain,
-            app,
-            asset,
-            danger_accept_invalid_certs,
-        } => {
-            AdminClient::write(domain, app, asset, *danger_accept_invalid_certs).await?;
+        Commands::UploadAll { domain, app } => {
+            AdminClient::upload_all(domain, app, cli.danger_accept_invalid_certs).await?;
         }
-        Commands::Update {
-            domain,
-            app,
-            danger_accept_invalid_certs,
-        } => {
-            AdminClient::update(domain, app, *danger_accept_invalid_certs).await?;
+        Commands::Write { domain, app, asset } => {
+            AdminClient::write(domain, app, asset, cli.danger_accept_invalid_certs).await?;
+        }
+        Commands::WriteAll { domain, app } => {
+            AdminClient::write_all(domain, app, cli.danger_accept_invalid_certs).await?;
+        }
+        Commands::Update { domain, app } => {
+            AdminClient::update(domain, app, cli.danger_accept_invalid_certs).await?;
         }
     };
 

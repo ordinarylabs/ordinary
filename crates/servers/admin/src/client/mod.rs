@@ -38,11 +38,11 @@ impl AdminClient {
         account: &str,
         password: &str,
         mfa_code: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -97,7 +97,7 @@ impl AdminClient {
     /// get access token for deployment server
     async fn get_access(
         domain: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<Vec<u8>, Box<dyn Error>> {
         tracing::debug!("checking for access token...");
 
@@ -134,7 +134,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -171,11 +171,11 @@ impl AdminClient {
     pub async fn deploy(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<u16, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -215,11 +215,11 @@ impl AdminClient {
     pub async fn patch(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<u16, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -259,11 +259,11 @@ impl AdminClient {
     pub async fn kill(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -300,11 +300,11 @@ impl AdminClient {
     pub async fn accounts_list(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<String, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -371,11 +371,11 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         model_idx: u8,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<String, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -441,7 +441,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         asset_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -456,7 +456,7 @@ impl AdminClient {
             let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -490,7 +490,7 @@ impl AdminClient {
     pub async fn write_all(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -522,7 +522,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -561,7 +561,7 @@ impl AdminClient {
         app_domain: &str,
         version: &str,
         access_token: &Vec<u8>,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let core_js =
             std::fs::read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
@@ -586,7 +586,7 @@ impl AdminClient {
 
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -677,7 +677,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         template_name: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -699,7 +699,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -748,7 +748,7 @@ impl AdminClient {
     pub async fn upload_all(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -770,7 +770,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -819,7 +819,7 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         action_name: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -841,7 +841,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -893,7 +893,7 @@ impl AdminClient {
     pub async fn install_all(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -915,7 +915,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -961,7 +961,7 @@ impl AdminClient {
     pub async fn update(
         domain: &str,
         proj_path: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -977,7 +977,7 @@ impl AdminClient {
             let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == Some(true) {
+            if danger_accept_invalid_certs == true {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -1009,7 +1009,7 @@ impl AdminClient {
         proj_path: &str,
         from: &str,
         to: &str,
-        danger_accept_invalid_certs: Option<bool>,
+        danger_accept_invalid_certs: bool,
     ) -> Result<String, Box<dyn Error>> {
         tracing::debug!("fetching logs...");
 
@@ -1021,7 +1021,7 @@ impl AdminClient {
         let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == Some(true) {
+        if danger_accept_invalid_certs == true {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 

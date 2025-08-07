@@ -259,6 +259,9 @@ impl Action {
 
     #[instrument(skip(self, args, actions), err)]
     pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
+        // todo: config.transactional should create a WriteTransaction and then
+        // todo: share that across func_wraps.
+
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 

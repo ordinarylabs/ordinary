@@ -13,3 +13,5 @@ readme = "README.md"
 categories = ["cryptography"]
 
 [dependencies]
+wasm-bindgen = "0.2.100"
+rgp = { version = "0.3.4", default-features = false }

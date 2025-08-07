@@ -119,7 +119,7 @@ async function getFlags() {
     return flags;
 }
 
-async function base64encode(value) {
+export async function base64encode(value) {
     const string = (await new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -130,7 +130,7 @@ async function base64encode(value) {
     return string;
 }
 
-function base64decode(value) {
+export function base64decode(value) {
     const string = atob(value);
     const bytes = new Uint8Array(new ArrayBuffer(string.length));
 
@@ -284,8 +284,6 @@ async function flushEvents(db, immediate) {
         }
 
         if (outEvents.length) {
-            const stringifiedEvents = JSON.stringify(outEvents);
-
             const req = await tryCompress(
                 JSON.stringify(outEvents),
                 'application/json'

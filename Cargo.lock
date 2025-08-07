@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "cbwaw"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "argon2",
  "blake2",
@@ -1117,7 +1117,7 @@ checksum = "4f4c707c6a209cbe82d10abd08e1ea8995e9ea937d2550646e02798948992be0"
 
 [[package]]
 name = "certifiably"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "rcgen",
  "tracing",
@@ -1273,6 +1273,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f46ad14479a25103f283c0f10005961cf086d8dc42205bb44c46ac563475dca6"
 
 [[package]]
+name = "classic-mceliece-rust"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62a9b6d27e553269a76625911aa8cf6afaa8659f1b0c85b410cb5f51a87183d9"
+dependencies = [
+ "rand 0.8.5",
+ "sha3",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.54"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1338,7 +1348,7 @@ dependencies = [
 
 [[package]]
 name = "configinator"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "notatype",
  "serde",
@@ -2942,7 +2952,7 @@ dependencies = [
 
 [[package]]
 name = "gobetween"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "bytes",
  "configinator",
@@ -2968,7 +2978,7 @@ dependencies = [
 
 [[package]]
 name = "godfather"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3085,7 +3095,7 @@ dependencies = [
 
 [[package]]
 name = "hammertime"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "anyhow",
  "bytesize",
@@ -3735,7 +3745,7 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 
 [[package]]
 name = "itsalive"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "configinator",
  "heck 0.5.0",
@@ -3862,6 +3872,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "keccak"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ecc2af9a1119c51f12a14607e783cb977bde58bc069ff0c3da1095e635d70654"
+dependencies = [
+ "cpufeatures",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3874,7 +3893,7 @@ dependencies = [
 
 [[package]]
 name = "krystalship"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "base64 0.22.1",
  "configinator",
@@ -4337,7 +4356,7 @@ dependencies = [
 
 [[package]]
 name = "moar"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "configinator",
  "notatype",
@@ -4465,7 +4484,7 @@ dependencies = [
 
 [[package]]
 name = "notatype"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "fexbluffers",
  "heck 0.5.0",
@@ -4908,7 +4927,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "clap",
  "godfather",
@@ -4923,7 +4942,7 @@ dependencies = [
 
 [[package]]
 name = "ordinaryd"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "bytesize",
  "cbwaw",
@@ -5956,6 +5975,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rgp"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9e8dcc61d84d667e52a79d15346cb89d1c0e42b40522c67ee75130f208060f7"
+dependencies = [
+ "blake2",
+ "chacha20",
+ "chacha20poly1305",
+ "classic-mceliece-rust",
+ "ed25519-dalek",
+ "x25519-dalek",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6169,7 +6202,11 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scramblr"
-version = "0.5.3"
+version = "0.5.5"
+dependencies = [
+ "rgp",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "scratch"
@@ -6438,6 +6475,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha3"
+version = "0.10.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75872d278a8f37ef87fa0ddbda7802605cb18344497949862c0d4dcb291eba60"
+dependencies = [
+ "digest",
+ "keccak",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6505,7 +6552,7 @@ dependencies = [
 
 [[package]]
 name = "skyhook"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -6681,7 +6728,7 @@ dependencies = [
 
 [[package]]
 name = "startmeup"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "bytes",
  "cbwaw",
@@ -6718,7 +6765,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stencilr"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "bytes",
  "cbwaw",
@@ -6736,7 +6783,7 @@ dependencies = [
 
 [[package]]
 name = "stewball"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "bytes",
  "bytesize",

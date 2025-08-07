@@ -3,6 +3,7 @@ use askama::Template;
 use bytes::Bytes;
 use cbwaw::AuthClient;
 use notatype::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
+use scramblr::*;
 use serde::Serialize;
 use std::error::Error;
 use wasm_bindgen::prelude::*;

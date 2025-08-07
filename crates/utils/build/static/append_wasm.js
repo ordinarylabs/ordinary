@@ -1,4 +1,127 @@
-import { getReflection, getAccess, setRefresh, getHeaders, tryCompress, ALG } from '/assets/{{ version }}/js/core.js';
+import { getReflection, base64decode, base64encode, getAccess, setRefresh, getHeaders, tryCompress, ALG } from '/assets/{{ version }}/js/core.js';
+
+// ?? key poll rate should also be configurable
+const MAX_KEY_SYNC_DELAY_S = 60 * 30;
+const MIN_KEY_SYNC_DELAY_S = 60 * 5;
+
+// !! should never be included in events
+const ORDINARY_DEVICE_ID = 'ORDINARY_DEVICE_ID';
+
+async function registerKeysForAudience(audience, verifier, pub) {
+    // todo: post keys up to app
+    // !! receiving back the public keys for this audience
+
+    return {
+        // uuid for the member in this audience
+        memberid: {
+            // uuid for device it was sent from
+            deviceid: [
+                // verifier
+                new Uint8Array(),
+                // pub 
+                new Uint8Array(),
+            ],
+        },
+    };
+}
+
+function getMembersPubKeys(members) {
+    return Object.keys(members).reduce((acc, memberId) => {
+        const member = members[memberId];
+
+        const keys = Object.keys(member).map((deviceId) => {
+            return member[deviceId][1];
+        });
+
+        return [...acc, ...keys];
+    }, []);
+}
+
+function getAudienceSendKeys(audience) {
+    // todo: check for audience keys
+    // ?? generate and register if none
+
+    return new Promise((res) => {
+        const keysDB = indexedDB.open("OrdinaryKeys", 1);
+
+        keysDB.onerror = (evt) => {
+            console.error(evt);
+        };
+
+        keysDB.onupgradeneeded = (evt) => {
+            const db = evt.target.result;
+            db.createObjectStore("audiences", { keyPath: "id" });
+
+            eventsStore.createIndex("updated_at", "updated_at", { unique: false });
+        };
+
+        keysDB.onsuccess = (evt) => {
+            const db = evt.target.result;
+
+            const audienceStore = db
+                .transaction("audiences", "readwrite")
+                .objectStore("audiences");
+
+            audienceStore.get(audience);
+
+            audienceStore.onerror = async (evt) => {
+                console.error(evt);
+
+                const { fingerprint, verifier } = generate_fingerprint();
+                const { private: priv, public: pub } = generate_dh_keys();
+
+                const members = await registerKeysForAudience(audience, verifier, pub);
+
+                audienceStore.put(audience, {
+                    members,
+                    device: [fingerprint, verifier, priv, pub],
+                    updated_at: new Date().valueOf(),
+                });
+
+                const pubKeys = getMembersPubKeys(members);
+
+                resolve({
+                    audiencePubKeys: pubKeys,
+                    devicePrivKeys: [fingerprint, priv],
+                });
+            }
+
+            audienceStore.onsuccess = (evt) => {
+                const { members, device } = evt.result.value;
+                const pubKeys = getMembersPubKeys(members);
+
+                resolve({
+                    audiencePubKeys: pubKeys,
+                    devicePrivKeys: [device[0], device[2]],
+                });
+            }
+        }
+    });
+}
+
+export async function obfuscate(value) {
+    await __wbg_init();
+
+    let bytes;
+
+    if (typeof value == 'string') {
+        const encoder = new TextEncoder();
+        bytes = encoder.encode(value);
+    }
+
+    const { devicePrivKeys: [fingerprint, privKey], audiencePubKeys } = await getAudienceSendKeys();
+
+    const obfuscated = encrypt_dh(
+        fingerprint,
+        bytes,
+        privKey,
+        new Uint8Array([...audiencePubKeys.flat()])
+    );
+}
+
+export async function reveal(value) {
+
+}
 
 async function hash(
     app_name,

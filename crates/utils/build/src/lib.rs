@@ -230,7 +230,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 std::env::set_current_dir(&project_dir)?;
             } else {
-                tracing::debug!("action '{}' has not changed; skipping.", action_config.name);
+                tracing::info!("action '{}' has not changed; skipping.", action_config.name);
             }
         }
     }
@@ -327,7 +327,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 if !no_cache {
                     if file_path.exists() && std::fs::read(&file_path)? == template_final {
-                        tracing::debug!(
+                        tracing::info!(
                             "template '{}' has not changed; skipping.",
                             template_config.name
                         );
