@@ -4935,6 +4935,8 @@ dependencies = [
  "itsalive",
  "moar",
  "qrcodegen",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",

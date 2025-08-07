@@ -228,9 +228,7 @@ async fn login() {
     }
 }
 
-// app, model, content, integrations, additions
-#[tauri::command]
-async fn deploy(proj_path: &str) -> Result<u16, ()> {
+fn get_deployed(proj_path: &str) -> Result<u16, ()> {
     match Command::new("ordinary")
         .args([
             "deploy",
@@ -260,8 +258,13 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
     }
 }
 
+// app, model, content, integrations, additions
 #[tauri::command]
-async fn patch(proj_path: &str) -> Result<u16, ()> {
+async fn deploy(proj_path: &str) -> Result<u16, ()> {
+    get_deployed(proj_path)
+}
+
+fn get_patched(proj_path: &str) -> Result<u16, ()> {
     match Command::new("ordinary")
         .args([
             "patch",
@@ -289,6 +292,11 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
             Err(())
         }
     }
+}
+
+#[tauri::command]
+async fn patch(proj_path: &str) -> Result<u16, ()> {
+    get_patched(proj_path)
 }
 
 #[tauri::command]
@@ -432,9 +440,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
     }
 }
 
-// content
-#[tauri::command]
-async fn update(proj_path: &str) -> Result<(), ()> {
+fn get_updated(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args(["update", "http://localhost:8080", proj_path])
         .output()
@@ -448,6 +454,12 @@ async fn update(proj_path: &str) -> Result<(), ()> {
             Err(())
         }
     }
+}
+
+// content
+#[tauri::command]
+async fn update(proj_path: &str) -> Result<(), ()> {
+    get_updated(proj_path)
 }
 
 #[tauri::command]
@@ -476,16 +488,13 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 }
 
 #[tauri::command]
-async fn new_project(proj_path: &str, domain: &str) -> Result<u16, String> {
+async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
     match itsalive::project(&proj_path.to_string(), &domain.to_string()) {
         Ok(_) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     };
 
-    match AdminClient::deploy("http://localhost:8080", proj_path, false).await {
-        Ok(port) => Ok(port),
-        Err(err) => Err(format!("{err}").into()),
-    }
+    get_deployed(proj_path)
 }
 
 #[tauri::command]
@@ -495,7 +504,7 @@ async fn new_template(
     route: &str,
     mime: &str,
     cache: &str,
-) -> Result<u16, String> {
+) -> Result<u16, ()> {
     match itsalive::template(
         &proj_path.to_string(),
         &name.to_string(),
@@ -507,23 +516,17 @@ async fn new_template(
         Err(err) => tracing::error!("{err}"),
     };
 
-    match AdminClient::patch("http://localhost:8080", proj_path, false).await {
-        Ok(port) => Ok(port),
-        Err(err) => Err(format!("{err}").into()),
-    }
+    get_patched(proj_path)
 }
 
 #[tauri::command]
-async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, String> {
+async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
     match itsalive::content_def(&proj_path.to_string(), &name.to_string()) {
         Ok(_) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     };
 
-    match AdminClient::patch("http://localhost:8080", proj_path, false).await {
-        Ok(port) => Ok(port),
-        Err(err) => Err(format!("{err}").into()),
-    }
+    get_patched(proj_path)
 }
 
 #[tauri::command]
@@ -533,12 +536,7 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
         Err(err) => tracing::error!("{err}"),
     };
 
-    match AdminClient::update("http://localhost:8080", proj_path, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
-    };
-
-    Ok(())
+    get_updated(proj_path)
 }
 
 #[tauri::command]

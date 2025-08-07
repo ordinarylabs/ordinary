@@ -75,9 +75,9 @@ pub enum Commands {
         command: UserSubcommands,
     },
 
-    /// deploy an app config to a deployment server
+    /// deploy an app config to a Ordinary Server
     Deploy {
-        /// deployment server domain
+        /// Ordinary Server domain
         domain: String,
 
         /// app dir
@@ -87,9 +87,9 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         clean_port_to_stdio: bool,
     },
-    /// patch an app config to a deployment server
+    /// patch an app config to a Ordinary Server
     Patch {
-        /// deployment server domain
+        /// Ordinary Server domain
         domain: String,
 
         /// app dir
@@ -102,10 +102,10 @@ pub enum Commands {
     /// redeploy a running app (typically used for config updates)
     Migrate { domain: String, app: String },
 
-    /// list the apps you've been assigned to, running on a deployment server
+    /// list the apps you've been assigned to, running on a Ordinary Server
     List { domain: String },
-    /// bridge an app on this deployment server to an instance
-    /// running on another deployment server.
+    /// bridge an app on this Ordinary Server to an instance
+    /// running on another Ordinary Server.
     Bridge {
         domain: String,
 
@@ -114,7 +114,7 @@ pub enum Commands {
     },
     /// stop the running app's thread
     Kill { domain: String, app: String },
-    /// erase all app data from the deployment server
+    /// erase all app data from the Ordinary Server
     Erase { domain: String, app: String },
 
     /// install an action onto an app
@@ -135,7 +135,7 @@ pub enum Commands {
     },
     /// upload a template to an app
     Upload {
-        /// deployment server
+        /// Ordinary Server
         domain: String,
 
         /// App path
@@ -145,7 +145,7 @@ pub enum Commands {
     },
     /// upload all templates from local project to an app
     UploadAll {
-        /// deployment server
+        /// Ordinary Server
         domain: String,
 
         /// App path
@@ -153,7 +153,7 @@ pub enum Commands {
     },
     /// write an asset to an app
     Write {
-        /// deployment server
+        /// Ordinary Server
         domain: String,
 
         /// App path
@@ -164,7 +164,7 @@ pub enum Commands {
     },
     /// write all assets from local to an app
     WriteAll {
-        /// deployment server
+        /// Ordinary Server
         domain: String,
 
         /// App path
@@ -172,15 +172,60 @@ pub enum Commands {
     },
     /// update the content
     Update {
-        /// deployment server
+        /// Ordinary Server
         domain: String,
 
         /// App path
         app: String,
     },
+    ListAccounts {
+        /// Ordinary Server
+        domain: String,
+
+        /// App path
+        app: String,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
+    ListItems {
+        /// Ordinary Server
+        domain: String,
+
+        /// App path
+        app: String,
+
+        #[arg(long)]
+        /// Model idx
+        model: u8,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
+    Logs {
+        /// Ordinary Server
+        domain: String,
+
+        /// App path
+        app: String,
+
+        #[arg(long)]
+        /// Ending at
+        to: String,
+
+        #[arg(long)]
+        /// Starting at
+        from: String,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
 }
 
-/// permission for app operations on the deployment server
+/// permission for app operations on the Ordinary Server
 #[derive(Clone)]
 pub enum Permission {
     Admin,
@@ -303,7 +348,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 
-        // commands for interacting with deployment server
+        // commands for interacting with Ordinary Server
         Commands::Login {
             domain,
             account,
@@ -401,6 +446,65 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Update { domain, app } => {
             AdminClient::update(domain, app, cli.danger_accept_invalid_certs).await?;
+        }
+        Commands::Logs {
+            domain,
+            app,
+            to,
+            from,
+            clean_json_to_stdio,
+        } => {
+            let json =
+                AdminClient::get_logs(domain, app, from, to, cli.danger_accept_invalid_certs)
+                    .await?;
+
+            if clean_json_to_stdio == &true {
+                print!("{json}");
+            } else {
+                let lines: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+
+                for line in lines {
+                    tracing::info!(%line);
+                }
+            }
+        }
+        Commands::ListAccounts {
+            domain,
+            app,
+            clean_json_to_stdio,
+        } => {
+            let json =
+                AdminClient::accounts_list(domain, app, cli.danger_accept_invalid_certs).await?;
+
+            if clean_json_to_stdio == &true {
+                print!("{json}");
+            } else {
+                let accounts: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+
+                for account in accounts {
+                    tracing::info!(%account);
+                }
+            }
+        }
+        Commands::ListItems {
+            domain,
+            app,
+            model,
+            clean_json_to_stdio,
+        } => {
+            let json =
+                AdminClient::items_list(domain, app, *model, cli.danger_accept_invalid_certs)
+                    .await?;
+
+            if clean_json_to_stdio == &true {
+                print!("{json}");
+            } else {
+                let items: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+
+                for item in items {
+                    tracing::info!(%item);
+                }
+            }
         }
     };
 
