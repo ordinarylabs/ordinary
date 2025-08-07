@@ -14,16 +14,32 @@
     <meta property="og:image" content="/{{ template.image }}" />
     <meta property="og:url" content="/register" />
     <meta property="og:site_name" content="{{ globals.site_name }}" />
-    
+
     <link rel="stylesheet" href="/assets/themes/ordinary.css">
 </head>
 
 <body>
     <header>
-        <a href="/">
-            <img id="logo" src="/assets/logo.png"
-                alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
-        </a>
+        <nav>
+            <a href="/" id="logo">
+                ORDINARY
+            </a>
+
+            <a href="/">Studio</a>
+            <a href="/">Hosting</a>
+            <a href="/">Projects</a>
+            <a href="/">Forum</a>
+            <a href="/">Chat</a>
+        </nav>
+        <nav>
+            <!-- <a href="/">Users</a>
+            <a href="/">Members</a>
+            <a href="/">Contributors</a> -->
+
+            <!-- todo: only display if not logged in -->
+            <a class="login" href="/login">Login</a>
+            <a class="join" href="/register">Join</a>
+        </nav>
     </header>
     <main>
         <h1>Lists</h1>

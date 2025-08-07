@@ -26,16 +26,26 @@
 
 <body>
     <header>
-        <div>
-            <a href="/">
-                <img id="logo" src="/assets/logo.png"
-                    alt="Ordinary hexagonal logo and 'ordinary' written out in lowercase.">
+        <nav>
+            <a href="/" id="logo">
+                ORDINARY
             </a>
-        </div>
-        <div>
+
+            <a href="/">Studio</a>
+            <a href="/">Hosting</a>
+            <a href="/">Projects</a>
+            <a href="/">Forum</a>
+            <a href="/">Chat</a>
+        </nav>
+        <nav>
+            <!-- <a href="/">Users</a>
+                <a href="/">Members</a>
+                <a href="/">Contributors</a> -->
+
             <!-- todo: only display if not logged in -->
-            <a href="/register">Register</a> | <a href="/login">Log in</a>
-        </div>
+            <a class="login" href="/login">Login</a>
+            <a class="join" href="/register">Join</a>
+        </nav>
     </header>
     <main>
         <article>
