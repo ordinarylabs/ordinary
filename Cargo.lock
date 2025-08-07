@@ -4910,22 +4910,12 @@ dependencies = [
 name = "ordinary"
 version = "0.5.3"
 dependencies = [
- "bytesize",
- "cbwaw",
- "certifiably",
  "clap",
- "configinator",
  "godfather",
  "hammertime",
  "itsalive",
  "moar",
- "notatype",
  "qrcodegen",
- "rustls",
- "serde_json",
- "skyhook",
- "stewball",
- "tikv-jemallocator",
  "tokio",
  "tracing",
  "tracing-subscriber",

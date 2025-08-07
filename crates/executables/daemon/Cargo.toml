@@ -7,10 +7,10 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Ordinary daemon."
+description = "The Ordinary Server"
 license = "AGPL-3.0-only"
 readme = "README.md"
-categories = []
+categories = ["command-line-utilities", "web-programming::http-server", "wasm"]
 
 [dependencies]
 clap.workspace = true

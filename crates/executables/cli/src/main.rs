@@ -1,16 +1,11 @@
+use std::process::{Command, Stdio};
+
 use clap::{Parser, Subcommand};
 use godfather::AdminClient;
 
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-
-use tikv_jemallocator::Jemalloc;
-
-#[global_allocator]
-static GLOBAL: Jemalloc = Jemalloc;
-
-mod cmd;
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -44,10 +39,6 @@ pub enum Commands {
     Preview {
         /// project path
         project: String,
-
-        /// run without HTTPS
-        #[arg(short, long, default_value_t = false)]
-        insecure: bool,
     },
     /// download the static template files
     Download {
@@ -262,17 +253,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // commands for creating and running projects locally
         Commands::New { name, domain } => itsalive::project(name, domain)?,
         Commands::Build { project, no_cache } => hammertime::build(project, *no_cache)?,
-        Commands::Preview { project, insecure } => {
-            if !*insecure {
-                match rustls::crypto::aws_lc_rs::default_provider().install_default() {
-                    Ok(_) => {}
-                    Err(_self) => {
-                        tracing::error!("failed to install default crypto provider for rustls");
-                    }
-                }
+        Commands::Preview { project } => {
+            match Command::new("ordinaryd")
+                .args([
+                    "--project-dir",
+                    project,
+                    "--log-headers",
+                    "--insecure",
+                    "--insecure-cookies",
+                    "--log-level",
+                    "debug",
+                ])
+                .stdout(Stdio::inherit())
+                .output()
+            {
+                Ok(_) => tracing::info!("done"),
+                Err(msg) => tracing::error!(%msg, "terminated"),
             }
-
-            cmd::preview::preview(project, *insecure).await?
         }
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 

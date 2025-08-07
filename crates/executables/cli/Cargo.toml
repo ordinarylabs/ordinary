@@ -9,30 +9,29 @@ homepage.workspace = true
 
 description = "CLI tool for the Ordinary ecosystem."
 license = "AGPL-3.0-only"
-readme = "../../../README.md"
-keywords = ["framework"]
-categories = ["command-line-utilities", "web-programming", "wasm"]
+readme = "README.md"
+keywords = []
+categories = [
+    "command-line-utilities",
+    "web-programming",
+    "wasm",
+    "development-tools",
+]
 
 [dependencies]
 godfather = { path = "../../servers/admin", default-features = false, features = [
     "client",
 ], version = "0.5.3" }
 
-tokio.workspace = true
-hammertime.workspace = true
-configinator.workspace = true
-serde_json.workspace = true
-stewball.workspace = true
-notatype.workspace = true
-skyhook.workspace = true
+clap.workspace = true
+
 moar.workspace = true
 itsalive.workspace = true
+hammertime.workspace = true
+
+tokio.workspace = true
+
 qrcodegen.workspace = true
-cbwaw.workspace = true
+
 tracing.workspace = true
-rustls.workspace = true
-clap.workspace = true
 tracing-subscriber.workspace = true
-certifiably.workspace = true
-tikv-jemallocator.workspace = true
-bytesize.workspace = true

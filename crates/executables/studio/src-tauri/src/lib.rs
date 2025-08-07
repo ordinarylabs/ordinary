@@ -205,16 +205,22 @@ async fn login() {
                 "root".to_string(),
             ) {
                 if let Ok(mfa_code) = totp.generate_current() {
-                    if let Err(err) = AdminClient::login(
-                        "http://localhost:8080",
-                        "root",
-                        "password",
-                        &mfa_code,
-                        None,
-                    )
-                    .await
+                    match Command::new("ordinary")
+                        .args([
+                            "login",
+                            "http://localhost:8080",
+                            "root",
+                            "password",
+                            &mfa_code,
+                        ])
+                        .output()
                     {
-                        tracing::error!("{err}")
+                        Ok(_) => {
+                            tracing::info!("logged in");
+                        }
+                        Err(err) => {
+                            tracing::error!(%err, "failed to login");
+                        }
                     }
                 }
             }

@@ -10,6 +10,6 @@ homepage.workspace = true
 description = "Obfuscation mechanism for Ordinary Framework."
 license = "AGPL-3.0-only"
 readme = "README.md"
-categories = []
+categories = ["cryptography"]
 
 [dependencies]
