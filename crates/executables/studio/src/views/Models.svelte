@@ -99,10 +99,16 @@
         padding: 12px;
     }
 
-    table,
-    th,
-    td {
-        border: 1px solid black;
+    table {
+        border-spacing: 0px;
+        border: 1px solid lightgrey;
+        width: 100%;
+    }
+
+    td,
+    th {
+        padding: 4px;
+        border: 1px solid lightgrey;
     }
 
     .right {

@@ -22,7 +22,7 @@
         <table>
             <tbody>
                 <tr>
-                    <th>account</th>
+                    <th>name</th>
                     {#each project.project.config?.auth?.access_token.claims ?? [] as claim}
                         <th>{claim.name}</th>
                     {/each}
@@ -77,10 +77,16 @@
         padding: 12px;
     }
 
-    table,
-    th,
-    td {
-        border: 1px solid black;
+    table {
+        border-spacing: 0px;
+        border: 1px solid lightgrey;
+        width: 100%;
+    }
+
+    td,
+    th {
+        padding: 4px;
+        border: 1px solid lightgrey;
     }
 
     .right {

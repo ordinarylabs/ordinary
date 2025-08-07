@@ -96,6 +96,15 @@
     project.port = newProject.port;
 
     projectPaths.paths = paths as string[];
+
+    view.template =
+      newProject.config?.templates?.find((t) => t.idx == 0)?.name ?? null;
+    view.action =
+      newProject.config?.actions?.find((t) => t.idx == 0)?.name ?? null;
+    view.model =
+      newProject.config?.models?.find((t) => t.idx == 0)?.name ?? null;
+    view.integration =
+      newProject.config?.integrations?.find((t) => t.idx == 0)?.name ?? null;
   }
 
   function setParent(parent: ParentView) {
