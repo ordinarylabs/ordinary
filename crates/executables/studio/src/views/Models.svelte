@@ -27,7 +27,6 @@
         if (project.project.path && model.config) {
             itemsList(project.project.path, model.config.idx).then(
                 (newItems) => {
-                    console.log(newItems);
                     items = newItems;
                 },
             );

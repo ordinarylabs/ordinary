@@ -105,6 +105,10 @@
       newProject.config?.models?.find((t) => t.idx == 0)?.name ?? null;
     view.integration =
       newProject.config?.integrations?.find((t) => t.idx == 0)?.name ?? null;
+
+    view.content =
+      newProject.config?.content?.definitions?.find((t) => t.idx == 0)?.name ??
+      null;
   }
 
   function setParent(parent: ParentView) {
@@ -183,7 +187,6 @@
 
   onMount(async () => {
     const newInstalledComponents = await checkForInstalledComponents();
-    console.log(newInstalledComponents);
     installedComponents.components = newInstalledComponents;
 
     await login();
