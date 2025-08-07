@@ -254,7 +254,7 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
             }
         }
         Err(err) => {
-            tracing::error!(%err, "failed to login");
+            tracing::error!(%err, "failed to deploy");
             Err(())
         }
     }
@@ -285,7 +285,7 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
             }
         }
         Err(err) => {
-            tracing::error!(%err, "failed to login");
+            tracing::error!(%err, "failed to patch");
             Err(())
         }
     }
@@ -293,12 +293,19 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::kill("http://localhost:8080", proj_path, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
+    match Command::new("ordinary")
+        .args(["kill", "http://localhost:8080", proj_path])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("killed");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to kill");
+            Err(())
+        }
     }
-
-    Ok(())
 }
 
 #[tauri::command]
@@ -320,81 +327,129 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, String> {
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
-    match AdminClient::write("http://localhost:8080", proj_path, asset_path, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
+    match Command::new("ordinary")
+        .args(["write", "http://localhost:8080", proj_path, asset_path])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("written");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to write");
+            Err(())
+        }
     }
-
-    Ok(())
 }
 
 // asset, theme
 #[tauri::command]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::write_all("http://localhost:8080", proj_path, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
+    match Command::new("ordinary")
+        .args(["write-all", "http://localhost:8080", proj_path])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("written");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to write");
+            Err(())
+        }
     }
-
-    Ok(())
 }
 
 // template
 #[tauri::command]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
-    match AdminClient::upload("http://localhost:8080", proj_path, template_name, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
-    };
-
-    Ok(())
+    match Command::new("ordinary")
+        .args(["upload", "http://localhost:8080", proj_path, template_name])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("uploaded");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to upload");
+            Err(())
+        }
+    }
 }
 
 // templates
 #[tauri::command]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::upload_all("http://localhost:8080", proj_path, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
-    };
-
-    Ok(())
+    match Command::new("ordinary")
+        .args(["upload-all", "http://localhost:8080", proj_path])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("uploaded");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to upload");
+            Err(())
+        }
+    }
 }
 
 // action
 #[tauri::command]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
-    match AdminClient::install("http://localhost:8080", proj_path, action_name, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
-    };
-
-    Ok(())
+    match Command::new("ordinary")
+        .args(["install", "http://localhost:8080", proj_path, action_name])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("installed");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install");
+            Err(())
+        }
+    }
 }
 
 // action
 #[tauri::command]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::install_all("http://localhost:8080", proj_path, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
-    };
-
-    Ok(())
+    match Command::new("ordinary")
+        .args(["install-all", "http://localhost:8080", proj_path])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("installed");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install");
+            Err(())
+        }
+    }
 }
 
 // content
 #[tauri::command]
 async fn update(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::update("http://localhost:8080", proj_path, false).await {
-        Ok(_) => {}
-        Err(err) => tracing::error!("{err}"),
-    };
-
-    Ok(())
+    match Command::new("ordinary")
+        .args(["update", "http://localhost:8080", proj_path])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("updated");
+            Ok(())
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to update");
+            Err(())
+        }
+    }
 }
 
-// content
 #[tauri::command]
 async fn get_admin_logs(proj_path: &str, from: &str, to: &str) -> Result<String, String> {
     match AdminClient::get_logs("http://localhost:8080", proj_path, from, to, false).await {
