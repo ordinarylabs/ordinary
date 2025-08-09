@@ -21,7 +21,7 @@ impl Integration {
         match &self.config.protocol {
             IntegrationProtocol::Rest { method, headers } => {
                 let root = flexbuffers::Reader::get_root(payload)?;
-                let json = flexbuffer_reader_to_json(&self.config.send, root.as_vector().idx(0));
+                let json = flexbuffer_reader_to_json(&self.config.send, root.as_vector().idx(0))?;
 
                 let res = self.rest(method, headers, json.to_string())?;
 

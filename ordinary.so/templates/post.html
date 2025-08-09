@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>{{ globals.site_name }} | {{ content.post.title }}</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
     <meta name="description" content="{{ content.post.description }}">
 
     <meta property="og:title" content="{{ content.post.title }}" />
@@ -16,6 +17,7 @@
     <meta property="og:url" content="/posts/{{ content.post.slug }}" />
     <meta property="og:site_name" content="{{ globals.site_name }}" />
 
+    <link rel="webmention" href="/webmention" />
     <link rel="stylesheet" href="/assets/themes/ordinary.css">
 
     <!-- todo: only include in dev builds -->

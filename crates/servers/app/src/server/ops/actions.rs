@@ -41,10 +41,14 @@ pub async fn invoke(
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
-                action
+                if let Err(err) = action
                     .config
                     .accepts
-                    .copy_to(&payload.idx(1), &mut payload_vec);
+                    .copy_to(&payload.idx(1), &mut payload_vec)
+                {
+                    tracing::error!(%err);
+                    return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+                }
 
                 if let Some(_check) = &action.config.protected {
                     let token = payload
@@ -64,10 +68,13 @@ pub async fn invoke(
                                 for field in &state.auth.config.access_token.claims {
                                     // todo: use the check to validate any claims
 
-                                    field.kind.copy_to(
+                                    if let Err(err) = field.kind.copy_to(
                                         &claims_root.as_vector().idx(field.idx as usize),
                                         &mut claims_vec,
-                                    );
+                                    ) {
+                                        tracing::error!(%err);
+                                        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+                                    }
                                 }
 
                                 claims_vec.end_vector();
@@ -152,10 +159,13 @@ pub async fn form(
                                 for field in &state.auth.config.access_token.claims {
                                     // todo: use the check to validate any claims
 
-                                    field.kind.copy_to(
+                                    if let Err(err) = field.kind.copy_to(
                                         &claims_root.as_vector().idx(field.idx as usize),
                                         &mut claims_vec,
-                                    );
+                                    ) {
+                                        tracing::error!(%err);
+                                        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+                                    }
                                 }
 
                                 claims_vec.end_vector();
@@ -315,12 +325,18 @@ pub async fn rest(
                                                 {
                                                     // todo: use the check to validate any claims
 
-                                                    field.kind.copy_to(
+                                                    if let Err(err) = field.kind.copy_to(
                                                         &claims_root
                                                             .as_vector()
                                                             .idx(field.idx as usize),
                                                         &mut claims_vec,
-                                                    );
+                                                    ) {
+                                                        tracing::error!(%err);
+                                                        return (
+                                                            StatusCode::INTERNAL_SERVER_ERROR,
+                                                            String::new(),
+                                                        );
+                                                    }
                                                 }
 
                                                 claims_vec.end_vector();
@@ -353,7 +369,14 @@ pub async fn rest(
                 match action.call(builder.view(), &state.actions) {
                     Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
                         Ok(root) => {
-                            let json_res = flexbuffer_reader_to_json(&action.config.returns, root);
+                            let json_res =
+                                match flexbuffer_reader_to_json(&action.config.returns, root) {
+                                    Ok(res) => res,
+                                    Err(err) => {
+                                        tracing::error!(%err);
+                                        return (StatusCode::INTERNAL_SERVER_ERROR, String::new());
+                                    }
+                                };
 
                             return (StatusCode::OK, json_res.to_string());
                         }

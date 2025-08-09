@@ -355,10 +355,13 @@ impl Action {
                                 system_claims_gap.end_vector();
 
                                 for claim in &auth.config.access_token.claims {
-                                    claim.kind.copy_to(
+                                    if let Err(err) = claim.kind.copy_to(
                                         &src_claims.idx(claim.idx as usize - 1),
                                         &mut claims_builder,
-                                    );
+                                    ) {
+                                        tracing::error!(%err);
+                                        return 0;
+                                    };
                                 }
 
                                 claims_builder.end_vector();
@@ -535,10 +538,13 @@ impl Action {
                                             let mut item = builder.start_vector();
 
                                             for field in fields {
-                                                field.kind.copy_to(
+                                                if let Err(err) = field.kind.copy_to(
                                                     &payload.idx(field.idx as usize - 1),
                                                     &mut item,
-                                                );
+                                                ) {
+                                                    tracing::error!(%err);
+                                                    return 0;
+                                                }
                                             }
 
                                             item.end_vector();
@@ -616,10 +622,13 @@ impl Action {
                                             let mut item = builder.start_vector();
 
                                             for field in fields {
-                                                field.kind.copy_to(
+                                                if let Err(err) = field.kind.copy_to(
                                                     &payload.idx(field.idx as usize - 1),
                                                     &mut item,
-                                                );
+                                                ) {
+                                                    tracing::error!(%err);
+                                                    return 0;
+                                                }
                                             }
 
                                             item.end_vector();
@@ -914,7 +923,10 @@ impl Action {
                                         );
                                         let mut item = builder.start_vector();
 
-                                        send_kind.copy_to(&payload, &mut item);
+                                        if let Err(err) = send_kind.copy_to(&payload, &mut item) {
+                                            tracing::error!(%err);
+                                            return 0;
+                                        }
 
                                         item.end_vector();
 
@@ -976,7 +988,12 @@ impl Action {
                                         );
                                         let mut accepts = builder.start_vector();
 
-                                        action.config.accepts.copy_to(&payload, &mut accepts);
+                                        if let Err(err) =
+                                            action.config.accepts.copy_to(&payload, &mut accepts)
+                                        {
+                                            tracing::error!(%err);
+                                            return 0;
+                                        }
 
                                         accepts.end_vector();
 

@@ -4490,6 +4490,7 @@ dependencies = [
  "heck 0.5.0",
  "serde",
  "serde_json",
+ "url",
  "uuid",
 ]
 

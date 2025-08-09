@@ -1244,7 +1244,7 @@ impl Storage {
                                             ref_field.kind.copy_to(
                                                 &root_vec.idx(ref_field.idx as usize),
                                                 &mut builder_vec,
-                                            );
+                                            )?;
                                         }
                                     }
 
@@ -1322,7 +1322,7 @@ impl Storage {
                                         ref_field.kind.copy_to(
                                             &root_vec.idx(ref_field.idx as usize),
                                             &mut builder_vec,
-                                        );
+                                        )?;
                                     }
                                 }
 
@@ -1440,7 +1440,7 @@ impl Storage {
                             }
                         }
 
-                        field.kind.copy_to(&reader, &mut item);
+                        field.kind.copy_to(&reader, &mut item)?;
                     }
                 }
 
@@ -1516,7 +1516,7 @@ impl Storage {
                     // todo
                 }
 
-                field.kind.copy_to(&reader, &mut item);
+                field.kind.copy_to(&reader, &mut item)?;
             }
 
             item.end_vector();
@@ -1666,7 +1666,7 @@ impl Storage {
                 _ => {
                     field
                         .kind
-                        .copy_to(&root_vec.idx(field.idx as usize), item_vec);
+                        .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
                 }
             }
         }

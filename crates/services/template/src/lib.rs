@@ -202,10 +202,10 @@ impl Include {
         &self,
         builder: &mut flexbuffers::VectorBuilder,
         reader: &flexbuffers::VectorReader<&[u8]>,
-    ) {
+    ) -> Result<(), Box<dyn Error>> {
         match self {
             Include::Field(idx, kind) => {
-                kind.copy_to(&reader.idx(*idx as usize), builder);
+                kind.copy_to(&reader.idx(*idx as usize), builder)?;
             }
             Include::Fields(idx, fields, is_list) => {
                 let mut nested = builder.start_vector();
@@ -216,20 +216,22 @@ impl Include {
                         let mut builder = nested.start_vector();
 
                         for field in fields {
-                            field.marry(&mut builder, &list_reader.as_vector());
+                            field.marry(&mut builder, &list_reader.as_vector())?;
                         }
 
                         builder.end_vector();
                     }
                 } else {
                     for field in fields {
-                        field.marry(&mut nested, &reader);
+                        field.marry(&mut nested, &reader)?;
                     }
                 }
 
                 nested.end_vector();
             }
         }
+
+        Ok(())
     }
 }
 
@@ -630,7 +632,7 @@ impl Template {
                         let mut fields_builder = vec_builder.start_vector();
 
                         for include in includes {
-                            include.marry(&mut fields_builder, &root.as_vector());
+                            include.marry(&mut fields_builder, &root.as_vector())?;
                         }
 
                         fields_builder.end_vector();
@@ -656,7 +658,7 @@ impl Template {
                             let mut fields_builder = object_vector.start_vector();
 
                             for include in includes {
-                                include.marry(&mut fields_builder, &object.as_vector());
+                                include.marry(&mut fields_builder, &object.as_vector())?;
                             }
 
                             fields_builder.end_vector();
@@ -684,7 +686,7 @@ impl Template {
                                 let mut fields_builder = item_builder.start_vector();
 
                                 for include in includes {
-                                    include.marry(&mut fields_builder, &item.as_vector());
+                                    include.marry(&mut fields_builder, &item.as_vector())?;
                                 }
 
                                 fields_builder.end_vector();
@@ -706,7 +708,7 @@ impl Template {
                             let mut fields_builder = vec_builder.start_vector();
 
                             for include in includes {
-                                include.marry(&mut fields_builder, &root.as_vector());
+                                include.marry(&mut fields_builder, &root.as_vector())?;
                             }
 
                             fields_builder.end_vector();

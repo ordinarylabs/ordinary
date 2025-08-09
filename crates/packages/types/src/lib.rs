@@ -1,9 +1,10 @@
-use std::str::FromStr;
+use std::{error::Error, str::FromStr};
 
 use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use url::Url;
 use uuid::Uuid;
 
 /// Struct representation of a field in the `content.json`
@@ -169,7 +170,9 @@ pub enum Kind {
     // todo: IpV4,
     // todo: IpV6,
     // todo: Email,
-    // todo: Url,
+    /// must be a valid URL
+    Url,
+    /// unix timestamp
     Timestamp {
         unit: TimeUnit,
     },
@@ -200,7 +203,11 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn copy_to(&self, src: &flexbuffers::Reader<&[u8]>, dest: &mut flexbuffers::VectorBuilder) {
+    pub fn copy_to(
+        &self,
+        src: &flexbuffers::Reader<&[u8]>,
+        dest: &mut flexbuffers::VectorBuilder,
+    ) -> Result<(), Box<dyn Error>> {
         match self {
             Self::Ref {
                 model: _,
@@ -306,6 +313,13 @@ impl Kind {
                 let val = src.as_blob();
                 dest.push(val);
             }
+            Self::Url => {
+                let val = src.as_str();
+
+                Url::parse(val)?;
+
+                dest.push(val);
+            }
             Self::String | Self::Json | Self::Markdown => {
                 let val = src.as_str();
                 dest.push(val);
@@ -314,7 +328,7 @@ impl Kind {
                 let mut list = dest.start_vector();
 
                 for item in src.as_vector().iter() {
-                    kind.copy_to(&item, &mut list);
+                    kind.copy_to(&item, &mut list)?;
                 }
 
                 list.end_vector();
@@ -335,12 +349,14 @@ impl Kind {
 
                 for field in fields {
                     let item = src_vec.idx(field.idx as usize);
-                    field.kind.copy_to(&item, &mut obj);
+                    field.kind.copy_to(&item, &mut obj)?;
                 }
 
                 obj.end_vector();
             }
         }
+
+        Ok(())
     }
 
     pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<Field>)>) {
@@ -370,7 +386,7 @@ impl Kind {
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => ("Vec<u8>".to_string(), None),
-            Self::String | Self::Json | Self::Markdown => ("String".to_string(), None),
+            Self::String | Self::Json | Self::Markdown | Self::Url => ("String".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type(prefix);
                 (format!("Vec<{}>", kind), fields)
@@ -415,7 +431,7 @@ impl Kind {
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
             Self::Blob => (format!("&'{} [u8]", lifetime), None),
-            Self::String | Self::Json | Self::Markdown => (
+            Self::String | Self::Json | Self::Markdown | Self::Url => (
                 if cow_str {
                     format!("std::borrow::Cow<'{}, str>", lifetime)
                 } else {
@@ -476,7 +492,7 @@ impl Kind {
                     )",
             ),
             Self::Blob => Some(".as_blob()"),
-            Self::String | Self::Json | Self::Markdown => Some(".as_str()"),
+            Self::String | Self::Json | Self::Markdown | Self::Url => Some(".as_str()"),
             Self::Enum { name: _, opts: _ } => Some(".as_u8()"),
             Self::List { kind: _ } => None,
             Self::Object { name: _, fields: _ } => None,
@@ -617,6 +633,11 @@ pub fn json_to_flexbuffer_vec(
             Kind::String | Kind::Json | Kind::Markdown => {
                 vec.push(v.as_str());
             }
+            Kind::Url => {
+                let val = v.as_str();
+                Url::parse(val)?;
+                vec.push(val);
+            }
             Kind::Uuid => {
                 let uuid = uuid::Uuid::from_str(v.as_str())?;
                 vec.push(&uuid.as_bytes()[..]);
@@ -629,7 +650,7 @@ pub fn json_to_flexbuffer_vec(
                     }
                 }
             }
-            _ => return Err("not string type".into()),
+            _ => return Err("not destined for `kind` String".into()),
         },
         serde_json::Value::Array(v) => match kind {
             Kind::List { kind } => {
@@ -711,8 +732,8 @@ pub fn json_to_flexbuffer_vec(
 pub fn flexbuffer_reader_to_json(
     kind: &Kind,
     val: flexbuffers::Reader<&[u8]>,
-) -> serde_json::Value {
-    match kind {
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let out = match kind {
         Kind::Ref {
             model: _,
             field: _,
@@ -757,6 +778,12 @@ pub fn flexbuffer_reader_to_json(
                 .map(|v| Value::Number(v.as_u8().into()))
                 .collect(),
         ),
+        Kind::Url => {
+            let val = val.as_str();
+            Url::parse(val)?;
+
+            Value::String(val.into())
+        }
         Kind::String | Kind::Markdown => Value::String(val.as_str().into()),
         Kind::Json => match serde_json::from_str(val.as_str()) {
             Ok(val) => val,
@@ -767,18 +794,21 @@ pub fn flexbuffer_reader_to_json(
 
             for opt in opts {
                 if opt.idx == opt_idx {
-                    return Value::String(opt.name.clone());
+                    return Ok(Value::String(opt.name.clone()));
                 }
             }
 
             Value::Null
         }
-        Kind::List { kind } => Value::Array(
-            val.as_vector()
-                .iter()
-                .map(|v| flexbuffer_reader_to_json(kind, v))
-                .collect(),
-        ),
+        Kind::List { kind } => Value::Array({
+            let mut out = vec![];
+
+            for v in val.as_vector().iter() {
+                out.push(flexbuffer_reader_to_json(kind, v)?);
+            }
+
+            out
+        }),
         Kind::Object { name: _, fields } => {
             let mut fields = fields.clone();
             fields.sort_by(|a, b| a.idx.cmp(&b.idx));
@@ -789,14 +819,16 @@ pub fn flexbuffer_reader_to_json(
                 if let Some(field) = fields.get(i) {
                     map.insert(
                         field.name.clone(),
-                        flexbuffer_reader_to_json(&field.kind, v),
+                        flexbuffer_reader_to_json(&field.kind, v)?,
                     );
                 }
             }
 
             Value::Object(map)
         }
-    }
+    };
+
+    Ok(out)
 }
 
 pub fn flexbuffer_reader_to_path_component(
@@ -843,7 +875,8 @@ pub fn flexbuffer_reader_to_path_component(
             acc
         }))
         .to_string(),
-        Kind::Blob => format!(""),
+        Kind::Blob => format!("TODO_BASE_64"),
+        Kind::Url => format!("URI_INVALID_PATH_COMPONENT"),
         Kind::String | Kind::Markdown => val.as_str().into(),
         Kind::Json => match serde_json::from_str(val.as_str()) {
             Ok(val) => val,

@@ -535,6 +535,29 @@
           "indexed": true
         }
       ]
+    },
+    {
+      "idx": 4,
+      "name": "webmention",
+      "fields": [
+        {
+          "idx": 1,
+          "name": "source",
+          "kind": "Url",
+          "indexed": true
+        },
+        {
+          "idx": 2,
+          "name": "target",
+          "kind": "Url",
+          "queryable": true
+        },
+        {
+          "idx": 3,
+          "name": "verified",
+          "kind": "Bool"
+        }
+      ]
     }
   ],
   "integrations": [
@@ -697,9 +720,9 @@
     },
     {
       "idx": 2,
-      "name": "broadcast_post",
+      "name": "post_hook",
       "lang": "Rust",
-      "dir_path": "./actions/broadcast_post",
+      "dir_path": "./actions/post_hook",
       "access": [
         {
           "Integration": {
@@ -782,6 +805,53 @@
         {
           "Rest": {
             "route": "/search_posts",
+            "method": "POST"
+          }
+        }
+      ]
+    },
+    {
+      "idx": 4,
+      "name": "webmention",
+      "lang": "Rust",
+      "dir_path": "./actions/webmention",
+      "access": [
+        {
+          "Content": {
+            "name": "post"
+          }
+        },
+        {
+          "Model": {
+            "name": "webmention",
+            "ops": [
+              "Insert"
+            ]
+          }
+        }
+      ],
+      "accepts": {
+        "Object": {
+          "name": "webmention",
+          "fields": [
+            {
+              "idx": 0,
+              "name": "source",
+              "kind": "Url"
+            },
+            {
+              "idx": 1,
+              "name": "target",
+              "kind": "Url"
+            }
+          ]
+        }
+      },
+      "returns": "Void",
+      "triggered_by": [
+        {
+          "Rest": {
+            "route": "/webmention",
             "method": "POST"
           }
         }

@@ -352,7 +352,7 @@ impl AdminClient {
                     let json_val = flexbuffer_reader_to_json(
                         &claim_field.kind,
                         account.as_vector().idx(claim_field.idx as usize),
-                    );
+                    )?;
                     account_out.push(json_val);
                 }
             }
@@ -417,7 +417,7 @@ impl AdminClient {
                             let json_val = flexbuffer_reader_to_json(
                                 &field.kind,
                                 item.as_vector().idx(field.idx as usize),
-                            );
+                            )?;
                             item_out.push(json_val);
                         }
 
