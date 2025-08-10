@@ -83,7 +83,7 @@ tower-http = { version = "0.6.1", features = [
 ] }
 wasi-common = "35.0.0"
 wasmtime = "35.0.0"
-rustls = "0.23.29"
+rustls = { version = "0.23.29", features = ["aws-lc-rs"] }
 clap = { version = "4.5.35", features = ["derive"] }
 tikv-jemallocator = "0.6.0"
 zstd = "0.13"
