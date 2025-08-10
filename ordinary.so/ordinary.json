@@ -1381,9 +1381,9 @@
     },
     {
       "idx": 12,
-      "name": "project",
+      "name": "projects",
       "mime": "text/html",
-      "path": "./templates/project.html",
+      "path": "./templates/projects.html",
       "route": "/projects/{project_name}",
       "cache": "Never",
       "models": [
