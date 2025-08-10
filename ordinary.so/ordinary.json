@@ -631,7 +631,7 @@
     {
       "idx": 0,
       "name": "create_user",
-      "lang": "JavaScript",
+      "lang": "Rust",
       "dir_path": "./actions/create_user",
       "access": [
         {
@@ -659,7 +659,7 @@
     {
       "idx": 1,
       "name": "make_comment",
-      "lang": "JavaScript",
+      "lang": "Rust",
       "dir_path": "./actions/make_comment",
       "protected": {},
       "access": [
