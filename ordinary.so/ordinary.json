@@ -632,7 +632,7 @@
       "idx": 0,
       "name": "create_user",
       "lang": "JavaScript",
-      "dir_path": "./actions/create_user_js",
+      "dir_path": "./actions/create_user",
       "access": [
         {
           "Auth": {
@@ -660,7 +660,7 @@
       "idx": 1,
       "name": "make_comment",
       "lang": "JavaScript",
-      "dir_path": "./actions/make_comment_js",
+      "dir_path": "./actions/make_comment",
       "protected": {},
       "access": [
         {
@@ -1038,10 +1038,10 @@
     },
     {
       "idx": 2,
-      "name": "feed",
+      "name": "rss",
       "mime": "application/rss+xml",
       "path": "./templates/rss.xml",
-      "route": "/feed",
+      "route": "/rss",
       "cache": "Static",
       "globals": [
         "year",

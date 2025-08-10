@@ -162,10 +162,15 @@ async fn install_js_toolchain() -> Result<(), ()> {
         ])
         .output()
     {
-        Ok(_) => match Command::new("volta").args(["install", "pnpm"]).output() {
-            Ok(_) => {}
+        Ok(_) => match Command::new("volta").args(["install", "node"]).output() {
+            Ok(_) => match Command::new("volta").args(["install", "pnpm"]).output() {
+                Ok(_) => {}
+                Err(err) => {
+                    tracing::error!("failed to install pnpm: {}", err);
+                }
+            },
             Err(err) => {
-                tracing::error!("failed to install pnpm: {}", err);
+                tracing::error!("failed to install node: {}", err);
             }
         },
         Err(err) => {
