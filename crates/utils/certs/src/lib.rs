@@ -167,6 +167,7 @@ async fn provision(
 
 pub fn challenge_server(
     channel: mpsc::Receiver<(String, String, oneshot::Sender<()>)>,
+    port: Option<u16>,
 ) -> Result<(), Box<dyn Error>> {
     type ProvisionState = Arc<Mutex<BTreeMap<String, String>>>;
 
@@ -204,10 +205,10 @@ pub fn challenge_server(
             )
             .with_state(provision_state);
 
-        let listener = match TcpListener::bind(format!("0.0.0.0:80")).await {
+        let listener = match TcpListener::bind(format!("0.0.0.0:{}", port.unwrap_or(80))).await {
             Ok(l) => l,
             Err(err) => {
-                tracing::error!(%err, "failed to get port 80 for TLS provision");
+                tracing::error!(%err, "failed to get port for TLS provision");
                 return Err(());
             }
         };

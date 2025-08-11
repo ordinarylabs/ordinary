@@ -198,6 +198,10 @@ pub struct Cli {
     #[arg(long)]
     port: Option<u16>,
 
+    /// specify the data directory
+    #[arg(long)]
+    provision_port: Option<u16>,
+
     /// logs events to stdio
     #[arg(long, default_value_t = true)]
     stdio_logs: bool,
@@ -549,7 +553,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 ProvisionMode::Staging => {
                     let (tx, rx) = mpsc::channel::<(String, String, oneshot::Sender<()>)>();
 
-                    certifiably::challenge_server(rx)?;
+                    certifiably::challenge_server(rx, cli.provision_port)?;
 
                     let contact: Vec<&str> = vec![];
                     certifiably::provision_staging(config.domain, &contact, tx, &cert_dir_path)
