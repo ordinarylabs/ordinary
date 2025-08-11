@@ -1,5 +1,6 @@
 use std::fs::{DirEntry, File};
 use std::io::Write;
+use std::net::Ipv6Addr;
 use std::path::Path;
 use std::{error::Error, sync::Arc};
 
@@ -554,7 +555,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             cli.port.unwrap_or(config.port.unwrap_or(443))
         };
 
-        let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
+        let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
 
         app.start(
             listener,
