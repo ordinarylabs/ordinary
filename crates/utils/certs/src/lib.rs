@@ -80,8 +80,6 @@ pub async fn provision_staging<'a>(
         )
         .await?;
 
-    tracing::info!(credentials = serde_json::to_string(&credentials)?);
-
     provision(domain, account, channel, cert_dir_path).await?;
 
     Ok(())
