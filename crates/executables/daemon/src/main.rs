@@ -158,6 +158,10 @@ pub struct Cli {
     #[arg(long, default_value_t = String::from("production"))]
     environment: String,
 
+    /// use a different domain than the config
+    #[arg(long)]
+    domain_override: Option<String>,
+
     /// user to run the instance under
     #[arg(long, default_value_t = String::from("root"))]
     user: String,
@@ -194,11 +198,11 @@ pub struct Cli {
     #[arg(long, default_value_t = ProvisionMode::Localhost)]
     provision: ProvisionMode,
 
-    /// specify the data directory
+    /// specify port for server
     #[arg(long)]
     port: Option<u16>,
 
-    /// specify the data directory
+    /// specify port for HTTP1 TLS challenge
     #[arg(long)]
     provision_port: Option<u16>,
 
@@ -400,7 +404,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         tracing::debug!("reading config...");
         let config_str = std::fs::read_to_string(&project_path.join("ordinary.json"))?;
-        let config: AppConfig = serde_json::from_str(&config_str)?;
+        let mut config: AppConfig = serde_json::from_str(&config_str)?;
+
+        if let Some(domain_override) = cli.domain_override {
+            config.domain = domain_override;
+        }
 
         tracing::debug!("setting up DB environment...");
         let store_path = Path::new(&cli.data_dir).join(&config.domain).join("store");
