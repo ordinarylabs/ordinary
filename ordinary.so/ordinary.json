@@ -1,6 +1,9 @@
 {
   "domain": "ordinary.so",
   "version": "0.1.0",
+  "contacts": [
+    "sean@ordinarylabs.io"
+  ],
   "port": 8080,
   "logging": {
     "client": {

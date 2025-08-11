@@ -165,12 +165,6 @@ pub struct Cli {
     #[arg(long)]
     domain_override: Option<String>,
 
-    /// email to use when provisioning certs
-    ///
-    /// todo: move this to config?
-    #[arg(long)]
-    provision_email: Option<String>,
-
     /// user to run the instance under
     #[arg(long, default_value_t = String::from("root"))]
     user: String,
