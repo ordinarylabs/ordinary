@@ -162,6 +162,12 @@ pub struct Cli {
     #[arg(long)]
     domain_override: Option<String>,
 
+    /// email to use when provisioning certs
+    ///
+    /// todo: move this to config?
+    #[arg(long)]
+    provision_email: Option<String>,
+
     /// user to run the instance under
     #[arg(long, default_value_t = String::from("root"))]
     user: String,
@@ -563,7 +569,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
                     certifiably::challenge_server(rx, cli.provision_port)?;
 
-                    let contact: Vec<&str> = vec![];
+                    let mut contact = vec![];
+
+                    if let Some(email) = cli.provision_email {
+                        contact.push(email);
+                    }
+
+                    let contact = contact.iter().map(|v| v.as_str()).collect::<Vec<&str>>();
+
                     certifiably::provision_staging(config.domain, &contact, tx, &cert_dir_path)
                         .await?;
                 }
