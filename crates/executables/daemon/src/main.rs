@@ -1,6 +1,7 @@
 use std::fs::{DirEntry, File};
 use std::io::Write;
 use std::path::Path;
+use std::sync::mpsc;
 use std::{error::Error, sync::Arc};
 
 use clap::Parser;
@@ -114,6 +115,37 @@ impl ToString for LogFileRotation {
     }
 }
 
+#[derive(Clone)]
+enum ProvisionMode {
+    Localhost,
+    Staging,
+    Production,
+}
+
+impl clap::ValueEnum for ProvisionMode {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::Staging, Self::Production, Self::Localhost]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::Localhost => Some(clap::builder::PossibleValue::new("localhost")),
+            Self::Staging => Some(clap::builder::PossibleValue::new("staging")),
+            Self::Production => Some(clap::builder::PossibleValue::new("production")),
+        }
+    }
+}
+
+impl ToString for ProvisionMode {
+    fn to_string(&self) -> String {
+        match self {
+            Self::Localhost => String::from("localhost"),
+            Self::Staging => String::from("staging"),
+            Self::Production => String::from("production"),
+        }
+    }
+}
+
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
@@ -157,6 +189,10 @@ pub struct Cli {
     /// run with insecure cookies
     #[arg(long, default_value_t = false)]
     insecure_cookies: bool,
+
+    /// what mode TLS certs should be provisioned in
+    #[arg(long, default_value_t = ProvisionMode::Localhost)]
+    provision: ProvisionMode,
 
     /// specify the data directory
     #[arg(long)]
@@ -506,8 +542,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         if !cli.insecure {
             tracing::debug!("getting certs...");
 
-            // todo: get real certs
-            certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
+            match cli.provision {
+                ProvisionMode::Localhost => {
+                    certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
+                }
+                ProvisionMode::Staging => {
+                    let (tx, rx) = mpsc::channel::<(String, String, oneshot::Sender<()>)>();
+
+                    certifiably::challenge_server(rx)?;
+
+                    let contact: Vec<&str> = vec![];
+                    certifiably::provision_staging(config.domain, &contact, tx, &cert_dir_path)
+                        .await?;
+                }
+                ProvisionMode::Production => {}
+            }
         }
 
         let port = if cli.insecure {

@@ -37,3 +37,4 @@ certifiably.workspace = true
 tikv-jemallocator.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true
+oneshot.workspace = true
