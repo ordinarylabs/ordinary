@@ -149,7 +149,9 @@ async fn provision(
     }
 
     let status = order.poll_ready(&RetryPolicy::default()).await?;
+
     if status != OrderStatus::Ready {
+        tracing::error!(?status);
         return Err("unexpected order status".into());
     }
 
