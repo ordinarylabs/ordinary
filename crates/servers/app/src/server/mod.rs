@@ -15,6 +15,7 @@ use axum::http::HeaderValue;
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use tokio_rustls::LazyConfigAcceptor;
 use tower::Layer;
 
 use bytes::Bytes;
@@ -45,6 +46,11 @@ use tower_service::Service;
 use tracing::Span;
 use uuid::Uuid;
 
+use rustls_acme::caches::DirCache;
+use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use tokio::io::AsyncWriteExt;
+use tokio_stream::StreamExt;
+
 use std::error::Error;
 
 use tokio_rustls::{
@@ -66,11 +72,9 @@ fn rustls_server_config(
         .map(|cert| cert.unwrap())
         .collect();
 
-    let mut config = ServerConfig::builder()
+    let config = ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
-
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
     Ok(Arc::new(config))
 }
@@ -89,9 +93,15 @@ struct ClientEvent {
     fields: Option<BTreeMap<String, String>>,
 }
 
+pub enum ProvisionMode {
+    Localhost,
+    Staging,
+    Production,
+}
+
 pub enum SecurityMode<T: AsRef<Path>> {
     Insecure,
-    Secure(T, T),
+    Secure(T, ProvisionMode),
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -780,49 +790,157 @@ impl App {
 
                 Ok(())
             }
-            SecurityMode::Secure(key_path, cert_path) => {
-                let rustls_config = rustls_server_config(key_path, cert_path)?;
-                let tls_acceptor = TlsAcceptor::from(rustls_config);
+            SecurityMode::Secure(cert_dir_path, provision) => match provision {
+                ProvisionMode::Localhost => {
+                    let cert_dir_path = cert_dir_path.as_ref();
 
-                loop {
-                    let tower_service = service.clone();
-                    let tls_acceptor = tls_acceptor.clone();
+                    certifiably::generate_self_signed_localhost_certs(cert_dir_path)?;
 
-                    let (cnx, ip) = listener.accept().await?;
+                    let rustls_config = rustls_server_config(
+                        cert_dir_path.join("key.pem"),
+                        cert_dir_path.join("crt.pem"),
+                    )?;
+                    let tls_acceptor = TlsAcceptor::from(rustls_config);
 
-                    let span = span.clone();
+                    loop {
+                        let tower_service = service.clone();
+                        let tls_acceptor = tls_acceptor.clone();
+
+                        let (cnx, addr) = listener.accept().await?;
+
+                        let span = span.clone();
+
+                        tokio::spawn(async move {
+                            let Ok(stream) = tls_acceptor.accept(cnx).await else {
+                                span.in_scope(|| {
+                                    tracing::error!(addr = ?addr, "tls handshake");
+                                });
+
+                                return;
+                            };
+
+                            let stream = TokioIo::new(stream);
+
+                            let hyper_service =
+                                hyper::service::service_fn(move |request: Request<Incoming>| {
+                                    let mut tower_service =
+                                        Extension(ConnectInfo(addr)).layer(tower_service.clone());
+                                    tower_service.call(request)
+                                });
+
+                            let ret =
+                                hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
+                                    .serve_connection_with_upgrades(stream, hyper_service)
+                                    .await;
+
+                            if let Err(err) = ret {
+                                span.in_scope(|| {
+                                    tracing::error!(addr = ?addr, "{err}");
+                                });
+                            }
+                        });
+                    }
+                }
+                ProvisionMode::Staging => {
+                    let contacts = self
+                        .config
+                        .contacts
+                        .iter()
+                        .map(|c| format!("mailto:{c}"))
+                        .collect::<Vec<String>>();
+
+                    let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
+
+                    let mut state = AcmeConfig::new([&self.config.domain])
+                        .contact(contacts)
+                        .cache_option(Some(DirCache::new(cache_path)))
+                        .directory_lets_encrypt(false)
+                        .state();
+
+                    let challenge_rustls_config = state.challenge_rustls_config();
+                    let default_rustls_config = state.default_rustls_config();
 
                     tokio::spawn(async move {
-                        let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                            span.in_scope(|| {
-                                tracing::error!(ip = ?ip, "tls handshake");
-                            });
+                        loop {
+                            match state.next().await.unwrap() {
+                                Ok(ok) => tracing::info!("event: {:?}", ok),
+                                Err(err) => tracing::error!("error: {:?}", err),
+                            }
+                        }
+                    });
 
-                            return;
-                        };
+                    loop {
+                        let tower_service = service.clone();
+                        let (cnx, addr) = listener.accept().await?;
 
-                        let stream = TokioIo::new(stream);
+                        let span = span.clone();
 
-                        let hyper_service =
-                            hyper::service::service_fn(move |request: Request<Incoming>| {
-                                let mut tower_service =
-                                    Extension(ConnectInfo(ip)).layer(tower_service.clone());
-                                tower_service.call(request)
-                            });
+                        let challenge_rustls_config = challenge_rustls_config.clone();
+                        let default_rustls_config = default_rustls_config.clone();
 
-                        let ret =
-                            hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
+                        tokio::spawn(async move {
+                            let start_handshake =
+                                match LazyConfigAcceptor::new(Default::default(), cnx).await {
+                                    Ok(sh) => sh,
+                                    Err(err) => {
+                                        tracing::error!(%err);
+                                        return;
+                                    }
+                                };
+
+                            if is_tls_alpn_challenge(&start_handshake.client_hello()) {
+                                tracing::info!("received TLS-ALPN-01 validation request");
+
+                                let mut tls = match start_handshake
+                                    .into_stream(challenge_rustls_config)
+                                    .await
+                                {
+                                    Ok(tls) => tls,
+                                    Err(err) => {
+                                        tracing::error!(%err);
+                                        return;
+                                    }
+                                };
+
+                                if let Err(err) = tls.shutdown().await {
+                                    tracing::error!(%err);
+                                }
+                            } else {
+                                let stream = TokioIo::new(
+                                    start_handshake
+                                        .into_stream(default_rustls_config)
+                                        .await
+                                        .unwrap(),
+                                );
+
+                                let hyper_service = hyper::service::service_fn(
+                                    move |request: Request<Incoming>| {
+                                        let mut tower_service = Extension(ConnectInfo(addr))
+                                            .layer(tower_service.clone());
+                                        tower_service.call(request)
+                                    },
+                                );
+
+                                let ret = hyper_util::server::conn::auto::Builder::new(
+                                    TokioExecutor::new(),
+                                )
                                 .serve_connection_with_upgrades(stream, hyper_service)
                                 .await;
 
-                        if let Err(err) = ret {
-                            span.in_scope(|| {
-                                tracing::error!(ip = ?ip, "{err}");
-                            });
-                        }
-                    });
+                                if let Err(err) = ret {
+                                    span.in_scope(|| {
+                                        tracing::error!(addr = ?addr, "{err}");
+                                    });
+                                }
+                            }
+                        });
+                    }
                 }
-            }
+                ProvisionMode::Production => {
+                    // todo
+                    Ok(())
+                }
+            },
         }
     }
 }

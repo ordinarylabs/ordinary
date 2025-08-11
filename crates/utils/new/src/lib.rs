@@ -12,6 +12,7 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
     let app_config = AppConfig {
         domain: domain.clone(),
         version: "0.1.0".into(),
+        contacts: vec![],
 
         port: None,
         logging: None,

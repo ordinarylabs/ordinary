@@ -1,7 +1,6 @@
 use std::fs::{DirEntry, File};
 use std::io::Write;
 use std::path::Path;
-use std::sync::mpsc;
 use std::{error::Error, sync::Arc};
 
 use clap::Parser;
@@ -155,8 +154,12 @@ pub struct Cli {
     init: bool,
 
     /// environment (e.g production, development, staging)
-    #[arg(long, default_value_t = String::from("production"))]
+    #[arg(long, default_value_t = String::from("staging"))]
     environment: String,
+
+    /// domain name for admin console
+    #[arg(long)]
+    admin_domain: Option<String>,
 
     /// use a different domain than the config
     #[arg(long)]
@@ -207,10 +210,6 @@ pub struct Cli {
     /// specify port for server
     #[arg(long)]
     port: Option<u16>,
-
-    /// specify port for HTTP1 TLS challenge
-    #[arg(long)]
-    provision_port: Option<u16>,
 
     /// logs events to stdio
     #[arg(long, default_value_t = true)]
@@ -555,35 +554,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         }
 
-        let cert_dir_path = Path::new(&cli.data_dir).join(&config.domain).join("certs");
-
-        if !cli.insecure {
-            tracing::debug!("getting certs...");
-
-            match cli.provision {
-                ProvisionMode::Localhost => {
-                    certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
-                }
-                ProvisionMode::Staging => {
-                    let (tx, rx) = mpsc::channel::<(String, String, oneshot::Sender<()>)>();
-
-                    certifiably::challenge_server(rx, cli.provision_port)?;
-
-                    let mut contact = vec![];
-
-                    if let Some(email) = cli.provision_email {
-                        contact.push(email);
-                    }
-
-                    let contact = contact.iter().map(|v| v.as_str()).collect::<Vec<&str>>();
-
-                    certifiably::provision_staging(config.domain, &contact, tx, &cert_dir_path)
-                        .await?;
-                }
-                ProvisionMode::Production => {}
-            }
-        }
-
         let port = if cli.insecure {
             cli.port.unwrap_or(config.port.unwrap_or(80))
         } else {
@@ -598,8 +568,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 skyhook::SecurityMode::Insecure
             } else {
                 skyhook::SecurityMode::Secure(
-                    cert_dir_path.join("key.pem"),
-                    cert_dir_path.join("crt.pem"),
+                    Path::new(&cli.data_dir).join(&config.domain).join("certs"),
+                    match cli.provision {
+                        ProvisionMode::Localhost => skyhook::ProvisionMode::Localhost,
+                        ProvisionMode::Staging => skyhook::ProvisionMode::Staging,
+                        ProvisionMode::Production => skyhook::ProvisionMode::Production,
+                    },
                 )
             },
             !cli.insecure_cookies,

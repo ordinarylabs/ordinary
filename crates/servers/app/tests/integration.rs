@@ -12,6 +12,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let config = AppConfig {
         domain: "example.com".into(),
         version: "0.1.0".into(),
+        contacts: vec![],
         port: Some(8080),
         logging: None,
         error: None,

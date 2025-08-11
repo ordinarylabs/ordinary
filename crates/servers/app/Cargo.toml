@@ -57,6 +57,9 @@ mime = "0.3.17"
 
 sha2 = "0.10.9"
 cookie = "0.18.1"
+certifiably.workspace = true
+rustls-acme = "0.14.0"
+tokio-stream = "0.1.17"
 
 [dev-dependencies]
 reqwest.workspace = true

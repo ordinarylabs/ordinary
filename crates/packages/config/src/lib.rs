@@ -722,6 +722,9 @@ pub struct AppConfig {
     /// Domain name for the application to be run from the
     /// deployment environment.
     pub domain: String,
+    /// list of email addresses that can be used to contact
+    /// the application owner or administrators.
+    pub contacts: Vec<String>,
     /// Version of the site build.
     pub version: String,
     /// Port to be used for standalone "run" instances.

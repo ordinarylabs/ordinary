@@ -2,7 +2,7 @@ use cbwaw::Auth;
 use configinator::AppConfig;
 use notatype::ContentObject;
 use serde::Deserialize;
-use skyhook::{App, SecurityMode};
+use skyhook::{App, ProvisionMode, SecurityMode};
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -107,13 +107,6 @@ pub async fn deploy(
 
         let mut dbs = state.dbs.lock();
         dbs.insert(domain.clone(), (env, auth, storage));
-
-        if state.secure {
-            let cert_dir_path = std::path::Path::new("./.ordinary")
-                .join(&config.domain)
-                .join("certs");
-            certifiably::generate_self_signed_localhost_certs(cert_dir_path).unwrap();
-        }
 
         match start_app(
             state.secure,
@@ -435,8 +428,11 @@ fn start_app(
                             }
 
                             let mode = if secure {
-                              SecurityMode::Secure(cert_dir_path.join("key.pem"),
-                              cert_dir_path.join("crt.pem"))  
+                                SecurityMode::Secure( 
+                                    cert_dir_path,
+                                    // todo: make configurable
+                                    ProvisionMode::Localhost,
+                                )
                             } else {
                                 SecurityMode::Insecure
                             };
