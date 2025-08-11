@@ -68,7 +68,7 @@ pub async fn provision_staging<'a>(
 ) -> Result<(), Box<dyn Error>> {
     tracing::info!(domain, "provisioning staging");
 
-    let (account, credentials) = Account::builder()?
+    let (account, _) = Account::builder()?
         .create(
             &NewAccount {
                 contact,
@@ -204,9 +204,12 @@ pub fn challenge_server(
             )
             .with_state(provision_state);
 
-        let Ok(listener) = TcpListener::bind(format!("0.0.0.0:80")).await else {
-            tracing::error!("failed to get port 80 for TLS provision");
-            return Err(());
+        let listener = match TcpListener::bind(format!("0.0.0.0:80")).await {
+            Ok(l) => l,
+            Err(err) => {
+                tracing::error!(%err, "failed to get port 80 for TLS provision");
+                return Err(());
+            }
         };
 
         if let Err(err) = axum::serve(listener, provision_service).await {
