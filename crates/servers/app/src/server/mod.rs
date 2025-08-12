@@ -93,6 +93,7 @@ struct ClientEvent {
     fields: Option<BTreeMap<String, String>>,
 }
 
+#[derive(PartialEq)]
 pub enum ProvisionMode {
     Localhost,
     Staging,
@@ -846,7 +847,7 @@ impl App {
                         });
                     }
                 }
-                ProvisionMode::Staging => {
+                ProvisionMode::Staging | ProvisionMode::Production => {
                     let contacts = self
                         .config
                         .contacts
@@ -859,7 +860,7 @@ impl App {
                     let mut state = AcmeConfig::new([&self.config.domain])
                         .contact(contacts)
                         .cache_option(Some(DirCache::new(cache_path)))
-                        .directory_lets_encrypt(false)
+                        .directory_lets_encrypt(provision == ProvisionMode::Production)
                         .state();
 
                     let challenge_rustls_config = state.challenge_rustls_config();
@@ -954,10 +955,6 @@ impl App {
                             }
                         });
                     }
-                }
-                ProvisionMode::Production => {
-                    // todo
-                    Ok(())
                 }
             },
         }
