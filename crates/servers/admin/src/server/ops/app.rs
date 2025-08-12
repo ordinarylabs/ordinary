@@ -13,6 +13,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tracing::instrument;
 
+use std::net::Ipv6Addr;
 use std::sync::Arc;
 
 #[axum::debug_handler]
@@ -416,7 +417,8 @@ fn start_app(
 
                 if let Ok(rt) = tokio::runtime::Runtime::new() {
                     match rt.block_on(async move {
-                        if let Ok(listener) = TcpListener::bind(format!("0.0.0.0:0")).await {
+                        // todo: check config for a port preference
+                        if let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await {
                             tracing::info!(
                                 "{} running at: {}",
                                 app_clone.config.domain,

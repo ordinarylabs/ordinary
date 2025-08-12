@@ -776,12 +776,13 @@ impl App {
         let local_addr = listener.local_addr()?;
 
         let span = tracing::info_span!("server", domain = &self.config.domain);
-        span.in_scope(|| {
-            tracing::info!("listening on {}", local_addr);
-        });
 
         match mode {
             SecurityMode::Insecure => {
+                span.in_scope(|| {
+                    tracing::info!("listening on {}", local_addr);
+                });
+
                 axum::serve(
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
@@ -800,7 +801,11 @@ impl App {
                         cert_dir_path.join("key.pem"),
                         cert_dir_path.join("crt.pem"),
                     )?;
+
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
+                    span.in_scope(|| {
+                        tracing::info!("listening on {}", local_addr);
+                    });
 
                     loop {
                         let tower_service = service.clone();
@@ -860,6 +865,10 @@ impl App {
                     let challenge_rustls_config = state.challenge_rustls_config();
                     let default_rustls_config = state.default_rustls_config();
 
+                    span.in_scope(|| {
+                        tracing::info!("polling ACME state");
+                    });
+
                     tokio::spawn(async move {
                         loop {
                             match state.next().await.unwrap() {
@@ -867,6 +876,10 @@ impl App {
                                 Err(err) => tracing::error!("error: {:?}", err),
                             }
                         }
+                    });
+
+                    span.in_scope(|| {
+                        tracing::info!("listening on {}", local_addr);
                     });
 
                     loop {
@@ -906,12 +919,18 @@ impl App {
                                     tracing::error!(%err);
                                 }
                             } else {
-                                let stream = TokioIo::new(
-                                    start_handshake
-                                        .into_stream(default_rustls_config)
-                                        .await
-                                        .unwrap(),
-                                );
+                                let as_stream = match start_handshake
+                                    .into_stream(default_rustls_config)
+                                    .await
+                                {
+                                    Ok(s) => s,
+                                    Err(err) => {
+                                        tracing::error!(%err);
+                                        return;
+                                    }
+                                };
+
+                                let stream = TokioIo::new(as_stream);
 
                                 let hyper_service = hyper::service::service_fn(
                                     move |request: Request<Incoming>| {

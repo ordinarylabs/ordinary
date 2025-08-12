@@ -121,7 +121,7 @@ pub struct AdminServer {
 #[derive(Deserialize, Serialize)]
 pub struct DeploymentEnvConfig {
     env_name: String,
-    port: String,
+    port: u16,
 }
 
 #[cfg(feature = "server")]
@@ -130,10 +130,10 @@ impl AdminServer {
         env_name: &str,
         port: &str,
         password: &str,
-    ) -> Result<(String, Vec<u8>), Box<dyn std::error::Error>> {
+    ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
         let config = DeploymentEnvConfig {
             env_name: env_name.to_string(),
-            port: port.to_string(),
+            port: port.parse()?,
         };
         let config_file = serde_json::to_string(&config)?;
 
@@ -175,7 +175,7 @@ impl AdminServer {
         Ok((totp.get_url(), totp.secret))
     }
 
-    pub fn new(env_name: &str) -> Result<AdminServer, Box<dyn std::error::Error>> {
+    pub fn new(env_name: &str) -> Result<AdminServer, Box<dyn Error>> {
         let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(format!(
             "./.ordinary/environments/{}/config.json",
             env_name
@@ -219,10 +219,12 @@ impl AdminServer {
         log_headers: bool,
         log_ips: bool,
         log_size: bool,
-    ) -> Result<(), Box<dyn std::error::Error>>
+    ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
     {
+        use std::net::Ipv6Addr;
+
         let state = Arc::new(ServerState {
             secure: if let SecurityMode::Insecure = mode {
                 false
@@ -390,7 +392,7 @@ impl AdminServer {
                     .layer(PropagateRequestIdLayer::new(request_id)),
             );
 
-        let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await?;
+        let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
         let local_addr = listener.local_addr()?;
 
         let span = tracing::info_span!("server", env = &env_name);
