@@ -16,6 +16,7 @@ use axum::http::{HeaderName, Request, StatusCode};
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
 use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tower::Layer;
 
 use bytes::Bytes;
@@ -72,9 +73,11 @@ fn rustls_server_config(
         .map(|cert| cert.unwrap())
         .collect();
 
-    let config = ServerConfig::builder()
+    let mut config = ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
+
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
     Ok(Arc::new(config))
 }
@@ -864,7 +867,17 @@ impl App {
                         .state();
 
                     let challenge_rustls_config = state.challenge_rustls_config();
-                    let default_rustls_config = state.default_rustls_config();
+                    let mut default_rustls_config = ServerConfig::builder_with_provider(Arc::new(
+                        aws_lc_rs::default_provider(),
+                    ))
+                    .with_safe_default_protocol_versions()?
+                    .with_no_client_auth()
+                    .with_cert_resolver(state.resolver());
+
+                    default_rustls_config.alpn_protocols =
+                        vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+
+                    let default_rustls_config = Arc::new(default_rustls_config);
 
                     span.in_scope(|| {
                         tracing::info!("polling ACME state");
@@ -885,6 +898,7 @@ impl App {
 
                     loop {
                         let tower_service = service.clone();
+
                         let (cnx, addr) = listener.accept().await?;
 
                         let span = span.clone();
