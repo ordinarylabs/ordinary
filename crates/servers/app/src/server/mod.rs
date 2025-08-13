@@ -544,7 +544,7 @@ impl App {
                         }
                     });
 
-                    (StatusCode::OK, "")
+                    (StatusCode::OK, [("content-type", "text/plain")], "")
                 }),
             )
             .route(
