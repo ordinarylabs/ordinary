@@ -17,8 +17,11 @@ use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
 use axum_extra::extract::Host;
+use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::server::TlsStream;
 use tower::Layer;
 
 use bytes::Bytes;
@@ -764,6 +767,46 @@ impl App {
         })
     }
 
+    pub async fn handle_stream(
+        tower_service: Router,
+        addr: SocketAddr,
+        stream: TokioIo<TlsStream<TcpStream>>,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
+            let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
+            tower_service.call(request)
+        });
+
+        hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
+            .serve_connection_with_upgrades(stream, hyper_service)
+            .await
+    }
+
+    pub async fn handle_handshake(
+        span: &Span,
+        start_handshake: StartHandshake<TcpStream>,
+        tower_service: Router,
+        addr: SocketAddr,
+        challenge_rustls_config: Arc<ServerConfig>,
+        default_rustls_config: Arc<ServerConfig>,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        if is_tls_alpn_challenge(&start_handshake.client_hello()) {
+            span.in_scope(|| tracing::info!("received TLS-ALPN-01 validation request"));
+
+            let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
+
+            tls.shutdown().await?;
+        } else {
+            let as_stream = start_handshake.into_stream(default_rustls_config).await?;
+
+            let stream = TokioIo::new(as_stream);
+
+            Self::handle_stream(tower_service, addr, stream).await?;
+        }
+
+        Ok(())
+    }
+
     pub async fn start<P>(
         &self,
         listener: TcpListener,
@@ -789,6 +832,7 @@ impl App {
                             "/",
                             get(
                                 async move |Host(host): Host| -> Result<Redirect, StatusCode> {
+                                    // todo: handle localhost redirecting
                                     if host == domain {
                                         tracing::info!("redirecting");
                                         Ok(Redirect::permanent(&format!("https://{domain}/")))
@@ -868,17 +912,7 @@ impl App {
 
                             let stream = TokioIo::new(stream);
 
-                            let hyper_service =
-                                hyper::service::service_fn(move |request: Request<Incoming>| {
-                                    let mut tower_service =
-                                        Extension(ConnectInfo(addr)).layer(tower_service.clone());
-                                    tower_service.call(request)
-                                });
-
-                            let ret =
-                                hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
-                                    .serve_connection_with_upgrades(stream, hyper_service)
-                                    .await;
+                            let ret = Self::handle_stream(tower_service, addr, stream).await;
 
                             if let Err(err) = ret {
                                 span.in_scope(|| {
@@ -949,7 +983,7 @@ impl App {
                                 match LazyConfigAcceptor::new(Default::default(), cnx).await {
                                     Ok(sh) => sh,
                                     Err(err) => {
-                                        tracing::error!(%err);
+                                        span.in_scope(|| tracing::error!(%err));
                                         return;
                                     }
                                 };
@@ -959,56 +993,17 @@ impl App {
                                 None => tracing::warn!(sni = "none", "handshake"),
                             });
 
-                            if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-                                tracing::info!("received TLS-ALPN-01 validation request");
-
-                                let mut tls = match start_handshake
-                                    .into_stream(challenge_rustls_config)
-                                    .await
-                                {
-                                    Ok(tls) => tls,
-                                    Err(err) => {
-                                        tracing::error!(%err);
-                                        return;
-                                    }
-                                };
-
-                                if let Err(err) = tls.shutdown().await {
-                                    tracing::error!(%err);
-                                }
-                            } else {
-                                let as_stream = match start_handshake
-                                    .into_stream(default_rustls_config)
-                                    .await
-                                {
-                                    Ok(s) => s,
-                                    Err(err) => {
-                                        tracing::error!(%err);
-                                        return;
-                                    }
-                                };
-
-                                let stream = TokioIo::new(as_stream);
-
-                                let hyper_service = hyper::service::service_fn(
-                                    move |request: Request<Incoming>| {
-                                        let mut tower_service = Extension(ConnectInfo(addr))
-                                            .layer(tower_service.clone());
-                                        tower_service.call(request)
-                                    },
-                                );
-
-                                let ret = hyper_util::server::conn::auto::Builder::new(
-                                    TokioExecutor::new(),
-                                )
-                                .serve_connection_with_upgrades(stream, hyper_service)
-                                .await;
-
-                                if let Err(err) = ret {
-                                    span.in_scope(|| {
-                                        tracing::error!(addr = ?addr, "{err}");
-                                    });
-                                }
+                            if let Err(err) = Self::handle_handshake(
+                                &span,
+                                start_handshake,
+                                tower_service,
+                                addr,
+                                challenge_rustls_config,
+                                default_rustls_config,
+                            )
+                            .await
+                            {
+                                span.in_scope(|| tracing::error!(addr = ?addr, "{err}"));
                             }
                         });
                     }
