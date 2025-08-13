@@ -791,7 +791,7 @@ impl App {
                                 async move |Host(host): Host| -> Result<Redirect, StatusCode> {
                                     if host == domain {
                                         tracing::info!("redirecting");
-                                        Ok(Redirect::permanent("https://{domain}/"))
+                                        Ok(Redirect::permanent(&format!("https://{domain}/")))
                                     } else {
                                         tracing::info!("host mismatch");
                                         Err(StatusCode::NOT_FOUND)
