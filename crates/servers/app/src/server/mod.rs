@@ -544,7 +544,7 @@ impl App {
                         }
                     });
 
-                    (StatusCode::OK, Bytes::new())
+                    (StatusCode::OK, "")
                 }),
             )
             .route(
@@ -879,15 +879,15 @@ impl App {
 
                     let default_rustls_config = Arc::new(default_rustls_config);
 
-                    span.in_scope(|| {
-                        tracing::info!("polling ACME state");
-                    });
+                    let span_clone = span.clone();
 
                     tokio::spawn(async move {
                         loop {
                             match state.next().await.unwrap() {
-                                Ok(ok) => tracing::info!("event: {:?}", ok),
-                                Err(err) => tracing::error!("error: {:?}", err),
+                                Ok(ok) => span_clone.in_scope(|| tracing::info!("event: {:?}", ok)),
+                                Err(err) => {
+                                    span_clone.in_scope(|| tracing::error!("error: {:?}", err))
+                                }
                             }
                         }
                     });
@@ -917,8 +917,8 @@ impl App {
                                 };
 
                             span.in_scope(|| match start_handshake.client_hello().server_name() {
-                                Some(sni) => tracing::info!(sni),
-                                None => tracing::warn!("no sni"),
+                                Some(sni) => tracing::info!(sni, "handshake"),
+                                None => tracing::warn!(sni = "none", "handshake"),
                             });
 
                             if is_tls_alpn_challenge(&start_handshake.client_hello()) {
