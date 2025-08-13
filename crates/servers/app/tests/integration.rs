@@ -14,6 +14,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         version: "0.1.0".into(),
         contacts: vec![],
         port: Some(8080),
+        redirect_port: None,
         logging: None,
         error: None,
         auth: None,
@@ -73,7 +74,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let app = App::new(config, auth, storage, false, false, false)?;
 
     tokio::spawn(async move {
-        app.start::<&str>(listener, skyhook::SecurityMode::Insecure)
+        app.start::<&str>(listener, None, skyhook::SecurityMode::Insecure)
             .await
             .unwrap();
     });

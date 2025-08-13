@@ -4,7 +4,8 @@
   "contacts": [
     "sean@ordinarylabs.io"
   ],
-  "port": 8080,
+  "port": 4433,
+  "redirect_port": 8080,
   "logging": {
     "client": {
       "min_delay": 5,

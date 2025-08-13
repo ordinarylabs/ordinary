@@ -202,9 +202,14 @@ pub struct Cli {
     #[arg(long, default_value_t = ProvisionMode::Localhost)]
     provision: ProvisionMode,
 
-    /// specify port for server
+    /// specify HTTP(s) port for server
     #[arg(long)]
     port: Option<u16>,
+
+    /// specify HTTP port for server when
+    /// running in secure mode.
+    #[arg(long)]
+    redirect_port: Option<u16>,
 
     /// logs events to stdio
     #[arg(long, default_value_t = true)]
@@ -564,8 +569,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
 
+        let redirect_listener = if !cli.insecure {
+            let redirect_port = cli
+                .redirect_port
+                .unwrap_or(config.redirect_port.unwrap_or(80));
+
+            Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
+        } else {
+            None
+        };
+
         app.start(
             listener,
+            redirect_listener,
             if cli.insecure {
                 skyhook::SecurityMode::Insecure
             } else {

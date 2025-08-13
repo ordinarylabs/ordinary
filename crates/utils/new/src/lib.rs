@@ -15,6 +15,7 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
         contacts: vec![],
 
         port: None,
+        redirect_port: None,
         logging: None,
         // todo: set this on last arm of path
         globals: None,

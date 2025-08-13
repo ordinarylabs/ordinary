@@ -727,12 +727,16 @@ pub struct AppConfig {
     pub contacts: Vec<String>,
     /// Version of the site build.
     pub version: String,
+
     /// Port to be used for standalone "run" instances.
-    /// Behaves as the "preferred port" when running off a
-    /// deployment server, but is not a guaranteed assignment.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub port: Option<u16>,
+    /// port used for redirecting from http when
+    /// standalone is running in secure mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub redirect_port: Option<u16>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

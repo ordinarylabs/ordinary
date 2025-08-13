@@ -13,8 +13,10 @@ use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderValue;
 use axum::http::{HeaderName, Request, StatusCode};
+use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum_extra::extract::Host;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tower::Layer;
@@ -765,14 +767,55 @@ impl App {
     pub async fn start<P>(
         &self,
         listener: TcpListener,
+        redirect_listener: Option<TcpListener>,
         mode: SecurityMode<P>,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
     {
-        let local_addr = listener.local_addr()?;
+        if let Some(listener) = redirect_listener {
+            let domain = self.config.domain.clone();
+            let cloned_domain = self.config.domain.clone();
+
+            tokio::spawn(async move {
+                let span = tracing::info_span!("redirect", domain = domain);
+                let local_addr = listener.local_addr().unwrap();
+
+                span.in_scope(|| tracing::info!("listening on {}", local_addr));
+
+                let service =
+                    Router::new()
+                        .route(
+                            "/",
+                            get(
+                                async move |Host(host): Host| -> Result<Redirect, StatusCode> {
+                                    if host == domain {
+                                        tracing::info!("redirecting");
+                                        Ok(Redirect::permanent("https://{domain}/"))
+                                    } else {
+                                        tracing::info!("host mismatch");
+                                        Err(StatusCode::NOT_FOUND)
+                                    }
+                                },
+                            ),
+                        )
+                        .layer(ServiceBuilder::new().layer(
+                            TraceLayer::new_for_http().make_span_with(move |_: &Request<_>| {
+                                tracing::info_span!("insecure", domain = cloned_domain)
+                            }),
+                        ));
+
+                axum::serve(
+                    listener,
+                    service.into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .await
+                .unwrap();
+            });
+        }
 
         let span = tracing::info_span!("server", domain = &self.config.domain);
+        let local_addr = listener.local_addr()?;
 
         match mode {
             SecurityMode::Insecure => {
