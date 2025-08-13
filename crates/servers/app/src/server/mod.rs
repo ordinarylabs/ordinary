@@ -916,7 +916,10 @@ impl App {
                                     }
                                 };
 
-                            tracing::warn!(ch = ?start_handshake.client_hello());
+                            span.in_scope(|| match start_handshake.client_hello().server_name() {
+                                Some(sni) => tracing::info!(sni),
+                                None => tracing::warn!("no sni"),
+                            });
 
                             if is_tls_alpn_challenge(&start_handshake.client_hello()) {
                                 tracing::info!("received TLS-ALPN-01 validation request");
