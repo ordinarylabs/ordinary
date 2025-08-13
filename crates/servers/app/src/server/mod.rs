@@ -113,7 +113,8 @@ struct Asset(String, Vec<u8>);
 
 pub struct App {
     pub config: Arc<AppConfig>,
-    state: AppState,
+    state: Arc<AppState>,
+    pub service: Router,
 }
 
 #[derive(Clone)]
@@ -132,7 +133,6 @@ struct AppState {
     error_template_idx: Option<u8>,
     mfa_totp_template_idx: Option<u8>,
 
-    secure: bool,
     secure_cookies: bool,
 }
 
@@ -141,6 +141,9 @@ impl App {
         config: AppConfig,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
+        secure_cookies: bool,
+        log_headers: bool,
+        log_ips: bool,
     ) -> Result<App, Box<dyn Error>> {
         let mut registration_actions = vec![];
 
@@ -292,133 +295,21 @@ impl App {
 
         let config = Arc::new(config);
 
-        Ok(App {
+        let state = Arc::new(AppState {
             config: config.clone(),
-            state: AppState {
-                config,
-                reflection,
-                auth,
-                storage,
-                templates,
-                template_route_map,
-                action_route_map,
-                registration_actions,
-                actions: Arc::new(actions),
-                error_template_idx,
-                mfa_totp_template_idx,
-                secure: true,
-                secure_cookies: true,
-            },
-        })
-    }
+            reflection,
+            auth,
+            storage,
+            templates,
+            template_route_map,
+            action_route_map,
+            registration_actions,
+            actions: Arc::new(actions),
+            error_template_idx,
+            mfa_totp_template_idx,
+            secure_cookies,
+        });
 
-    pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
-        self.state.auth.list_accounts()
-    }
-
-    pub fn list_items(
-        &self,
-        model_idx: u8,
-        cursor: Option<&[u8]>,
-    ) -> Result<Bytes, Box<dyn Error>> {
-        self.state.storage.list_model(model_idx, cursor)
-    }
-
-    pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
-        self.state.storage.update_content(objects)?;
-        Ok(())
-    }
-
-    pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
-        let asset = if let Some(ext) = Path::new(path).extension() {
-            let mime = match ext.to_str() {
-                Some("txt") => mime::TEXT_PLAIN_UTF_8,
-                Some("xml") => mime::TEXT_XML,
-                Some("html") => mime::TEXT_HTML_UTF_8,
-                Some("css") => mime::TEXT_CSS_UTF_8,
-                Some("csv") => mime::TEXT_CSV_UTF_8,
-                Some("js") => mime::TEXT_JAVASCRIPT,
-                Some("png") => mime::IMAGE_PNG,
-                Some("gif") => mime::IMAGE_GIF,
-                Some("svg") => mime::IMAGE_SVG,
-                Some("jpg") | Some("jpeg") => mime::IMAGE_JPEG,
-                Some("pdf") => mime::APPLICATION_PDF,
-                Some("json") => mime::APPLICATION_JSON,
-                Some("wasm") => mime::Mime::from_str("application/wasm")?,
-                _ => return Err("unsupported file type".into()),
-            };
-
-            Asset(mime.as_ref().to_string(), content.into())
-        } else {
-            Asset(
-                mime::APPLICATION_OCTET_STREAM.as_ref().to_string(),
-                content.into(),
-            )
-        };
-
-        let mut serializer = flexbuffers::FlexbufferSerializer::new();
-        asset.serialize(&mut serializer)?;
-
-        self.state
-            .storage
-            .put_asset(path, Bytes::copy_from_slice(serializer.view()))?;
-
-        Ok(())
-    }
-
-    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
-        let span = tracing::info_span!(
-            "template",
-            name = tracing::field::Empty,
-            idx = tracing::field::Empty
-        );
-
-        span.in_scope(|| {
-            if let Some(template) = self.state.templates.get(pos as usize) {
-                span.record("name", &template.config.name);
-                span.record("idx", template.config.idx);
-
-                template.set_wasm(bin)?;
-
-                return Ok(template.config.name.clone());
-            } else {
-                return Err(format!("no template with idx: {}", pos).into());
-            }
-        })
-    }
-
-    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
-        let span = tracing::info_span!(
-            "action",
-            name = tracing::field::Empty,
-            idx = tracing::field::Empty
-        );
-
-        span.in_scope(|| {
-            if let Some(action) = self.state.actions.get(pos as usize) {
-                span.record("name", &action.config.name);
-                span.record("idx", action.config.idx);
-
-                action.set_wasm(bin)?;
-
-                return Ok(action.config.name.clone());
-            } else {
-                return Err(format!("no action with idx: {}", pos).into());
-            }
-        })
-    }
-
-    pub async fn start<P>(
-        &self,
-        listener: TcpListener,
-        mode: SecurityMode<P>,
-        secure_cookies: bool,
-        log_headers: bool,
-        log_ips: bool,
-    ) -> Result<(), Box<dyn Error>>
-    where
-        P: AsRef<Path>,
-    {
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
         let mut router = Router::new();
@@ -571,14 +462,14 @@ impl App {
                 }),
             );
 
-        if self.state.auth.config.cookies_enabled {
+        if state.auth.config.cookies_enabled {
             router = router
                 .route("/register", post(ops::registration::form))
                 .route("/login", post(ops::login::form))
                 .route("/access", get(ops::token::access));
         }
 
-        if let Some(action_configs) = &self.state.config.actions {
+        if let Some(action_configs) = &state.config.actions {
             for config in action_configs {
                 for trigger in &config.triggered_by {
                     match trigger {
@@ -620,7 +511,7 @@ impl App {
             }
         }
 
-        if let Some(template_configs) = &self.state.config.templates {
+        if let Some(template_configs) = &state.config.templates {
             for config in template_configs {
                 // templates
                 router = router.route(&config.route, get(ops::templates::get));
@@ -657,19 +548,10 @@ impl App {
                 )
             });
 
-        let mut state = self.state.clone();
-
-        state.secure = match mode {
-            SecurityMode::Insecure => false,
-            SecurityMode::Secure(_, _) => true,
-        };
-
-        state.secure_cookies = secure_cookies;
-
-        let domain = Arc::new(self.config.domain.clone());
+        let domain = Arc::new(config.domain.clone());
 
         let service = router
-            .with_state(Arc::new(state))
+            .with_state(state.clone())
             .layer(
                 ServiceBuilder::new()
                     .layer(RequestDecompressionLayer::new())
@@ -777,6 +659,117 @@ impl App {
                     .layer(PropagateRequestIdLayer::new(request_id)),
             );
 
+        Ok(App {
+            state,
+            config,
+            service,
+        })
+    }
+
+    pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
+        self.state.auth.list_accounts()
+    }
+
+    pub fn list_items(
+        &self,
+        model_idx: u8,
+        cursor: Option<&[u8]>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        self.state.storage.list_model(model_idx, cursor)
+    }
+
+    pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+        self.state.storage.update_content(objects)?;
+        Ok(())
+    }
+
+    pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
+        let asset = if let Some(ext) = Path::new(path).extension() {
+            let mime = match ext.to_str() {
+                Some("txt") => mime::TEXT_PLAIN_UTF_8,
+                Some("xml") => mime::TEXT_XML,
+                Some("html") => mime::TEXT_HTML_UTF_8,
+                Some("css") => mime::TEXT_CSS_UTF_8,
+                Some("csv") => mime::TEXT_CSV_UTF_8,
+                Some("js") => mime::TEXT_JAVASCRIPT,
+                Some("png") => mime::IMAGE_PNG,
+                Some("gif") => mime::IMAGE_GIF,
+                Some("svg") => mime::IMAGE_SVG,
+                Some("jpg") | Some("jpeg") => mime::IMAGE_JPEG,
+                Some("pdf") => mime::APPLICATION_PDF,
+                Some("json") => mime::APPLICATION_JSON,
+                Some("wasm") => mime::Mime::from_str("application/wasm")?,
+                _ => return Err("unsupported file type".into()),
+            };
+
+            Asset(mime.as_ref().to_string(), content.into())
+        } else {
+            Asset(
+                mime::APPLICATION_OCTET_STREAM.as_ref().to_string(),
+                content.into(),
+            )
+        };
+
+        let mut serializer = flexbuffers::FlexbufferSerializer::new();
+        asset.serialize(&mut serializer)?;
+
+        self.state
+            .storage
+            .put_asset(path, Bytes::copy_from_slice(serializer.view()))?;
+
+        Ok(())
+    }
+
+    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
+        let span = tracing::info_span!(
+            "template",
+            name = tracing::field::Empty,
+            idx = tracing::field::Empty
+        );
+
+        span.in_scope(|| {
+            if let Some(template) = self.state.templates.get(pos as usize) {
+                span.record("name", &template.config.name);
+                span.record("idx", template.config.idx);
+
+                template.set_wasm(bin)?;
+
+                return Ok(template.config.name.clone());
+            } else {
+                return Err(format!("no template with idx: {}", pos).into());
+            }
+        })
+    }
+
+    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
+        let span = tracing::info_span!(
+            "action",
+            name = tracing::field::Empty,
+            idx = tracing::field::Empty
+        );
+
+        span.in_scope(|| {
+            if let Some(action) = self.state.actions.get(pos as usize) {
+                span.record("name", &action.config.name);
+                span.record("idx", action.config.idx);
+
+                action.set_wasm(bin)?;
+
+                return Ok(action.config.name.clone());
+            } else {
+                return Err(format!("no action with idx: {}", pos).into());
+            }
+        })
+    }
+
+    pub async fn start<P>(
+        &self,
+        listener: TcpListener,
+        mode: SecurityMode<P>,
+    ) -> Result<(), Box<dyn Error>>
+    where
+        P: AsRef<Path>,
+    {
         let local_addr = listener.local_addr()?;
 
         let span = tracing::info_span!("server", domain = &self.config.domain);
@@ -786,6 +779,8 @@ impl App {
                 span.in_scope(|| {
                     tracing::info!("listening on {}", local_addr);
                 });
+
+                let service = self.service.clone();
 
                 axum::serve(
                     listener,
@@ -812,7 +807,7 @@ impl App {
                     });
 
                     loop {
-                        let tower_service = service.clone();
+                        let tower_service = self.service.clone();
                         let tls_acceptor = tls_acceptor.clone();
 
                         let (cnx, addr) = listener.accept().await?;
@@ -897,7 +892,7 @@ impl App {
                     });
 
                     loop {
-                        let tower_service = service.clone();
+                        let tower_service = self.service.clone();
 
                         let (cnx, addr) = listener.accept().await?;
 

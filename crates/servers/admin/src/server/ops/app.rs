@@ -403,7 +403,7 @@ fn start_app(
         .join(&config.domain.clone())
         .join("certs");
 
-    match App::new(config, auth, storage) {
+    match App::new(config, auth, storage, secure_cookies, log_headers, log_ips) {
         Ok(app) => {
             let app = Arc::new(app);
 
@@ -443,9 +443,7 @@ fn start_app(
                                 v = app_clone.start(
                                     listener,
                                     mode,
-                                    secure_cookies,
-                                    log_headers,
-                                    log_ips,
+                                    
                                 ) => v,
                                 _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                             }

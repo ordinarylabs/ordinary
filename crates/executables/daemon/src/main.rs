@@ -462,7 +462,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )?);
 
         tracing::debug!("instantiating app...");
-        let app = Arc::new(App::new(config.clone(), auth, storage)?);
+        let app = Arc::new(App::new(
+            config.clone(),
+            auth,
+            storage,
+            !cli.insecure_cookies,
+            cli.log_headers,
+            cli.log_ips,
+        )?);
 
         let app_clone = app.clone();
 
@@ -571,9 +578,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     },
                 )
             },
-            !cli.insecure_cookies,
-            cli.log_headers,
-            cli.log_ips,
         )
         .await?;
     } else {
