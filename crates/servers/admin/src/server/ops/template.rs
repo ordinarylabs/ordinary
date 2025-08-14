@@ -5,6 +5,8 @@ use axum::response::IntoResponse;
 
 use std::sync::Arc;
 
+use crate::server::WrappedApp;
+
 #[axum::debug_handler]
 pub async fn upload(
     State(state): State<Arc<crate::server::ServerState>>,
@@ -23,9 +25,9 @@ pub async fn upload(
             Err(code) => return (code, Bytes::new()),
         };
 
-        let apps = state.apps.lock();
+        let apps = state.apps.read();
 
-        if let Some((_, app, _)) = apps.get(&domain) {
+        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
             match app.set_template(idx, &body[..]) {
                 Ok(name) => {
                     tracing::info!(name, "template uploaded");

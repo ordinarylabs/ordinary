@@ -5,6 +5,8 @@ use axum::response::IntoResponse;
 
 use std::sync::Arc;
 
+use crate::server::WrappedApp;
+
 #[axum::debug_handler]
 pub async fn write(
     State(state): State<Arc<crate::server::ServerState>>,
@@ -23,9 +25,9 @@ pub async fn write(
             Err(code) => return (code, Bytes::new()),
         };
 
-        let apps = state.apps.lock();
+        let apps = state.apps.read();
 
-        if let Some((_, app, _)) = apps.get(&domain) {
+        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
             if let Err(err) = app.put_asset(&path, &body) {
                 tracing::error!(%err, "failed to write asset");
             } else {

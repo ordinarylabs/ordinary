@@ -41,6 +41,8 @@ flexbuffers.workspace = true
 
 tokio-rustls.workspace = true
 tower-service.workspace = true
+rustls-acme.workspace = true
+tokio-stream.workspace = true
 
 hyper.workspace = true
 hyper-util.workspace = true

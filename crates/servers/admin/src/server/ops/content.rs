@@ -7,6 +7,8 @@ use notatype::ContentObject;
 
 use std::sync::Arc;
 
+use crate::server::WrappedApp;
+
 #[axum::debug_handler]
 pub async fn update(
     State(state): State<Arc<crate::server::ServerState>>,
@@ -27,9 +29,9 @@ pub async fn update(
 
         match serde_json::from_str::<Vec<ContentObject>>(&body) {
             Ok(objects) => {
-                let apps = state.apps.lock();
+                let apps = state.apps.read();
 
-                if let Some((_, app, _)) = apps.get(&domain) {
+                if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
                     if let Err(err) = app.update_content(objects) {
                         tracing::error!(%err, "failed to update content");
                     } else {

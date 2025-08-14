@@ -162,6 +162,10 @@ pub struct Cli {
     #[arg(long)]
     admin_domain: Option<String>,
 
+    /// contacts for the admin domain cert provisioning
+    #[arg(long)]
+    admin_contacts: Option<Vec<String>>,
+
     /// use a different domain than the config
     #[arg(long)]
     domain_override: Option<String>,
@@ -652,8 +656,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .start(
                 if cli.insecure {
                     godfather::SecurityMode::Secure(
-                        cert_dir_path.join("key.pem"),
-                        cert_dir_path.join("crt.pem"),
+                        cert_dir_path,
+                        match cli.provision {
+                            ProvisionMode::Localhost => godfather::ProvisionMode::Localhost,
+                            ProvisionMode::Staging => godfather::ProvisionMode::Staging,
+                            ProvisionMode::Production => godfather::ProvisionMode::Production,
+                        },
                     )
                 } else {
                     godfather::SecurityMode::Insecure
@@ -662,6 +670,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 cli.log_headers,
                 cli.log_ips,
                 cli.log_size,
+                cli.admin_domain.unwrap_or("localhost".into()),
+                cli.admin_contacts.unwrap_or(vec![]),
             )
             .await?;
     }
