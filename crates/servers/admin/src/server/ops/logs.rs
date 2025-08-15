@@ -39,13 +39,9 @@ pub async fn get(
             Err(code) => return (code, String::new()),
         };
 
-        let log_dir = std::path::Path::new("./.ordinary/environments")
-            .join(&state.env_name)
-            .join("logs");
-
         let mut out_lines = vec![];
 
-        if let Ok(log_files) = std::fs::read_dir(log_dir) {
+        if let Ok(log_files) = std::fs::read_dir(&state.logs_dir) {
             for file_path in log_files {
                 if let Ok(file_path) = file_path {
                     if let Ok(log_file) = File::open(file_path.path()) {

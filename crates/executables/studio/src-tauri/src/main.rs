@@ -63,7 +63,7 @@ fn main() {
     }
 
     std::thread::spawn(|| {
-        match AdminServer::init("studio", "8080", "password") {
+        match AdminServer::init("studio", "8080", "password", "./.ordinary") {
             Ok((_, secret)) => {
                 if create_dir_all("./.ordinary/studio").is_ok() {
                     if let Ok(mut file) = File::create("./.ordinary/studio/mfa_secret") {
@@ -76,7 +76,7 @@ fn main() {
             Err(err) => tracing::error!("{err}"),
         };
 
-        if let Ok(admin) = AdminServer::new("studio") {
+        if let Ok(admin) = AdminServer::new("studio", "./ordinary") {
             if let Ok(rt) = TokioRuntime::new() {
                 rt.block_on(async move {
                     if let Err(err) = admin

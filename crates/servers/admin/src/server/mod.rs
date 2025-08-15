@@ -30,6 +30,7 @@ use uuid::Uuid;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -114,6 +115,8 @@ pub struct ServerState {
     pub log_size: bool,
     pub auth: Arc<Auth>,
     pub apps: Arc<RwLock<BTreeMap<String, WrappedApp>>>,
+    pub apps_dir: PathBuf,
+    pub logs_dir: PathBuf,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
     pub env_name: String,
 }
@@ -135,6 +138,8 @@ pub struct AdminServer {
     _env: Arc<Environment>,
     config: DeploymentEnvConfig,
     apps: Arc<RwLock<BTreeMap<String, WrappedApp>>>,
+    apps_dir: PathBuf,
+    logs_dir: PathBuf,
 }
 
 #[cfg(feature = "server")]
@@ -150,6 +155,7 @@ impl AdminServer {
         env_name: &str,
         port: &str,
         password: &str,
+        base_dir_path: impl AsRef<Path>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
         let config = DeploymentEnvConfig {
             env_name: env_name.to_string(),
@@ -157,21 +163,16 @@ impl AdminServer {
         };
         let config_file = serde_json::to_string(&config)?;
 
-        // todo: pass in the root for all these directories
-        let str_path = format!("./.ordinary/environments/{}/data", env_name);
-        let path = Path::new(&str_path);
+        let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
+        let data_path = environment_dir_path.join("data");
 
-        if path.exists() {
+        if data_path.exists() {
             return Err("environment already initialized".into());
         }
 
-        fs::create_dir_all(path)?;
-        fs::write(
-            format!("./.ordinary/environments/{}/config.json", env_name),
-            config_file,
-        )?;
+        fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-        let admin = AdminServer::new(&env_name)?;
+        let admin = AdminServer::new(&env_name, base_dir_path)?;
 
         let (state, reg_start_req) =
             AuthClient::registration_start_req(b"root", password.as_bytes())?;
@@ -195,11 +196,20 @@ impl AdminServer {
         Ok((totp.get_url(), totp.secret))
     }
 
-    pub fn new(env_name: &str) -> Result<AdminServer, Box<dyn Error>> {
-        let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(format!(
-            "./.ordinary/environments/{}/config.json",
-            env_name
-        ))?)?;
+    pub fn new(
+        env_name: &str,
+        base_dir_path: impl AsRef<Path>,
+    ) -> Result<AdminServer, Box<dyn Error>> {
+        let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
+
+        let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(
+            environment_dir_path.join("config.json"),
+        )?)?;
+
+        let data_path = environment_dir_path.join("data");
+        let data_path_str = data_path.to_str().unwrap().to_string();
+
+        fs::create_dir_all(data_path)?;
 
         let mapsize: usize = 16384 * 64 * 100;
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
@@ -210,11 +220,7 @@ impl AdminServer {
             env_builder.set_mapsize(mapsize).unwrap();
             env_builder.set_maxdbs(10).unwrap();
             env_builder
-                .open(
-                    &format!("./.ordinary/environments/{}/data", config.env_name),
-                    saferlmdb::open::Flags::empty(),
-                    0o600,
-                )
+                .open(&data_path_str, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
         });
 
@@ -230,6 +236,8 @@ impl AdminServer {
             auth,
             _env: env,
             apps: Arc::new(RwLock::new(BTreeMap::new())),
+            apps_dir: environment_dir_path.join("apps"),
+            logs_dir: environment_dir_path.join("logs"),
         })
     }
 
@@ -261,6 +269,8 @@ impl AdminServer {
             log_size,
             auth: self.auth.clone(),
             apps: self.apps.clone(),
+            apps_dir: self.apps_dir.clone(),
+            logs_dir: self.logs_dir.clone(),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),
             env_name: self.config.env_name.clone(),
         });

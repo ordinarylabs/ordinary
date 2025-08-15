@@ -22,6 +22,7 @@ use tokio::net::TcpStream;
 
 use std::error::Error;
 use std::net::{Ipv6Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::server::WrappedApp;
@@ -62,9 +63,12 @@ pub async fn deploy(
             );
         }
 
-        // todo: need to use a configured path here
-        let store_path = format!("./.ordinary/{}", config.domain);
-        std::fs::create_dir_all(&store_path).expect("couldn't create dir for LMDB");
+        let app_path = state.apps_dir.join(&config.domain);
+        let data_dir = app_path.join("data");
+
+        std::fs::create_dir_all(&data_dir).expect("couldn't create dir for LMDB");
+
+        let data_dir_str = data_dir.to_str().unwrap().to_string();
 
         let mapsize: usize = 16384 * 64 * 100;
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
@@ -75,7 +79,7 @@ pub async fn deploy(
             env_builder.set_mapsize(mapsize).unwrap();
             env_builder.set_maxdbs(10).unwrap();
             env_builder
-                .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
+                .open(&data_dir_str, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
         });
 
@@ -108,7 +112,7 @@ pub async fn deploy(
                 },
                 [0u8; 32], // todo: replace with a kdf from the encryption key above
                 env.clone(),
-                std::path::Path::new(&store_path).join("search"),
+                data_dir.join("search"),
                 state.log_size,
             )
             .expect("failed to create storage"),
@@ -129,6 +133,7 @@ pub async fn deploy(
             storage_clone,
             // todo: update
             ProvisionMode::Staging,
+            state.apps_dir.join(&domain).join("certs")
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 tracing::info!(port, "deployed");
@@ -183,6 +188,7 @@ pub async fn patch(
                 storage.clone(),
                 // todo: update
                 ProvisionMode::Staging,
+                state.apps_dir.join(&domain).join("certs")
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(WrappedApp {port, app, kill_tx, ..}) = apps.get(&domain) {
@@ -413,11 +419,8 @@ fn start_app(
     auth: Arc<Auth>,
     storage: Arc<Storage>,
     provision: ProvisionMode,
+    cert_dir_path: PathBuf,
 ) -> Result<(u16, Arc<App>, tokio::sync::broadcast::Sender<()>, tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr)>), &'static str> {
-    // todo: base off of data dir
-    let cert_dir_path = std::path::Path::new("./.ordinary")
-        .join(&config.domain.clone())
-        .join("certs");
 
     let contacts = config
         .contacts

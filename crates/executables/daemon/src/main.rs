@@ -617,7 +617,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
             tracing::debug!("initializing admin...");
 
-            match AdminServer::init(&cli.environment, &port.to_string(), &cli.password) {
+            match AdminServer::init(
+                &cli.environment,
+                &port.to_string(),
+                &cli.password,
+                &cli.data_dir,
+            ) {
                 Ok((mfa_url, secret)) => {
                     if cli.mfa_stored {
                         let mut mfa_secret_file =
@@ -641,7 +646,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             };
         }
 
-        let admin = AdminServer::new(&cli.environment)?;
+        let admin = AdminServer::new(&cli.environment, &cli.data_dir)?;
         let cert_dir_path = environment_path.join("certs");
 
         let redirect_listener = if !cli.insecure {
