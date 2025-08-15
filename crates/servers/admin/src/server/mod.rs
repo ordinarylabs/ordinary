@@ -14,6 +14,7 @@ use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
+use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
@@ -37,12 +38,15 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
+use rustls_acme::{AcmeConfig, caches::DirCache};
 use tokio::io::AsyncWriteExt;
+use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
     TlsAcceptor,
     rustls::ServerConfig,
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
+use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
@@ -441,7 +445,8 @@ impl AdminServer {
                 use axum::extract::State;
                 use axum_extra::extract::Host;
 
-                let span = tracing::info_span!("redirect", env = &env_name_clone);
+                let span =
+                    tracing::info_span!("redirect", env = &env_name_clone, domain = &admin_domain);
                 let local_addr = listener.local_addr().unwrap();
 
                 span.in_scope(|| tracing::info!("listening on {}", local_addr));
@@ -495,12 +500,12 @@ impl AdminServer {
         let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
         let local_addr = listener.local_addr()?;
 
-        let span = tracing::info_span!("server", env = &env_name);
+        let span = tracing::info_span!("server", env = &env_name, domain = &admin_domain);
 
         match mode {
             SecurityMode::Insecure => {
                 span.in_scope(|| {
-                    tracing::info!("listening on {}", local_addr);
+                    tracing::info!(provision = "none", "listening on {}", local_addr);
                 });
 
                 axum::serve(
@@ -522,7 +527,7 @@ impl AdminServer {
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
 
                     span.in_scope(|| {
-                        tracing::info!("listening on {}", local_addr);
+                        tracing::info!(provision = "localhost", "listening on {}", local_addr);
                     });
 
                     loop {
@@ -565,10 +570,6 @@ impl AdminServer {
                     }
                 }
                 ProvisionMode::Staging | ProvisionMode::Production => {
-                    use rustls_acme::{AcmeConfig, caches::DirCache};
-                    use tokio_rustls::rustls::crypto::aws_lc_rs;
-                    use tokio_stream::StreamExt;
-
                     let contacts = admin_contacts
                         .iter()
                         .map(|c| format!("mailto:{c}"))
@@ -609,7 +610,15 @@ impl AdminServer {
                     });
 
                     span.in_scope(|| {
-                        tracing::info!("listening on {}", local_addr);
+                        tracing::info!(
+                            provision = match provision {
+                                ProvisionMode::Production => "production",
+                                ProvisionMode::Staging => "staging",
+                                _ => unreachable!(),
+                            },
+                            "listening on {}",
+                            local_addr
+                        );
                     });
 
                     let admin_domain = Arc::new(admin_domain);
@@ -628,8 +637,6 @@ impl AdminServer {
                         let apps = self.apps.clone();
 
                         tokio::spawn(async move {
-                            use tokio_rustls::LazyConfigAcceptor;
-
                             let start_handshake =
                                 match LazyConfigAcceptor::new(Default::default(), cnx).await {
                                     Ok(sh) => sh,

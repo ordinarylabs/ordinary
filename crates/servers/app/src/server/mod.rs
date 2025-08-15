@@ -864,7 +864,7 @@ impl App {
         match mode {
             SecurityMode::Insecure => {
                 span.in_scope(|| {
-                    tracing::info!("listening on {}", local_addr);
+                    tracing::info!(provision = "none", "listening on {}", local_addr);
                 });
 
                 let service = self.service.clone();
@@ -890,7 +890,7 @@ impl App {
 
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
                     span.in_scope(|| {
-                        tracing::info!("listening on {}", local_addr);
+                        tracing::info!(provision = "localhost", "listening on {}", local_addr);
                     });
 
                     loop {
@@ -965,7 +965,15 @@ impl App {
                     });
 
                     span.in_scope(|| {
-                        tracing::info!("listening on {}", local_addr);
+                        tracing::info!(
+                            provision = match provision {
+                                ProvisionMode::Production => "production",
+                                ProvisionMode::Staging => "staging",
+                                _ => unreachable!(),
+                            },
+                            "listening on {}",
+                            local_addr
+                        );
                     });
 
                     loop {
