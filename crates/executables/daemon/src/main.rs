@@ -571,8 +571,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
             cli.port.unwrap_or(config.port.unwrap_or(443))
         };
 
-        let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
-
         let redirect_listener = if !cli.insecure {
             let redirect_port = cli
                 .redirect_port
@@ -582,6 +580,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         } else {
             None
         };
+
+        let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
 
         app.start(
             listener,
@@ -642,15 +642,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
 
         let admin = AdminServer::new(&cli.environment)?;
-
         let cert_dir_path = environment_path.join("certs");
 
-        if cli.insecure {
-            tracing::debug!("generating certs...");
+        let redirect_listener = if !cli.insecure {
+            let redirect_port = cli.redirect_port.unwrap_or(80);
 
-            // todo: generate real certs
-            certifiably::generate_self_signed_localhost_certs(&cert_dir_path)?;
-        }
+            Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
+        } else {
+            None
+        };
 
         admin
             .start(
@@ -672,6 +672,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 cli.log_size,
                 cli.admin_domain.unwrap_or("localhost".into()),
                 cli.admin_contacts.unwrap_or(vec![]),
+                redirect_listener,
             )
             .await?;
     }

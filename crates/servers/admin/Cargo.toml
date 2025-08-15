@@ -53,6 +53,7 @@ uuid.workspace = true
 
 zstd.workspace = true
 bytesize.workspace = true
+axum-extra = "0.10.1"
 
 mime = "0.3.17"
 totp-rs = "5.7.0"

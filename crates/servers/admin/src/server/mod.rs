@@ -3,6 +3,7 @@ mod ops;
 use axum::body::Bytes;
 use axum::http::HeaderValue;
 use axum::http::Request;
+use axum::response::Redirect;
 use axum::{Extension, extract::ConnectInfo};
 use hyper::HeaderMap;
 use hyper::body::Incoming;
@@ -241,6 +242,7 @@ impl AdminServer {
         log_size: bool,
         admin_domain: String,
         admin_contacts: Vec<String>,
+        redirect_listener: Option<TcpListener>,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -306,7 +308,7 @@ impl AdminServer {
             .route("/content_update/{domain}", put(ops::content::update))
             .route("/logs/{domain}/{from}/{to}", get(ops::logs::get))
             .fallback(|| async { (StatusCode::NOT_FOUND, "404 not found") })
-            .with_state(state)
+            .with_state(state.clone())
             .layer(
                 ServiceBuilder::new()
                     .layer(RequestDecompressionLayer::new())
@@ -413,6 +415,66 @@ impl AdminServer {
                     )
                     .layer(PropagateRequestIdLayer::new(request_id)),
             );
+
+        if let Some(listener) = redirect_listener {
+            let admin_domain = admin_domain.clone();
+            let cloned_domain = admin_domain.clone();
+
+            let env_name_clone = env_name.clone();
+            tokio::spawn(async move {
+                use axum::extract::State;
+                use axum_extra::extract::Host;
+
+                let span = tracing::info_span!("redirect", env = &env_name_clone);
+                let local_addr = listener.local_addr().unwrap();
+
+                span.in_scope(|| tracing::info!("listening on {}", local_addr));
+
+                let service =
+                    Router::new()
+                        .route(
+                            "/",
+                            get(
+                                async move |Host(host): Host, State(state): State<Arc<ServerState>>| -> Result<Redirect, StatusCode> {
+                                    // todo: handle localhost redirecting
+                                    if host == admin_domain {
+                                        tracing::info!("redirecting");
+                                        Ok(Redirect::permanent(&format!("https://{admin_domain}/")))
+                                    } else {
+                                        let apps = state.apps.read();
+
+                                        match apps.get(&host) {
+                                            Some(app) => {
+                                                tracing::info!("redirecting");
+                                                Ok(Redirect::permanent(&format!(
+                                                    "https://{}/",
+                                                    app.app.config.domain
+                                                )))
+                                            }
+                                            None => {
+                                                tracing::info!("host mismatch");
+                                                Err(StatusCode::NOT_FOUND)
+                                            }
+                                        }
+                                    }
+                                },
+                            ),
+                        )
+                        .with_state(state)
+                        .layer(ServiceBuilder::new().layer(
+                            TraceLayer::new_for_http().make_span_with(move |_: &Request<_>| {
+                                tracing::info_span!("insecure", domain = cloned_domain)
+                            }),
+                        ));
+
+                axum::serve(
+                    listener,
+                    service.into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .await
+                .unwrap();
+            });
+        }
 
         let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
         let local_addr = listener.local_addr()?;

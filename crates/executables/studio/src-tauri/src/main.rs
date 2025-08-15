@@ -86,8 +86,9 @@ fn main() {
                             false,
                             false,
                             true,
-                            "localhost",
+                            "localhost".to_string(),
                             vec![],
+                            None,
                         )
                         .await
                     {
