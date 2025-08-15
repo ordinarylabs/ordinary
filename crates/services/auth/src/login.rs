@@ -12,6 +12,8 @@ use opaque_ke::{
     CredentialResponse, ServerLogin, ServerLoginStartParameters, ServerRegistration, ServerSetup,
 };
 use rand::rngs::OsRng;
+use std::error::Error;
+use tracing::instrument;
 
 use crate::DefaultCipherSuite;
 
@@ -21,7 +23,7 @@ pub fn server_start(
     account: &[u8],
     password_file: &[u8],
     client_start: &[u8],
-) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
+) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
     let password_file =
         ServerRegistration::<DefaultCipherSuite>::deserialize(password_file).unwrap();
     let mut rng = OsRng;
@@ -46,7 +48,7 @@ pub fn server_finish(
     token: &[u8],
     client_finish: &[u8],
     server_start: &[u8],
-) -> Result<Bytes, Box<dyn std::error::Error>> {
+) -> Result<Bytes, Box<dyn Error>> {
     let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start).unwrap();
 
     let finish_result = start_state
@@ -70,7 +72,8 @@ pub fn server_finish(
 }
 
 /// (state, message)
-pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn std::error::Error>> {
+#[instrument(skip(password), err)]
+pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let mut rng = OsRng;
 
     match ClientLogin::<DefaultCipherSuite>::start(&mut rng, password) {
@@ -83,11 +86,12 @@ pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn std::
 }
 
 /// (message, session_key)
+#[instrument(skip(password, client_start, server_start), err)]
 pub fn client_finish(
     password: &[u8],
     client_start: &[u8],
     server_start: &[u8],
-) -> Result<(Vec<u8>, Vec<u8>), Box<dyn std::error::Error>> {
+) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let client_login = match ClientLogin::<DefaultCipherSuite>::deserialize(&client_start) {
         Ok(l) => l,
         Err(err) => return Err(err.to_string().into()),
@@ -112,10 +116,7 @@ pub fn client_finish(
 }
 
 /// token
-pub fn decrypt_token(
-    encrypted_token: &[u8],
-    session_key: &[u8],
-) -> Result<Bytes, Box<dyn std::error::Error>> {
+pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
     let mut key = [0u8; 32];
 
     let mut hasher = Blake2bVar::new(32).unwrap();

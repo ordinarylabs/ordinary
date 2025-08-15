@@ -286,7 +286,7 @@ fn invoke_res_from_kind_str(kind_str: &str, payload: Vec<u8>) -> Result<String, 
     let kind: Kind = serde_json::from_str(kind_str)?;
     let root = flexbuffers::Reader::get_root(&payload[..])?;
 
-    let json_res = flexbuffer_reader_to_json(&kind, root);
+    let json_res = flexbuffer_reader_to_json(&kind, root)?;
 
     Ok(json_res.to_string())
 }

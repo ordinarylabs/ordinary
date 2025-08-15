@@ -502,49 +502,7 @@ fn start_app(
         Ok(app) => {
             let app = Arc::new(app);
 
-            let app_clone = app.clone();
-
-            let (stream_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-
-            std::thread::spawn(move || {
-                let domain = app_clone.config.domain.clone();
-
-                if let Ok(rt) = tokio::runtime::Runtime::new() {
-                    match rt.block_on(async move {
-                        tokio::spawn(async move {
-                            let span = tracing::info_span!("acme state");
-
-                            loop {
-                                match state.next().await.unwrap() {
-                                    Ok(ok) => span.in_scope(|| tracing::info!("event: {:?}", ok)),
-                                    Err(err) => {
-                                        span.in_scope(|| tracing::error!("error: {:?}", err))
-                                    }
-                                }
-                            }
-                        });
-
-                        while let Some((start_handshake, addr)) = rx.recv().await {
-                            let span = tracing::info_span!("handshake");
-
-                            App::handle_handshake(
-                                &span,
-                                start_handshake,
-                                app_clone.service.clone(),
-                                addr,
-                                challenge_rustls_config.clone(),
-                                default_rustls_config.clone(),
-                            )
-                            .await?;
-                        }
-
-                        Ok::<(), Box<dyn Error + Send + Sync>>(())
-                    }) {
-                        Ok(()) => tracing::info!("{} channel stopped", domain),
-                        Err(err) => tracing::error!(%err),
-                    }
-                }
-            });
+            let (stream_tx, mut stream_rx) = tokio::sync::mpsc::unbounded_channel();
 
             let app_clone = app.clone();
 
@@ -554,50 +512,93 @@ fn start_app(
             std::thread::spawn(move || {
                 let domain = app_clone.config.domain.clone();
 
-                if let Ok(rt) = tokio::runtime::Runtime::new() {
-                    match rt.block_on(async move {
-                        // todo: check config for a port preference
-                        if let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await {
-                            tracing::info!(
-                                "{} running at: {}",
-                                app_clone.config.domain,
-                                listener.local_addr().unwrap()
-                            );
-    
-                            if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
-                                tracing::error!("{err}")
-                            }
+                let Ok(rt) = tokio::runtime::Runtime::new() else {
+                    tracing::error!(domain, "failed to start runtime");
+                    return;
+                };
 
-                            let mode = if secure {
-                                SecurityMode::Secure( 
-                                    cert_dir_path,
-                                    provision,
-                                )
-                            } else {
-                                SecurityMode::Insecure
-                            };
-    
-                            tokio::select! {
-                                v = app_clone.start(
-                                    listener,
-                                    None,
-                                    mode,
-                                    
-                                ) => v,
-                                _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
+                rt.block_on(async move {
+                    let domain = domain.clone();
+                    let domain_clone = domain.clone();
+
+                    tokio::spawn(async move {
+                        let span = tracing::info_span!("acme state");
+
+                        loop {
+                            match state.next().await.unwrap() {
+                                Ok(ok) => {
+                                    span.in_scope(|| tracing::info!(domain_clone, "event: {:?}", ok))
+                                }
+                                Err(err) => {
+                                    span.in_scope(|| tracing::error!(domain_clone, "error: {:?}", err))
+                                }
                             }
-                        } else {
-                            Err(format!(
-                                "failed to assign port for domain {}",
-                                app_clone.config.domain
-                            )
-                            .into())
                         }
-                    }) {
-                        Ok(()) => tracing::info!("{} socket stopped", domain),
-                        Err(err) => tracing::error!(%err)
+                    });
+
+                    // todo: check config for a port preference
+                    let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
+                        tracing::error!(
+                            "failed to assign port for domain {}",
+                            app_clone.config.domain
+                        );
+                        return;
+                    };
+
+                    tracing::info!(
+                        "{} running at: {}",
+                        app_clone.config.domain,
+                        listener.local_addr().unwrap()
+                    );
+
+                    if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
+                        tracing::error!("{err}")
                     }
-                }
+
+                    let mode = if secure {
+                        SecurityMode::Secure(cert_dir_path, provision)
+                    } else {
+                        SecurityMode::Insecure
+                    };
+
+                    let channel_app = app_clone.clone();
+
+                    let channel_fut = async move {
+                        while let Some((start_handshake, addr)) = stream_rx.recv().await {
+                            let app_service = channel_app.service.clone();
+                            let challenge_rustls_config = challenge_rustls_config.clone();
+                            let default_rustls_config = default_rustls_config.clone();
+
+                            tokio::spawn(async move {
+                                let span = tracing::info_span!("handshake");
+
+                                App::handle_handshake(
+                                    &span,
+                                    start_handshake,
+                                    app_service,
+                                    addr,
+                                    challenge_rustls_config,
+                                    default_rustls_config,
+                                )
+                                .await
+                            });
+                        }
+
+                        Ok::<(), Box<dyn Error>>(())
+                    };
+
+                    let socket_fut = app_clone.start(listener, None, mode);
+
+                    match tokio::select! {
+                        channel = channel_fut => channel,
+                        socket = socket_fut => socket,
+                        _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
+                    } {
+                        Ok(()) => tracing::info!("{} socket stopped", domain),
+                        Err(err) => tracing::error!(%err),
+                    };
+
+                })
             });
 
             if let Ok(port) = rx.recv() {
