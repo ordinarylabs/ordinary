@@ -662,6 +662,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         admin
             .start(
                 if cli.insecure {
+                    godfather::SecurityMode::Insecure
+                } else {
                     godfather::SecurityMode::Secure(
                         cert_dir_path,
                         match cli.provision {
@@ -670,8 +672,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
                             ProvisionMode::Production => godfather::ProvisionMode::Production,
                         },
                     )
-                } else {
-                    godfather::SecurityMode::Insecure
                 },
                 !cli.insecure_cookies,
                 cli.log_headers,
