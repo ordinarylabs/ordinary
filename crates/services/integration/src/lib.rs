@@ -4,6 +4,8 @@ use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use std::error::Error;
 use tracing::instrument;
 
+// for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
+
 #[derive(Clone)]
 pub struct Integration {
     pub config: IntegrationConfig,
