@@ -4,7 +4,7 @@ use notatype::ContentObject;
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
-use skyhook::{App, ProvisionMode, SecurityMode};
+use skyhook::{App, SecurityMode};
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -13,18 +13,19 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
+use tokio::net::TcpStream;
+use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
-use tokio_rustls::StartHandshake;
 use tokio_stream::StreamExt;
 use tracing::instrument;
-use tokio::net::TcpStream;
 
 use std::error::Error;
 use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::ProvisionMode;
 use crate::server::WrappedApp;
 
 #[axum::debug_handler]
@@ -56,7 +57,7 @@ pub async fn deploy(
 
         let mut apps = state.apps.write();
 
-        if let Some(WrappedApp{ port, ..}) = apps.get(&domain) {
+        if let Some(WrappedApp { port, .. }) = apps.get(&domain) {
             return (
                 StatusCode::CONFLICT,
                 Bytes::copy_from_slice(&port.to_be_bytes()),
@@ -131,14 +132,29 @@ pub async fn deploy(
             config,
             auth_clone,
             storage_clone,
-            // todo: update
-            ProvisionMode::Staging,
-            state.apps_dir.join(&domain).join("certs")
+            match state
+                .provision_mode
+                .as_ref()
+                .unwrap_or(&ProvisionMode::Localhost)
+            {
+                ProvisionMode::Localhost => skyhook::ProvisionMode::Localhost,
+                ProvisionMode::Staging => skyhook::ProvisionMode::Staging,
+                ProvisionMode::Production => skyhook::ProvisionMode::Production,
+            },
+            state.apps_dir.join(&domain).join("certs"),
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 tracing::info!(port, "deployed");
 
-                apps.insert(domain, WrappedApp { port, app, kill_tx, stream_tx });
+                apps.insert(
+                    domain,
+                    WrappedApp {
+                        port,
+                        app,
+                        kill_tx,
+                        stream_tx,
+                    },
+                );
 
                 return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
             }
@@ -186,12 +202,22 @@ pub async fn patch(
                 config,
                 auth.clone(),
                 storage.clone(),
-                // todo: update
-                ProvisionMode::Staging,
-                state.apps_dir.join(&domain).join("certs")
+                match state
+                    .provision_mode
+                    .as_ref()
+                    .unwrap_or(&ProvisionMode::Localhost)
+                {
+                    ProvisionMode::Localhost => skyhook::ProvisionMode::Localhost,
+                    ProvisionMode::Staging => skyhook::ProvisionMode::Staging,
+                    ProvisionMode::Production => skyhook::ProvisionMode::Production,
+                },
+                state.apps_dir.join(&domain).join("certs"),
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
-                    if let Some(WrappedApp {port, app, kill_tx, ..}) = apps.get(&domain) {
+                    if let Some(WrappedApp {
+                        port, app, kill_tx, ..
+                    }) = apps.get(&domain)
+                    {
                         if let Err(err) = kill_tx.send(()) {
                             tracing::error!(%err, "kill failed");
                         } else {
@@ -199,7 +225,15 @@ pub async fn patch(
                         }
                     }
 
-                    apps.insert(domain, WrappedApp { port, app, kill_tx, stream_tx });
+                    apps.insert(
+                        domain,
+                        WrappedApp {
+                            port,
+                            app,
+                            kill_tx,
+                            stream_tx,
+                        },
+                    );
 
                     return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
                 }
@@ -246,7 +280,7 @@ pub async fn migrate(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { ..} ) = apps.get(&domain) {
+        if let Some(WrappedApp { .. }) = apps.get(&domain) {
             // todo: update the app config
             // todo: and rip over all the models and content to reformat them
         }
@@ -304,7 +338,10 @@ pub async fn kill(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { port, app, kill_tx, .. }) = apps.get(&domain) {
+        if let Some(WrappedApp {
+            port, app, kill_tx, ..
+        }) = apps.get(&domain)
+        {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
@@ -335,7 +372,10 @@ pub async fn erase(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp {port, app, kill_tx, ..} ) = apps.get(&domain) {
+        if let Some(WrappedApp {
+            port, app, kill_tx, ..
+        }) = apps.get(&domain)
+        {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
@@ -418,10 +458,17 @@ fn start_app(
     config: AppConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
-    provision: ProvisionMode,
+    provision: skyhook::ProvisionMode,
     cert_dir_path: PathBuf,
-) -> Result<(u16, Arc<App>, tokio::sync::broadcast::Sender<()>, tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr)>), &'static str> {
-
+) -> Result<
+    (
+        u16,
+        Arc<App>,
+        tokio::sync::broadcast::Sender<()>,
+        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr)>,
+    ),
+    &'static str,
+> {
     let contacts = config
         .contacts
         .iter()
@@ -433,7 +480,7 @@ fn start_app(
     let mut state = AcmeConfig::new([&config.domain])
         .contact(contacts)
         .cache_option(Some(DirCache::new(cache_path)))
-        .directory_lets_encrypt(provision == ProvisionMode::Production)
+        .directory_lets_encrypt(provision == skyhook::ProvisionMode::Production)
         .state();
 
     let challenge_rustls_config = state.challenge_rustls_config();

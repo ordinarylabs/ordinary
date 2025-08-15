@@ -119,9 +119,10 @@ pub struct ServerState {
     pub logs_dir: PathBuf,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
     pub env_name: String,
+    pub provision_mode: Option<ProvisionMode>,
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone)]
 pub enum ProvisionMode {
     Localhost,
     Staging,
@@ -273,6 +274,10 @@ impl AdminServer {
             logs_dir: self.logs_dir.clone(),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),
             env_name: self.config.env_name.clone(),
+            provision_mode: match &mode {
+                SecurityMode::Insecure => None,
+                SecurityMode::Secure(_, provision) => Some(provision.clone()),
+            },
         });
 
         let port = self.config.port.clone();
@@ -283,6 +288,7 @@ impl AdminServer {
         let env_name = state.env_name.clone();
 
         let service = Router::new()
+            .route("/", get(|| async { (StatusCode::OK, "hello console!") }))
             // auth ops
             .route("/login_start", put(ops::auth::login_start))
             .route("/login_finish", put(ops::auth::login_finish))
