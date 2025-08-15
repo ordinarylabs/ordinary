@@ -183,7 +183,7 @@ pub struct Cli {
     mfa_code: Option<String>,
 
     /// store the MFA key instead of copying a QR code
-    #[arg(long, default_value_t = true)]
+    #[arg(long, default_value_t = false)]
     mfa_stored: bool,
 
     /// specify the data directory
@@ -607,6 +607,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let environment_path = Path::new(&cli.data_dir)
             .join("environments")
             .join(&cli.environment);
+
+        std::fs::create_dir_all(&environment_path)?;
 
         if cli.init {
             let port = if cli.insecure {
