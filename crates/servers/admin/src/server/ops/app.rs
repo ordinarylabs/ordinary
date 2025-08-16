@@ -541,15 +541,15 @@ fn start_app(
                         let server_span = server_span.clone();
 
                         tokio::spawn(async move {
-                            let span = server_span.in_scope(|| { tracing::info_span!("acme state") });
+                            let span = server_span.in_scope(|| { tracing::info_span!("acme", domain = domain_clone) });
     
                             loop {
                                 match state.next().await.unwrap() {
                                     Ok(ok) => {
-                                        span.in_scope(|| tracing::info!(domain = domain_clone, "event: {:?}", ok))
+                                        span.in_scope(|| tracing::info!("event: {:?}", ok))
                                     }
                                     Err(err) => {
-                                        span.in_scope(|| tracing::error!(domain = domain_clone, "error: {:?}", err))
+                                        span.in_scope(|| tracing::error!("error: {:?}", err))
                                     }
                                 }
                             }
