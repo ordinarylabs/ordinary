@@ -536,10 +536,10 @@ fn start_app(
                             loop {
                                 match state.next().await.unwrap() {
                                     Ok(ok) => {
-                                        span.in_scope(|| tracing::info!(domain_clone, "event: {:?}", ok))
+                                        span.in_scope(|| tracing::info!(domain = domain_clone, "event: {:?}", ok))
                                     }
                                     Err(err) => {
-                                        span.in_scope(|| tracing::error!(domain_clone, "error: {:?}", err))
+                                        span.in_scope(|| tracing::error!(domain = domain_clone, "error: {:?}", err))
                                     }
                                 }
                             }
