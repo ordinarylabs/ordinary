@@ -591,7 +591,7 @@ fn start_app(
                     }};
 
                     match if dedicated_port {
-// todo: check config for a port preference
+                    // todo: check config for a port preference
                     let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
                         tracing::error!(
                             "failed to assign port for domain {}",
@@ -607,7 +607,7 @@ fn start_app(
                     );
 
                     if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
-                        tracing::error!("{err}")
+                        tracing::error!(%err);
                     }
 
                     let socket_fut = app_clone.start(listener, None, mode, configs);
@@ -616,9 +616,13 @@ fn start_app(
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
-                    } 
+                    }
                     } else {
-tokio::select! {
+                        if let Err(err) = tx.send(0) {
+                            tracing::error!(%err);
+                        }
+
+                        tokio::select! {
                         channel = channel_fut => channel,
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                     }
