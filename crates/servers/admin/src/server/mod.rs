@@ -602,15 +602,17 @@ impl Admin {
 
                     let default_rustls_config = Arc::new(default_rustls_config);
 
+                    let admin_domain_clone = admin_domain.clone();
                     let span_clone = span.clone();
 
                     tokio::spawn(async move {
+                        let span = span_clone
+                            .in_scope(|| tracing::info_span!("acme", domain = admin_domain_clone));
+
                         loop {
                             match state.next().await.unwrap() {
-                                Ok(ok) => span_clone.in_scope(|| tracing::info!("event: {:?}", ok)),
-                                Err(err) => {
-                                    span_clone.in_scope(|| tracing::error!("error: {:?}", err))
-                                }
+                                Ok(ok) => span.in_scope(|| tracing::info!(?ok)),
+                                Err(err) => span.in_scope(|| tracing::error!(?err)),
                             }
                         }
                     });

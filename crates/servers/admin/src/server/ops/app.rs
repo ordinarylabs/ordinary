@@ -545,12 +545,9 @@ fn start_app(
     
                             loop {
                                 match state.next().await.unwrap() {
-                                    Ok(ok) => {
-                                        span.in_scope(|| tracing::info!("event: {:?}", ok))
-                                    }
-                                    Err(err) => {
-                                        span.in_scope(|| tracing::error!("error: {:?}", err))
-                                    }
+                                    Ok(ok) => span.in_scope(|| tracing::info!(?ok)),
+                                    Err(err) => span.in_scope(|| tracing::error!(?err))
+                                    
                                 }
                             }
                         });
