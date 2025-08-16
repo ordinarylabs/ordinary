@@ -478,6 +478,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             !cli.insecure_cookies,
             cli.log_headers,
             cli.log_ips,
+            None,
         )?);
 
         let app_clone = app.clone();

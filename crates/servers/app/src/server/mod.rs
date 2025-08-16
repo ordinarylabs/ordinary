@@ -149,6 +149,7 @@ impl App {
         secure_cookies: bool,
         log_headers: bool,
         log_ips: bool,
+        server_span: Option<Span>,
     ) -> Result<App, Box<dyn Error>> {
         let mut registration_actions = vec![];
 
@@ -570,20 +571,39 @@ impl App {
                             .make_span_with(move |req: &Request<_>| {
                                 let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                match request_id {
-                                    Some(rid) => {
-                                        tracing::info_span!(
-                                            "app",
-                                            domain = *domain,
-                                            id = ?rid,
-                                        )
-                                    }
-                                    None => {
-                                        tracing::info_span!(
-                                            "app",
-                                            domain = *domain,
-                                            id = Uuid::new_v4().to_string(),
-                                        )
+                                if let Some(server_span) = &server_span {
+                                    server_span.in_scope(|| match request_id {
+                                        Some(rid) => {
+                                            tracing::info_span!(
+                                                "app",
+                                                domain = *domain,
+                                                id = ?rid,
+                                            )
+                                        }
+                                        None => {
+                                            tracing::info_span!(
+                                                "app",
+                                                domain = *domain,
+                                                id = Uuid::new_v4().to_string(),
+                                            )
+                                        }
+                                    })
+                                } else {
+                                    match request_id {
+                                        Some(rid) => {
+                                            tracing::info_span!(
+                                                "app",
+                                                domain = *domain,
+                                                id = ?rid,
+                                            )
+                                        }
+                                        None => {
+                                            tracing::info_span!(
+                                                "app",
+                                                domain = *domain,
+                                                id = Uuid::new_v4().to_string(),
+                                            )
+                                        }
                                     }
                                 }
                             })

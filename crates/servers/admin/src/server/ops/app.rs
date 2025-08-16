@@ -512,7 +512,7 @@ fn start_app(
         }
     };
 
-    match App::new(config, auth, storage, secure_cookies, log_headers, log_ips) {
+    match App::new(config, auth, storage, secure_cookies, log_headers, log_ips, Some(server_span.clone())) {
         Ok(app) => {
             let app = Arc::new(app);
 
@@ -580,7 +580,7 @@ fn start_app(
                                 let default_rustls_config = default_rustls_config.clone();
 
                                 let server_span = server_span.clone();
-                                
+
                                 tokio::spawn(async move {
                                     let span = server_span.in_scope(|| tracing::info_span!("handshake"));
     

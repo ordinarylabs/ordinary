@@ -71,7 +71,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         false,
     )?);
 
-    let app = App::new(config, auth, storage, false, false, false)?;
+    let app = App::new(config, auth, storage, false, false, false, None)?;
 
     tokio::spawn(async move {
         app.start::<&str>(

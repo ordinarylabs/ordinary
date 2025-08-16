@@ -261,12 +261,11 @@ impl Admin {
     where
         P: AsRef<Path>,
     {
-        let server_span = tracing::info_span!(
-            "server",
-            env = &self.config.env_name,
-            domain = &admin_domain
-        );
+        let server_span = tracing::info_span!("server", env = &self.config.env_name,);
         let server_span_clone = server_span.clone();
+        let server_span_clone2 = server_span.clone();
+
+        let admin_domain_clone = admin_domain.clone();
 
         let state = Arc::new(ServerState {
             secure: if let SecurityMode::Insecure = mode {
@@ -296,7 +295,6 @@ impl Admin {
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
-        let env_name_arc = Arc::new(state.env_name.clone());
         let env_name = state.env_name.clone();
 
         let service = Router::new()
@@ -350,22 +348,22 @@ impl Admin {
                             .make_span_with(move |req: &Request<_>| {
                                 let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                match request_id {
+                                server_span_clone.in_scope(|| match request_id {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "admin",
-                                            env = *env_name_arc,
+                                            domain = &admin_domain_clone,
                                             id = ?rid,
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "admin",
-                                            env = *env_name_arc,
+                                            domain = &admin_domain_clone,
                                             id = Uuid::new_v4().to_string(),
                                         )
                                     }
-                                }
+                                })
                             })
                             .on_request(move |req: &Request<_>, _: &Span| {
                                 let headers = log_headers.then(|| {
@@ -508,7 +506,7 @@ impl Admin {
         let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
         let local_addr = listener.local_addr()?;
 
-        let span = server_span_clone;
+        let span = server_span_clone2;
 
         match mode {
             SecurityMode::Insecure => {
