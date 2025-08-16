@@ -453,7 +453,22 @@ pub async fn items_list(
     })
 }
 
-#[instrument(skip(secure, secure_cookies, log_headers, log_ips, config, auth, storage, provision, cert_dir_path, dedicated_ports, server_span), err)]
+#[instrument(
+    skip(
+        secure,
+        secure_cookies,
+        log_headers,
+        log_ips,
+        config,
+        auth,
+        storage,
+        provision,
+        cert_dir_path,
+        dedicated_ports,
+        server_span
+    ),
+    err
+)]
 fn start_app(
     secure: bool,
     secure_cookies: bool,
@@ -512,7 +527,15 @@ fn start_app(
         }
     };
 
-    match App::new(config, auth, storage, secure_cookies, log_headers, log_ips, Some(server_span.clone())) {
+    match App::new(
+        config,
+        auth,
+        storage,
+        secure_cookies,
+        log_headers,
+        log_ips,
+        Some(server_span.clone()),
+    ) {
         Ok(app) => {
             let app = Arc::new(app);
 
@@ -566,6 +589,7 @@ fn start_app(
                     let configs_clone = configs.clone();
 
                     let server_span = server_span.clone();
+                    let domain_clone = domain.clone();
 
                     let channel_fut = async move {
                         match configs_clone {
@@ -578,8 +602,10 @@ fn start_app(
 
                                 let server_span = server_span.clone();
 
+                                let domain = domain_clone.clone();
+
                                 tokio::spawn(async move {
-                                    let span = server_span.in_scope(|| tracing::info_span!("handshake"));
+                                    let span = server_span.in_scope(|| tracing::info_span!("handshake", domain));
     
                                     App::handle_handshake(
                                         &span,

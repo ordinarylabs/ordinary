@@ -818,7 +818,7 @@ impl App {
         default_rustls_config: Arc<ServerConfig>,
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-            span.in_scope(|| tracing::info!("received TLS-ALPN-01 validation request"));
+            span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
 
             let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
 
