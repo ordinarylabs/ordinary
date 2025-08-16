@@ -788,6 +788,7 @@ impl App {
     }
 
     pub async fn handle_stream(
+        span: &Span,
         tower_service: Router,
         addr: SocketAddr,
         stream: TokioIo<TlsStream<TcpStream>>,
@@ -797,9 +798,15 @@ impl App {
             tower_service.call(request)
         });
 
-        hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
+        match hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
             .serve_connection_with_upgrades(stream, hyper_service)
             .await
+        {
+            Ok(()) => span.in_scope(|| tracing::info!("shutdown")),
+            Err(err) => span.in_scope(|| tracing::error!(%err, "closed")),
+        };
+
+        Ok(())
     }
 
     pub async fn handle_handshake(
@@ -823,7 +830,7 @@ impl App {
 
             let stream = TokioIo::new(as_stream);
 
-            Self::handle_stream(tower_service, addr, stream).await?;
+            Self::handle_stream(span, tower_service, addr, stream).await?;
         }
 
         Ok(())
@@ -935,7 +942,7 @@ impl App {
 
                             let stream = TokioIo::new(stream);
 
-                            let ret = Self::handle_stream(tower_service, addr, stream).await;
+                            let ret = Self::handle_stream(&span, tower_service, addr, stream).await;
 
                             if let Err(err) = ret {
                                 span.in_scope(|| {

@@ -453,7 +453,7 @@ pub async fn items_list(
     })
 }
 
-#[instrument(skip(config, auth, storage, provision))]
+#[instrument(skip(secure, secure_cookies, log_headers, log_ips, config, auth, storage, provision, cert_dir_path, dedicated_ports, server_span), err)]
 fn start_app(
     secure: bool,
     secure_cookies: bool,
@@ -545,7 +545,7 @@ fn start_app(
     
                             loop {
                                 match state.next().await.unwrap() {
-                                    Ok(ok) => span.in_scope(|| tracing::info!(?ok)),
+                                    Ok(evt) => span.in_scope(|| tracing::info!(?evt)),
                                     Err(err) => span.in_scope(|| tracing::error!(?err))
                                     
                                 }

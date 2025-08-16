@@ -546,7 +546,7 @@ impl Admin {
                         tokio::spawn(async move {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
                                 span.in_scope(|| {
-                                    tracing::error!(addr = ?addr, "tls handshake");
+                                    tracing::error!(addr = ?addr, "failed tls handshake");
                                 });
 
                                 return;
@@ -610,7 +610,7 @@ impl Admin {
 
                         loop {
                             match state.next().await.unwrap() {
-                                Ok(ok) => span.in_scope(|| tracing::info!(?ok)),
+                                Ok(evt) => span.in_scope(|| tracing::info!(?evt)),
                                 Err(err) => span.in_scope(|| tracing::error!(?err)),
                             }
                         }
@@ -655,22 +655,14 @@ impl Admin {
 
                             let sni = span.in_scope(|| {
                                 match start_handshake.client_hello().server_name() {
-                                    Some(sni) => {
-                                        tracing::info!(sni, "handshake");
-                                        sni.to_string()
-                                    }
-                                    None => {
-                                        tracing::warn!(sni = "none", "handshake");
-                                        "none".to_string()
-                                    }
+                                    Some(sni) => sni.to_string(),
+                                    None => "none".to_string(),
                                 }
                             });
 
                             if sni == *admin_domain {
                                 if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-                                    span.in_scope(|| {
-                                        tracing::info!("received TLS-ALPN-01 validation request")
-                                    });
+                                    span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
 
                                     match start_handshake.into_stream(challenge_rustls_config).await
                                     {
@@ -713,14 +705,12 @@ impl Admin {
                                 match apps.get(&sni) {
                                     Some(app) => {
                                         match app.stream_tx.send((start_handshake, addr)) {
-                                            Ok(()) => {
-                                                span.in_scope(|| tracing::info!(sni, "handoff"))
-                                            }
+                                            Ok(()) => (),
                                             Err(err) => span
                                                 .in_scope(|| tracing::error!(sni, %err, "handoff")),
                                         }
                                     }
-                                    None => tracing::warn!(sni, "no apps"),
+                                    None => tracing::warn!(sni, "no match"),
                                 }
                             }
                         });
