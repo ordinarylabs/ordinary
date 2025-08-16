@@ -604,9 +604,20 @@ impl Admin {
                     let admin_domain_clone = admin_domain.clone();
                     let span_clone = span.clone();
 
+                    let provision_str = match provision {
+                        ProvisionMode::Production => "production",
+                        ProvisionMode::Staging => "staging",
+                        _ => unreachable!(),
+                    };
+
                     tokio::spawn(async move {
-                        let span = span_clone
-                            .in_scope(|| tracing::info_span!("acme", domain = admin_domain_clone));
+                        let span = span_clone.in_scope(|| {
+                            tracing::info_span!(
+                                "acme",
+                                domain = admin_domain_clone,
+                                provision = provision_str
+                            )
+                        });
 
                         loop {
                             match state.next().await.unwrap() {
@@ -617,15 +628,7 @@ impl Admin {
                     });
 
                     span.in_scope(|| {
-                        tracing::info!(
-                            provision = match provision {
-                                ProvisionMode::Production => "production",
-                                ProvisionMode::Staging => "staging",
-                                _ => unreachable!(),
-                            },
-                            "listening on {}",
-                            local_addr
-                        );
+                        tracing::info!(provision = provision_str, "listening on {}", local_addr);
                     });
 
                     let admin_domain = Arc::new(admin_domain);

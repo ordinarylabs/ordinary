@@ -124,7 +124,7 @@ pub async fn deploy(
         let mut dbs = state.dbs.lock();
         dbs.insert(domain.clone(), (env, auth, storage));
 
-        match start_app(
+        match start(
             state.secure,
             state.secure_cookies,
             state.log_headers,
@@ -196,7 +196,7 @@ pub async fn patch(
         let dbs = state.dbs.lock();
 
         if let Some((_env, auth, storage)) = dbs.get(&domain) {
-            match start_app(
+            match start(
                 state.secure,
                 state.secure_cookies,
                 state.log_headers,
@@ -469,7 +469,7 @@ pub async fn items_list(
     ),
     err
 )]
-fn start_app(
+fn start(
     secure: bool,
     secure_cookies: bool,
     log_headers: bool,
@@ -561,10 +561,16 @@ fn start_app(
                     let domain_clone = domain.clone();
 
                     if let Some(mut state) = state {
+                        let provision_str = match provision {
+                            skyhook::server::ProvisionMode::Production => "production",
+                            skyhook::server::ProvisionMode::Staging => "staging",
+                            _ => unreachable!(),
+                        };
+
                         let server_span = server_span.clone();
 
                         tokio::spawn(async move {
-                            let span = server_span.in_scope(|| { tracing::info_span!("acme", domain = domain_clone) });
+                            let span = server_span.in_scope(|| tracing::info_span!("acme", domain = domain_clone, provision = provision_str));
     
                             loop {
                                 match state.next().await.unwrap() {
@@ -605,7 +611,7 @@ fn start_app(
                                 let domain = domain_clone.clone();
 
                                 tokio::spawn(async move {
-                                    let span = server_span.in_scope(|| tracing::info_span!("handshake", domain));
+                                    let span = server_span.in_scope(|| tracing::info_span!("handshake", domain, %addr));
     
                                     App::handle_handshake(
                                         &span,

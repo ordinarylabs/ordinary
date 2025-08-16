@@ -991,33 +991,35 @@ impl App {
                         }
                     };
 
+                    let provision_str = match provision {
+                        ProvisionMode::Production => "production",
+                        ProvisionMode::Staging => "staging",
+                        _ => unreachable!(),
+                    };
+
                     if let Some(mut state) = state {
                         let span_clone = span.clone();
+
+                        let span = span_clone.in_scope(|| {
+                            tracing::info_span!(
+                                "acme",
+                                domain = &self.config.domain,
+                                provision = provision_str
+                            )
+                        });
 
                         tokio::spawn(async move {
                             loop {
                                 match state.next().await.unwrap() {
-                                    Ok(ok) => {
-                                        span_clone.in_scope(|| tracing::info!("event: {:?}", ok))
-                                    }
-                                    Err(err) => {
-                                        span_clone.in_scope(|| tracing::error!("error: {:?}", err))
-                                    }
+                                    Ok(evt) => span.in_scope(|| tracing::info!(?evt)),
+                                    Err(err) => span.in_scope(|| tracing::error!(?err)),
                                 }
                             }
                         });
                     }
 
                     span.in_scope(|| {
-                        tracing::info!(
-                            provision = match provision {
-                                ProvisionMode::Production => "production",
-                                ProvisionMode::Staging => "staging",
-                                _ => unreachable!(),
-                            },
-                            "listening on {}",
-                            local_addr
-                        );
+                        tracing::info!(provision = provision_str, "listening on {}", local_addr);
                     });
 
                     loop {
@@ -1039,11 +1041,6 @@ impl App {
                                         return;
                                     }
                                 };
-
-                            span.in_scope(|| match start_handshake.client_hello().server_name() {
-                                Some(sni) => tracing::info!(sni, "handshake"),
-                                None => tracing::warn!(sni = "none", "handshake"),
-                            });
 
                             if let Err(err) = Self::handle_handshake(
                                 &span,
