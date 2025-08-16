@@ -18,7 +18,7 @@ use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_stream::StreamExt;
-use tracing::instrument;
+use tracing::{Span, instrument};
 
 use std::error::Error;
 use std::net::{Ipv6Addr, SocketAddr};
@@ -143,6 +143,7 @@ pub async fn deploy(
             },
             state.apps_dir.join(&domain).join("certs"),
             state.dedicated_ports,
+            state.server_span.clone(),
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 tracing::info!(port, "deployed");
@@ -214,6 +215,7 @@ pub async fn patch(
                 },
                 state.apps_dir.join(&domain).join("certs"),
                 state.dedicated_ports,
+                state.server_span.clone(),
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(WrappedApp {
@@ -463,6 +465,7 @@ fn start_app(
     provision: skyhook::server::ProvisionMode,
     cert_dir_path: PathBuf,
     dedicated_ports: bool,
+    server_span: Span,
 ) -> Result<
     (
         u16,
@@ -520,6 +523,8 @@ fn start_app(
             let (tx, rx) = oneshot::channel();
             let (kill_tx, mut kill_rx) = tokio::sync::broadcast::channel::<()>(1);
 
+            let server_span = server_span.clone();
+
             std::thread::spawn(move || {
                 let domain = app_clone.config.domain.clone();
 
@@ -533,8 +538,10 @@ fn start_app(
                     let domain_clone = domain.clone();
 
                     if let Some(mut state) = state {
+                        let server_span = server_span.clone();
+
                         tokio::spawn(async move {
-                            let span = tracing::info_span!("acme state");
+                            let span = server_span.in_scope(|| { tracing::info_span!("acme state") });
     
                             loop {
                                 match state.next().await.unwrap() {
@@ -561,6 +568,8 @@ fn start_app(
 
                     let configs_clone = configs.clone();
 
+                    let server_span = server_span.clone();
+
                     let channel_fut = async move {
                         match configs_clone {
                             Some((challenge_rustls_config, default_rustls_config)) => {
@@ -569,9 +578,11 @@ fn start_app(
                                 let app_service = channel_app.service.clone();
                                 let challenge_rustls_config = challenge_rustls_config.clone();
                                 let default_rustls_config = default_rustls_config.clone();
-    
+
+                                let server_span = server_span.clone();
+                                
                                 tokio::spawn(async move {
-                                    let span = tracing::info_span!("handshake");
+                                    let span = server_span.in_scope(|| tracing::info_span!("handshake"));
     
                                     App::handle_handshake(
                                         &span,

@@ -10,6 +10,7 @@ use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use parking_lot::RwLock;
 use skyhook::server::App;
+use std::net::Ipv6Addr;
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
@@ -125,6 +126,7 @@ pub struct ServerState {
     pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
+    pub server_span: Span,
 }
 
 #[derive(PartialEq, Clone)]
@@ -259,7 +261,12 @@ impl Admin {
     where
         P: AsRef<Path>,
     {
-        use std::net::Ipv6Addr;
+        let server_span = tracing::info_span!(
+            "server",
+            env = &self.config.env_name,
+            domain = &admin_domain
+        );
+        let server_span_clone = server_span.clone();
 
         let state = Arc::new(ServerState {
             secure: if let SecurityMode::Insecure = mode {
@@ -282,6 +289,7 @@ impl Admin {
                 SecurityMode::Secure(_, provision) => Some(provision.clone()),
             },
             dedicated_ports,
+            server_span,
         });
 
         let port = self.config.port.clone();
@@ -500,7 +508,7 @@ impl Admin {
         let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
         let local_addr = listener.local_addr()?;
 
-        let span = tracing::info_span!("server", env = &env_name, domain = &admin_domain);
+        let span = server_span_clone;
 
         match mode {
             SecurityMode::Insecure => {
@@ -534,14 +542,14 @@ impl Admin {
                         let tower_service = service.clone();
                         let tls_acceptor = tls_acceptor.clone();
 
-                        let (cnx, ip) = listener.accept().await?;
+                        let (cnx, addr) = listener.accept().await?;
 
                         let span = span.clone();
 
                         tokio::spawn(async move {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
                                 span.in_scope(|| {
-                                    tracing::error!(ip = ?ip, "tls handshake");
+                                    tracing::error!(addr = ?addr, "tls handshake");
                                 });
 
                                 return;
@@ -552,7 +560,7 @@ impl Admin {
                             let hyper_service =
                                 hyper::service::service_fn(move |request: Request<Incoming>| {
                                     let mut tower_service =
-                                        Extension(ConnectInfo(ip)).layer(tower_service.clone());
+                                        Extension(ConnectInfo(addr)).layer(tower_service.clone());
                                     tower_service.call(request)
                                 });
 
@@ -563,7 +571,7 @@ impl Admin {
 
                             if let Err(err) = ret {
                                 span.in_scope(|| {
-                                    tracing::error!(ip = ?ip, "{err}");
+                                    tracing::error!(addr = ?addr, "{err}");
                                 });
                             }
                         });
@@ -694,10 +702,10 @@ impl Admin {
                                             .await
                                             {
                                                 Ok(()) => {}
-                                                Err(err) => tracing::error!(%err),
+                                                Err(err) => span.in_scope(|| tracing::error!(%err)),
                                             };
                                         }
-                                        Err(err) => tracing::error!(%err),
+                                        Err(err) => span.in_scope(|| tracing::error!(%err)),
                                     }
                                 }
                             } else {
@@ -706,8 +714,11 @@ impl Admin {
                                 match apps.get(&sni) {
                                     Some(app) => {
                                         match app.stream_tx.send((start_handshake, addr)) {
-                                            Ok(()) => tracing::info!(sni, "handoff"),
-                                            Err(err) => tracing::error!(sni, %err, "handoff"),
+                                            Ok(()) => {
+                                                span.in_scope(|| tracing::info!(sni, "handoff"))
+                                            }
+                                            Err(err) => span
+                                                .in_scope(|| tracing::error!(sni, %err, "handoff")),
                                         }
                                     }
                                     None => tracing::warn!(sni, "no apps"),

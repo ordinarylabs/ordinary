@@ -797,6 +797,8 @@ impl App {
 
             tls.shutdown().await?;
         } else {
+            span.in_scope(|| tracing::info!("streaming"));
+
             let as_stream = start_handshake.into_stream(default_rustls_config).await?;
 
             let stream = TokioIo::new(as_stream);
