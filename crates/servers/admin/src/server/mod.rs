@@ -124,6 +124,7 @@ pub struct ServerState {
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
     pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
+    pub dedicated_ports: bool,
 }
 
 #[derive(PartialEq, Clone)]
@@ -253,6 +254,7 @@ impl Admin {
         admin_domain: String,
         admin_contacts: Vec<String>,
         redirect_listener: Option<TcpListener>,
+        dedicated_ports: bool,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -279,6 +281,7 @@ impl Admin {
                 SecurityMode::Insecure => None,
                 SecurityMode::Secure(_, provision) => Some(provision.clone()),
             },
+            dedicated_ports,
         });
 
         let port = self.config.port.clone();

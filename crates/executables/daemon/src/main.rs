@@ -166,6 +166,10 @@ pub struct Cli {
     #[arg(long)]
     admin_contacts: Option<Vec<String>>,
 
+    /// give each app its own port
+    #[arg(long, default_value_t = false)]
+    dedicated_ports: bool,
+
     /// use a different domain than the config
     #[arg(long)]
     domain_override: Option<String>,
@@ -683,6 +687,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 cli.admin_domain.unwrap_or("localhost".into()),
                 cli.admin_contacts.unwrap_or(vec![]),
                 redirect_listener,
+                cli.dedicated_ports,
             )
             .await?;
     }

@@ -142,6 +142,7 @@ pub async fn deploy(
                 ProvisionMode::Production => skyhook::server::ProvisionMode::Production,
             },
             state.apps_dir.join(&domain).join("certs"),
+            state.dedicated_ports,
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 tracing::info!(port, "deployed");
@@ -212,6 +213,7 @@ pub async fn patch(
                     ProvisionMode::Production => skyhook::server::ProvisionMode::Production,
                 },
                 state.apps_dir.join(&domain).join("certs"),
+                state.dedicated_ports,
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(WrappedApp {
@@ -460,6 +462,7 @@ fn start_app(
     storage: Arc<Storage>,
     provision: skyhook::server::ProvisionMode,
     cert_dir_path: PathBuf,
+    dedicated_ports: bool,
 ) -> Result<
     (
         u16,
@@ -546,25 +549,7 @@ fn start_app(
                         });
                     }
 
-
-                    // todo: check config for a port preference
-                    let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
-                        tracing::error!(
-                            "failed to assign port for domain {}",
-                            app_clone.config.domain
-                        );
-                        return;
-                    };
-
-                    tracing::info!(
-                        "{} running at: {}",
-                        app_clone.config.domain,
-                        listener.local_addr().unwrap()
-                    );
-
-                    if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
-                        tracing::error!("{err}")
-                    }
+                    let dedicated_port = provision == skyhook::server::ProvisionMode::Localhost || dedicated_ports;
 
                     let mode = if secure {
                         SecurityMode::Secure(cert_dir_path, provision)
@@ -605,16 +590,44 @@ fn start_app(
                         None => Ok::<(), Box<dyn Error>>(())
                     }};
 
+                    match if dedicated_port {
+// todo: check config for a port preference
+                    let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
+                        tracing::error!(
+                            "failed to assign port for domain {}",
+                            app_clone.config.domain
+                        );
+                        return;
+                    };
+
+                    tracing::info!(
+                        "{} running at: {}",
+                        app_clone.config.domain,
+                        listener.local_addr().unwrap()
+                    );
+
+                    if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
+                        tracing::error!("{err}")
+                    }
+
                     let socket_fut = app_clone.start(listener, None, mode, configs);
 
-                    match tokio::select! {
+                    tokio::select! {
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
-                    } {
+                    } 
+                    } else {
+tokio::select! {
+                        channel = channel_fut => channel,
+                        _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
+                    }
+                    }{
                         Ok(()) => tracing::info!("{} socket stopped", domain),
                         Err(err) => tracing::error!(%err),
                     };
+
+                    
 
                 })
             });
