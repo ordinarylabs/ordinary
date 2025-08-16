@@ -10,7 +10,7 @@ homepage.workspace = true
 description = "Template engine for Ordinary Framework."
 license = "AGPL-3.0-only"
 readme = "README.md"
-categories = ["virtualization", "wasm", "web-programming"]
+categories = ["virtualization", "wasm", "web-programming", "template-engine"]
 
 [dependencies]
 wasi-common.workspace = true

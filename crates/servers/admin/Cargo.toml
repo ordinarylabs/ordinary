@@ -7,10 +7,10 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Deployment server for the Ordinary Framework."
+description = "Admin server for the Ordinary Framework."
 license = "AGPL-3.0-only"
 readme = "README.md"
-categories = []
+categories = ["virtualization", "wasm", "web-programming"]
 
 [features]
 default = ["server", "client"]

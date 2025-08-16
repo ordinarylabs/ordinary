@@ -23,6 +23,9 @@ fn main() {
         match Command::new("ordinaryd")
             .args([
                 "--init",
+                "--password",
+                "password",
+                "--mfa-stored",
                 "--environment",
                 "studio",
                 "--port",

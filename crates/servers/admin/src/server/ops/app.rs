@@ -587,10 +587,15 @@ fn start_app(
     
                             Ok::<(), Box<dyn Error>>(())
                         }
-                        None => Ok::<(), Box<dyn Error>>(())
+                        None =>  {
+                            while let Some((_, _)) = stream_rx.recv().await {
+                                // todo
+                            }
+                            Ok::<(), Box<dyn Error>>(())
+                        }
                     }};
 
-                    match if dedicated_port {
+                    let res = if dedicated_port {
                     // todo: check config for a port preference
                     let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
                         tracing::error!(
@@ -626,13 +631,12 @@ fn start_app(
                         channel = channel_fut => channel,
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                     }
-                    }{
+                    };
+                    
+                    match res {
                         Ok(()) => tracing::info!("{} socket stopped", domain),
                         Err(err) => tracing::error!(%err),
                     };
-
-                    
-
                 })
             });
 

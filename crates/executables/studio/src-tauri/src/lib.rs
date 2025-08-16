@@ -197,7 +197,7 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn login() {
-    if let Ok(secret) = std::fs::read("./.ordinary/studio/mfa_secret") {
+    if let Ok(secret) = std::fs::read("./.ordinary/environments/studio/mfa_secret") {
         if let Ok(secret_bytes) = Secret::Raw(secret).to_bytes() {
             if let Ok(totp) = TOTP::new(
                 Algorithm::SHA1,
@@ -243,7 +243,11 @@ fn get_deployed(proj_path: &str) -> Result<u16, ()> {
         .output()
     {
         Ok(port) => {
-            let str_port = std::str::from_utf8(&port.stdout).unwrap();
+            let str_port = std::str::from_utf8(&port.stdout)
+                .unwrap()
+                .split("\n")
+                .collect::<Vec<&str>>();
+            let str_port = str_port.last().unwrap();
 
             tracing::info!("deployed and running on port {}", str_port);
 
@@ -279,7 +283,11 @@ fn get_patched(proj_path: &str) -> Result<u16, ()> {
         .output()
     {
         Ok(port) => {
-            let str_port = std::str::from_utf8(&port.stdout).unwrap();
+            let str_port = std::str::from_utf8(&port.stdout)
+                .unwrap()
+                .split("\n")
+                .collect::<Vec<&str>>();
+            let str_port = str_port.last().unwrap();
 
             tracing::info!("deployed and running on port {}", str_port);
 
