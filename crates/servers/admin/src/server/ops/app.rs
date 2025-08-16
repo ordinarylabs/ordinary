@@ -4,7 +4,7 @@ use notatype::ContentObject;
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
-use skyhook::{App, SecurityMode};
+use skyhook::server::{App, SecurityMode};
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -25,7 +25,7 @@ use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::ProvisionMode;
+use crate::server::ProvisionMode;
 use crate::server::WrappedApp;
 
 #[axum::debug_handler]
@@ -137,9 +137,9 @@ pub async fn deploy(
                 .as_ref()
                 .unwrap_or(&ProvisionMode::Localhost)
             {
-                ProvisionMode::Localhost => skyhook::ProvisionMode::Localhost,
-                ProvisionMode::Staging => skyhook::ProvisionMode::Staging,
-                ProvisionMode::Production => skyhook::ProvisionMode::Production,
+                ProvisionMode::Localhost => skyhook::server::ProvisionMode::Localhost,
+                ProvisionMode::Staging => skyhook::server::ProvisionMode::Staging,
+                ProvisionMode::Production => skyhook::server::ProvisionMode::Production,
             },
             state.apps_dir.join(&domain).join("certs"),
         ) {
@@ -207,9 +207,9 @@ pub async fn patch(
                     .as_ref()
                     .unwrap_or(&ProvisionMode::Localhost)
                 {
-                    ProvisionMode::Localhost => skyhook::ProvisionMode::Localhost,
-                    ProvisionMode::Staging => skyhook::ProvisionMode::Staging,
-                    ProvisionMode::Production => skyhook::ProvisionMode::Production,
+                    ProvisionMode::Localhost => skyhook::server::ProvisionMode::Localhost,
+                    ProvisionMode::Staging => skyhook::server::ProvisionMode::Staging,
+                    ProvisionMode::Production => skyhook::server::ProvisionMode::Production,
                 },
                 state.apps_dir.join(&domain).join("certs"),
             ) {
@@ -458,7 +458,7 @@ fn start_app(
     config: AppConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
-    provision: skyhook::ProvisionMode,
+    provision: skyhook::server::ProvisionMode,
     cert_dir_path: PathBuf,
 ) -> Result<
     (
@@ -480,7 +480,7 @@ fn start_app(
     let mut state = AcmeConfig::new([&config.domain])
         .contact(contacts)
         .cache_option(Some(DirCache::new(cache_path)))
-        .directory_lets_encrypt(provision == skyhook::ProvisionMode::Production)
+        .directory_lets_encrypt(provision == skyhook::server::ProvisionMode::Production)
         .state();
 
     let challenge_rustls_config = state.challenge_rustls_config();

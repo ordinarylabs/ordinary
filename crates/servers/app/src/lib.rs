@@ -1,9 +1,7 @@
-#[cfg(feature = "server")]
-mod server;
-#[cfg(feature = "server")]
-pub use server::*;
+/// Client components for facilitating interaction with [`App`]
+#[cfg(feature = "client")]
+pub mod client;
 
-#[cfg(feature = "client")]
-mod client;
-#[cfg(feature = "client")]
-pub use client::*;
+/// Server components for setting up an [`App`]
+#[cfg(feature = "server")]
+pub mod server;

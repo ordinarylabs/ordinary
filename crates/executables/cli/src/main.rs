@@ -1,7 +1,7 @@
 use std::process::{Command, Stdio};
 
 use clap::{Parser, Subcommand};
-use godfather::AdminClient;
+use godfather::client::AdminClient;
 
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;

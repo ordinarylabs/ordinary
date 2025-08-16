@@ -1,9 +1,7 @@
+/// Client components for facilitating interaction with [`Admin`]
 #[cfg(feature = "client")]
-mod client;
-#[cfg(feature = "client")]
-pub use client::AdminClient;
+pub mod client;
 
+/// Server components for setting up an [`Admin`]
 #[cfg(feature = "server")]
-mod server;
-#[cfg(feature = "server")]
-pub use crate::server::{AdminServer, ProvisionMode, SecurityMode};
+pub mod server;

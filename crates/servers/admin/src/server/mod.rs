@@ -9,7 +9,7 @@ use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use parking_lot::RwLock;
-use skyhook::App;
+use skyhook::server::App;
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
@@ -138,7 +138,7 @@ pub enum SecurityMode<T: AsRef<Path>> {
     Secure(T, ProvisionMode),
 }
 
-pub struct AdminServer {
+pub struct Admin {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
     config: DeploymentEnvConfig,
@@ -155,7 +155,7 @@ pub struct DeploymentEnvConfig {
 }
 
 #[cfg(feature = "server")]
-impl AdminServer {
+impl Admin {
     pub fn init(
         env_name: &str,
         port: &str,
@@ -177,7 +177,7 @@ impl AdminServer {
 
         fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-        let admin = AdminServer::new(&env_name, base_dir_path)?;
+        let admin = Admin::new(&env_name, base_dir_path)?;
 
         let (state, reg_start_req) =
             AuthClient::registration_start_req(b"root", password.as_bytes())?;
@@ -201,10 +201,7 @@ impl AdminServer {
         Ok((totp.get_url(), totp.secret))
     }
 
-    pub fn new(
-        env_name: &str,
-        base_dir_path: impl AsRef<Path>,
-    ) -> Result<AdminServer, Box<dyn Error>> {
+    pub fn new(env_name: &str, base_dir_path: impl AsRef<Path>) -> Result<Admin, Box<dyn Error>> {
         let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
 
         let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(
@@ -236,7 +233,7 @@ impl AdminServer {
             env.clone(),
         )?);
 
-        Ok(AdminServer {
+        Ok(Admin {
             config,
             auth,
             _env: env,

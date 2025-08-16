@@ -6,8 +6,8 @@ use std::{error::Error, sync::Arc};
 
 use clap::Parser;
 
-use godfather::AdminServer;
-use skyhook::App;
+use godfather::server::Admin;
+use skyhook::server::App;
 use tokio::net::TcpListener;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::fmt::format::FmtSpan;
@@ -587,14 +587,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             listener,
             redirect_listener,
             if cli.insecure {
-                skyhook::SecurityMode::Insecure
+                skyhook::server::SecurityMode::Insecure
             } else {
-                skyhook::SecurityMode::Secure(
+                skyhook::server::SecurityMode::Secure(
                     Path::new(&cli.data_dir).join(&config.domain).join("certs"),
                     match cli.provision {
-                        ProvisionMode::Localhost => skyhook::ProvisionMode::Localhost,
-                        ProvisionMode::Staging => skyhook::ProvisionMode::Staging,
-                        ProvisionMode::Production => skyhook::ProvisionMode::Production,
+                        ProvisionMode::Localhost => skyhook::server::ProvisionMode::Localhost,
+                        ProvisionMode::Staging => skyhook::server::ProvisionMode::Staging,
+                        ProvisionMode::Production => skyhook::server::ProvisionMode::Production,
                     },
                 )
             },
@@ -619,7 +619,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
             tracing::debug!("initializing admin...");
 
-            match AdminServer::init(
+            match Admin::init(
                 &cli.environment,
                 &port.to_string(),
                 &cli.password,
@@ -648,7 +648,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             };
         }
 
-        let admin = AdminServer::new(&cli.environment, &cli.data_dir)?;
+        let admin = Admin::new(&cli.environment, &cli.data_dir)?;
         let cert_dir_path = environment_path.join("certs");
 
         let redirect_listener = if !cli.insecure {
@@ -662,14 +662,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         admin
             .start(
                 if cli.insecure {
-                    godfather::SecurityMode::Insecure
+                    godfather::server::SecurityMode::Insecure
                 } else {
-                    godfather::SecurityMode::Secure(
+                    godfather::server::SecurityMode::Secure(
                         cert_dir_path,
                         match cli.provision {
-                            ProvisionMode::Localhost => godfather::ProvisionMode::Localhost,
-                            ProvisionMode::Staging => godfather::ProvisionMode::Staging,
-                            ProvisionMode::Production => godfather::ProvisionMode::Production,
+                            ProvisionMode::Localhost => godfather::server::ProvisionMode::Localhost,
+                            ProvisionMode::Staging => godfather::server::ProvisionMode::Staging,
+                            ProvisionMode::Production => {
+                                godfather::server::ProvisionMode::Production
+                            }
                         },
                     )
                 },
