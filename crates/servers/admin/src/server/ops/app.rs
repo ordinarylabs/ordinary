@@ -469,34 +469,42 @@ fn start_app(
     ),
     &'static str,
 > {
-    let contacts = config
-        .contacts
-        .iter()
-        .map(|c| format!("mailto:{c}"))
-        .collect::<Vec<String>>();
+    let (state, configs) = match provision {
+        skyhook::server::ProvisionMode::Localhost => (None, None),
+        skyhook::server::ProvisionMode::Staging | skyhook::server::ProvisionMode::Production => {
+            let contacts = config
+                .contacts
+                .iter()
+                .map(|c| format!("mailto:{c}"))
+                .collect::<Vec<String>>();
 
-    let cache_path = cert_dir_path.join("cache");
+            let cache_path = cert_dir_path.join("cache");
 
-    let mut state = AcmeConfig::new([&config.domain])
-        .contact(contacts)
-        .cache_option(Some(DirCache::new(cache_path)))
-        .directory_lets_encrypt(provision == skyhook::server::ProvisionMode::Production)
-        .state();
+            let state = AcmeConfig::new([&config.domain])
+                .contact(contacts)
+                .cache_option(Some(DirCache::new(cache_path)))
+                .directory_lets_encrypt(provision == skyhook::server::ProvisionMode::Production)
+                .state();
 
-    let challenge_rustls_config = state.challenge_rustls_config();
-    let mut default_rustls_config =
-        (match ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions()
-        {
-            Ok(v) => v,
-            Err(_) => return Err("failed to get default protocol versions"),
-        })
-        .with_no_client_auth()
-        .with_cert_resolver(state.resolver());
+            let challenge_rustls_config = state.challenge_rustls_config();
+            let mut default_rustls_config =
+                (match ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                    .with_safe_default_protocol_versions()
+                {
+                    Ok(v) => v,
+                    Err(_) => return Err("failed to get default protocol versions"),
+                })
+                .with_no_client_auth()
+                .with_cert_resolver(state.resolver());
 
-    default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+            default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
-    let default_rustls_config = Arc::new(default_rustls_config);
+            (
+                Some(state),
+                Some((challenge_rustls_config, Arc::new(default_rustls_config))),
+            )
+        }
+    };
 
     match App::new(config, auth, storage, secure_cookies, log_headers, log_ips) {
         Ok(app) => {
@@ -521,20 +529,23 @@ fn start_app(
                     let domain = domain.clone();
                     let domain_clone = domain.clone();
 
-                    tokio::spawn(async move {
-                        let span = tracing::info_span!("acme state");
-
-                        loop {
-                            match state.next().await.unwrap() {
-                                Ok(ok) => {
-                                    span.in_scope(|| tracing::info!(domain_clone, "event: {:?}", ok))
-                                }
-                                Err(err) => {
-                                    span.in_scope(|| tracing::error!(domain_clone, "error: {:?}", err))
+                    if let Some(mut state) = state {
+                        tokio::spawn(async move {
+                            let span = tracing::info_span!("acme state");
+    
+                            loop {
+                                match state.next().await.unwrap() {
+                                    Ok(ok) => {
+                                        span.in_scope(|| tracing::info!(domain_clone, "event: {:?}", ok))
+                                    }
+                                    Err(err) => {
+                                        span.in_scope(|| tracing::error!(domain_clone, "error: {:?}", err))
+                                    }
                                 }
                             }
-                        }
-                    });
+                        });
+                    }
+
 
                     // todo: check config for a port preference
                     let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
@@ -563,31 +574,38 @@ fn start_app(
 
                     let channel_app = app_clone.clone();
 
+                    let configs_clone = configs.clone();
+
                     let channel_fut = async move {
-                        while let Some((start_handshake, addr)) = stream_rx.recv().await {
-                            let app_service = channel_app.service.clone();
-                            let challenge_rustls_config = challenge_rustls_config.clone();
-                            let default_rustls_config = default_rustls_config.clone();
-
-                            tokio::spawn(async move {
-                                let span = tracing::info_span!("handshake");
-
-                                App::handle_handshake(
-                                    &span,
-                                    start_handshake,
-                                    app_service,
-                                    addr,
-                                    challenge_rustls_config,
-                                    default_rustls_config,
-                                )
-                                .await
-                            });
+                        match configs_clone {
+                            Some((challenge_rustls_config, default_rustls_config)) => {
+                            
+                            while let Some((start_handshake, addr)) = stream_rx.recv().await {
+                                let app_service = channel_app.service.clone();
+                                let challenge_rustls_config = challenge_rustls_config.clone();
+                                let default_rustls_config = default_rustls_config.clone();
+    
+                                tokio::spawn(async move {
+                                    let span = tracing::info_span!("handshake");
+    
+                                    App::handle_handshake(
+                                        &span,
+                                        start_handshake,
+                                        app_service,
+                                        addr,
+                                        challenge_rustls_config,
+                                        default_rustls_config,
+                                    )
+                                    .await
+                                });
+                            }
+    
+                            Ok::<(), Box<dyn Error>>(())
                         }
+                        None => Ok::<(), Box<dyn Error>>(())
+                    }};
 
-                        Ok::<(), Box<dyn Error>>(())
-                    };
-
-                    let socket_fut = app_clone.start(listener, None, mode);
+                    let socket_fut = app_clone.start(listener, None, mode, configs);
 
                     match tokio::select! {
                         channel = channel_fut => channel,

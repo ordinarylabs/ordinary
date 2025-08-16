@@ -812,6 +812,7 @@ impl App {
         listener: TcpListener,
         redirect_listener: Option<TcpListener>,
         mode: SecurityMode<P>,
+        configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -923,46 +924,60 @@ impl App {
                     }
                 }
                 ProvisionMode::Staging | ProvisionMode::Production => {
-                    let contacts = self
-                        .config
-                        .contacts
-                        .iter()
-                        .map(|c| format!("mailto:{c}"))
-                        .collect::<Vec<String>>();
+                    let (state, (challenge_rustls_config, default_rustls_config)) = match configs {
+                        Some(configs) => (None, configs),
+                        None => {
+                            let contacts = self
+                                .config
+                                .contacts
+                                .iter()
+                                .map(|c| format!("mailto:{c}"))
+                                .collect::<Vec<String>>();
 
-                    let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
+                            let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                    let mut state = AcmeConfig::new([&self.config.domain])
-                        .contact(contacts)
-                        .cache_option(Some(DirCache::new(cache_path)))
-                        .directory_lets_encrypt(provision == ProvisionMode::Production)
-                        .state();
+                            let state = AcmeConfig::new([&self.config.domain])
+                                .contact(contacts)
+                                .cache_option(Some(DirCache::new(cache_path)))
+                                .directory_lets_encrypt(provision == ProvisionMode::Production)
+                                .state();
 
-                    let challenge_rustls_config = state.challenge_rustls_config();
-                    let mut default_rustls_config = ServerConfig::builder_with_provider(Arc::new(
-                        aws_lc_rs::default_provider(),
-                    ))
-                    .with_safe_default_protocol_versions()?
-                    .with_no_client_auth()
-                    .with_cert_resolver(state.resolver());
+                            let challenge_rustls_config = state.challenge_rustls_config();
+                            let mut default_rustls_config = ServerConfig::builder_with_provider(
+                                Arc::new(aws_lc_rs::default_provider()),
+                            )
+                            .with_safe_default_protocol_versions()?
+                            .with_no_client_auth()
+                            .with_cert_resolver(state.resolver());
 
-                    default_rustls_config.alpn_protocols =
-                        vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+                            default_rustls_config.alpn_protocols =
+                                vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
-                    let default_rustls_config = Arc::new(default_rustls_config);
+                            let default_rustls_config = Arc::new(default_rustls_config);
 
-                    let span_clone = span.clone();
+                            (
+                                Some(state),
+                                (challenge_rustls_config, default_rustls_config),
+                            )
+                        }
+                    };
 
-                    tokio::spawn(async move {
-                        loop {
-                            match state.next().await.unwrap() {
-                                Ok(ok) => span_clone.in_scope(|| tracing::info!("event: {:?}", ok)),
-                                Err(err) => {
-                                    span_clone.in_scope(|| tracing::error!("error: {:?}", err))
+                    if let Some(mut state) = state {
+                        let span_clone = span.clone();
+
+                        tokio::spawn(async move {
+                            loop {
+                                match state.next().await.unwrap() {
+                                    Ok(ok) => {
+                                        span_clone.in_scope(|| tracing::info!("event: {:?}", ok))
+                                    }
+                                    Err(err) => {
+                                        span_clone.in_scope(|| tracing::error!("error: {:?}", err))
+                                    }
                                 }
                             }
-                        }
-                    });
+                        });
+                    }
 
                     span.in_scope(|| {
                         tracing::info!(

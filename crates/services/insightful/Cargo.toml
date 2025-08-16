@@ -1,0 +1,15 @@
+[package]
+name = "insightful"
+
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+description = "Observability component for Ordinary Framework."
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = ["web-programming", "visualization"]
+
+[dependencies]

@@ -981,12 +981,13 @@ declare namespace Ordinary {"#
                 }
             },
             ActionTrigger::Login => {}
-            ActionTrigger::Job { expression: _ } => match &action_config.accepts {
-                Kind::Void => (),
-                _ => {
-                    return Err("triggered by 'Job' must accept kind Void".into());
-                }
-            },
+            // todo
+            // ActionTrigger::Job { expression: _ } => match &action_config.accepts {
+            //     Kind::Void => (),
+            //     _ => {
+            //         return Err("triggered by 'Job' must accept kind Void".into());
+            //     }
+            // },
             ActionTrigger::Ordinary => {
                 //
             }
@@ -1008,8 +1009,8 @@ declare namespace Ordinary {"#
                     );
                 }
             },
-            ActionTrigger::Grpc => {}
-
+            // todo
+            // ActionTrigger::Grpc => {}
             ActionTrigger::Content { name } => {
                 if let Some(content_def) = content_map.get(name) {
                     let mut content_fields_map = BTreeMap::new();
@@ -1064,11 +1065,11 @@ declare namespace Ordinary {"#
                         _ => return Err("triggered by 'Content' must accept kind Object".into()),
                     }
                 }
-            }
-            ActionTrigger::Model { name: _, op: _ } => {
-                // verify that the accepts is consistent with the model definition's fields
-                // and whether a "before/after" is necessary based on op.
-            }
+            } // todo
+              // ActionTrigger::Model { name: _, op: _ } => {
+              //     // verify that the accepts is consistent with the model definition's fields
+              //     // and whether a "before/after" is necessary based on op.
+              // }
         }
     }
 

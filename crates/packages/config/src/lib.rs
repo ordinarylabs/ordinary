@@ -310,9 +310,9 @@ pub struct TemplateConfig {
     pub idx: u8,
     /// Template's name.
     pub name: String,
-    // todo: switch this to an enum of mime types?
     /// Used as the `content-type` header for HTTP responses.
     /// Validated against file extension (if `path` is present).
+    // todo: switch this to an enum of mime types
     pub mime: String,
     /// Specifies whether the content in the file should
     /// be "minified"/have whitespace removed.
@@ -351,8 +351,12 @@ pub struct TemplateConfig {
     /// only leverages static resources (content, assets, and globals), it can
     /// set "Static" cache and generate a file to be served instead of interpreted
     /// at runtime.
+    ///
+    /// Note: this will be swapped out for HTTP cache-control header values at some
+    /// point in the future.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    // todo: swap for cache-control header values, and integrate into responses
     pub cache: Option<TemplateCachePolicy>,
     /// Used for template-specific variables that don't need to be shared
     /// beyond the scope of the given template, and don't warrant a content
@@ -399,7 +403,7 @@ pub struct AssetsConfig {
     pub dir_path: String,
 }
 
-/// Global constant definition.
+/// Global constant definitions, for use in [stencilr::Template]s.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Global {
     /// Name of the global constant.
@@ -453,8 +457,8 @@ pub struct ContentDefinition {
 
     /// Fields for the content definition.
     ///
-    /// Note: only fields with the `String` kind can
-    /// be indexed for now.
+    /// Note: only fields with the `String` and `Uuid` kinds can
+    /// be indexed (for now).
     pub fields: Vec<Field>,
 }
 
@@ -512,21 +516,21 @@ pub enum IntegrationProtocol {
     Rest {
         /// HTTP method.
         method: String,
-        /// ...
+        /// static http headers
         headers: Vec<(String, String)>,
     },
-    /// When integrating an external gRPC API.
-    Grpc { metadata: Vec<(String, String)> },
-    /// When integrating an external Cap'n Proto API.
-    CapnProto,
-    /// When integrating an external GraphQL API.
-    GraphQL,
-    /// When integrating an external PostgreSQL database.
-    Postgres { statement: String },
-    /// When integrating an external OpenSearch database.
-    OpenSearch,
-    /// For integrating with SMTP mail server
-    Smtp,
+    // When integrating an external gRPC API.
+    // todo: Grpc { metadata: Vec<(String, String)> },
+    // When integrating an external Cap'n Proto API.
+    // todo: CapnProto,
+    // When integrating an external GraphQL API.
+    // todo: GraphQL,
+    // When integrating an external PostgreSQL database.
+    // todo: Postgres { statement: String },
+    // When integrating an external OpenSearch database.
+    // todo: OpenSearch,
+    // For integrating with SMTP mail server
+    // todo: Smtp,
 }
 
 /// The mechanism for reverse proxying and calling
@@ -641,9 +645,7 @@ pub enum ActionTriggerModelOps {
 pub enum ActionTrigger {
     /// HTTP request with the Ordinary data format
     Ordinary,
-    /// gRPC formatted request
-    Grpc,
-    /// JSON API call
+    /// JSON formatted API call
     Rest {
         /// API rout
         route: String,
@@ -668,14 +670,18 @@ pub enum ActionTrigger {
     Registration,
     /// For when content updates
     Content { name: String },
-    /// Run on model creation, with the created
-    /// item as argument.
-    Model {
-        name: String,
-        op: ActionAccessModelOps,
-    },
-    /// Have the action triggered on a regular cadence.
-    Job { expression: String },
+    // Run on model insert/update/delete
+    // with affected item as argument.
+    // todo: Model {
+    //     name: String,
+    //     op: ActionAccessModelOps,
+    // },
+
+    // Have the action triggered on a regular cadence.
+    // todo: Job { expression: String },
+
+    // gRPC formatted request
+    // todo: Grpc,
 }
 
 /// Configuration parameters for Ordinary Actions.
@@ -765,74 +771,6 @@ pub struct AppConfig {
     /// that can be used to inform template/page development (i.e
     /// one might define a "post" content definition, and then create
     /// a template for their blog).
-    ///
-    /// ## ordinary.json
-    ///
-    /// ```json
-    /// {
-    ///     "content": {
-    ///         "file_path": "./content.json",
-    ///         "definitions": [
-    ///             {
-    ///                 "name": "post",
-    ///                 "fields": [
-    ///                     { "idx": 0, "name": "slug", "kind": "String", "indexed": true },
-    ///                     { "idx": 1, "name": "title", "kind": "String" },
-    ///                     { "idx": 2, "name": "body", "kind": "String" }
-    ///                 ]
-    ///             }
-    ///         ]
-    ///     }
-    ///     "templates": [
-    ///         {
-    ///             "name": "post",
-    ///             "path": "./post.html",
-    ///             "mime": "text/html",
-    ///             "route": "/posts/{slug}",
-    ///             "content": [
-    ///                 {
-    ///                     "name": "post",
-    ///                     "fields": [
-    ///                         { "name": "slug", "bind": { "Segment": { "name": "slug" } } },
-    ///                         { "name": "title" },
-    ///                         { "name": "body" }
-    ///                     ]
-    ///                 }
-    ///             ]
-    ///         }
-    ///     ]
-    /// }
-    /// ```
-    ///
-    /// ## content.json
-    ///
-    /// ```json
-    /// [
-    ///     {
-    ///         "instance_of": "post",
-    ///         "fields": [
-    ///             { "name": "slug", "value": "post1" },
-    ///             { "name": "title", "value": "My First Post" },
-    ///             { "name": "body", "value": "This is a post about stuff." },
-    ///         ]
-    ///     },
-    ///     {
-    ///         "instance_of": "post",
-    ///         "fields": [
-    ///             { "name": "slug", "value": "post2" },
-    ///             { "name": "title", "value": "My Second Post" },
-    ///             { "name": "body", "value": "This is a post about other stuff." },
-    ///         ]
-    ///     }
-    /// ]
-    /// ```
-    ///
-    /// ## post.html
-    ///
-    /// ```html
-    /// <h1>{{ post.title }}</h1>
-    /// <p>{{ post.body }}</p>
-    /// ```
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub content: Option<Content>,

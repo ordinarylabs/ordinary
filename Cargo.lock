@@ -3720,6 +3720,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "insightful"
+version = "0.5.8"
+
+[[package]]
 name = "io-extras"
 version = "0.18.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

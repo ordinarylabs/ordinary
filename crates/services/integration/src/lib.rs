@@ -36,13 +36,13 @@ impl Integration {
                 builder_vec.end_vector();
 
                 Ok(Bytes::copy_from_slice(builder.view()))
-            }
-            IntegrationProtocol::Grpc { metadata: _ } => Ok(Bytes::new()),
-            IntegrationProtocol::CapnProto => Ok(Bytes::new()),
-            IntegrationProtocol::GraphQL => Ok(Bytes::new()),
-            IntegrationProtocol::Postgres { statement: _ } => Ok(Bytes::new()),
-            IntegrationProtocol::OpenSearch => Ok(Bytes::new()),
-            IntegrationProtocol::Smtp => Ok(Bytes::new()),
+            } // todo
+              // IntegrationProtocol::Grpc { metadata: _ } => Ok(Bytes::new()),
+              // IntegrationProtocol::CapnProto => Ok(Bytes::new()),
+              // IntegrationProtocol::GraphQL => Ok(Bytes::new()),
+              // IntegrationProtocol::Postgres { statement: _ } => Ok(Bytes::new()),
+              // IntegrationProtocol::OpenSearch => Ok(Bytes::new()),
+              // IntegrationProtocol::Smtp => Ok(Bytes::new()),
         }
     }
 
