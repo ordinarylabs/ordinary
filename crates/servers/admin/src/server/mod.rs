@@ -451,8 +451,7 @@ impl Admin {
                 use axum::extract::State;
                 use axum_extra::extract::Host;
 
-                let span =
-                    tracing::info_span!("redirect", env = &env_name_clone, domain = &admin_domain);
+                let span = tracing::info_span!("redirect", env = &env_name_clone);
                 let local_addr = listener.local_addr().unwrap();
 
                 span.in_scope(|| tracing::info!("listening on {}", local_addr));
