@@ -617,9 +617,9 @@ fn start(
                                 tokio::spawn(async move {
                                     let span = server_span.in_scope(|| {
                                         if log_ips {
-                                            tracing::info_span!("handshake", domain, ip = %addr.ip(), port = addr.port())
+                                            tracing::info_span!("tcp", domain, ip = %addr.ip(), port = addr.port())
                                         } else {
-                                            tracing::info_span!("handshake", domain)
+                                            tracing::info_span!("tcp", domain)
                                         }
                                     });
     

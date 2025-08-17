@@ -713,7 +713,7 @@ impl Admin {
                                                 .in_scope(|| tracing::error!(sni, %err, "handoff")),
                                         }
                                     }
-                                    None => tracing::warn!(sni, "no match"),
+                                    None => span.in_scope(|| tracing::warn!(sni, "no match")),
                                 }
                             }
                         });

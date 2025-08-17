@@ -805,7 +805,7 @@ impl App {
             .await
         {
             Ok(()) => span.in_scope(|| tracing::info!("shutdown")),
-            Err(err) => span.in_scope(|| tracing::warn!(%err, "closed")),
+            Err(msg) => span.in_scope(|| tracing::warn!(%msg, "disconnected")),
         };
 
         Ok(())
@@ -821,13 +821,11 @@ impl App {
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
             span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
-
             let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
 
             tls.shutdown().await?;
         } else {
-            span.in_scope(|| tracing::info!("streaming"));
-
+            span.in_scope(|| tracing::info!("connecting"));
             let as_stream = start_handshake.into_stream(default_rustls_config).await?;
 
             let stream = TokioIo::new(as_stream);
