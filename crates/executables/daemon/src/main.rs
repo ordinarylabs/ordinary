@@ -302,6 +302,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .json()
             .with_writer(appender)
             .with_target(false)
+            .with_current_span(false)
             .with_span_events(if cli.with_timing {
                 FmtSpan::CLOSE
             } else {
@@ -333,6 +334,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     tracing_subscriber::fmt::layer()
                         .json()
                         .with_target(false)
+                        .with_current_span(false)
                         .with_span_events(if cli.with_timing {
                             FmtSpan::CLOSE
                         } else {

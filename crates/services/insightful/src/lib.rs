@@ -1,11 +1,11 @@
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     error::Error,
     fs::File,
-    io::{BufRead, BufReader},
-    path::PathBuf,
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -57,12 +57,12 @@ struct LogLine {
     // timestamp: String,
     // level: String,
     // fields: LogFields,
-    // span: LogSpan,
     spans: Vec<LogSpan>,
 }
 
 pub struct LogManager {
     dir: PathBuf,
+
     // todo: needs more than just static interval,
     // todo: but this gets *something* for now.
     interval_s: u64,
@@ -109,18 +109,57 @@ impl LogManager {
         dir: &PathBuf,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader)>>>,
     ) -> Result<(), Box<dyn Error>> {
-        let log_files = std::fs::read_dir(&dir)?;
+        let cursor_path = dir.join("cursor");
+
+        let file_cursor_path = cursor_path.join("file");
+        let file_cursor = match std::fs::read(&file_cursor_path) {
+            Ok(file) => dir.join(std::str::from_utf8(&file)?),
+            Err(_) => dir.join("."),
+        };
+
+        let line_cursor_path = cursor_path.join("line");
+        let line_cursor = match std::fs::read(&line_cursor_path) {
+            Ok(file) => std::str::from_utf8(&file)?.parse::<usize>()?,
+            Err(_) => 0,
+        };
+
+        let mut log_files = std::fs::read_dir(&dir)?
+            .map(|res| res.map(|e| e.path()))
+            .collect::<Result<Vec<_>, std::io::Error>>()?;
+        log_files.sort();
+
+        let di = domain_indexes.read();
+
+        let mut writer_map = BTreeMap::new();
+
+        for (domain, (schema, index, _)) in di.iter() {
+            let writer: IndexWriter = index.writer(15_000_000)?;
+
+            writer_map.insert(domain, (schema, writer));
+        }
+
+        let mut last_log_file = file_cursor.clone();
+        let mut last_log_line = line_cursor;
 
         for log_file in log_files {
-            let log_file = log_file?;
+            if log_file < *file_cursor {
+                continue;
+            }
 
-            let file = File::open(log_file.path())?;
+            last_log_file = log_file.clone();
+
+            let file = File::open(&log_file)?;
 
             let reader = BufReader::new(file);
 
-            for line in reader.lines() {
-                let line = line?;
+            for (i, line) in reader.lines().enumerate() {
+                if log_file == *file_cursor {
+                    if i < line_cursor {
+                        continue;
+                    }
+                }
 
+                let line = line?;
                 let log = serde_json::from_str::<LogLine>(&line)?;
 
                 let mut log_domain = String::new();
@@ -132,28 +171,44 @@ impl LogManager {
                     }
                 }
 
-                let di = domain_indexes.read();
-
-                if let Some((schema, index, _)) = di.get(&log_domain) {
+                if let Some((schema, writer)) = writer_map.get(&log_domain) {
                     let doc = TantivyDocument::parse_json(&schema, &line)?;
 
-                    let mut index_writer: IndexWriter = index.writer(15_000_000)?;
-                    index_writer.add_document(doc)?;
-
-                    index_writer.commit()?;
+                    writer.add_document(doc)?;
                 }
+
+                last_log_line = i;
             }
+        }
+
+        let mut file_cursor = File::create(&file_cursor_path)?;
+        file_cursor.write_all(
+            last_log_file
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .as_bytes(),
+        )?;
+
+        let mut line_cursor = File::create(&line_cursor_path)?;
+        line_cursor.write_all(last_log_line.to_string().as_bytes())?;
+
+        for (_, (_, mut writer)) in writer_map {
+            writer.commit()?;
         }
 
         Ok(())
     }
 
     pub async fn start(&self) -> Result<(), Box<dyn Error>> {
+        let cursor_path = self.dir.join("cursor");
+        std::fs::create_dir_all(&cursor_path)?;
+
         let scheduler = JobScheduler::new().await?;
 
         let interval_s = self.interval_s;
         let dir = self.dir.clone();
-
         let domain_indexes = self.domain_indexes.clone();
 
         // ?? a version of this could use notify to watch for new logs or log files
@@ -163,7 +218,7 @@ impl LogManager {
                 Duration::from_secs(interval_s),
                 move |_, _| {
                     match Self::index(&dir, &domain_indexes) {
-                        Ok(()) => tracing::info!("logs indexed"),
+                        Ok(()) => tracing::info!("indexed"),
                         Err(err) => tracing::error!(%err),
                     };
                 },
