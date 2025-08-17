@@ -90,3 +90,4 @@ zstd = "0.13"
 x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
 rustls-acme = "0.14.0"
 tokio-stream = "0.1.17"
+tantivy = "0.24.2"

@@ -60,7 +60,7 @@ export async function getReflection() {
     }
 
     const res = await fetch('/.ordinary/reflection', {
-        headers: getHeaders(),
+        headers: await getHeaders(),
     });
     const json = await res.json();
 
@@ -201,7 +201,7 @@ async function refetchAccess(withCookies) {
         method: 'PUT',
         body: refresh_token,
         credentials: withCookies ? 'include' : 'omit',
-        headers: getHeaders(),
+        headers: await getHeaders(),
     });
 
     const token = await access_res.bytes();
@@ -219,14 +219,14 @@ export async function getAccess(withCookies) {
     const encoded = localStorage.getItem(ACCESS_TOKEN);
 
     if (!encoded) {
-        return refetchAccess(withCookies);
+        return await refetchAccess(withCookies);
     }
 
     const access_token = base64decode(encoded);
     const exp = new DataView(access_token.buffer).getUint32(0, false);
 
     if (exp < Math.round(new Date().getTime() / 1000)) {
-        return refetchAccess(withCookies);
+        return await refetchAccess(withCookies);
     }
 
     return access_token;
@@ -293,7 +293,7 @@ async function flushEvents(db, immediate) {
                 method: 'PUT',
                 body: req.body,
                 headers: {
-                    ...getHeaders(),
+                    ...(await getHeaders()),
                     ...req.headers,
                 },
             });

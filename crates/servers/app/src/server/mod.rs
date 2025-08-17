@@ -578,7 +578,10 @@ impl App {
                                             tracing::info_span!(
                                                 "app",
                                                 domain = *domain,
-                                                id = ?rid,
+                                                id = match rid.to_str() {
+                                                    Ok(s) => s.to_string(),
+                                                    Err(_) => Uuid::new_v4().to_string(),
+                                                },
                                             )
                                         }
                                         None => {
@@ -595,7 +598,10 @@ impl App {
                                             tracing::info_span!(
                                                 "app",
                                                 domain = *domain,
-                                                id = ?rid,
+                                                id = match rid.to_str() {
+                                                    Ok(s) => s.to_string(),
+                                                    Err(_) => Uuid::new_v4().to_string(),
+                                                },
                                             )
                                         }
                                         None => {
@@ -750,14 +756,14 @@ impl App {
     pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
         let span = tracing::info_span!(
             "template",
-            name = tracing::field::Empty,
-            idx = tracing::field::Empty
+            nm = tracing::field::Empty,
+            i = tracing::field::Empty
         );
 
         span.in_scope(|| {
             if let Some(template) = self.state.templates.get(pos as usize) {
-                span.record("name", &template.config.name);
-                span.record("idx", template.config.idx);
+                span.record("nm", &template.config.name);
+                span.record("i", template.config.idx);
 
                 template.set_wasm(bin)?;
 
@@ -771,14 +777,14 @@ impl App {
     pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
         let span = tracing::info_span!(
             "action",
-            name = tracing::field::Empty,
-            idx = tracing::field::Empty
+            nm = tracing::field::Empty,
+            i = tracing::field::Empty
         );
 
         span.in_scope(|| {
             if let Some(action) = self.state.actions.get(pos as usize) {
-                span.record("name", &action.config.name);
-                span.record("idx", action.config.idx);
+                span.record("nm", &action.config.name);
+                span.record("i", action.config.idx);
 
                 action.set_wasm(bin)?;
 
@@ -805,7 +811,7 @@ impl App {
             .await
         {
             Ok(()) => span.in_scope(|| tracing::info!("shutdown")),
-            Err(msg) => span.in_scope(|| tracing::warn!(%msg, "disconnected")),
+            Err(err) => span.in_scope(|| tracing::warn!(%err, "disconnected")),
         };
 
         Ok(())

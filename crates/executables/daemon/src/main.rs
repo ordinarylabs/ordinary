@@ -241,7 +241,7 @@ pub struct Cli {
     with_timing: bool,
 
     /// rate at which new log files are generated
-    #[arg(long, default_value_t = LogFileRotation::Hour)]
+    #[arg(long, default_value_t = LogFileRotation::Minute)]
     log_file_rotation: LogFileRotation,
 
     /// whether HTTP request and response headers are logged
@@ -283,12 +283,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 path
             }
             None => {
-                // !! multi-domain setups likely run into problems
-                // !! if all the logs are in a single file.
-
-                // ?? will want to figure out how to split them into
-                // ?? log file per-domain.
-
                 let path = Path::new(&cli.data_dir)
                     .join("environments")
                     .join(&cli.environment)

@@ -181,7 +181,7 @@ export async function register(
     const start_res = await fetch('/registration_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: getHeaders({ cookies: false }),
+        headers: await getHeaders({ cookies: false }),
     });
     const server_message = await start_res.bytes();
 
@@ -192,7 +192,7 @@ export async function register(
     const finish_res = await fetch('/registration_finish', {
         method: 'PUT',
         body: finish_req.request,
-        headers: getHeaders({ cookies: false }),
+        headers: await getHeaders({ cookies: false }),
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
@@ -216,7 +216,7 @@ export async function login(
     const start_res = await fetch('/login_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: getHeaders({ cookies: false }),
+        headers: await getHeaders({ cookies: false }),
     });
     const server_message = await start_res.bytes();
 
@@ -228,7 +228,7 @@ export async function login(
         method: 'PUT',
         body: finish_req.request,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: getHeaders({ cookies: false }),
+        headers: await getHeaders({ cookies: false }),
     });
     const encrypted_token = await finish_res.bytes();
 
@@ -259,7 +259,7 @@ export async function invoke(actionId, payload) {
                 method: 'PUT',
                 body: send.body,
                 headers: {
-                    ...getHeaders({ cookies: false }),
+                    ...(await getHeaders({ cookies: false })),
                     ...send.headers,
                 },
             });

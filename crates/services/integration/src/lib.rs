@@ -16,9 +16,9 @@ impl Integration {
         Ok(Integration { config })
     }
 
-    #[instrument(skip(self, payload), fields(name), err)]
+    #[instrument(skip(self, payload), fields(nm), err)]
     pub fn call(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
-        tracing::Span::current().record("name", &self.config.name);
+        tracing::Span::current().record("nm", &self.config.name);
 
         match &self.config.protocol {
             IntegrationProtocol::Rest { method, headers } => {

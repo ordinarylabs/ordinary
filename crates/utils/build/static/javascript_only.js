@@ -51,7 +51,7 @@ export async function register(
     const res = await fetch('/register', {
         method: 'PUT',
         body,
-        headers: getHeaders(),
+        headers: await getHeaders(),
     });
 
     const res_bytes = await res.bytes();
@@ -112,7 +112,7 @@ export async function login(
         method: 'PUT',
         body,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: getHeaders({ cookies: get_cookies }),
+        headers: await getHeaders({ cookies: get_cookies }),
     });
 
     const refresh_token = await res.bytes();
@@ -139,15 +139,17 @@ export async function rest(
             body,
             headers: {
                 ...headers,
-                ...getHeaders({ authorization }),
+                ...(await getHeaders({ authorization })),
             },
+            credentials: 'omit',
         })
     } else {
         return fetch(path, {
             method,
             headers: {
-                ...getHeaders({ authorization }),
+                ...(await getHeaders({ authorization })),
             },
+            credentials: 'omit',
         })
     }
 }

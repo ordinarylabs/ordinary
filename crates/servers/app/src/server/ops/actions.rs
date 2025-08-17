@@ -23,8 +23,8 @@ pub async fn invoke(
 
     let span = tracing::info_span!(
         "action",
-        idx = tracing::field::Empty,
-        name = tracing::field::Empty,
+        i = tracing::field::Empty,
+        nm = tracing::field::Empty,
         trigger = "Ordinary",
     );
 
@@ -35,8 +35,8 @@ pub async fn invoke(
             let idx = payload.idx(0).as_u8();
 
             if let Some(action) = state.actions.get(idx as usize) {
-                span.record("idx", action.config.idx);
-                span.record("name", &action.config.name);
+                span.record("i", action.config.idx);
+                span.record("nm", &action.config.name);
 
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
@@ -110,16 +110,16 @@ pub async fn form(
 
     let span = tracing::info_span!(
         "action",
-        idx = tracing::field::Empty,
-        name = tracing::field::Empty,
+        i = tracing::field::Empty,
+        nm = tracing::field::Empty,
         trigger = "Form",
     );
 
     span.in_scope(|| {
         if let Some(idx) = state.action_route_map.get(path.as_str()) {
             if let Some(action) = state.actions.get(*idx) {
-                span.record("idx", action.config.idx);
-                span.record("name", &action.config.name);
+                span.record("i", action.config.idx);
+                span.record("nm", &action.config.name);
 
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
@@ -285,16 +285,16 @@ pub async fn rest(
 
     let span = tracing::info_span!(
         "action",
-        idx = tracing::field::Empty,
-        name = tracing::field::Empty,
+        i = tracing::field::Empty,
+        nm = tracing::field::Empty,
         trigger = "Rest",
     );
 
     span.in_scope(|| {
         if let Some(idx) = state.action_route_map.get(path.as_str()) {
             if let Some(action) = state.actions.get(*idx) {
-                span.record("idx", action.config.idx);
-                span.record("name", &action.config.name);
+                span.record("i", action.config.idx);
+                span.record("nm", &action.config.name);
 
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();

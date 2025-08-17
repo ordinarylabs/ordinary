@@ -353,7 +353,10 @@ impl Admin {
                                         tracing::info_span!(
                                             "admin",
                                             domain = &admin_domain_clone,
-                                            id = ?rid,
+                                            id = match rid.to_str() {
+                                                Ok(s) => s.to_string(),
+                                                Err(_) => Uuid::new_v4().to_string(),
+                                            },
                                         )
                                     }
                                     None => {

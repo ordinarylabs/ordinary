@@ -18,8 +18,8 @@ pub async fn get(
 ) -> Result<(StatusCode, [(HeaderName, String); 1], Bytes), (StatusCode, Redirect)> {
     let span = tracing::info_span!(
         "template",
-        idx = tracing::field::Empty,
-        name = tracing::field::Empty,
+        i = tracing::field::Empty,
+        nm = tracing::field::Empty,
     );
 
     span.in_scope(|| {
@@ -32,8 +32,8 @@ pub async fn get(
 
         if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
             if let Some(template) = state.templates.get(*idx) {
-                span.record("idx", template.config.idx);
-                span.record("name", &template.config.name);
+                span.record("i", template.config.idx);
+                span.record("nm", &template.config.name);
 
                 if let Some(_check) = &template.config.protected {
                     let cookie_name = if state.secure_cookies {
@@ -107,16 +107,16 @@ pub async fn query(
 ) -> impl IntoResponse {
     let span = tracing::info_span!(
         "template",
-        idx = tracing::field::Empty,
-        name = tracing::field::Empty,
+        i = tracing::field::Empty,
+        nm = tracing::field::Empty,
     );
 
     span.in_scope(|| {
         let mut claims = None;
 
         if let Some(template) = state.templates.get(idx as usize) {
-            span.record("idx", template.config.idx);
-            span.record("name", &template.config.name);
+            span.record("i", template.config.idx);
+            span.record("nm", &template.config.name);
 
             if let Some(_check) = &template.config.protected {
                 if let Some(val) = req.headers().get("authorization") {

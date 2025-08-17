@@ -26,5 +26,4 @@ uuid = { workspace = true }
 configinator.workspace = true
 tracing.workspace = true
 bytesize.workspace = true
-
-tantivy = "0.24.2"
+tantivy.workspace = true
