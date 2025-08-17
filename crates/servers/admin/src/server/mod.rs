@@ -394,7 +394,7 @@ impl Admin {
                                 let ip = log_ips.then(|| {
                                     req.extensions()
                                         .get::<ConnectInfo<SocketAddr>>()
-                                        .map(|addr| tracing::field::debug(addr.ip()))
+                                        .map(|addr| tracing::field::display(addr.ip()))
                                 });
 
                                 tracing::info!(
@@ -546,7 +546,7 @@ impl Admin {
                         tokio::spawn(async move {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
                                 span.in_scope(|| {
-                                    tracing::error!(addr = ?addr, "failed tls handshake");
+                                    tracing::error!(ip = %addr.ip(), port = addr.port(), "failed tls handshake");
                                 });
 
                                 return;
@@ -568,7 +568,7 @@ impl Admin {
 
                             if let Err(err) = ret {
                                 span.in_scope(|| {
-                                    tracing::error!(addr = ?addr, "{err}");
+                                    tracing::error!(ip = %addr.ip(), port = addr.port(), %err);
                                 });
                             }
                         });

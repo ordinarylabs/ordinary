@@ -146,7 +146,11 @@ pub async fn deploy(
             state.server_span.clone(),
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
-                tracing::info!(port, "deployed");
+                if port > 0 {
+                    tracing::info!(port, "deployed");
+                } else {
+                    tracing::info!("deployed")
+                }
 
                 apps.insert(
                     domain,
@@ -539,7 +543,7 @@ fn start(
         Ok(app) => {
             let app = Arc::new(app);
 
-            let (stream_tx, mut stream_rx) = tokio::sync::mpsc::unbounded_channel();
+            let (stream_tx, mut stream_rx) = tokio::sync::mpsc::unbounded_channel::<(StartHandshake<TcpStream>, SocketAddr)>();
 
             let app_clone = app.clone();
 
@@ -611,7 +615,13 @@ fn start(
                                 let domain = domain_clone.clone();
 
                                 tokio::spawn(async move {
-                                    let span = server_span.in_scope(|| tracing::info_span!("handshake", domain, %addr));
+                                    let span = server_span.in_scope(|| {
+                                        if log_ips {
+                                            tracing::info_span!("handshake", domain, ip = %addr.ip(), port = addr.port())
+                                        } else {
+                                            tracing::info_span!("handshake", domain)
+                                        }
+                                    });
     
                                     App::handle_handshake(
                                         &span,

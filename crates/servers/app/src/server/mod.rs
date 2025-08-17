@@ -120,6 +120,7 @@ pub struct App {
     pub config: Arc<AppConfig>,
     state: Arc<AppState>,
     pub service: Router,
+    pub log_ips: bool,
 }
 
 #[derive(Clone)]
@@ -636,7 +637,7 @@ impl App {
                                 let ip = log_ips.then(|| {
                                     req.extensions()
                                         .get::<ConnectInfo<SocketAddr>>()
-                                        .map(|addr| tracing::field::debug(addr.ip()))
+                                        .map(|addr| tracing::field::display(addr.ip()))
                                 });
 
                                 tracing::info!(
@@ -688,6 +689,7 @@ impl App {
             state,
             config,
             service,
+            log_ips,
         })
     }
 
@@ -803,7 +805,7 @@ impl App {
             .await
         {
             Ok(()) => span.in_scope(|| tracing::info!("shutdown")),
-            Err(err) => span.in_scope(|| tracing::error!(%err, "closed")),
+            Err(err) => span.in_scope(|| tracing::warn!(%err, "closed")),
         };
 
         Ok(())
@@ -923,6 +925,8 @@ impl App {
                         tracing::info!(provision = "localhost", "listening on {}", local_addr);
                     });
 
+                    let log_ips = self.log_ips;
+
                     loop {
                         let tower_service = self.service.clone();
                         let tls_acceptor = tls_acceptor.clone();
@@ -933,9 +937,11 @@ impl App {
 
                         tokio::spawn(async move {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                                span.in_scope(|| {
-                                    tracing::error!(addr = ?addr, "tls handshake");
-                                });
+                                if log_ips {
+                                    span.in_scope(|| {
+                                        tracing::error!(ip = %addr.ip(), port = addr.port(), "failed tls handshake");
+                                    });
+                                }
 
                                 return;
                             };
@@ -946,7 +952,11 @@ impl App {
 
                             if let Err(err) = ret {
                                 span.in_scope(|| {
-                                    tracing::error!(addr = ?addr, "{err}");
+                                    if log_ips {
+                                        tracing::error!(ip = %addr.ip(), port = addr.port(), %err);
+                                    } else {
+                                        tracing::error!(%err);
+                                    }
                                 });
                             }
                         });
@@ -1022,6 +1032,8 @@ impl App {
                         tracing::info!(provision = provision_str, "listening on {}", local_addr);
                     });
 
+                    let log_ips = self.log_ips;
+
                     loop {
                         let tower_service = self.service.clone();
 
@@ -1052,7 +1064,13 @@ impl App {
                             )
                             .await
                             {
-                                span.in_scope(|| tracing::error!(addr = ?addr, "{err}"));
+                                span.in_scope(|| {
+                                    if log_ips {
+                                        tracing::error!(ip = %addr.ip(), port = addr.port(), %err);
+                                    } else {
+                                        tracing::error!(%err);
+                                    }
+                                });
                             }
                         });
                     }
