@@ -7,6 +7,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     sync::Arc,
+    thread::JoinHandle,
     time::Duration,
 };
 use tantivy::{
@@ -15,7 +16,6 @@ use tantivy::{
     query::QueryParser,
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
-use tokio_cron_scheduler::{Job, JobScheduler};
 use tracing::instrument;
 
 #[derive(Deserialize)]
@@ -252,11 +252,9 @@ impl Manager {
         Ok(())
     }
 
-    pub async fn start(&self) -> Result<(), Box<dyn Error>> {
+    pub async fn start(&self) -> Result<JoinHandle<()>, Box<dyn Error>> {
         let cursor_path = self.dir.join("cursor");
         std::fs::create_dir_all(&cursor_path)?;
-
-        let scheduler = JobScheduler::new().await?;
 
         let interval_s = self.interval_s;
         let dir = self.dir.clone();
@@ -264,21 +262,18 @@ impl Manager {
 
         // ?? a version of this could use notify to watch for new logs or log files
         // - https://docs.rs/notify/latest/notify/
-        scheduler
-            .add(Job::new_repeated(
-                Duration::from_secs(interval_s),
-                move |_, _| {
-                    match Self::index(&dir, &domain_indexes) {
-                        Ok(()) => tracing::info!("indexed"),
-                        Err(err) => tracing::error!(%err),
-                    };
-                },
-            )?)
-            .await?;
 
-        scheduler.shutdown_on_ctrl_c();
-        scheduler.start().await?;
+        let handle = std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(interval_s));
 
-        Ok(())
+                match Self::index(&dir, &domain_indexes) {
+                    Ok(()) => tracing::info!("indexed"),
+                    Err(err) => tracing::error!(%err),
+                };
+            }
+        });
+
+        Ok(handle)
     }
 }
