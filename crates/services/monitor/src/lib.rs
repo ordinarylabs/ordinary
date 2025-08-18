@@ -10,10 +10,10 @@ use std::{
     time::Duration,
 };
 use tantivy::{
-    Index, IndexReader, IndexWriter, TantivyDocument,
+    Document, Index, IndexReader, IndexWriter, TantivyDocument,
     directory::MmapDirectory,
     query::QueryParser,
-    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT, Value},
+    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
 use tokio_cron_scheduler::{Job, JobScheduler};
 use tracing::instrument;
@@ -129,40 +129,11 @@ impl Manager {
 
             tracing::info!(count = docs.len());
 
-            let timestamp = schema.get_field("timestamp")?;
-            let level = schema.get_field("level")?;
-            let fields = schema.get_field("fields")?;
-            let spans = schema.get_field("spans")?;
-
             let mut lines = vec![];
 
             for doc_addr in docs {
                 let doc: TantivyDocument = searcher.doc(doc_addr)?;
-
-                for (field, value) in doc.field_values() {
-                    tracing::warn!(?field, ?value);
-                }
-
-                let timestamp = doc
-                    .get_first(timestamp)
-                    .map(|t| t.as_str().unwrap_or("none"))
-                    .unwrap_or("none");
-                let level = doc
-                    .get_first(level)
-                    .map(|t| t.as_str().unwrap_or("NONE"))
-                    .unwrap_or("NONE");
-                let fields = doc
-                    .get_first(fields)
-                    .map(|t| t.as_str().unwrap_or("{}"))
-                    .unwrap_or("{}");
-                let spans = doc
-                    .get_first(spans)
-                    .map(|t| t.as_str().unwrap_or("[]"))
-                    .unwrap_or("[]");
-
-                let line = format!(
-                    r#"{{"timestamp":"{timestamp}","level":"{level}","fields":{fields},"spans":{spans}}}"#
-                );
+                let line = doc.to_json(&schema);
                 lines.push(line);
             }
 
