@@ -1007,8 +1007,7 @@ impl AdminClient {
     pub async fn get_logs(
         domain: &str,
         proj_path: &str,
-        from: &str,
-        to: &str,
+        query: &str,
         danger_accept_invalid_certs: bool,
     ) -> Result<String, Box<dyn Error>> {
         tracing::info!("fetching logs...");
@@ -1028,7 +1027,7 @@ impl AdminClient {
         let client = client_builder.build()?;
 
         let logs_json = client
-            .get(format!("{domain}/logs/{}/{}/{}", config.domain, from, to))
+            .get(format!("{domain}/logs/{}/{}", config.domain, query))
             .header(
                 "Authorization",
                 format!("Ordinary {}", b64.encode(&access_token)),

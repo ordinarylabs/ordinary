@@ -342,7 +342,7 @@ impl Admin {
             )
             // content ops
             .route("/content_update/{domain}", put(ops::content::update))
-            .route("/logs/{domain}/{from}/{to}", get(ops::logs::get))
+            .route("/logs/{domain}/{query}", get(ops::logs::get))
             .fallback(|| async { (StatusCode::NOT_FOUND, "404 not found") })
             .with_state(state.clone())
             .layer(

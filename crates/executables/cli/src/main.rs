@@ -212,12 +212,8 @@ pub enum Commands {
         app: String,
 
         #[arg(long)]
-        /// Ending at
-        to: String,
-
-        #[arg(long)]
-        /// Starting at
-        from: String,
+        /// query
+        query: String,
 
         /// for applications that need to consume stdio
         #[arg(long, default_value_t = false)]
@@ -450,13 +446,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Logs {
             domain,
             app,
-            to,
-            from,
+            query,
             clean_json_to_stdio,
         } => {
             let json =
-                AdminClient::get_logs(domain, app, from, to, cli.danger_accept_invalid_certs)
-                    .await?;
+                AdminClient::get_logs(domain, app, query, cli.danger_accept_invalid_certs).await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
