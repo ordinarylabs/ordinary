@@ -1027,7 +1027,8 @@ impl AdminClient {
         let client = client_builder.build()?;
 
         let logs_json = client
-            .get(format!("{domain}/logs/{}/{}", config.domain, query))
+            .get(format!("{domain}/logs/{}", config.domain))
+            .query(&[("query", query)])
             .header(
                 "Authorization",
                 format!("Ordinary {}", b64.encode(&access_token)),

@@ -13,7 +13,7 @@ use tantivy::{
     Index, IndexReader, IndexWriter, TantivyDocument,
     directory::MmapDirectory,
     query::QueryParser,
-    schema::{FAST, STORED, STRING, Schema, TEXT, Value},
+    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT, Value},
 };
 use tokio_cron_scheduler::{Job, JobScheduler};
 
@@ -83,7 +83,12 @@ impl Manager {
     pub fn add_domain(&self, domain: String) -> Result<(), Box<dyn Error>> {
         let mut schema_builder = Schema::builder();
 
-        let timestamp = schema_builder.add_date_field("timestamp", FAST | STORED);
+        let ts_opts = DateOptions::from(INDEXED)
+            .set_stored()
+            .set_fast()
+            .set_precision(tantivy::schema::DateTimePrecision::Milliseconds);
+
+        let timestamp = schema_builder.add_date_field("timestamp", ts_opts);
         let level = schema_builder.add_text_field("level", STRING | STORED);
         let fields = schema_builder.add_json_field("fields", TEXT | STORED);
         let spans = schema_builder.add_json_field("spans", TEXT | STORED);

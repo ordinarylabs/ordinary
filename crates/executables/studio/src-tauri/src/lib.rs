@@ -509,16 +509,14 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
-async fn get_logs(proj_path: &str, from: &str, to: &str) -> Result<String, ()> {
+async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     match Command::new("ordinary")
         .args([
             "logs",
             "http://localhost:8080",
             proj_path,
-            "--to",
-            to,
-            "--from",
-            from,
+            "--query",
+            query,
             "--clean-json-to-stdio",
         ])
         .output()

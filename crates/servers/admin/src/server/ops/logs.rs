@@ -1,18 +1,26 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
+use serde::Deserialize;
 use std::sync::Arc;
+
+#[derive(Deserialize)]
+pub struct Params {
+    query: String,
+}
 
 #[axum::debug_handler]
 pub async fn get(
     State(state): State<Arc<crate::server::ServerState>>,
-    Path((domain, query)): Path<(String, String)>,
+    Path(domain): Path<String>,
+    query: Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
+    let query = query.query.to_owned();
     let span = tracing::info_span!("logs", domain, query);
 
-    span.in_scope(|| {
+    span.in_scope(move || {
         tracing::info!("getting logs");
 
         // todo: validate claims

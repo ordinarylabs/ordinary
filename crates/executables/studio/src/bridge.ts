@@ -100,8 +100,8 @@ export async function update(projPath: string): Promise<void> {
     await invoke('update', { projPath });
 }
 
-export async function getLogs(projPath: string, from: string, to: string): Promise<LogLine[]> {
-    const jsonLogs: string = await invoke('get_logs', { projPath, from, to });
+export async function getLogs(projPath: string, query: string): Promise<LogLine[]> {
+    const jsonLogs: string = await invoke('get_logs', { projPath, query });
     return JSON.parse(jsonLogs) as any[];
 }
 

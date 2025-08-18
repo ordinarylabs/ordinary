@@ -26,7 +26,7 @@
             now.setHours(now.getHours() - 1);
             const from = now.toISOString();
 
-            logs = (await getLogs(project.project.path, from, to))
+            logs = (await getLogs(project.project.path, `${from} TO ${to}`))
                 .map((logLine) => {
                     const { fields, span, spans } = logLine;
 
