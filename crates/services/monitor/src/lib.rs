@@ -16,6 +16,7 @@ use tantivy::{
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT, Value},
 };
 use tokio_cron_scheduler::{Job, JobScheduler};
+use tracing::instrument;
 
 #[derive(Deserialize)]
 struct LogSpan {
@@ -80,6 +81,7 @@ impl Manager {
         }
     }
 
+    #[instrument(skip(self), err)]
     pub fn add_domain(&self, domain: String) -> Result<(), Box<dyn Error>> {
         let mut schema_builder = Schema::builder();
 
@@ -113,6 +115,7 @@ impl Manager {
         Ok(())
     }
 
+    #[instrument(skip(self), err)]
     pub fn search(&self, domain: String, query: String) -> Result<String, Box<dyn Error>> {
         let di = self.domain_indexes.read();
         let mut out = String::new();
@@ -123,6 +126,8 @@ impl Manager {
 
             // todo: support multiple collector modes
             let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
+
+            tracing::info!(count = docs.len());
 
             let timestamp = schema.get_field("timestamp")?;
             let level = schema.get_field("level")?;
@@ -163,10 +168,13 @@ impl Manager {
         Ok(out)
     }
 
+    #[instrument(skip(dir, domain_indexes), err)]
     fn index(
         dir: &PathBuf,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
     ) -> Result<(), Box<dyn Error>> {
+        tracing::info!("indexing");
+
         let cursor_path = dir.join("cursor");
 
         let file_cursor_path = cursor_path.join("file");
@@ -180,6 +188,8 @@ impl Manager {
             Ok(file) => std::str::from_utf8(&file)?.parse::<usize>()?,
             Err(_) => 0,
         };
+
+        tracing::info!(file_cursor = %file_cursor.display(), line_cursor);
 
         let mut log_files = std::fs::read_dir(&dir)?
             .map(|res| res.map(|e| e.path()))
@@ -203,6 +213,8 @@ impl Manager {
             if log_file < *file_cursor || log_file.is_dir() {
                 continue;
             }
+
+            tracing::info!(file = %log_file.display());
 
             last_log_file = log_file.clone();
 
@@ -237,7 +249,11 @@ impl Manager {
 
                 last_log_line = i;
             }
+
+            tracing::info!(lines = last_log_line + 1);
         }
+
+        tracing::info!(file_cursor = %last_log_file.display(), line_cursor = last_log_line);
 
         let mut file_cursor = File::create(&file_cursor_path)?;
         file_cursor.write_all(
