@@ -32,6 +32,7 @@ stewball = { path = "./crates/services/storage", version = "0.5.11" }
 startmeup = { path = "./crates/services/action", version = "0.5.11" }
 stencilr = { path = "./crates/services/template", version = "0.5.11" }
 gobetween = { path = "./crates/services/integration", version = "0.5.11" }
+insightful = { path = "./crates/services/monitor", version = "0.5.11" }
 
 hammertime = { path = "./crates/utils/build", version = "0.5.11" }
 moar = { path = "./crates/utils/download", version = "0.5.11" }

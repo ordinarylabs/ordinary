@@ -12,7 +12,8 @@ use std::{
 use tantivy::{
     Index, IndexReader, IndexWriter, TantivyDocument,
     directory::MmapDirectory,
-    schema::{FAST, STORED, STRING, Schema, TEXT},
+    query::QueryParser,
+    schema::{FAST, STORED, STRING, Schema, TEXT, Value},
 };
 use tokio_cron_scheduler::{Job, JobScheduler};
 
@@ -60,19 +61,19 @@ struct LogLine {
     spans: Vec<LogSpan>,
 }
 
-pub struct LogManager {
+pub struct Manager {
     dir: PathBuf,
 
     // todo: needs more than just static interval,
     // todo: but this gets *something* for now.
     interval_s: u64,
 
-    domain_indexes: Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader)>>>,
+    domain_indexes: Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
 }
 
-impl LogManager {
+impl Manager {
     pub fn new(dir: PathBuf, interval_s: u64) -> Self {
-        LogManager {
+        Manager {
             dir,
             interval_s,
             domain_indexes: Arc::new(RwLock::new(BTreeMap::new())),
@@ -82,10 +83,10 @@ impl LogManager {
     pub fn add_domain(&self, domain: String) -> Result<(), Box<dyn Error>> {
         let mut schema_builder = Schema::builder();
 
-        schema_builder.add_date_field("timestamp", FAST | STORED);
-        schema_builder.add_text_field("level", STRING | STORED);
-        schema_builder.add_json_field("fields", TEXT | STORED);
-        schema_builder.add_json_field("spans", TEXT | STORED);
+        let timestamp = schema_builder.add_date_field("timestamp", FAST | STORED);
+        let level = schema_builder.add_text_field("level", STRING | STORED);
+        let fields = schema_builder.add_json_field("fields", TEXT | STORED);
+        let spans = schema_builder.add_json_field("spans", TEXT | STORED);
 
         let schema = schema_builder.build();
 
@@ -99,15 +100,67 @@ impl LogManager {
             .reader_builder()
             .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
 
+        let query_parser = QueryParser::for_index(&index, vec![timestamp, level, fields, spans]);
+
         let mut di = self.domain_indexes.write();
-        di.insert(domain, (schema, index, reader.try_into()?));
+        di.insert(domain, (schema, index, reader.try_into()?, query_parser));
 
         Ok(())
     }
 
+    pub fn search(&self, domain: String, query: String) -> Result<String, Box<dyn Error>> {
+        let di = self.domain_indexes.read();
+        let mut out = String::new();
+
+        if let Some((schema, _, reader, parser)) = di.get(&domain) {
+            let query = parser.parse_query(&query)?;
+            let searcher = reader.searcher();
+
+            // todo: support multiple collector modes
+            let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
+
+            let timestamp = schema.get_field("timestamp")?;
+            let level = schema.get_field("level")?;
+            let fields = schema.get_field("fields")?;
+            let spans = schema.get_field("spans")?;
+
+            let mut lines = vec![];
+
+            for doc_addr in docs {
+                let doc: TantivyDocument = searcher.doc(doc_addr)?;
+
+                let timestamp = doc
+                    .get_first(timestamp)
+                    .map(|t| t.as_str().unwrap_or("none"))
+                    .unwrap_or("none");
+                let level = doc
+                    .get_first(level)
+                    .map(|t| t.as_str().unwrap_or("NONE"))
+                    .unwrap_or("NONE");
+                let fields = doc
+                    .get_first(fields)
+                    .map(|t| t.as_str().unwrap_or("{}"))
+                    .unwrap_or("{}");
+                let spans = doc
+                    .get_first(spans)
+                    .map(|t| t.as_str().unwrap_or("[]"))
+                    .unwrap_or("[]");
+
+                let line = format!(
+                    r#"{{"timestamp":"{timestamp}","level":"{level}","fields":{fields},"spans":{spans}}}"#
+                );
+                lines.push(line);
+            }
+
+            out = format!("[{}]", lines.join(","))
+        }
+
+        Ok(out)
+    }
+
     fn index(
         dir: &PathBuf,
-        domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader)>>>,
+        domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
     ) -> Result<(), Box<dyn Error>> {
         let cursor_path = dir.join("cursor");
 
@@ -132,7 +185,7 @@ impl LogManager {
 
         let mut writer_map = BTreeMap::new();
 
-        for (domain, (schema, index, _)) in di.iter() {
+        for (domain, (schema, index, _, _)) in di.iter() {
             let writer: IndexWriter = index.writer(15_000_000)?;
 
             writer_map.insert(domain, (schema, writer));
@@ -142,7 +195,7 @@ impl LogManager {
         let mut last_log_line = line_cursor;
 
         for log_file in log_files {
-            if log_file < *file_cursor {
+            if log_file < *file_cursor || log_file.is_dir() {
                 continue;
             }
 

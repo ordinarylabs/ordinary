@@ -216,7 +216,7 @@ pub struct Cli {
     redirect_port: Option<u16>,
 
     /// logs events to stdio
-    #[arg(long, default_value_t = true)]
+    #[arg(long, default_value_t = false)]
     stdio_logs: bool,
 
     /// whether to pretty print stdio logs
@@ -255,6 +255,14 @@ pub struct Cli {
     /// whether storage sizes are logged
     #[arg(long, default_value_t = true)]
     log_size: bool,
+
+    /// whether to index logs so they can be queried
+    #[arg(long, default_value_t = false)]
+    log_index: bool,
+
+    /// duration between log indexing operations
+    #[arg(long, default_value_t = 15)]
+    log_index_interval_s: u64,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -276,26 +284,26 @@ pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
 
-    let json_log = if cli.json_logs {
-        let logs_dir = match &cli.project_dir {
-            Some(project_dir) => {
-                let path = Path::new(&cli.data_dir).join(project_dir).join("logs");
-                path
-            }
-            None => {
-                let path = Path::new(&cli.data_dir)
-                    .join("environments")
-                    .join(&cli.environment)
-                    .join("logs");
-                path
-            }
-        };
+    let logs_dir = match &cli.project_dir {
+        Some(project_dir) => {
+            let path = Path::new(&cli.data_dir).join(project_dir).join("logs");
+            path
+        }
+        None => {
+            let path = Path::new(&cli.data_dir)
+                .join("environments")
+                .join(&cli.environment)
+                .join("logs");
+            path
+        }
+    };
 
+    let json_log = if cli.json_logs {
         let appender = match cli.log_file_rotation {
-            LogFileRotation::Day => tracing_appender::rolling::daily(logs_dir, "ordinaryd"),
-            LogFileRotation::Hour => tracing_appender::rolling::hourly(logs_dir, "ordinaryd"),
-            LogFileRotation::Minute => tracing_appender::rolling::minutely(logs_dir, "ordinaryd"),
-            LogFileRotation::Never => tracing_appender::rolling::never(logs_dir, "ordinaryd"),
+            LogFileRotation::Day => tracing_appender::rolling::daily(&logs_dir, "ordinaryd"),
+            LogFileRotation::Hour => tracing_appender::rolling::hourly(&logs_dir, "ordinaryd"),
+            LogFileRotation::Minute => tracing_appender::rolling::minutely(&logs_dir, "ordinaryd"),
+            LogFileRotation::Never => tracing_appender::rolling::never(&logs_dir, "ordinaryd"),
         };
 
         let json_log = tracing_subscriber::fmt::layer()
@@ -308,6 +316,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             } else {
                 FmtSpan::NONE
             });
+
         Some(json_log)
     } else {
         None
@@ -608,6 +617,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         std::fs::create_dir_all(&environment_path)?;
 
+        let log_manager = Arc::new(insightful::Manager::new(logs_dir, cli.log_index_interval_s));
+
         if cli.init {
             let port = if cli.insecure {
                 cli.port.unwrap_or(80)
@@ -622,6 +633,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 &port.to_string(),
                 &cli.password,
                 &cli.data_dir,
+                log_manager.clone(),
             ) {
                 Ok((mfa_url, secret)) => {
                     if cli.mfa_stored {
@@ -646,7 +658,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             };
         }
 
-        let admin = Admin::new(&cli.environment, &cli.data_dir)?;
+        let admin = Admin::new(&cli.environment, &cli.data_dir, log_manager.clone())?;
         let cert_dir_path = environment_path.join("certs");
 
         let redirect_listener = if !cli.insecure {
@@ -656,6 +668,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         } else {
             None
         };
+
+        if cli.log_index {
+            tokio::spawn(async move {
+                if let Err(err) = log_manager.start().await {
+                    tracing::error!(%err);
+                }
+            });
+        }
 
         admin
             .start(
@@ -681,6 +701,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 cli.admin_contacts.unwrap_or(vec![]),
                 redirect_listener,
                 cli.dedicated_ports,
+                cli.log_index,
             )
             .await?;
     }

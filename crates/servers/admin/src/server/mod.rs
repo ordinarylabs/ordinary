@@ -8,6 +8,8 @@ use axum::{Extension, extract::ConnectInfo};
 use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
+#[cfg(feature = "server")]
+use insightful::Manager;
 use parking_lot::RwLock;
 use skyhook::server::App;
 use std::net::Ipv6Addr;
@@ -121,12 +123,13 @@ pub struct ServerState {
     pub auth: Arc<Auth>,
     pub apps: Arc<RwLock<BTreeMap<String, WrappedApp>>>,
     pub apps_dir: PathBuf,
-    pub logs_dir: PathBuf,
     pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
     pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
     pub server_span: Span,
+    pub log_manager: Arc<Manager>,
+    pub log_index: bool,
 }
 
 #[derive(PartialEq, Clone)]
@@ -147,7 +150,7 @@ pub struct Admin {
     config: DeploymentEnvConfig,
     apps: Arc<RwLock<BTreeMap<String, WrappedApp>>>,
     apps_dir: PathBuf,
-    logs_dir: PathBuf,
+    log_manager: Arc<Manager>,
 }
 
 #[cfg(feature = "server")]
@@ -164,6 +167,7 @@ impl Admin {
         port: &str,
         password: &str,
         base_dir_path: impl AsRef<Path>,
+        log_manager: Arc<Manager>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
         let config = DeploymentEnvConfig {
             env_name: env_name.to_string(),
@@ -180,7 +184,7 @@ impl Admin {
 
         fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-        let admin = Admin::new(&env_name, base_dir_path)?;
+        let admin = Admin::new(&env_name, base_dir_path, log_manager)?;
 
         let (state, reg_start_req) =
             AuthClient::registration_start_req(b"root", password.as_bytes())?;
@@ -204,7 +208,11 @@ impl Admin {
         Ok((totp.get_url(), totp.secret))
     }
 
-    pub fn new(env_name: &str, base_dir_path: impl AsRef<Path>) -> Result<Admin, Box<dyn Error>> {
+    pub fn new(
+        env_name: &str,
+        base_dir_path: impl AsRef<Path>,
+        log_manager: Arc<Manager>,
+    ) -> Result<Admin, Box<dyn Error>> {
         let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
 
         let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(
@@ -242,7 +250,7 @@ impl Admin {
             _env: env,
             apps: Arc::new(RwLock::new(BTreeMap::new())),
             apps_dir: environment_dir_path.join("apps"),
-            logs_dir: environment_dir_path.join("logs"),
+            log_manager: log_manager,
         })
     }
 
@@ -257,11 +265,12 @@ impl Admin {
         admin_contacts: Vec<String>,
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
+        log_index: bool,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
     {
-        let server_span = tracing::info_span!("server", env = &self.config.env_name,);
+        let server_span = tracing::info_span!("server", env = &self.config.env_name);
         let server_span_clone = server_span.clone();
         let server_span_clone2 = server_span.clone();
 
@@ -280,7 +289,6 @@ impl Admin {
             auth: self.auth.clone(),
             apps: self.apps.clone(),
             apps_dir: self.apps_dir.clone(),
-            logs_dir: self.logs_dir.clone(),
             dbs: Arc::new(Mutex::new(BTreeMap::new())),
             env_name: self.config.env_name.clone(),
             provision_mode: match &mode {
@@ -289,6 +297,8 @@ impl Admin {
             },
             dedicated_ports,
             server_span,
+            log_manager: self.log_manager.clone(),
+            log_index,
         });
 
         let port = self.config.port.clone();
