@@ -381,6 +381,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         ("startmeup", &log_level_str),        // actions
         ("gobetween", &log_level_str),        // integrations
         ("stewball", &log_level_str),         // storage
+        ("insightful", &log_level_str),       // storage
         ("tower_http", &log_level_str),       // http
         ("axum::rejection", &"trace".into()), // http
     ];
