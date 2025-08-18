@@ -36,6 +36,7 @@ fn main() {
                 "--insecure-cookies",
                 "--log-level",
                 "debug",
+                "--log-index",
             ])
             .stdout(Stdio::inherit())
             .output()

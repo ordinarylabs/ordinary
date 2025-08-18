@@ -15,12 +15,23 @@ categories = ["virtualization", "wasm", "web-programming"]
 [features]
 default = ["server", "client"]
 client = ["dep:reqwest"]
-server = ["dep:skyhook", "dep:stewball", "dep:insightful"]
+server = [
+    "dep:skyhook",
+    "dep:stewball",
+    "dep:insightful",
+    "dep:tokio-rustls",
+    "dep:rustls-acme",
+    "dep:tokio-stream",
+]
 
 [dependencies]
 skyhook = { workspace = true, optional = true }
 stewball = { workspace = true, optional = true }
 insightful = { workspace = true, optional = true }
+
+tokio-rustls = { workspace = true, optional = true }
+rustls-acme = { workspace = true, optional = true }
+tokio-stream = { workspace = true, optional = true }
 
 configinator.workspace = true
 cbwaw.workspace = true
@@ -40,10 +51,7 @@ tower.workspace = true
 tower-http.workspace = true
 flexbuffers.workspace = true
 
-tokio-rustls.workspace = true
 tower-service.workspace = true
-rustls-acme.workspace = true
-tokio-stream.workspace = true
 
 hyper.workspace = true
 hyper-util.workspace = true
