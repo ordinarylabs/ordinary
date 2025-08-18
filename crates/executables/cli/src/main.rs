@@ -17,6 +17,9 @@ pub struct Cli {
     #[arg(long, default_value_t = false)]
     pretty: bool,
 
+    #[arg(long, default_value_t = false)]
+    silent: bool,
+
     /// DANGER: only use when working with self-signed localhost certs
     #[arg(long, default_value_t = false)]
     danger_accept_invalid_certs: bool,
@@ -304,18 +307,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                format!(
-                    "godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
-                )
-                .into()
-            }),
-        )
-        .with(pretty_layer)
-        .with(ugly_layer)
-        .init();
+    if !cli.silent {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                    format!(
+                        "godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                    )
+                    .into()
+                }),
+            )
+            .with(pretty_layer)
+            .with(ugly_layer)
+            .init();
+    }
 
     match &cli.command {
         // commands for creating and running projects locally
