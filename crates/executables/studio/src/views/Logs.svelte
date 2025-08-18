@@ -28,10 +28,9 @@
 
             logs = (await getLogs(project.project.path, `${from} TO ${to}`))
                 .map((logLine) => {
-                    const { fields, span, spans } = logLine;
+                    const { fields, spans } = logLine;
 
-                    const humanFields = "fields=" + getHuman(fields);
-                    const humanSpan = "span=" + getHuman(span);
+                    const humanFields = "fields=" + getHuman(fields[0]);
                     const humanSpans =
                         "spans=[" +
                         spans.reduce((acc, curr, i) => {
@@ -43,7 +42,7 @@
 
                     return {
                         ...logLine,
-                        human: `${humanFields} ${humanSpan} ${humanSpans}`,
+                        human: `${humanFields} ${humanSpans}`,
                     };
                 })
                 .reverse();

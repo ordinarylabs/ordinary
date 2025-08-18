@@ -235,6 +235,7 @@ async fn login() {
 fn get_deployed(proj_path: &str) -> Result<u16, ()> {
     match Command::new("ordinary")
         .args([
+            "--silent",
             "deploy",
             "http://localhost:8080",
             proj_path,
@@ -275,6 +276,7 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
 fn get_patched(proj_path: &str) -> Result<u16, ()> {
     match Command::new("ordinary")
         .args([
+            "--silent",
             "patch",
             "http://localhost:8080",
             proj_path,
@@ -356,6 +358,7 @@ async fn accounts_list(proj_path: &str) -> Result<String, ()> {
 async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
     match Command::new("ordinary")
         .args([
+            "--silent",
             "list-items",
             "http://localhost:8080",
             proj_path,
@@ -512,6 +515,7 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     match Command::new("ordinary")
         .args([
+            "--silent",
             "logs",
             "http://localhost:8080",
             proj_path,

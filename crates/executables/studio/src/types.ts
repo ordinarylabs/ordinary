@@ -1,10 +1,9 @@
 export type LogFields = Record<string, string | number | boolean>;
 
 export interface LogLine {
-    timestamp: string; // ISO string
-    level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR";
-    fields: LogFields;
-    span: LogFields;
+    timestamp: [string]; // ISO string
+    level: ["TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR"];
+    fields: [LogFields];
     spans: LogFields[];
 }
 
