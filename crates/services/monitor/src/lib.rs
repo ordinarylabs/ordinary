@@ -139,6 +139,10 @@ impl Manager {
             for doc_addr in docs {
                 let doc: TantivyDocument = searcher.doc(doc_addr)?;
 
+                for (field, value) in doc.field_values() {
+                    tracing::warn!(?field, ?value);
+                }
+
                 let timestamp = doc
                     .get_first(timestamp)
                     .map(|t| t.as_str().unwrap_or("none"))
