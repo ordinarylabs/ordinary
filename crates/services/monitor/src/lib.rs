@@ -59,7 +59,7 @@ struct LogLine {
     // timestamp: String,
     // level: String,
     // fields: LogFields,
-    spans: Vec<LogSpan>,
+    spans: Option<Vec<LogSpan>>,
 }
 
 pub struct Manager {
@@ -234,10 +234,12 @@ impl Manager {
 
                 let mut log_domain = String::new();
 
-                for span in log.spans {
-                    if span.domain.is_some() {
-                        log_domain = span.domain.unwrap();
-                        break;
+                if let Some(spans) = log.spans {
+                    for span in spans {
+                        if let Some(domain) = span.domain {
+                            log_domain = domain;
+                            break;
+                        }
                     }
                 }
 
