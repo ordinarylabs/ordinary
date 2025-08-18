@@ -13,6 +13,7 @@ use insightful::Manager;
 use parking_lot::RwLock;
 use skyhook::server::App;
 use std::net::Ipv6Addr;
+use std::process;
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
@@ -270,7 +271,8 @@ impl Admin {
     where
         P: AsRef<Path>,
     {
-        let server_span = tracing::info_span!("server", env = &self.config.env_name);
+        let server_span =
+            tracing::info_span!("server", env = &self.config.env_name, pid = process::id());
         let server_span_clone = server_span.clone();
         let server_span_clone2 = server_span.clone();
 

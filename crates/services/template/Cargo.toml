@@ -17,7 +17,6 @@ wasi-common.workspace = true
 wasmtime.workspace = true
 bytes.workspace = true
 parking_lot.workspace = true
-serde.workspace = true
 notatype.workspace = true
 stewball.workspace = true
 configinator.workspace = true

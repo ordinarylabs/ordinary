@@ -13,14 +13,11 @@ readme = "README.md"
 categories = ["database", "database-implementations"]
 
 [dependencies]
-bytes = { workspace = true }
-cbwaw = { workspace = true }
+bytes.workspace = true
 flexbuffers.workspace = true
-heck.workspace = true
 notatype.workspace = true
 parking_lot = { workspace = true }
 saferlmdb = { workspace = true }
-serde.workspace = true
 serde_json.workspace = true
 uuid = { workspace = true }
 configinator.workspace = true

@@ -15,10 +15,7 @@ categories = ["virtualization", "wasm", "web-programming"]
 [dependencies]
 wasi-common.workspace = true
 wasmtime.workspace = true
-saferlmdb = { workspace = true }
 parking_lot = { workspace = true }
-reqwest.workspace = true
-serde.workspace = true
 stewball.workspace = true
 bytes.workspace = true
 gobetween.workspace = true

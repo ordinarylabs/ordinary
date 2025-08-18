@@ -3,6 +3,7 @@ mod ops;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
+use std::process;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -894,7 +895,7 @@ impl App {
             });
         }
 
-        let span = tracing::info_span!("server", domain = &self.config.domain);
+        let span = tracing::info_span!("server", pid = process::id(), domain = &self.config.domain);
         let local_addr = listener.local_addr()?;
 
         match mode {

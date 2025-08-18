@@ -90,6 +90,10 @@ impl Manager {
             .set_fast()
             .set_precision(tantivy::schema::DateTimePrecision::Microseconds);
 
+        // todo: don't store the values, just index them and store
+        // todo: logs in separate file, compressed.
+        //
+        // ?? store file path and log line in the index
         let timestamp = schema_builder.add_date_field("timestamp", ts_opts);
         let level = schema_builder.add_text_field("level", STRING | STORED);
         let fields = schema_builder.add_json_field("fields", TEXT | STORED);
@@ -263,6 +267,7 @@ impl Manager {
         // ?? a version of this could use notify to watch for new logs or log files
         // - https://docs.rs/notify/latest/notify/
 
+        // todo: maybe make this async?
         let handle = std::thread::spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_secs(interval_s));
