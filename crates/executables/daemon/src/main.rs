@@ -671,11 +671,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         };
 
         if cli.log_index {
-            tokio::spawn(async move {
-                if let Err(err) = log_manager.start().await {
-                    tracing::error!(%err);
-                }
-            });
+            if let Err(err) = log_manager.start() {
+                tracing::error!(%err);
+            }
         }
 
         admin

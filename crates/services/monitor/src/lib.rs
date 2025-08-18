@@ -252,7 +252,7 @@ impl Manager {
         Ok(())
     }
 
-    pub async fn start(&self) -> Result<JoinHandle<()>, Box<dyn Error>> {
+    pub fn start(&self) -> Result<JoinHandle<()>, Box<dyn Error>> {
         let cursor_path = self.dir.join("cursor");
         std::fs::create_dir_all(&cursor_path)?;
 

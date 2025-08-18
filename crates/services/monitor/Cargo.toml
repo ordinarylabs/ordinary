@@ -13,7 +13,6 @@ readme = "README.md"
 categories = ["web-programming", "visualization"]
 
 [dependencies]
-tokio.workspace = true
 tracing.workspace = true
 serde_json.workspace = true
 serde.workspace = true
