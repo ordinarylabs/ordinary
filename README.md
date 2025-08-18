@@ -195,6 +195,7 @@ Integrations are designed to stand between a client, and web requests to 3rd par
 ## Publish All 
 
 ```sh
+cargo publish -p insightful --allow-dirty
 cargo publish -p notatype --allow-dirty
 cargo publish -p configinator --allow-dirty
 cargo publish -p scramblr --allow-dirty

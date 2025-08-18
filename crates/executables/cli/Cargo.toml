@@ -21,7 +21,7 @@ categories = [
 [dependencies]
 godfather = { path = "../../servers/admin", default-features = false, features = [
     "client",
-], version = "0.5.11" }
+], version = "0.5.12" }
 
 clap.workspace = true
 
