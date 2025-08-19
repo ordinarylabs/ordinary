@@ -218,6 +218,14 @@ pub enum Commands {
         /// query
         query: String,
 
+        #[arg(long)]
+        /// format
+        format: String,
+
+        #[arg(long)]
+        /// limit
+        limit: Option<usize>,
+
         /// for applications that need to consume stdio
         #[arg(long, default_value_t = false)]
         clean_json_to_stdio: bool,
@@ -452,10 +460,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             domain,
             app,
             query,
+            format,
+            limit,
             clean_json_to_stdio,
         } => {
-            let json =
-                AdminClient::get_logs(domain, app, query, cli.danger_accept_invalid_certs).await?;
+            let json = AdminClient::get_logs(
+                domain,
+                app,
+                query,
+                format,
+                limit,
+                cli.danger_accept_invalid_certs,
+            )
+            .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");

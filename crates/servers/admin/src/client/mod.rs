@@ -1008,6 +1008,8 @@ impl AdminClient {
         domain: &str,
         proj_path: &str,
         query: &str,
+        format: &str,
+        limit: &Option<usize>,
         danger_accept_invalid_certs: bool,
     ) -> Result<String, Box<dyn Error>> {
         tracing::info!("fetching logs...");
@@ -1026,9 +1028,15 @@ impl AdminClient {
 
         let client = client_builder.build()?;
 
+        let mut params = vec![("query", query.to_string()), ("format", format.to_string())];
+
+        if let Some(limit) = limit {
+            params.push(("limit", limit.to_string()));
+        }
+
         let logs_json = client
             .get(format!("{domain}/logs/{}", config.domain))
-            .query(&[("query", query)])
+            .query(&params)
             .header(
                 "Authorization",
                 format!("Ordinary {}", b64.encode(&access_token)),
