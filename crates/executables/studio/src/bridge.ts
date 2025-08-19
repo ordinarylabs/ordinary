@@ -102,7 +102,13 @@ export async function update(projPath: string): Promise<void> {
 
 export async function getLogs(projPath: string, query: string): Promise<LogLine[]> {
     const jsonLogs: string = await invoke('get_logs', { projPath, query });
-    return JSON.parse(jsonLogs) as any[];
+
+    try {
+        return JSON.parse(jsonLogs) as any[];
+    } catch (err) {
+        console.error(err, jsonLogs);
+        return [];
+    }
 }
 
 

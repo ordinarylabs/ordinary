@@ -42,7 +42,7 @@ export type IdentityChildren =
 
 export type OverviewChildren =
     | "system"
-    | "dashboard"
+    | "performance"
     | "logs";
 
 

@@ -22,6 +22,7 @@ server = [
     "dep:tokio-rustls",
     "dep:rustls-acme",
     "dep:tokio-stream",
+    "dep:rand_chacha",
 ]
 
 [dependencies]
@@ -32,6 +33,7 @@ insightful = { workspace = true, optional = true }
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }
 tokio-stream = { workspace = true, optional = true }
+rand_chacha = { workspace = true, optional = true }
 
 configinator.workspace = true
 cbwaw.workspace = true

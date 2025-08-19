@@ -39,3 +39,4 @@ parking_lot.workspace = true
 bytesize.workspace = true
 oneshot.workspace = true
 insightful.workspace = true
+rand_chacha.workspace = true

@@ -7,6 +7,7 @@ use std::{error::Error, sync::Arc};
 use clap::Parser;
 
 use godfather::server::Admin;
+use rand_chacha::rand_core::{RngCore, SeedableRng};
 use skyhook::server::App;
 use tokio::net::TcpListener;
 use tracing::level_filters::LevelFilter;
@@ -437,8 +438,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             config.domain = domain_override;
         }
 
+        let data_dir = Path::new(&cli.data_dir).join(&config.domain);
+
         tracing::debug!("setting up DB environment...");
-        let store_path = Path::new(&cli.data_dir).join(&config.domain).join("store");
+        let store_path = data_dir.join("store");
         std::fs::create_dir_all(&store_path)?;
 
         // todo: should be configurable with cli
@@ -460,13 +463,32 @@ async fn main() -> Result<(), Box<dyn Error>> {
         });
 
         tracing::debug!("setting up auth...");
-        // todo: use real encryption key
-        let encryption_key = [0u8; 32];
+
+        let keys_dir = data_dir.join("keys");
+        std::fs::create_dir_all(&keys_dir)?;
+
+        let auth_key_path = keys_dir.join("auth");
+
+        let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
+            let auth_key = std::fs::read(&auth_key_path)?;
+            let auth_key: [u8; 32] = auth_key[..].try_into()?;
+            auth_key
+        } else {
+            let mut auth_key = [0u8; 32];
+            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+            rng.fill_bytes(&mut auth_key[..]);
+
+            let mut auth_key_file = File::create(auth_key_path)?;
+            auth_key_file.write_all(&auth_key)?;
+
+            auth_key
+        };
 
         let auth = Arc::new(Auth::new(
             config.domain.clone(),
             config.auth.clone(),
-            encryption_key,
+            auth_key,
             env.clone(),
         )?);
 

@@ -11,7 +11,11 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 #[cfg(feature = "server")]
 use insightful::Manager;
 use parking_lot::RwLock;
+use rand_chacha::rand_core::RngCore;
+use rand_chacha::rand_core::SeedableRng;
 use skyhook::server::App;
+use std::fs::File;
+use std::io::Write;
 use std::net::Ipv6Addr;
 use std::process;
 use stewball::Storage;
@@ -238,12 +242,33 @@ impl Admin {
                 .unwrap()
         });
 
-        let auth = Arc::new(Auth::new(
-            "admin".into(),
-            None,
-            [0u8; 32], // TODO: replace
-            env.clone(),
-        )?);
+        let keys_dir = environment_dir_path.join("keys");
+        std::fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
+
+        let auth_key_path = keys_dir.join("auth");
+
+        let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
+            let auth_key = std::fs::read(&auth_key_path).expect("failed to read auth key");
+            let auth_key: [u8; 32] = auth_key[..]
+                .try_into()
+                .expect("failed to get fixed auth key");
+            auth_key
+        } else {
+            let mut auth_key = [0u8; 32];
+            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+            rng.fill_bytes(&mut auth_key[..]);
+
+            let mut auth_key_file =
+                File::create(auth_key_path).expect("failed to create auth key file");
+            auth_key_file
+                .write_all(&auth_key)
+                .expect("failed to write auth key");
+
+            auth_key
+        };
+
+        let auth = Arc::new(Auth::new("admin".into(), None, auth_key, env.clone())?);
 
         Ok(Admin {
             config,

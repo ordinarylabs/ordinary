@@ -1,6 +1,7 @@
 use cbwaw::Auth;
 use configinator::AppConfig;
 use notatype::ContentObject;
+use rand_chacha::rand_core::{RngCore, SeedableRng};
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
@@ -21,6 +22,8 @@ use tokio_stream::StreamExt;
 use tracing::{Span, instrument};
 
 use std::error::Error;
+use std::fs::File;
+use std::io::Write;
 use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -90,20 +93,66 @@ pub async fn deploy(
                 .unwrap()
         });
 
-        // todo: use real encryption key
-        let encryption_key = [0u8; 32];
+        let keys_dir = app_path.join("keys");
+        std::fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
+
+        let auth_key_path = keys_dir.join("auth");
+
+        let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
+            let auth_key = std::fs::read(&auth_key_path).expect("failed to read auth key");
+            let auth_key: [u8; 32] = auth_key[..]
+                .try_into()
+                .expect("failed to get fixed auth key");
+            auth_key
+        } else {
+            let mut auth_key = [0u8; 32];
+            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+            rng.fill_bytes(&mut auth_key[..]);
+
+            let mut auth_key_file =
+                File::create(auth_key_path).expect("failed to create auth key file");
+            auth_key_file
+                .write_all(&auth_key)
+                .expect("failed to write auth key");
+
+            auth_key
+        };
 
         let auth = Arc::new(
             Auth::new(
                 config.domain.clone(),
                 config.auth.clone(),
-                encryption_key,
+                auth_key,
                 env.clone(),
             )
             .expect("failed to create auth"),
         );
 
         let auth_clone = auth.clone();
+
+        let storage_key_path = keys_dir.join("storage");
+
+        let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
+            let storage_key = std::fs::read(&storage_key_path).expect("failed to read storage key");
+            let storage_key: [u8; 32] = storage_key[..]
+                .try_into()
+                .expect("failed to get fixed storage key");
+            storage_key
+        } else {
+            let mut storage_key = [0u8; 32];
+            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+            rng.fill_bytes(&mut storage_key[..]);
+
+            let mut storage_key_file =
+                File::create(storage_key_path).expect("failed to create storage key file");
+            storage_key_file
+                .write_all(&storage_key)
+                .expect("failed to write storage key");
+
+            storage_key
+        };
 
         let storage = Arc::new(
             stewball::Storage::new(
@@ -117,7 +166,7 @@ pub async fn deploy(
                 } else {
                     vec![]
                 },
-                [0u8; 32], // todo: replace with a kdf from the encryption key above
+                storage_key,
                 env.clone(),
                 data_dir.join("search"),
                 state.log_size,
@@ -549,7 +598,8 @@ fn start(
         Ok(app) => {
             let app = Arc::new(app);
 
-            let (stream_tx, mut stream_rx) = tokio::sync::mpsc::unbounded_channel::<(StartHandshake<TcpStream>, SocketAddr)>();
+            let (stream_tx, mut stream_rx) =
+                tokio::sync::mpsc::unbounded_channel::<(StartHandshake<TcpStream>, SocketAddr)>();
 
             let app_clone = app.clone();
 

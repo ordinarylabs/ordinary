@@ -49,7 +49,7 @@
   import AdditionalSoftware from "../components/modals/AdditionalSoftware.svelte";
   import Security from "../views/Security.svelte";
   import Accounts from "../views/Accounts.svelte";
-  import Dashboard from "../views/Dashboard.svelte";
+  import Performance from "../views/Performance.svelte";
   import Logs from "../views/Logs.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
@@ -311,8 +311,8 @@
       <OverviewTree />
       {#if view.overview == "system"}
         <System />
-      {:else if view.overview == "dashboard"}
-        <Dashboard />
+      {:else if view.overview == "performance"}
+        <Performance />
       {:else if view.overview == "logs"}
         <Logs />
       {/if}

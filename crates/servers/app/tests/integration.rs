@@ -28,8 +28,6 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         flags: None,
     };
 
-    let encryption_key = [0u8; 32];
-
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
@@ -50,7 +48,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let auth = Arc::new(Auth::new(
         config.domain.clone(),
         config.auth.clone(),
-        encryption_key,
+        [0u8; 32],
         env.clone(),
     )?);
 
@@ -65,7 +63,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         } else {
             vec![]
         },
-        [0u8; 32], // todo: replace with a kdf from the encryption key above
+        [0u8; 32],
         env.clone(),
         std::path::Path::new(&store_path).join("search"),
         false,

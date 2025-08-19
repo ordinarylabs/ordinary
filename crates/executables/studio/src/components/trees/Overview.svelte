@@ -22,10 +22,10 @@
             System
         </button>
         <button
-            onclick={() => view.setOverviewChild("dashboard")}
-            class={view.view.overview == "dashboard" ? undefined : "nostyle"}
+            onclick={() => view.setOverviewChild("performance")}
+            class={view.view.overview == "performance" ? undefined : "nostyle"}
         >
-            Dashboard
+            Performance
         </button>
         <button
             onclick={() => view.setOverviewChild("logs")}
