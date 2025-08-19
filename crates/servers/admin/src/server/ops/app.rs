@@ -545,7 +545,7 @@ fn start(
         u16,
         Arc<App>,
         tokio::sync::broadcast::Sender<()>,
-        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr)>,
+        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
     ),
     &'static str,
 > {
@@ -599,7 +599,7 @@ fn start(
             let app = Arc::new(app);
 
             let (stream_tx, mut stream_rx) =
-                tokio::sync::mpsc::unbounded_channel::<(StartHandshake<TcpStream>, SocketAddr)>();
+                tokio::sync::mpsc::unbounded_channel::<(StartHandshake<TcpStream>, SocketAddr, Span)>();
 
             let app_clone = app.clone();
 
@@ -620,22 +620,22 @@ fn start(
                     let domain = domain.clone();
                     let domain_clone = domain.clone();
 
+
+                    let provision_str = match provision {
+                        skyhook::server::ProvisionMode::Production => "production",
+                        skyhook::server::ProvisionMode::Staging => "staging",
+                        skyhook::server::ProvisionMode::Localhost => "localhost",
+                    };
+
+                    let acme_span = server_span.in_scope(|| tracing::info_span!("acme", domain = domain_clone, provision = provision_str));
+                    let acme_span_clone = acme_span.clone();
+
                     if let Some(mut state) = state {
-                        let provision_str = match provision {
-                            skyhook::server::ProvisionMode::Production => "production",
-                            skyhook::server::ProvisionMode::Staging => "staging",
-                            _ => unreachable!(),
-                        };
-
-                        let server_span = server_span.clone();
-
                         tokio::spawn(async move {
-                            let span = server_span.in_scope(|| tracing::info_span!("acme", domain = domain_clone, provision = provision_str));
-    
                             loop {
                                 match state.next().await.unwrap() {
-                                    Ok(evt) => span.in_scope(|| tracing::info!(?evt)),
-                                    Err(err) => span.in_scope(|| tracing::error!(?err))
+                                    Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
+                                    Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err))
                                     
                                 }
                             }
@@ -651,55 +651,45 @@ fn start(
                     };
 
                     let channel_app = app_clone.clone();
-
                     let configs_clone = configs.clone();
-
-                    let server_span = server_span.clone();
-                    let domain_clone = domain.clone();
-
+                
                     let channel_fut = async move {
                         match configs_clone {
                             Some((challenge_rustls_config, default_rustls_config)) => {
-                            
-                            while let Some((start_handshake, addr)) = stream_rx.recv().await {
-                                let app_service = channel_app.service.clone();
-                                let challenge_rustls_config = challenge_rustls_config.clone();
-                                let default_rustls_config = default_rustls_config.clone();
+                                
+                                while let Some((start_handshake, addr, tls_span)) = stream_rx.recv().await {
+                                    let acme_span = acme_span.clone();
+                                    let app_service = channel_app.service.clone();
+                                    let challenge_rustls_config = challenge_rustls_config.clone();
+                                    let default_rustls_config = default_rustls_config.clone();
+                                    
+                                    let tls_span = tls_span.clone();
 
-                                let server_span = server_span.clone();
-
-                                let domain = domain_clone.clone();
-
-                                tokio::spawn(async move {
-                                    let span = server_span.in_scope(|| {
-                                        if log_ips {
-                                            tracing::info_span!("tcp", domain, ip = %addr.ip(), port = addr.port())
-                                        } else {
-                                            tracing::info_span!("tcp", domain)
-                                        }
+                                    tokio::spawn(async move {
+                                        App::handle_handshake(
+                                            &tls_span,
+                                            &acme_span,
+                                            start_handshake,
+                                            app_service,
+                                            addr,
+                                            challenge_rustls_config,
+                                            default_rustls_config,
+                                        )
+                                        .await
                                     });
+                                }
     
-                                    App::handle_handshake(
-                                        &span,
-                                        start_handshake,
-                                        app_service,
-                                        addr,
-                                        challenge_rustls_config,
-                                        default_rustls_config,
-                                    )
-                                    .await
-                                });
+                                Ok::<(), Box<dyn Error>>(())
                             }
-    
-                            Ok::<(), Box<dyn Error>>(())
-                        }
-                        None =>  {
-                            while let Some((_, _)) = stream_rx.recv().await {
-                                // todo
+                            None =>  {
+                                while let Some((_, _, _)) = stream_rx.recv().await {
+                                    // todo
+                                }
+
+                                Ok::<(), Box<dyn Error>>(())
                             }
-                            Ok::<(), Box<dyn Error>>(())
                         }
-                    }};
+                    };
 
                     let res = if dedicated_port {
                     // todo: check config for a port preference

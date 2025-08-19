@@ -819,7 +819,8 @@ impl App {
     }
 
     pub async fn handle_handshake(
-        span: &Span,
+        tls_span: &Span,
+        acme_span: &Span,
         start_handshake: StartHandshake<TcpStream>,
         tower_service: Router,
         addr: SocketAddr,
@@ -827,17 +828,17 @@ impl App {
         default_rustls_config: Arc<ServerConfig>,
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-            span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
+            acme_span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
             let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
 
             tls.shutdown().await?;
         } else {
-            span.in_scope(|| tracing::info!("connecting"));
+            tls_span.in_scope(|| tracing::info!("connecting"));
             let as_stream = start_handshake.into_stream(default_rustls_config).await?;
 
             let stream = TokioIo::new(as_stream);
 
-            Self::handle_stream(span, tower_service, addr, stream).await?;
+            Self::handle_stream(tls_span, tower_service, addr, stream).await?;
         }
 
         Ok(())
@@ -1012,22 +1013,21 @@ impl App {
                         _ => unreachable!(),
                     };
 
+                    let acme_span = span.in_scope(|| {
+                        tracing::info_span!(
+                            "acme",
+                            domain = &self.config.domain,
+                            provision = provision_str
+                        )
+                    });
+
+                    let acme_span_clone = acme_span.clone();
                     if let Some(mut state) = state {
-                        let span_clone = span.clone();
-
-                        let span = span_clone.in_scope(|| {
-                            tracing::info_span!(
-                                "acme",
-                                domain = &self.config.domain,
-                                provision = provision_str
-                            )
-                        });
-
                         tokio::spawn(async move {
                             loop {
                                 match state.next().await.unwrap() {
-                                    Ok(evt) => span.in_scope(|| tracing::info!(?evt)),
-                                    Err(err) => span.in_scope(|| tracing::error!(?err)),
+                                    Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
+                                    Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
                                 }
                             }
                         });
@@ -1048,6 +1048,7 @@ impl App {
 
                         let challenge_rustls_config = challenge_rustls_config.clone();
                         let default_rustls_config = default_rustls_config.clone();
+                        let acme_span = acme_span.clone();
 
                         tokio::spawn(async move {
                             let start_handshake =
@@ -1061,6 +1062,7 @@ impl App {
 
                             if let Err(err) = Self::handle_handshake(
                                 &span,
+                                &acme_span,
                                 start_handshake,
                                 tower_service,
                                 addr,

@@ -116,7 +116,7 @@ pub struct WrappedApp {
     port: u16,
     app: Arc<App>,
     kill_tx: tokio::sync::broadcast::Sender<()>,
-    stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr)>,
+    stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
 }
 
 pub struct ServerState {
@@ -650,19 +650,20 @@ impl Admin {
                         _ => unreachable!(),
                     };
 
-                    tokio::spawn(async move {
-                        let span = span_clone.in_scope(|| {
-                            tracing::info_span!(
-                                "acme",
-                                domain = admin_domain_clone,
-                                provision = provision_str
-                            )
-                        });
+                    let acme_span = span_clone.in_scope(|| {
+                        tracing::info_span!(
+                            "acme",
+                            domain = admin_domain_clone,
+                            provision = provision_str
+                        )
+                    });
 
+                    let acme_span_clone = acme_span.clone();
+                    tokio::spawn(async move {
                         loop {
                             match state.next().await.unwrap() {
-                                Ok(evt) => span.in_scope(|| tracing::info!(?evt)),
-                                Err(err) => span.in_scope(|| tracing::error!(?err)),
+                                Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
+                                Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
                             }
                         }
                     });
@@ -679,6 +680,7 @@ impl Admin {
                         let (cnx, addr) = listener.accept().await?;
 
                         let span = span.clone();
+                        let acme_span = acme_span.clone();
 
                         let challenge_rustls_config = challenge_rustls_config.clone();
                         let default_rustls_config = default_rustls_config.clone();
@@ -696,16 +698,22 @@ impl Admin {
                                     }
                                 };
 
-                            let sni = span.in_scope(|| {
-                                match start_handshake.client_hello().server_name() {
-                                    Some(sni) => sni.to_string(),
-                                    None => "none".to_string(),
+                            let sni = match start_handshake.client_hello().server_name() {
+                                Some(sni) => sni.to_string(),
+                                None => "none".to_string(),
+                            };
+
+                            let tls_span = span.in_scope(|| {
+                                if log_ips {
+                                    tracing::info_span!("tls", sni, ip = %addr.ip(), port = addr.port())
+                                } else {
+                                    tracing::info_span!("tls", sni)
                                 }
                             });
 
                             if sni == *admin_domain {
                                 if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-                                    span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
+                                    acme_span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
 
                                     match start_handshake.into_stream(challenge_rustls_config).await
                                     {
@@ -716,6 +724,8 @@ impl Admin {
                                         Err(err) => tracing::error!(%err),
                                     }
                                 } else {
+                                    tls_span.in_scope(|| tracing::info!("connecting"));
+
                                     match start_handshake.into_stream(default_rustls_config).await {
                                         Ok(as_stream) => {
                                             let stream = TokioIo::new(as_stream);
@@ -735,8 +745,12 @@ impl Admin {
                                             .serve_connection_with_upgrades(stream, hyper_service)
                                             .await
                                             {
-                                                Ok(()) => {}
-                                                Err(err) => span.in_scope(|| tracing::error!(%err)),
+                                                Ok(()) => {
+                                                    tls_span.in_scope(|| tracing::info!("shutdown"))
+                                                }
+                                                Err(err) => tls_span.in_scope(
+                                                    || tracing::warn!(%err, "disconnected"),
+                                                ),
                                             };
                                         }
                                         Err(err) => span.in_scope(|| tracing::error!(%err)),
@@ -747,7 +761,8 @@ impl Admin {
 
                                 match apps.get(&sni) {
                                     Some(app) => {
-                                        match app.stream_tx.send((start_handshake, addr)) {
+                                        match app.stream_tx.send((start_handshake, addr, tls_span))
+                                        {
                                             Ok(()) => (),
                                             Err(err) => span
                                                 .in_scope(|| tracing::error!(sni, %err, "handoff")),
