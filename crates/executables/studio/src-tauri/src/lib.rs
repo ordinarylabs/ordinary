@@ -521,6 +521,8 @@ async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
             proj_path,
             "--query",
             query,
+            "--format",
+            "all",
             "--clean-json-to-stdio",
         ])
         .output()
