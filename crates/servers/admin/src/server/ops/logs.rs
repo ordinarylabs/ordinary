@@ -2,12 +2,15 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
+use insightful::QueryFormat;
 use serde::Deserialize;
 use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub struct Params {
     query: String,
+    format: QueryFormat,
+    limit: Option<usize>,
 }
 
 #[axum::debug_handler]
@@ -17,7 +20,10 @@ pub async fn get(
     query: Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
+    let format = query.format.clone();
+    let limit = query.limit;
     let query = query.query.to_owned();
+
     let span = tracing::info_span!("logs", domain, query);
 
     span.in_scope(move || {
@@ -29,7 +35,7 @@ pub async fn get(
             Err(code) => return (code, [("content-type", "plain/text")], String::new()),
         };
 
-        match state.log_manager.search(domain, query) {
+        match state.log_manager.search(domain, query, format, limit) {
             Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json),
             Err(err) => {
                 tracing::error!(%err);

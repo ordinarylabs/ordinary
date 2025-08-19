@@ -263,6 +263,18 @@ pub struct Cli {
     /// duration between log indexing operations
     #[arg(long, default_value_t = 15)]
     log_index_interval_s: u64,
+
+    /// max period of time logs are indexed/stored
+    #[arg(long, default_value_t = 7)]
+    log_max_ttl_days: u16,
+
+    /// max number of log lines indexed/stored
+    #[arg(long, default_value_t = 10_000)]
+    log_max_lines: u32,
+
+    /// log clean up interval (seconds)
+    #[arg(long, default_value_t = 30)]
+    log_cleanup_interval_s: u64,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -618,7 +630,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         std::fs::create_dir_all(&environment_path)?;
 
-        let log_manager = Arc::new(insightful::Manager::new(logs_dir, cli.log_index_interval_s));
+        let log_manager = Arc::new(insightful::Manager::new(
+            logs_dir,
+            cli.log_index_interval_s,
+            cli.log_max_ttl_days,
+            cli.log_max_lines,
+            cli.log_cleanup_interval_s,
+        ));
 
         if cli.init {
             let port = if cli.insecure {

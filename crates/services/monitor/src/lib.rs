@@ -3,11 +3,11 @@ use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     error::Error,
+    fmt::{Debug, Display},
     fs::File,
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     sync::Arc,
-    thread::JoinHandle,
     time::Duration,
 };
 use tantivy::{
@@ -16,6 +16,7 @@ use tantivy::{
     query::QueryParser,
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
+use tokio::task::JoinHandle;
 use tracing::instrument;
 
 #[derive(Deserialize)]
@@ -62,21 +63,66 @@ struct LogLine {
     spans: Option<Vec<LogSpan>>,
 }
 
+#[derive(Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub enum QueryFormat {
+    All,
+    Count,
+    Top,
+}
+
+impl QueryFormat {
+    fn format(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            &Self::All => write!(f, "all"),
+            &Self::Count => write!(f, "count"),
+            &Self::Top => write!(f, "top"),
+        }
+    }
+}
+
+impl Display for QueryFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.format(f)
+    }
+}
+
+impl Debug for QueryFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.format(f)
+    }
+}
+
 pub struct Manager {
     dir: PathBuf,
 
     // todo: needs more than just static interval,
     // todo: but this gets *something* for now.
-    interval_s: u64,
+    index_interval_s: u64,
+    max_ttl_days: u16,
+    max_lines: u32,
+    cleanup_interval_s: u64,
 
     domain_indexes: Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
 }
 
 impl Manager {
-    pub fn new(dir: PathBuf, interval_s: u64) -> Self {
+    pub fn new(
+        dir: PathBuf,
+
+        index_interval_s: u64,
+        max_ttl_days: u16,
+        max_lines: u32,
+        cleanup_interval_s: u64,
+    ) -> Self {
         Manager {
             dir,
-            interval_s,
+
+            index_interval_s,
+            max_ttl_days,
+            max_lines,
+            cleanup_interval_s,
+
             domain_indexes: Arc::new(RwLock::new(BTreeMap::new())),
         }
     }
@@ -120,7 +166,13 @@ impl Manager {
     }
 
     #[instrument(skip(self), err)]
-    pub fn search(&self, domain: String, query: String) -> Result<String, Box<dyn Error>> {
+    pub fn search(
+        &self,
+        domain: String,
+        query: String,
+        format: QueryFormat,
+        limit: Option<usize>,
+    ) -> Result<String, Box<dyn Error>> {
         let di = self.domain_indexes.read();
         let mut out = String::new();
 
@@ -128,20 +180,44 @@ impl Manager {
             let query = parser.parse_query(&query)?;
             let searcher = reader.searcher();
 
-            // todo: support multiple collector modes
-            let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
+            match format {
+                QueryFormat::All => {
+                    let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
 
-            tracing::info!(count = docs.len());
+                    let mut lines = vec![];
+                    tracing::info!(count = docs.len());
 
-            let mut lines = vec![];
+                    for doc_addr in docs {
+                        let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                        let line = doc.to_json(&schema);
+                        lines.push(line);
+                    }
 
-            for doc_addr in docs {
-                let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                let line = doc.to_json(&schema);
-                lines.push(line);
+                    out = format!("[{}]", lines.join(","))
+                }
+                QueryFormat::Count => {
+                    let count = searcher.search(&*query, &tantivy::collector::Count)?;
+
+                    out = count.to_string();
+                }
+                QueryFormat::Top => {
+                    if let Some(limit) = limit {
+                        let docs = searcher
+                            .search(&*query, &tantivy::collector::TopDocs::with_limit(limit))?;
+
+                        let mut lines = vec![];
+                        tracing::info!(count = docs.len());
+
+                        for (_, doc_addr) in docs {
+                            let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                            let line = doc.to_json(&schema);
+                            lines.push(line);
+                        }
+
+                        out = format!("[{}]", lines.join(","))
+                    }
+                }
             }
-
-            out = format!("[{}]", lines.join(","))
         }
 
         Ok(out)
@@ -256,21 +332,23 @@ impl Manager {
         Ok(())
     }
 
-    pub fn start(&self) -> Result<JoinHandle<()>, Box<dyn Error>> {
+    pub fn start(&self) -> Result<(JoinHandle<()>, JoinHandle<()>), Box<dyn Error>> {
         let cursor_path = self.dir.join("cursor");
         std::fs::create_dir_all(&cursor_path)?;
 
-        let interval_s = self.interval_s;
+        let index_interval_s = self.index_interval_s;
+        let cleanup_interval_s = self.cleanup_interval_s;
+        let max_lines = self.max_lines;
+        let max_ttl_days = self.max_ttl_days;
         let dir = self.dir.clone();
         let domain_indexes = self.domain_indexes.clone();
 
         // ?? a version of this could use notify to watch for new logs or log files
         // - https://docs.rs/notify/latest/notify/
 
-        // todo: maybe make this async?
-        let handle = std::thread::spawn(move || {
+        let index_handle = tokio::spawn(async move {
             loop {
-                std::thread::sleep(Duration::from_secs(interval_s));
+                tokio::time::sleep(Duration::from_secs(index_interval_s)).await;
 
                 match Self::index(&dir, &domain_indexes) {
                     Ok(()) => tracing::info!("indexed"),
@@ -279,6 +357,13 @@ impl Manager {
             }
         });
 
-        Ok(handle)
+        let cleanup_handle = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(cleanup_interval_s)).await;
+                tracing::info!(max_lines, max_ttl_days, "todo: cleanup");
+            }
+        });
+
+        Ok((index_handle, cleanup_handle))
     }
 }

@@ -3726,6 +3726,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tantivy",
+ "tokio",
  "tracing",
 ]
 

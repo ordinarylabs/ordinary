@@ -26,31 +26,37 @@
             now.setHours(now.getHours() - 1);
             const from = now.toISOString();
 
-            logs = (
+            let newLogs = (
                 await getLogs(
                     project.project.path,
                     `timestamp:[${from} TO ${to}}`,
                 )
-            )
-                .map((logLine) => {
-                    const { fields, spans } = logLine;
+            ).map((logLine) => {
+                const { fields, spans } = logLine;
 
-                    const humanFields = "fields=" + getHuman(fields[0]);
-                    const humanSpans =
-                        "spans=[" +
-                        spans.reduce((acc, curr, i) => {
-                            const isLast = i == spans.length - 1;
+                const humanFields = "fields=" + getHuman(fields[0]);
+                const humanSpans =
+                    "spans=[" +
+                    spans.reduce((acc, curr, i) => {
+                        const isLast = i == spans.length - 1;
 
-                            return `${acc}${getHuman(curr)}${isLast ? "" : ", "}`;
-                        }, "") +
-                        "]";
+                        return `${acc}${getHuman(curr)}${isLast ? "" : ", "}`;
+                    }, "") +
+                    "]";
 
-                    return {
-                        ...logLine,
-                        human: `${humanFields} ${humanSpans}`,
-                    };
-                })
-                .reverse();
+                return {
+                    ...logLine,
+                    human: `${humanFields} ${humanSpans}`,
+                };
+            });
+
+            console.log(newLogs);
+
+            newLogs.sort((a, b) => {
+                return b.timestamp < a.timestamp ? -1 : 1;
+            });
+
+            logs = newLogs;
         }
     });
 </script>
