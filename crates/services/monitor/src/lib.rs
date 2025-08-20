@@ -324,7 +324,7 @@ impl Manager {
         )?;
 
         let mut line_cursor = File::create(&line_cursor_path)?;
-        line_cursor.write_all(last_log_line.to_string().as_bytes())?;
+        line_cursor.write_all((last_log_line + 1).to_string().as_bytes())?;
 
         for (domain, (_, mut writer)) in writer_map {
             writer.commit()?;
