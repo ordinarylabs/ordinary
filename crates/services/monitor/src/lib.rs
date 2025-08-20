@@ -276,8 +276,6 @@ impl Manager {
                 continue;
             }
 
-            tracing::info!(file = %log_file.display());
-
             last_log_file = log_file.clone();
 
             let file = File::open(&log_file)?;
@@ -330,7 +328,7 @@ impl Manager {
 
         for (domain, (_, mut writer)) in writer_map {
             writer.commit()?;
-            tracing::info!(domain, "indexed");
+            tracing::info!(domain);
         }
 
         Ok(())
@@ -372,7 +370,7 @@ impl Manager {
 
                 monitor_span.in_scope(|| {
                     match Self::index(&dir, &domain_indexes) {
-                        Ok(()) => tracing::info!("indexed"),
+                        Ok(()) => {}
                         Err(err) => tracing::error!(%err),
                     };
                 })
@@ -386,7 +384,7 @@ impl Manager {
                 monitor_span_clone.in_scope(|| {
                     match Self::cleanup(&dir_clone, &domain_indexes_clone, max_lines, max_ttl_days)
                     {
-                        Ok(()) => tracing::info!("cleaned"),
+                        Ok(()) => {}
                         Err(err) => tracing::error!(%err),
                     }
                 });
