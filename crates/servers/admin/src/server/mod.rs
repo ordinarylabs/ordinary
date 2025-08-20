@@ -501,24 +501,36 @@ impl Admin {
                         .route(
                             "/",
                             get(
-                                async move |Host(host): Host, State(state): State<Arc<ServerState>>| -> Result<Redirect, StatusCode> {
+                                async move |Host(host): Host, ConnectInfo(addr): ConnectInfo<SocketAddr>, State(state): State<Arc<ServerState>>| -> Result<Redirect, StatusCode> {
                                     // todo: handle localhost redirecting
                                     if host == admin_domain {
-                                        tracing::info!("redirecting");
+                                        if log_ips {
+                                            tracing::warn!(host, ip = %addr.ip(), port = addr.port(), "redirecting");
+                                        } else {
+                                            tracing::warn!(port = addr.port(), "redirecting");
+                                        }
                                         Ok(Redirect::permanent(&format!("https://{admin_domain}/")))
                                     } else {
                                         let apps = state.apps.read();
 
                                         match apps.get(&host) {
                                             Some(app) => {
-                                                tracing::info!("redirecting");
+                                                if log_ips {
+                                                    tracing::warn!(host, ip = %addr.ip(), port = addr.port(), "redirecting");
+                                                } else {
+                                                    tracing::warn!(port = addr.port(), "redirecting");
+                                                }
                                                 Ok(Redirect::permanent(&format!(
                                                     "https://{}/",
                                                     app.app.config.domain
                                                 )))
                                             }
                                             None => {
-                                                tracing::info!("host mismatch");
+                                                if log_ips {
+                                                    tracing::error!(host, ip = %addr.ip(), port = addr.port(), "no match");
+                                                } else {
+                                                    tracing::error!(host, "no match");
+                                                }
                                                 Err(StatusCode::NOT_FOUND)
                                             }
                                         }

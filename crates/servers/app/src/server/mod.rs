@@ -858,6 +858,8 @@ impl App {
             let domain = self.config.domain.clone();
             let cloned_domain = self.config.domain.clone();
 
+            let log_ips = self.log_ips;
+
             tokio::spawn(async move {
                 let span = tracing::info_span!("redirect", domain = domain);
                 let local_addr = listener.local_addr().unwrap();
@@ -869,13 +871,21 @@ impl App {
                         .route(
                             "/",
                             get(
-                                async move |Host(host): Host| -> Result<Redirect, StatusCode> {
+                                async move |Host(host): Host, ConnectInfo(addr): ConnectInfo<SocketAddr>| -> Result<Redirect, StatusCode> {
                                     // todo: handle localhost redirecting
                                     if host == domain {
-                                        tracing::info!("redirecting");
+                                        if log_ips {
+                                            tracing::warn!(host, ip = %addr.ip(), port = addr.port(), "redirecting");
+                                        } else {
+                                            tracing::warn!(port = addr.port(), "redirecting");
+                                        }
                                         Ok(Redirect::permanent(&format!("https://{domain}/")))
                                     } else {
-                                        tracing::info!("host mismatch");
+                                        if log_ips {
+                                            tracing::error!(host, ip = %addr.ip(), port = addr.port(), "no match");
+                                        } else {
+                                            tracing::error!(host, "no match");
+                                        }
                                         Err(StatusCode::NOT_FOUND)
                                     }
                                 },
