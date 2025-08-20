@@ -7,8 +7,9 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, Write},
     path::PathBuf,
+    process,
     sync::Arc,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use tantivy::{
     Document, Index, IndexReader, IndexWriter, TantivyDocument,
@@ -17,7 +18,7 @@ use tantivy::{
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
 use tokio::task::JoinHandle;
-use tracing::instrument;
+use tracing::{Span, instrument};
 
 #[derive(Deserialize)]
 struct LogSpan {
@@ -94,6 +95,7 @@ impl Debug for QueryFormat {
 }
 
 pub struct Manager {
+    span: Span,
     dir: PathBuf,
 
     // todo: needs more than just static interval,
@@ -115,7 +117,15 @@ impl Manager {
         max_lines: u32,
         cleanup_interval_s: u64,
     ) -> Self {
+        let start = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("failed to get time since unix epoch")
+            .as_millis();
+
+        let span = tracing::info_span!("monitor", pid = process::id(), start);
+
         Manager {
+            span,
             dir,
 
             index_interval_s,
@@ -128,7 +138,7 @@ impl Manager {
     }
 
     #[instrument(skip(self), err)]
-    pub fn add_domain(&self, domain: String) -> Result<(), Box<dyn Error>> {
+    pub fn add(&self, domain: String) -> Result<(), Box<dyn Error>> {
         let mut schema_builder = Schema::builder();
 
         let ts_opts = DateOptions::from(INDEXED)
@@ -136,10 +146,6 @@ impl Manager {
             .set_fast()
             .set_precision(tantivy::schema::DateTimePrecision::Microseconds);
 
-        // todo: don't store the values, just index them and store
-        // todo: logs in separate file, compressed.
-        //
-        // ?? store file path and log line in the index
         let timestamp = schema_builder.add_date_field("timestamp", ts_opts);
         let level = schema_builder.add_text_field("level", STRING | STORED);
         let fields = schema_builder.add_json_field("fields", TEXT | STORED);
@@ -165,7 +171,7 @@ impl Manager {
         Ok(())
     }
 
-    #[instrument(skip(self), err)]
+    #[instrument(skip(self, domain, query, format, limit), err)]
     pub fn search(
         &self,
         domain: String,
@@ -173,6 +179,11 @@ impl Manager {
         format: QueryFormat,
         limit: Option<usize>,
     ) -> Result<String, Box<dyn Error>> {
+        match limit {
+            Some(limit) => tracing::info!(query, %format, limit),
+            None => tracing::info!(query, %format),
+        }
+
         let di = self.domain_indexes.read();
         let mut out = String::new();
 
@@ -228,8 +239,6 @@ impl Manager {
         dir: &PathBuf,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
     ) -> Result<(), Box<dyn Error>> {
-        tracing::info!("indexing");
-
         let cursor_path = dir.join("cursor");
 
         let file_cursor_path = cursor_path.join("file");
@@ -243,8 +252,6 @@ impl Manager {
             Ok(file) => std::str::from_utf8(&file)?.parse::<usize>()?,
             Err(_) => 0,
         };
-
-        tracing::info!(file_cursor = %file_cursor.display(), line_cursor);
 
         let mut log_files = std::fs::read_dir(&dir)?
             .map(|res| res.map(|e| e.path()))
@@ -306,11 +313,7 @@ impl Manager {
 
                 last_log_line = i;
             }
-
-            tracing::info!(lines = last_log_line + 1);
         }
-
-        tracing::info!(file_cursor = %last_log_file.display(), line_cursor = last_log_line);
 
         let mut file_cursor = File::create(&file_cursor_path)?;
         file_cursor.write_all(
@@ -325,9 +328,22 @@ impl Manager {
         let mut line_cursor = File::create(&line_cursor_path)?;
         line_cursor.write_all(last_log_line.to_string().as_bytes())?;
 
-        for (_, (_, mut writer)) in writer_map {
+        for (domain, (_, mut writer)) in writer_map {
             writer.commit()?;
+            tracing::info!(domain, "indexed");
         }
+
+        Ok(())
+    }
+
+    #[instrument(skip(_dir, _domain_indexes, max_lines, max_ttl_days), err)]
+    fn cleanup(
+        _dir: &PathBuf,
+        _domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
+        max_lines: u32,
+        max_ttl_days: u16,
+    ) -> Result<(), Box<dyn Error>> {
+        tracing::info!(max_lines, max_ttl_days, "todo: cleanup");
 
         Ok(())
     }
@@ -338,29 +354,42 @@ impl Manager {
 
         let index_interval_s = self.index_interval_s;
         let cleanup_interval_s = self.cleanup_interval_s;
+
         let max_lines = self.max_lines;
         let max_ttl_days = self.max_ttl_days;
-        let dir = self.dir.clone();
-        let domain_indexes = self.domain_indexes.clone();
 
-        // ?? a version of this could use notify to watch for new logs or log files
-        // - https://docs.rs/notify/latest/notify/
+        let dir = self.dir.clone();
+        let dir_clone = dir.clone();
+        let domain_indexes = self.domain_indexes.clone();
+        let domain_indexes_clone = domain_indexes.clone();
+
+        let monitor_span = self.span.clone();
+        let monitor_span_clone = monitor_span.clone();
 
         let index_handle = tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(index_interval_s)).await;
 
-                match Self::index(&dir, &domain_indexes) {
-                    Ok(()) => tracing::info!("indexed"),
-                    Err(err) => tracing::error!(%err),
-                };
+                monitor_span.in_scope(|| {
+                    match Self::index(&dir, &domain_indexes) {
+                        Ok(()) => tracing::info!("indexed"),
+                        Err(err) => tracing::error!(%err),
+                    };
+                })
             }
         });
 
         let cleanup_handle = tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(cleanup_interval_s)).await;
-                tracing::info!(max_lines, max_ttl_days, "todo: cleanup");
+
+                monitor_span_clone.in_scope(|| {
+                    match Self::cleanup(&dir_clone, &domain_indexes_clone, max_lines, max_ttl_days)
+                    {
+                        Ok(()) => tracing::info!("cleaned"),
+                        Err(err) => tracing::error!(%err),
+                    }
+                });
             }
         });
 

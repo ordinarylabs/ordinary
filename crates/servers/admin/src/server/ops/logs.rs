@@ -24,11 +24,9 @@ pub async fn get(
     let limit = query.limit;
     let query = query.query.to_owned();
 
-    let span = tracing::info_span!("logs", domain, query);
+    let span = tracing::info_span!("logs", domain);
 
     span.in_scope(move || {
-        tracing::info!("getting logs");
-
         // todo: validate claims
         let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
             Ok(claims) => claims,

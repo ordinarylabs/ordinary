@@ -59,7 +59,7 @@ pub async fn deploy(
         span.record("version", &config.version);
 
         if state.log_index {
-            if let Err(err) = state.log_manager.add_domain(domain.clone()) {
+            if let Err(err) = state.log_manager.add(domain.clone()) {
                 tracing::error!(%err, "failed to add domain to log manager");
             };
         }
