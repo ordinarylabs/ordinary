@@ -14,11 +14,13 @@ pub struct Cli {
     #[command(subcommand)]
     command: Commands,
 
+    /// whether to print events to stdio
+    #[arg(long, default_value_t = false)]
+    verbose: bool,
+
+    /// whether to pretty print events to stdio
     #[arg(long, default_value_t = false)]
     pretty: bool,
-
-    #[arg(long, default_value_t = false)]
-    silent: bool,
 
     /// DANGER: only use when working with self-signed localhost certs
     #[arg(long, default_value_t = false)]
@@ -315,7 +317,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
-    if !cli.silent {
+    if cli.verbose || cli.pretty {
         tracing_subscriber::registry()
             .with(
                 tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
@@ -338,16 +340,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ignore_cache,
         } => hammertime::build(project, *ignore_cache)?,
         Commands::Preview { project } => {
+            let mut args = vec!["--project-dir", project, "--insecure", "--insecure-cookies"];
+
+            if cli.verbose {
+                args.extend_from_slice(
+                    &["--log-headers", "--log-stdio", "--log-level", "debug"][..],
+                );
+            }
+
             match Command::new("ordinaryd")
-                .args([
-                    "--project-dir",
-                    project,
-                    "--log-headers",
-                    "--insecure",
-                    "--insecure-cookies",
-                    "--log-level",
-                    "debug",
-                ])
+                .args(&args)
                 .stdout(Stdio::inherit())
                 .output()
             {
