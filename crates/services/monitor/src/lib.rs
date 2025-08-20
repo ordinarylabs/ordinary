@@ -122,7 +122,7 @@ impl Manager {
             .expect("failed to get time since unix epoch")
             .as_millis();
 
-        let span = tracing::info_span!("monitor", pid = process::id(), start);
+        let span = tracing::info_span!("monitor", start, pid = process::id());
 
         Manager {
             span,
