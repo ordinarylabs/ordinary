@@ -251,7 +251,7 @@
 
       if (action.lang == "Rust") {
         // todo: versions probably shouldn't be hard coded
-        component = "cargo-1.88.0";
+        component = "cargo-1.89.0";
       } else if (action.lang == "JavaScript") {
         // todo: versions probably shouldn't be hard coded
         component = "pnpm-10.13.1";

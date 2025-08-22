@@ -5,5 +5,5 @@ Ordinary project editor.
 ## Develop
 
 ```sh
-npm run tauri dev
+pnpm tauri dev
 ```

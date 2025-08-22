@@ -5,6 +5,7 @@ members = [
     "crates/packages/*",
     "crates/utils/*",
     "crates/executables/studio/src-tauri",
+    "crates/executables/dashboard/src-tauri",
     "crates/executables/cli",
     "crates/executables/daemon",
 ]
