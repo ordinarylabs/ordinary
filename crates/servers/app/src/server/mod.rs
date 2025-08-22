@@ -1,6 +1,9 @@
 mod ops;
 
+use flate2::read::ZlibDecoder;
+
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process;
@@ -9,7 +12,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Extension;
-use axum::Json;
 use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderValue;
@@ -355,8 +357,24 @@ impl App {
             // display the config of the service
             .route(
                 "/events",
-                put(|Json(events): Json<Vec<ClientEvent>>| async move {
+                post(|body: Bytes| async move {
                     let span = tracing::info_span!("client");
+
+                    let mut deflater = ZlibDecoder::new(&body[..]);
+                    let mut json = String::new();
+
+                    if let Err(err) = deflater.read_to_string(&mut json) {
+                        tracing::error!(%err);
+                        return StatusCode::INTERNAL_SERVER_ERROR;
+                    };
+
+                    let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
+                        Ok(parsed) => parsed,
+                        Err(err) => {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR;
+                        }
+                    };
 
                     span.in_scope(|| {
                         for event in events {
@@ -443,7 +461,7 @@ impl App {
                         }
                     });
 
-                    (StatusCode::OK, [("content-type", "text/plain")], "")
+                    return StatusCode::OK;
                 }),
             )
             .route(

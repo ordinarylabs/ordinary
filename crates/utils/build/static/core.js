@@ -161,9 +161,9 @@ function decompress(value, mime, compression) {
     return decompressed;
 }
 
-export async function tryCompress(value, mime) {
+export async function tryCompress(value, mime, force) {
     const [compression, compressed] = await compress(value, mime)
-    const useCompressed = compressed.length < value.length;
+    const useCompressed = compressed.length < value.length || force;
 
     return {
         body: useCompressed ? compressed : value,
@@ -286,17 +286,13 @@ async function flushEvents(db, immediate) {
         if (outEvents.length) {
             const req = await tryCompress(
                 JSON.stringify(outEvents),
-                'application/json'
+                'application/json',
+                true
             );
 
-            await fetch(`/events`, {
-                method: 'PUT',
-                body: req.body,
-                headers: {
-                    ...(await getHeaders()),
-                    ...req.headers,
-                },
-            });
+            if (navigator.sendBeacon) {
+                navigator.sendBeacon("/events", req.body);
+            }
 
             if (lastCount) flushEventsDelayed(db);
         }
