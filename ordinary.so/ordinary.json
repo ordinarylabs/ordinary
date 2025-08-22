@@ -105,7 +105,7 @@
     {
       "name": "image",
       "kind": "String",
-      "value": "/assets/logo.png"
+      "value": "/assets/avatar.png"
     },
     {
       "name": "alt",
