@@ -31,13 +31,13 @@ cargo install ordinary
 Build the example project.
 
 ```sh
-ordinary build ./ordinary.so
+ordinary build --verbose ./examples/static
 ```
 
 Run the example standalone.
 
 ```sh
-ordinary preview ./ordinary.so
+ordinary preview --verbose ./examples/static
 ```
 
 ## Run The Example Project in a Container
@@ -48,10 +48,10 @@ Build the image.
 docker build -t ordinaryd .
 ```
 
-Run the image (after `ordinary build ./ordinary.so`).
+Run the image (after `ordinary build ./examples/static`).
 
 ```sh
-docker run -p 8080:80 -v ./ordinary.so:/ordinaryd/project:ro ordinaryd
+docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd
 ```
 
 ## Studio & CLI

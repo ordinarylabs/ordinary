@@ -12,8 +12,8 @@ sudo apt update && sudo apt install build-essential
 ## install wasm bindgen cli
 cargo install wasm-bindgen-cli
 
-## build ordinary.so
-cargo run --release -p ordinary build ./ordinary.so
+## build examples/static
+cargo run --release -p ordinary build ./examples/static
 
 ## run as standalone
-cargo run --release -p ordinaryd -- --project-dir ./ordinary.so --log-headers --insecure
+cargo run --release -p ordinaryd -- --project-dir ./examples/static --log-headers --insecure
