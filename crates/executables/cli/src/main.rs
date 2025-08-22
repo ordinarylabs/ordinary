@@ -344,7 +344,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             if cli.verbose {
                 args.extend_from_slice(
-                    &["--log-headers", "--log-stdio", "--log-level", "debug"][..],
+                    &["--log-headers", "--stdio-logs", "--log-level", "debug"][..],
                 );
             }
 
