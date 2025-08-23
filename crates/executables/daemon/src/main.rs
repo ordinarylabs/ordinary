@@ -493,6 +493,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )?);
 
         tracing::debug!("initializing storage...");
+
+        let storage_key_path = keys_dir.join("storage");
+
+        let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
+            let storage_key = std::fs::read(&storage_key_path).expect("failed to read storage key");
+            let storage_key: [u8; 32] = storage_key[..]
+                .try_into()
+                .expect("failed to get fixed storage key");
+            storage_key
+        } else {
+            let mut storage_key = [0u8; 32];
+            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+            rng.fill_bytes(&mut storage_key[..]);
+
+            let mut storage_key_file =
+                File::create(storage_key_path).expect("failed to create storage key file");
+            storage_key_file
+                .write_all(&storage_key)
+                .expect("failed to write storage key");
+
+            storage_key
+        };
+
         let storage = Arc::new(Storage::new(
             if let Some(models) = &config.models {
                 models.clone()
@@ -504,7 +528,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             } else {
                 vec![]
             },
-            [0u8; 32], // todo: replace with a kdf from the encryption key above
+            storage_key,
             env,
             store_path.join("search"),
             cli.log_size,
@@ -598,7 +622,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         if let Some(templates) = config.templates {
             for config in templates {
                 let path = project_path
-                    .join(&format!("./.ordinary/gen/server/{}", &config.name))
+                    .join(".ordinary")
+                    .join("gen")
+                    .join("server")
+                    .join(&config.name)
                     .join("target/wasm32-wasip1/release/template.wasm");
                 let template_bytes = std::fs::read(path)?;
 

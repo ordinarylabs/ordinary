@@ -6,6 +6,10 @@ use std::{
     sync::Arc,
 };
 
+use chacha20poly1305::{
+    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, OsRng},
+};
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
 use notatype::{ContentObject, Field, Kind, TimeUnit, json_to_flexbuffer_vec};
@@ -129,7 +133,7 @@ fn add_field_to_doc_flexbuffer(
         Kind::I8 | Kind::I16 | Kind::I32 | Kind::I64 => {
             doc.add_i64(tantivy_field, reader.as_i64());
         }
-        Kind::String | Kind::Markdown => {
+        Kind::String | Kind::Markdown | Kind::Json => {
             doc.add_text(tantivy_field, reader.as_str());
         }
         Kind::Timestamp { unit } => match unit {
@@ -233,6 +237,71 @@ fn get_term(
     }
 }
 
+fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Vec<u8> {
+    match &field.kind {
+        Kind::Uuid => reader
+            .as_vector()
+            .iter()
+            .map(|v| v.as_u8())
+            .collect::<Vec<u8>>(),
+        Kind::Bool => {
+            if reader.as_bool() {
+                vec![1]
+            } else {
+                vec![0]
+            }
+        }
+        Kind::F32 => reader.as_f32().to_be_bytes().to_vec(),
+        Kind::F64 => reader.as_f64().to_be_bytes().to_vec(),
+        Kind::U8 => reader.as_u8().to_be_bytes().to_vec(),
+        Kind::U16 => reader.as_u16().to_be_bytes().to_vec(),
+        Kind::U32 => reader.as_u32().to_be_bytes().to_vec(),
+        Kind::U64 => reader.as_u64().to_be_bytes().to_vec(),
+        Kind::I8 => reader.as_i8().to_be_bytes().to_vec(),
+        Kind::I16 => reader.as_i16().to_be_bytes().to_vec(),
+        Kind::I32 => reader.as_i32().to_be_bytes().to_vec(),
+        Kind::I64 => reader.as_i64().to_be_bytes().to_vec(),
+        Kind::String | Kind::Markdown | Kind::Json => reader.as_str().as_bytes().to_vec(),
+        Kind::Timestamp { unit } => match unit {
+            TimeUnit::Seconds => reader.as_i64().to_be_bytes().to_vec(),
+        },
+        _ => {
+            tracing::error!("kind '{:?}' does not support encrypted", field.kind);
+            return vec![];
+        }
+    }
+}
+
+fn push_field_from_bytes(
+    field: &Field,
+    bytes: &Vec<u8>,
+    dest: &mut flexbuffers::VectorBuilder,
+) -> Result<(), Box<dyn Error>> {
+    match &field.kind {
+        Kind::Uuid => dest.push(bytes),
+        Kind::Bool => dest.push(bytes[0] == 1),
+        Kind::F32 => dest.push(f32::from_be_bytes(bytes[..].try_into()?)),
+        Kind::F64 => dest.push(f64::from_be_bytes(bytes[..].try_into()?)),
+        Kind::U8 => dest.push(u8::from_be_bytes(bytes[..].try_into()?)),
+        Kind::U16 => dest.push(u16::from_be_bytes(bytes[..].try_into()?)),
+        Kind::U32 => dest.push(u32::from_be_bytes(bytes[..].try_into()?)),
+        Kind::U64 => dest.push(u64::from_be_bytes(bytes[..].try_into()?)),
+        Kind::I8 => dest.push(i8::from_be_bytes(bytes[..].try_into()?)),
+        Kind::I16 => dest.push(i16::from_be_bytes(bytes[..].try_into()?)),
+        Kind::I32 => dest.push(i32::from_be_bytes(bytes[..].try_into()?)),
+        Kind::I64 => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
+        Kind::String | Kind::Markdown | Kind::Json => dest.push(std::str::from_utf8(bytes)?),
+        Kind::Timestamp { unit } => match unit {
+            TimeUnit::Seconds => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
+        },
+        _ => {
+            tracing::error!("kind '{:?}' does not support encrypted", field.kind);
+        }
+    }
+
+    Ok(())
+}
+
 /// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
 /// ((field idx, limit, cursor), next depth)
 #[derive(Clone, Debug)]
@@ -284,7 +353,7 @@ pub struct Storage {
     content_db: Arc<Database<'static>>,
 
     /// used for encryption at rest/server-side encryption
-    _encryption_key: [u8; 32],
+    encryption_key: [u8; 32],
 
     model_configs: Vec<ModelConfig>,
     model_config_map: BTreeMap<String, ModelConfig>,
@@ -534,7 +603,7 @@ impl Storage {
             // todo: action was somehow able to determine the key
             // todo: for a given model it has access to, it could not for
             // todo: all other models).
-            _encryption_key: encryption_key,
+            encryption_key,
 
             item_db,
             index_db,
@@ -769,11 +838,7 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(
-        skip(self, def_idx, field_idx, field_value),
-        fields(def, nm),
-        err
-    )]
+    #[instrument(skip(self, def_idx, field_idx, field_value), fields(def, nm), err)]
     pub fn get_content(
         &self,
         def_idx: u8,
@@ -1441,7 +1506,26 @@ impl Storage {
                             }
                         }
 
-                        field.kind.copy_to(&reader, &mut item)?;
+                        if field.encrypted == Some(true) {
+                            let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
+                            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+                            let plaintext = field_to_bytes(&field, &reader);
+
+                            tracing::warn!(?plaintext);
+
+                            match cipher.encrypt(&nonce, &plaintext[..]) {
+                                Ok(mut v) => {
+                                    v.extend_from_slice(&nonce);
+                                    item.push(&v);
+                                }
+                                Err(err) => {
+                                    tracing::error!(%err);
+                                }
+                            };
+                        } else {
+                            field.kind.copy_to(&reader, &mut item)?;
+                        }
                     }
                 }
 
@@ -1665,9 +1749,37 @@ impl Storage {
                     }
                 }
                 _ => {
-                    field
-                        .kind
-                        .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
+                    if field.encrypted == Some(true) {
+                        let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
+                        let bytes = root_vec.idx(field.idx as usize).as_vector().iter();
+                        let len = bytes.len() - 24;
+
+                        tracing::error!(len);
+
+                        let mut ciphertext = Vec::with_capacity(len);
+                        let mut nonce = smallvec::SmallVec::<[u8; 24]>::new();
+
+                        for (i, byte) in bytes.enumerate() {
+                            if i < len {
+                                ciphertext.push(byte.as_u8());
+                            } else {
+                                nonce.push(byte.as_u8());
+                            }
+                        }
+
+                        let nonce = XNonce::from_slice(&nonce[..]);
+
+                        match cipher.decrypt(&nonce, &ciphertext[..]) {
+                            Ok(plaintext) => {
+                                push_field_from_bytes(field, &plaintext, item_vec)?;
+                            }
+                            Err(err) => tracing::error!(%err),
+                        }
+                    } else {
+                        field
+                            .kind
+                            .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
+                    }
                 }
             }
         }
