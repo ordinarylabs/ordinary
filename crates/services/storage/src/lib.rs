@@ -1512,8 +1512,6 @@ impl Storage {
 
                             let plaintext = field_to_bytes(&field, &reader);
 
-                            tracing::warn!(?plaintext);
-
                             match cipher.encrypt(&nonce, &plaintext[..]) {
                                 Ok(mut v) => {
                                     v.extend_from_slice(&nonce);
@@ -1753,8 +1751,6 @@ impl Storage {
                         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
                         let bytes = root_vec.idx(field.idx as usize).as_vector().iter();
                         let len = bytes.len() - 24;
-
-                        tracing::error!(len);
 
                         let mut ciphertext = Vec::with_capacity(len);
                         let mut nonce = smallvec::SmallVec::<[u8; 24]>::new();
@@ -2218,7 +2214,51 @@ impl Storage {
                     }
 
                     if field.queryable == Some(true) {
-                        // todo
+                        let mut key = BytesMut::new();
+                        key.put_u8(model_idx);
+                        key.put_u8(field.idx);
+
+                        match field.kind {
+                            Kind::String => {
+                                key.put(item_fields_vec.idx(field.idx as usize).as_str().as_bytes())
+                            }
+                            Kind::Uuid => {
+                                for uuid_byte in
+                                    item_fields_vec.idx(field.idx as usize).as_vector().iter()
+                                {
+                                    key.put_u8(uuid_byte.as_u8());
+                                }
+                            }
+                            _ => {
+                                return Err(format!("cannot query on {:?}", field.kind).into());
+                            }
+                        }
+
+                        let mut builder =
+                            flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                        let mut builder_vec = builder.start_vector();
+
+                        if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..]) {
+                            let root = flexbuffers::Reader::get_root(list)?;
+
+                            for val in root.as_vector().iter() {
+                                let key = val
+                                    .as_vector()
+                                    .iter()
+                                    .map(|v| v.as_u8())
+                                    .collect::<Vec<u8>>();
+
+                                if &key[..] != &item_key[..] {
+                                    builder_vec.push(&key[..]);
+                                }
+                            }
+                        }
+
+                        builder_vec.end_vector();
+
+                        let updated_list = builder.view();
+
+                        access.put(&self.query_db, &key[..], updated_list, put::Flags::empty())?;
                     }
 
                     if field.searchable == Some(true) {
