@@ -92,10 +92,12 @@ fn build_schema_for_fields(
     if has_searchable {
         if is_model {
             // stores the auto-incrementing int
+            // todo: switch to FAST
             builder.add_bytes_field("0", STORED);
         } else {
             if let Some(idx) = first_content_indexed {
                 // store first content index
+                // todo: switch to FAST
                 builder.add_bytes_field(&idx.to_string(), STORED);
             }
         }
@@ -1407,8 +1409,8 @@ impl Storage {
                                 inserts += 1;
                                 size += updated_ref_item.len() as isize - ref_item_len;
                             } else {
-                                let tmp = item.start_vector();
-                                tmp.end_vector();
+                                let gap = item.start_vector();
+                                gap.end_vector();
                             }
                         }
                     } else {
@@ -1577,32 +1579,12 @@ impl Storage {
             tracing::Span::current().record("model", &model.idx);
             tracing::Span::current().record("nm", &model.name);
 
-            let root_vec = flexbuffers::Reader::get_root(&payload[17..])?.as_vector();
+            let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
 
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
             item.push(&uuid[..]);
-
-            for field in &model.fields {
-                let reader = root_vec.idx(field.idx as usize - 1);
-
-                if field.indexed == Some(true) {
-                    // todo
-                }
-
-                if field.queryable == Some(true) {
-                    // todo
-                }
-
-                if field.searchable == Some(true) {
-                    // todo
-                }
-
-                field.kind.copy_to(&reader, &mut item)?;
-            }
-
-            item.end_vector();
 
             let mut index_key = BytesMut::new();
 
@@ -1617,6 +1599,80 @@ impl Storage {
 
                 let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
                 let item_key = Bytes::copy_from_slice(item_key);
+
+                let existing_item = access.get::<[u8], [u8]>(&self.item_db, &item_key[..])?;
+                let existing_item = Bytes::copy_from_slice(existing_item);
+
+                let existing_root_vec = flexbuffers::Reader::get_root(&existing_item[..])?.as_vector();
+
+                for field in &model.fields {
+                    let reader = root_vec.idx(field.idx as usize);
+                    let existing_reader = existing_root_vec.idx(field.idx as usize);
+
+                    if let Kind::Ref {
+                        model: _,
+                        field: _,
+                        many: _,
+                    } = &field.kind
+                    {
+                        // todo
+                    } else {
+                        if field.indexed == Some(true) {
+                            let mut key = BytesMut::new();
+                            key.put_u8(model_idx);
+                            key.put_u8(field.idx);
+
+                            let mut existing_key = BytesMut::new();
+                            key.put_u8(model_idx);
+                            key.put_u8(field.idx);
+
+                            match field.kind {
+                                Kind::String => {
+                                    key.put(reader.as_str().as_bytes());
+                                    existing_key.put(existing_reader.as_str().as_bytes());
+                                },
+                                Kind::Uuid => {
+                                    for uuid_byte in reader.as_vector().iter() {
+                                        key.put_u8(uuid_byte.as_u8());
+                                    }
+                                    for uuid_byte in existing_reader.as_vector().iter() {
+                                        existing_key.put_u8(uuid_byte.as_u8());
+                                    }
+                                }
+                                _ => {
+                                    return Err(format!("cannot index on {:?}", field.kind).into());
+                                }
+                            }
+
+                            if key != existing_key {
+                                if access.get::<[u8], [u8]>(&self.index_db, &key[..]).is_ok() {
+                                    return Err("value has already been indexed".into());
+                                }
+    
+                                access.put(
+                                    &self.index_db,
+                                    &key[..],
+                                    &item_key[..],
+                                    put::Flags::empty(),
+                                )?;
+
+                                access.del_key(&self.index_db, &existing_key[..])?;
+                            }
+                        }
+    
+                        if field.queryable == Some(true) {
+                            // todo
+                        }
+    
+                        if field.searchable == Some(true) {
+                            // todo
+                        }
+                    }
+
+                    field.kind.copy_to(&reader, &mut item)?;
+                }
+
+                item.end_vector();
 
                 access.put(
                     &self.item_db,
@@ -2186,83 +2242,94 @@ impl Storage {
                 let item_key = Bytes::copy_from_slice(item_key);
                 let item = Bytes::copy_from_slice(item);
 
-                let item_fields_vec = flexbuffers::Reader::get_root(&item[..])?.as_vector();
+                let root_vec = flexbuffers::Reader::get_root(&item[..])?.as_vector();
 
                 for field in &model.fields {
-                    if field.indexed == Some(true) {
-                        let mut key = BytesMut::new();
-                        key.put_u8(model_idx);
-                        key.put_u8(field.idx);
+                    let reader = root_vec.idx(field.idx as usize);
 
-                        match field.kind {
-                            Kind::String => {
-                                key.put(
-                                    item_fields_vec.idx(field.idx as usize).as_str().as_bytes(),
-                                );
-                            }
-                            Kind::Uuid => {
-                                for uuid_byte in
-                                    item_fields_vec.idx(field.idx as usize).as_vector().iter()
-                                {
-                                    key.put_u8(uuid_byte.as_u8());
-                                }
-                            }
-                            _ => {}
-                        };
-
-                        access.del_key(&self.index_db, &key[..])?;
-                    }
-
-                    if field.queryable == Some(true) {
-                        let mut key = BytesMut::new();
-                        key.put_u8(model_idx);
-                        key.put_u8(field.idx);
-
-                        match field.kind {
-                            Kind::String => {
-                                key.put(item_fields_vec.idx(field.idx as usize).as_str().as_bytes())
-                            }
-                            Kind::Uuid => {
-                                for uuid_byte in
-                                    item_fields_vec.idx(field.idx as usize).as_vector().iter()
-                                {
-                                    key.put_u8(uuid_byte.as_u8());
-                                }
-                            }
-                            _ => {
-                                return Err(format!("cannot query on {:?}", field.kind).into());
-                            }
-                        }
-
-                        let mut builder =
-                            flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-                        let mut builder_vec = builder.start_vector();
-
-                        if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..]) {
-                            let root = flexbuffers::Reader::get_root(list)?;
-
-                            for val in root.as_vector().iter() {
-                                let key = val
-                                    .as_vector()
-                                    .iter()
-                                    .map(|v| v.as_u8())
-                                    .collect::<Vec<u8>>();
-
-                                if &key[..] != &item_key[..] {
-                                    builder_vec.push(&key[..]);
-                                }
-                            }
-                        }
-
-                        builder_vec.end_vector();
-
-                        let updated_list = builder.view();
-
-                        access.put(&self.query_db, &key[..], updated_list, put::Flags::empty())?;
-                    }
-
-                    if field.searchable == Some(true) {
+                    if let Kind::Ref {
+                        model: _,
+                        field: _,
+                        many: _,
+                    } = &field.kind
+                    {
                         // todo
+                    } else {
+                        if field.indexed == Some(true) {
+                            let mut key = BytesMut::new();
+                            key.put_u8(model_idx);
+                            key.put_u8(field.idx);
+    
+                            match field.kind {
+                                Kind::String => {
+                                    key.put(
+                                        reader.as_str().as_bytes(),
+                                    );
+                                }
+                                Kind::Uuid => {
+                                    for uuid_byte in
+                                        reader.as_vector().iter()
+                                    {
+                                        key.put_u8(uuid_byte.as_u8());
+                                    }
+                                }
+                                _ => {}
+                            };
+    
+                            access.del_key(&self.index_db, &key[..])?;
+                        }
+    
+                        if field.queryable == Some(true) {
+                            let mut key = BytesMut::new();
+                            key.put_u8(model_idx);
+                            key.put_u8(field.idx);
+    
+                            match field.kind {
+                                Kind::String => {
+                                    key.put(reader.as_str().as_bytes())
+                                }
+                                Kind::Uuid => {
+                                    for uuid_byte in
+                                        reader.as_vector().iter()
+                                    {
+                                        key.put_u8(uuid_byte.as_u8());
+                                    }
+                                }
+                                _ => {
+                                    return Err(format!("cannot query on {:?}", field.kind).into());
+                                }
+                            }
+    
+                            let mut builder =
+                                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                            let mut builder_vec = builder.start_vector();
+    
+                            if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..]) {
+                                let root = flexbuffers::Reader::get_root(list)?;
+    
+                                for val in root.as_vector().iter() {
+                                    let key = val
+                                        .as_vector()
+                                        .iter()
+                                        .map(|v| v.as_u8())
+                                        .collect::<Vec<u8>>();
+    
+                                    if &key[..] != &item_key[..] {
+                                        builder_vec.push(&key[..]);
+                                    }
+                                }
+                            }
+    
+                            builder_vec.end_vector();
+    
+                            let updated_list = builder.view();
+    
+                            access.put(&self.query_db, &key[..], updated_list, put::Flags::empty())?;
+                        }
+    
+                        if field.searchable == Some(true) {
+                            // todo
+                        }
                     }
                 }
 
