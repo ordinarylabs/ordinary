@@ -598,8 +598,11 @@ fn start(
         Ok(app) => {
             let app = Arc::new(app);
 
-            let (stream_tx, mut stream_rx) =
-                tokio::sync::mpsc::unbounded_channel::<(StartHandshake<TcpStream>, SocketAddr, Span)>();
+            let (stream_tx, mut stream_rx) = tokio::sync::mpsc::unbounded_channel::<(
+                StartHandshake<TcpStream>,
+                SocketAddr,
+                Span,
+            )>();
 
             let app_clone = app.clone();
 

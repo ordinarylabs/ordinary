@@ -37,7 +37,7 @@ use tantivy::{
     query::FuzzyTermQuery,
     schema::{INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
 };
-use tracing::{instrument, Level};
+use tracing::{Level, instrument};
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -1466,7 +1466,6 @@ impl Storage {
                                 flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut builder_vec = builder.start_vector();
 
-                            // todo: this should be based on an order-by for this index
                             builder_vec.push(&item_key[..]);
 
                             let list_len = if let Ok(list) =
@@ -1509,6 +1508,15 @@ impl Storage {
                         }
 
                         if field.encrypted == Some(true) {
+                            if field.indexed == Some(true)
+                                || field.queryable == Some(true)
+                                || field.searchable == Some(true)
+                            {
+                                return Err(
+                                    "cannot encrypt indexed/queryable/searchable fields".into()
+                                );
+                            }
+
                             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
                             let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
@@ -1603,7 +1611,8 @@ impl Storage {
                 let existing_item = access.get::<[u8], [u8]>(&self.item_db, &item_key[..])?;
                 let existing_item = Bytes::copy_from_slice(existing_item);
 
-                let existing_root_vec = flexbuffers::Reader::get_root(&existing_item[..])?.as_vector();
+                let existing_root_vec =
+                    flexbuffers::Reader::get_root(&existing_item[..])?.as_vector();
 
                 for field in &model.fields {
                     let reader = root_vec.idx(field.idx as usize);
@@ -1630,7 +1639,7 @@ impl Storage {
                                 Kind::String => {
                                     key.put(reader.as_str().as_bytes());
                                     existing_key.put(existing_reader.as_str().as_bytes());
-                                },
+                                }
                                 Kind::Uuid => {
                                     for uuid_byte in reader.as_vector().iter() {
                                         key.put_u8(uuid_byte.as_u8());
@@ -1648,7 +1657,7 @@ impl Storage {
                                 if access.get::<[u8], [u8]>(&self.index_db, &key[..]).is_ok() {
                                     return Err("value has already been indexed".into());
                                 }
-    
+
                                 access.put(
                                     &self.index_db,
                                     &key[..],
@@ -1659,11 +1668,104 @@ impl Storage {
                                 access.del_key(&self.index_db, &existing_key[..])?;
                             }
                         }
-    
+
                         if field.queryable == Some(true) {
-                            // todo
+                            let mut key = BytesMut::new();
+                            key.put_u8(model_idx);
+                            key.put_u8(field.idx);
+
+                            let mut existing_key = BytesMut::new();
+                            key.put_u8(model_idx);
+                            key.put_u8(field.idx);
+
+                            match field.kind {
+                                Kind::String => {
+                                    key.put(reader.as_str().as_bytes());
+                                    existing_key.put(existing_reader.as_str().as_bytes());
+                                }
+                                Kind::Uuid => {
+                                    for uuid_byte in reader.as_vector().iter() {
+                                        key.put_u8(uuid_byte.as_u8());
+                                    }
+                                    for uuid_byte in existing_reader.as_vector().iter() {
+                                        existing_key.put_u8(uuid_byte.as_u8());
+                                    }
+                                }
+                                _ => {
+                                    return Err(format!("cannot query on {:?}", field.kind).into());
+                                }
+                            }
+
+                            if key != existing_key {
+                                // remove existing
+                                let mut builder = flexbuffers::Builder::new(
+                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                );
+                                let mut builder_vec = builder.start_vector();
+
+                                if let Ok(list) =
+                                    access.get::<[u8], [u8]>(&self.query_db, &existing_key[..])
+                                {
+                                    let root = flexbuffers::Reader::get_root(list)?;
+
+                                    for val in root.as_vector().iter() {
+                                        let key = val
+                                            .as_vector()
+                                            .iter()
+                                            .map(|v| v.as_u8())
+                                            .collect::<Vec<u8>>();
+
+                                        if &key[..] != &item_key[..] {
+                                            builder_vec.push(&key[..]);
+                                        }
+                                    }
+                                }
+
+                                builder_vec.end_vector();
+
+                                let updated_list = builder.view();
+
+                                access.put(
+                                    &self.query_db,
+                                    &existing_key[..],
+                                    updated_list,
+                                    put::Flags::empty(),
+                                )?;
+
+                                // add to new
+                                let mut builder = flexbuffers::Builder::new(
+                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                );
+                                let mut builder_vec = builder.start_vector();
+
+                                builder_vec.push(&item_key[..]);
+
+                                if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..])
+                                {
+                                    let root = flexbuffers::Reader::get_root(list)?;
+                                    for val in root.as_vector().iter() {
+                                        builder_vec.push(
+                                            &val.as_vector()
+                                                .iter()
+                                                .map(|v| v.as_u8())
+                                                .collect::<Vec<u8>>()[..],
+                                        );
+                                    }
+                                }
+
+                                builder_vec.end_vector();
+
+                                let updated_list = builder.view();
+
+                                access.put(
+                                    &self.query_db,
+                                    &key[..],
+                                    updated_list,
+                                    put::Flags::empty(),
+                                )?;
+                            }
                         }
-    
+
                         if field.searchable == Some(true) {
                             // todo
                         }
@@ -1970,7 +2072,7 @@ impl Storage {
                                 return Err("uuid value is not 16 bytes".into());
                             }
                         }
-                        // todo: support indexing other field kinds
+                        // todo: support querying other field kinds
                         _ => {
                             tracing::error!("kind {:?} not yet supported as queryable", field.kind)
                         }
@@ -2259,39 +2361,31 @@ impl Storage {
                             let mut key = BytesMut::new();
                             key.put_u8(model_idx);
                             key.put_u8(field.idx);
-    
+
                             match field.kind {
                                 Kind::String => {
-                                    key.put(
-                                        reader.as_str().as_bytes(),
-                                    );
+                                    key.put(reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in
-                                        reader.as_vector().iter()
-                                    {
+                                    for uuid_byte in reader.as_vector().iter() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
                                 _ => {}
                             };
-    
+
                             access.del_key(&self.index_db, &key[..])?;
                         }
-    
+
                         if field.queryable == Some(true) {
                             let mut key = BytesMut::new();
                             key.put_u8(model_idx);
                             key.put_u8(field.idx);
-    
+
                             match field.kind {
-                                Kind::String => {
-                                    key.put(reader.as_str().as_bytes())
-                                }
+                                Kind::String => key.put(reader.as_str().as_bytes()),
                                 Kind::Uuid => {
-                                    for uuid_byte in
-                                        reader.as_vector().iter()
-                                    {
+                                    for uuid_byte in reader.as_vector().iter() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
@@ -2299,34 +2393,39 @@ impl Storage {
                                     return Err(format!("cannot query on {:?}", field.kind).into());
                                 }
                             }
-    
+
                             let mut builder =
                                 flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut builder_vec = builder.start_vector();
-    
+
                             if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..]) {
                                 let root = flexbuffers::Reader::get_root(list)?;
-    
+
                                 for val in root.as_vector().iter() {
                                     let key = val
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
                                         .collect::<Vec<u8>>();
-    
+
                                     if &key[..] != &item_key[..] {
                                         builder_vec.push(&key[..]);
                                     }
                                 }
                             }
-    
+
                             builder_vec.end_vector();
-    
+
                             let updated_list = builder.view();
-    
-                            access.put(&self.query_db, &key[..], updated_list, put::Flags::empty())?;
+
+                            access.put(
+                                &self.query_db,
+                                &key[..],
+                                updated_list,
+                                put::Flags::empty(),
+                            )?;
                         }
-    
+
                         if field.searchable == Some(true) {
                             // todo
                         }
