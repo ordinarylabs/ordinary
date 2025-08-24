@@ -598,7 +598,7 @@ impl Admin {
                         tokio::spawn(async move {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
                                 span.in_scope(|| {
-                                    tracing::error!(ip = %addr.ip(), port = addr.port(), "failed tls handshake");
+                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), "failed handshake");
                                 });
 
                                 return;
@@ -620,7 +620,7 @@ impl Admin {
 
                             if let Err(err) = ret {
                                 span.in_scope(|| {
-                                    tracing::error!(ip = %addr.ip(), port = addr.port(), %err);
+                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err);
                                 });
                             }
                         });
@@ -765,7 +765,8 @@ impl Admin {
                                                 ),
                                             };
                                         }
-                                        Err(err) => span.in_scope(|| tracing::error!(%err)),
+                                        Err(err) => tls_span
+                                            .in_scope(|| tracing::warn!(%err, "failed handshake")),
                                     }
                                 }
                             } else {

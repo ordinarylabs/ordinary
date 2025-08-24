@@ -37,7 +37,7 @@ use tantivy::{
     query::FuzzyTermQuery,
     schema::{INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
 };
-use tracing::instrument;
+use tracing::{instrument, Level};
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -1047,7 +1047,7 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self), err)]
+    #[instrument(skip(self), err(level = Level::WARN))]
     pub fn get_artifact(&self, idx: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
@@ -1106,7 +1106,7 @@ impl Storage {
         Ok(Bytes::new())
     }
 
-    #[instrument(skip(self, path), err)]
+    #[instrument(skip(self, path), err(level = Level::WARN))]
     pub fn get_asset(&self, path: &str) -> Result<Bytes, Box<dyn Error>> {
         tracing::info!(path);
 

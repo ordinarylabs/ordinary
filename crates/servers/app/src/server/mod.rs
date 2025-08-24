@@ -973,7 +973,7 @@ impl App {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
                                 if log_ips {
                                     span.in_scope(|| {
-                                        tracing::error!(ip = %addr.ip(), port = addr.port(), "failed tls handshake");
+                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), "failed handshake");
                                     });
                                 }
 
@@ -987,9 +987,9 @@ impl App {
                             if let Err(err) = ret {
                                 span.in_scope(|| {
                                     if log_ips {
-                                        tracing::error!(ip = %addr.ip(), port = addr.port(), %err);
+                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err);
                                     } else {
-                                        tracing::error!(%err);
+                                        tracing::warn!(%err);
                                     }
                                 });
                             }
