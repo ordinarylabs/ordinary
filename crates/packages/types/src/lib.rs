@@ -102,8 +102,27 @@ pub struct Field {
     /// in an editor.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub tooltip: Option<String>,
+    pub doc: Option<String>,
 
+    /// Compresses the value of the field using the Zstd compression algorithm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub compressed: Option<String>,
+
+    /// Encrypts the field using XChaCha20Poly1305.
+    ///
+    /// Note: The storage encryption key is stored on the same
+    /// server as the data it's encrypting; anyone with full access
+    /// to the server (i.e sysadmin). This is mostly useful for protecting
+    /// sensitive data in backups (assuming the key isn't stored with the
+    /// backup), and can potentially limit exposure in partial-access context
+    /// stemming from a misconfiguration or a mistake in a multi-tenant scenario
+    /// (i.e for whatever reason tenant A's database contents is moved to tenant B's
+    /// directory, without the keys also being shifted over).
+    ///
+    /// !! Important: this is not currently intended for storing *any* meaningfully
+    /// !! sensitive data (e.g SSNs, credit card numbers, passwords, encryption keys, etc.)
+    /// !! use (or don't) at your own risk.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub encrypted: Option<bool>,

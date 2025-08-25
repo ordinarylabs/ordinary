@@ -3,7 +3,7 @@ export interface Field {
     name: string,
     kind: Kind,
     indexed?: boolean,
-    tooltip?: string,
+    doc?: string,
 }
 
 export interface EnumOpt {

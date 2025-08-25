@@ -403,8 +403,9 @@ impl Template {
                         queryable: None,
                         searchable: None,
                         mapping: None,
-                        tooltip: None,
+                        doc: None,
                         encrypted: None,
+                        compressed: None,
                     };
 
                     let mut new_fields = model_config.fields.clone();
