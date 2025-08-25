@@ -17,7 +17,8 @@
     "@iframe-resizer/parent": "^5.4.7",
     "@tauri-apps/api": "^2.6.0",
     "@tauri-apps/plugin-opener": "^2",
-    "@xyflow/svelte": "^1.0.2"
+    "@xyflow/svelte": "^1.0.2",
+    "ordinary-sdk": "^0.1.0"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.6",

@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ActionLang, AppConfig, ContentObject, HostComponent, LogLine } from './types';
+import type { AppConfig, ContentObject, HostComponent, LogLine } from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
     return await invoke('new_project', { projPath, domain });

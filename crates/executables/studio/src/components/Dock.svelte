@@ -6,7 +6,6 @@
     import Static from "./icons/Static.svelte";
     import Identity from "./icons/Identity.svelte";
     import Settings from "./icons/Settings.svelte";
-    import Overview from "./icons/Overview.svelte";
     import Presentation from "./icons/Presentation.svelte";
     import Stats from "./icons/Stats.svelte";
     import StatsSolid from "./icons/StatsSolid.svelte";

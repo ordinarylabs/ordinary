@@ -2,7 +2,7 @@
     import { open } from "@tauri-apps/plugin-dialog";
     import { getContext, onMount } from "svelte";
     import type { Project } from "../types";
-    import { deploy, download, patch } from "../bridge";
+    import { deploy, download } from "../bridge";
     import NewProject from "./modals/NewProject.svelte";
     import { setNewProject } from "../utils/setNewProject";
     import Publish from "./icons/Publish.svelte";

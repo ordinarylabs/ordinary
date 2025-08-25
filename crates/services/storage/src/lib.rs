@@ -1226,7 +1226,6 @@ impl Storage {
                 inserts += 1;
                 size += model_prefixed_uuid.len() as isize + item_key.len() as isize;
 
-                // todo: audit which of these patterns should be wired up on initialization.
                 for field in &model.fields {
                     let reader = root_vec.idx(field.idx as usize - 1);
 
