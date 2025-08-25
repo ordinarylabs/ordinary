@@ -1472,7 +1472,7 @@ impl Storage {
                             key.put_u8(field.idx);
 
                             match field.kind {
-                                Kind::String => key.put(reader.as_str().as_bytes()),
+                                Kind::String | Kind::Url => key.put(reader.as_str().as_bytes()),
                                 Kind::Uuid => {
                                     for uuid_byte in reader.as_vector().iter() {
                                         key.put_u8(uuid_byte.as_u8());
@@ -1502,13 +1502,33 @@ impl Storage {
                             key.put_u8(model_idx);
                             key.put_u8(field.idx);
 
-                            match field.kind {
-                                Kind::String => key.put(reader.as_str().as_bytes()),
+                            match &field.kind {
+                                Kind::Bool => {
+                                    if reader.as_bool() {
+                                        key.put_u8(1);
+                                    } else {
+                                        key.put_u8(0);
+                                    }
+                                }
+                                Kind::String | Kind::Url => key.put(reader.as_str().as_bytes()),
                                 Kind::Uuid => {
                                     for uuid_byte in reader.as_vector().iter() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
+                                Kind::Timestamp { unit } => match &unit {
+                                    TimeUnit::Seconds => key.put_i64(reader.as_i64()),
+                                },
+                                Kind::U8 => key.put_u8(reader.as_u8()),
+                                Kind::U16 => key.put_u16(reader.as_u16()),
+                                Kind::U32 => key.put_u32(reader.as_u32()),
+                                Kind::U64 => key.put_u64(reader.as_u64()),
+                                Kind::I8 => key.put_i8(reader.as_i8()),
+                                Kind::I16 => key.put_i16(reader.as_i16()),
+                                Kind::I32 => key.put_i32(reader.as_i32()),
+                                Kind::I64 => key.put_i64(reader.as_i64()),
+                                Kind::F32 => key.put_f32(reader.as_f32()),
+                                Kind::F64 => key.put_f64(reader.as_f64()),
                                 _ => {
                                     return Err(format!("cannot query on {:?}", field.kind).into());
                                 }
@@ -1679,7 +1699,7 @@ impl Storage {
                             key.put_u8(field.idx);
 
                             match field.kind {
-                                Kind::String => {
+                                Kind::String | Kind::Url => {
                                     key.put(reader.as_str().as_bytes());
                                     existing_key.put(existing_reader.as_str().as_bytes());
                                 }
@@ -1721,8 +1741,21 @@ impl Storage {
                             key.put_u8(model_idx);
                             key.put_u8(field.idx);
 
-                            match field.kind {
-                                Kind::String => {
+                            match &field.kind {
+                                Kind::Bool => {
+                                    if reader.as_bool() {
+                                        key.put_u8(1);
+                                    } else {
+                                        key.put_u8(0);
+                                    }
+
+                                    if existing_reader.as_bool() {
+                                        existing_key.put_u8(1);
+                                    } else {
+                                        existing_key.put_u8(0);
+                                    }
+                                }
+                                Kind::String | Kind::Url => {
                                     key.put(reader.as_str().as_bytes());
                                     existing_key.put(existing_reader.as_str().as_bytes());
                                 }
@@ -1733,6 +1766,52 @@ impl Storage {
                                     for uuid_byte in existing_reader.as_vector().iter() {
                                         existing_key.put_u8(uuid_byte.as_u8());
                                     }
+                                }
+                                Kind::Timestamp { unit } => match &unit {
+                                    TimeUnit::Seconds => {
+                                        key.put_i64(reader.as_i64());
+                                        existing_key.put_i64(existing_reader.as_i64());
+                                    }
+                                },
+                                Kind::U8 => {
+                                    key.put_u8(reader.as_u8());
+                                    existing_key.put_u8(existing_reader.as_u8());
+                                }
+                                Kind::U16 => {
+                                    key.put_u16(reader.as_u16());
+                                    existing_key.put_u16(existing_reader.as_u16());
+                                }
+                                Kind::U32 => {
+                                    key.put_u32(reader.as_u32());
+                                    existing_key.put_u32(existing_reader.as_u32());
+                                }
+                                Kind::U64 => {
+                                    key.put_u64(reader.as_u64());
+                                    existing_key.put_u64(existing_reader.as_u64());
+                                }
+                                Kind::I8 => {
+                                    key.put_i8(reader.as_i8());
+                                    existing_key.put_i8(existing_reader.as_i8());
+                                }
+                                Kind::I16 => {
+                                    key.put_i16(reader.as_i16());
+                                    existing_key.put_i16(existing_reader.as_i16());
+                                }
+                                Kind::I32 => {
+                                    key.put_i32(reader.as_i32());
+                                    existing_key.put_i32(existing_reader.as_i32());
+                                }
+                                Kind::I64 => {
+                                    key.put_i64(reader.as_i64());
+                                    existing_key.put_i64(existing_reader.as_i64());
+                                }
+                                Kind::F32 => {
+                                    key.put_f32(reader.as_f32());
+                                    existing_key.put_f32(existing_reader.as_f32());
+                                }
+                                Kind::F64 => {
+                                    key.put_f64(reader.as_f64());
+                                    existing_key.put_f64(existing_reader.as_f64());
                                 }
                                 _ => {
                                     return Err(format!("cannot query on {:?}", field.kind).into());
@@ -2169,16 +2248,25 @@ impl Storage {
                 2 => "eq",
                 3 => "gt",
                 4 => "lt",
-                5 => "oneof",
-                6 => "between",
-                7 => "begins_with",
+                5 => "begins_with",
                 _ => return Err(format!("invalid expression {}", expression).into()),
             };
 
             if let Some(idx) = (field_idx as usize).checked_sub(1) {
                 if let Some(field) = model_config.fields.get(idx) {
-                    match field.kind {
-                        Kind::String => tracing::info!(
+                    match &field.kind {
+                        Kind::Bool => {
+                            if value.len() != 1 {
+                                return Err("invalid boolean".into());
+                            }
+                            tracing::info!(
+                                field = field.idx,
+                                name = field.name,
+                                expression = exp,
+                                value = value[0] == 1,
+                            );
+                        }
+                        Kind::String | Kind::Url => tracing::info!(
                             field = field.idx,
                             name = field.name,
                             expression = exp,
@@ -2197,7 +2285,76 @@ impl Storage {
                                 return Err("uuid value is not 16 bytes".into());
                             }
                         }
-                        // todo: support querying other field kinds
+                        Kind::Timestamp { unit } => match &unit {
+                            TimeUnit::Seconds => {
+                                tracing::info!(
+                                    field = field.idx,
+                                    name = field.name,
+                                    expression = exp,
+                                    value = i64::from_be_bytes(value[..].try_into()?)
+                                )
+                            }
+                        },
+                        Kind::I8 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = i8::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::I16 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = i16::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::I32 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = i32::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::I64 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = i64::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::U8 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = u8::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::U16 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = u16::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::U32 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = u32::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::U64 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = u64::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::F32 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = f32::from_be_bytes(value[..].try_into()?)
+                        ),
+                        Kind::F64 => tracing::info!(
+                            field = field.idx,
+                            name = field.name,
+                            expression = exp,
+                            value = f64::from_be_bytes(value[..].try_into()?)
+                        ),
                         _ => {
                             tracing::error!("kind {:?} not yet supported as queryable", field.kind)
                         }
@@ -2313,17 +2470,46 @@ impl Storage {
                         )?;
                     }
                 }
-                // oneof
+                // begins_with
                 5 => {
-                    // todo
-                }
-                // between
-                6 => {
-                    // todo
-                }
-                // begins with
-                7 => {
-                    // todo
+                    let query_key_len = query_key.len();
+
+                    let mut cursor = txn.cursor(self.index_db.clone())?;
+                    let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+
+                    if qk[0] == model_idx
+                        && qk[1] == field_idx
+                        && qk.len() >= query_key_len
+                        && &qk[..query_key_len] == &query_key[..]
+                    {
+                        count = self.get_for_keys(
+                            model_config,
+                            &access,
+                            keys,
+                            &mut result,
+                            ref_depth,
+                            count,
+                        )?;
+                    }
+
+                    loop {
+                        if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
+                            if qk[0] == model_idx
+                                && qk[1] == field_idx
+                                && qk.len() >= query_key_len
+                                && &qk[..query_key_len] == &query_key[..]
+                            {
+                                count = self.get_for_keys(
+                                    model_config,
+                                    &access,
+                                    keys,
+                                    &mut result,
+                                    ref_depth,
+                                    count,
+                                )?;
+                            }
+                        }
+                    }
                 }
                 _ => {}
             }

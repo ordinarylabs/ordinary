@@ -82,10 +82,15 @@ pub struct Field {
     /// up if no properties are indexed.
     ///
     /// Note: `indexed` fields also have a uniqueness constraint.
+    ///
+    /// !! Important: only `String`, `Uuid` and `Url` kinds can be indexed
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub indexed: Option<bool>,
-    /// Specifies whether field can be queried via BeginsWith, Gte, Lte and Eq.
+    /// Specifies whether field can be queried via Gte/Gt, Lte/Lt, Eq and BeginsWith.
+    ///
+    /// !! Important: only `Bool`, `String`, `Url`, `Uuid`, `Timestamp`, `U8/16/32/64`, `I8/16/32/64`,
+    /// !! and `F32/64` kinds can be made queryable.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub queryable: Option<bool>,
@@ -104,7 +109,10 @@ pub struct Field {
     #[serde(default)]
     pub doc: Option<String>,
 
-    /// Compresses the value of the field using the Zstd compression algorithm.
+    /// Compresses the value of the field using the Zstd compression algorithm (level 4).
+    ///
+    /// Note: at some point in the future, compression levels and compression algorithm
+    /// selection will be configurable.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub compressed: Option<bool>,
@@ -192,15 +200,17 @@ pub enum Kind {
     /// must be a valid URL
     Url,
     /// unix timestamp
-    Timestamp {
-        unit: TimeUnit,
-    },
+    Timestamp { unit: TimeUnit },
     // todo: Duration,
     /// array of bytes.
     Blob,
     /// text/string/characters.
     String,
+    /// JSON formatted string.
     Json,
+    // XML formatted string.
+    // todo: Xml,
+    /// Markdown formatted string
     Markdown,
     /// array of values.
     List {
@@ -208,10 +218,7 @@ pub enum Kind {
         kind: Box<Kind>,
     },
     /// Select from a list of options. Stored as its u8 index value.
-    Enum {
-        name: String,
-        opts: Vec<EnumOpt>,
-    },
+    Enum { name: String, opts: Vec<EnumOpt> },
     /// complex kind with its own name and subfields.
     Object {
         /// the object definition's name.
