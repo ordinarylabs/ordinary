@@ -35,7 +35,7 @@ use tantivy::{
     collector::TopDocs,
     directory::MmapDirectory,
     query::FuzzyTermQuery,
-    schema::{INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
+    schema::{FAST, INDEXED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
 };
 use tracing::{Level, instrument};
 use uuid::Uuid;
@@ -92,13 +92,11 @@ fn build_schema_for_fields(
     if has_searchable {
         if is_model {
             // stores the auto-incrementing int
-            // todo: switch to FAST
-            builder.add_bytes_field("0", STORED);
+            builder.add_bytes_field("0", FAST);
         } else {
             if let Some(idx) = first_content_indexed {
                 // store first content index
-                // todo: switch to FAST
-                builder.add_bytes_field(&idx.to_string(), STORED);
+                builder.add_bytes_field(&idx.to_string(), FAST);
             }
         }
     }
@@ -1208,7 +1206,11 @@ impl Storage {
 
             if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
                 if let Some((schema, index, _reader)) = searchable {
-                    search = Some((TantivyDocument::default(), schema, index))
+                    let mut doc = TantivyDocument::default();
+                    let id_field = schema.get_field("0")?;
+                    doc.add_bytes(id_field, &item_key[..]);
+
+                    search = Some((doc, schema, index))
                 }
             }
 
@@ -1599,6 +1601,9 @@ impl Storage {
             index_key.put_u8(0);
             index_key.put(&uuid[..]);
 
+            let mut search = None;
+            let mut has_search_field_changes = false;
+
             let txn = WriteTransaction::new(self.env.clone())?;
 
             {
@@ -1606,6 +1611,21 @@ impl Storage {
 
                 let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
                 let item_key = Bytes::copy_from_slice(item_key);
+
+                if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
+                    if let Some((schema, index, _reader)) = searchable {
+                        let mut doc = TantivyDocument::default();
+                        let id_field = schema.get_field("0")?;
+                        doc.add_bytes(id_field, &item_key[..]);
+
+                        search = Some((
+                            doc,
+                            schema,
+                            index,
+                            Term::from_field_bytes(id_field, &item_key[..]),
+                        ))
+                    }
+                }
 
                 let existing_item = access.get::<[u8], [u8]>(&self.item_db, &item_key[..])?;
                 let existing_item = Bytes::copy_from_slice(existing_item);
@@ -1766,7 +1786,16 @@ impl Storage {
                         }
 
                         if field.searchable == Some(true) {
-                            // todo
+                            if let Some((doc, schema, _index, _term)) = &mut search {
+                                let tantivy_field = schema.get_field(&field.idx.to_string())?;
+                                add_field_to_doc_flexbuffer(doc, field, tantivy_field, &reader);
+                            }
+
+                            if field_to_bytes(&field, &reader)
+                                != field_to_bytes(&field, &existing_reader)
+                            {
+                                has_search_field_changes = true;
+                            }
                         }
                     }
 
@@ -1784,6 +1813,17 @@ impl Storage {
             }
 
             txn.commit()?;
+
+            if has_search_field_changes {
+                if let Some((doc, _schema, index, del_term)) = search {
+                    let mut index_writer: IndexWriter = index.writer(15_000_000)?;
+
+                    index_writer.delete_term(del_term);
+                    index_writer.add_document(doc)?;
+
+                    index_writer.commit()?;
+                }
+            }
         }
 
         Ok(())
@@ -2424,10 +2464,16 @@ impl Storage {
                                 put::Flags::empty(),
                             )?;
                         }
+                    }
+                }
 
-                        if field.searchable == Some(true) {
-                            // todo
-                        }
+                if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
+                    if let Some((schema, index, _reader)) = searchable {
+                        let id_field = schema.get_field("0")?;
+                        let del_term = Term::from_field_bytes(id_field, &item_key[..]);
+
+                        let index_writer: IndexWriter = index.writer(15_000_000)?;
+                        index_writer.delete_term(del_term);
                     }
                 }
 
