@@ -107,7 +107,7 @@ pub struct Field {
     /// Compresses the value of the field using the Zstd compression algorithm.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub compressed: Option<String>,
+    pub compressed: Option<bool>,
 
     /// Encrypts the field using XChaCha20Poly1305.
     ///

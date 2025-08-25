@@ -71,7 +71,7 @@ fn build_schema_for_fields(
                 Kind::I8 | Kind::I16 | Kind::I32 | Kind::I64 => {
                     builder.add_i64_field(&field.idx.to_string(), INDEXED);
                 }
-                Kind::String | Kind::Markdown => {
+                Kind::String | Kind::Markdown | Kind::Url => {
                     builder.add_text_field(&field.idx.to_string(), TEXT);
                 }
                 Kind::Json => {
@@ -133,7 +133,7 @@ fn add_field_to_doc_flexbuffer(
         Kind::I8 | Kind::I16 | Kind::I32 | Kind::I64 => {
             doc.add_i64(tantivy_field, reader.as_i64());
         }
-        Kind::String | Kind::Markdown | Kind::Json => {
+        Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
             doc.add_text(tantivy_field, reader.as_str());
         }
         Kind::Timestamp { unit } => match unit {
@@ -193,7 +193,7 @@ fn add_field_to_doc_json(
         Kind::I8 | Kind::I16 | Kind::I32 | Kind::I64 => {
             doc.add_i64(tantivy_field, value.as_i64().unwrap_or(0));
         }
-        Kind::String | Kind::Markdown => {
+        Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
             doc.add_text(tantivy_field, value.as_str().unwrap_or(""));
         }
         Kind::Timestamp { unit } => match unit {
@@ -229,7 +229,9 @@ fn get_term(
         Kind::I8 | Kind::I16 | Kind::I32 | Kind::I64 => {
             Ok(Term::from_field_i64(field, value.as_i64()))
         }
-        Kind::String | Kind::Markdown => Ok(Term::from_field_text(field, value.as_str())),
+        Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
+            Ok(Term::from_field_text(field, value.as_str()))
+        }
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => Ok(Term::from_field_i64(field, value.as_i64())),
         },
@@ -261,7 +263,9 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Vec<u8> {
         Kind::I16 => reader.as_i16().to_be_bytes().to_vec(),
         Kind::I32 => reader.as_i32().to_be_bytes().to_vec(),
         Kind::I64 => reader.as_i64().to_be_bytes().to_vec(),
-        Kind::String | Kind::Markdown | Kind::Json => reader.as_str().as_bytes().to_vec(),
+        Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
+            reader.as_str().as_bytes().to_vec()
+        }
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => reader.as_i64().to_be_bytes().to_vec(),
         },
@@ -290,7 +294,9 @@ fn push_field_from_bytes(
         Kind::I16 => dest.push(i16::from_be_bytes(bytes[..].try_into()?)),
         Kind::I32 => dest.push(i32::from_be_bytes(bytes[..].try_into()?)),
         Kind::I64 => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
-        Kind::String | Kind::Markdown | Kind::Json => dest.push(std::str::from_utf8(bytes)?),
+        Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
+            dest.push(std::str::from_utf8(bytes)?)
+        }
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
         },
@@ -1134,6 +1140,53 @@ impl Storage {
         Ok(Bytes::new())
     }
 
+    fn encrypt_compress_copy_to(
+        &self,
+        field: &Field,
+        reader: &flexbuffers::Reader<&[u8]>,
+        item: &mut flexbuffers::VectorBuilder,
+    ) -> Result<(), Box<dyn Error>> {
+        if field.encrypted == Some(true) {
+            if field.indexed == Some(true)
+                || field.queryable == Some(true)
+                || field.searchable == Some(true)
+            {
+                return Err("cannot encrypt indexed/queryable/searchable fields".into());
+            }
+
+            let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
+            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+            let plaintext = if field.compressed == Some(true) {
+                let bytes = field_to_bytes(&field, &reader);
+                zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?
+            } else {
+                field_to_bytes(&field, &reader)
+            };
+
+            match cipher.encrypt(&nonce, &plaintext[..]) {
+                Ok(mut v) => {
+                    v.extend_from_slice(&nonce);
+                    item.push(&v);
+                }
+                Err(err) => {
+                    tracing::error!(%err);
+                }
+            };
+        } else {
+            if field.compressed == Some(true) {
+                let bytes = field_to_bytes(&field, &reader);
+                let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?;
+
+                item.push(&compressed);
+            } else {
+                field.kind.copy_to(&reader, item)?;
+            }
+        }
+
+        Ok(())
+    }
+
     #[instrument(skip(self, payload, model_idx), fields(model, nm), err)]
     pub fn insert_model(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
@@ -1268,8 +1321,6 @@ impl Storage {
                                         access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
 
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
-                                    // ?? can save a couple bytes per bi-directional ref
-                                    // ?? if the model_idx byte is dropped from the item_id.
                                     refs.push(&ref_item_id[..]);
 
                                     // update foreign
@@ -1508,33 +1559,7 @@ impl Storage {
                             }
                         }
 
-                        if field.encrypted == Some(true) {
-                            if field.indexed == Some(true)
-                                || field.queryable == Some(true)
-                                || field.searchable == Some(true)
-                            {
-                                return Err(
-                                    "cannot encrypt indexed/queryable/searchable fields".into()
-                                );
-                            }
-
-                            let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
-                            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-
-                            let plaintext = field_to_bytes(&field, &reader);
-
-                            match cipher.encrypt(&nonce, &plaintext[..]) {
-                                Ok(mut v) => {
-                                    v.extend_from_slice(&nonce);
-                                    item.push(&v);
-                                }
-                                Err(err) => {
-                                    tracing::error!(%err);
-                                }
-                            };
-                        } else {
-                            field.kind.copy_to(&reader, &mut item)?;
-                        }
+                        self.encrypt_compress_copy_to(&field, &reader, &mut item)?;
                     }
                 }
 
@@ -1796,9 +1821,9 @@ impl Storage {
                                 has_search_field_changes = true;
                             }
                         }
-                    }
 
-                    field.kind.copy_to(&reader, &mut item)?;
+                        self.encrypt_compress_copy_to(&field, &reader, &mut item)?;
+                    }
                 }
 
                 item.end_vector();
@@ -1966,14 +1991,33 @@ impl Storage {
 
                         match cipher.decrypt(&nonce, &ciphertext[..]) {
                             Ok(plaintext) => {
-                                push_field_from_bytes(field, &plaintext, item_vec)?;
+                                if field.compressed == Some(true) {
+                                    let decompressed =
+                                        zstd::stream::decode_all(std::io::Cursor::new(plaintext))?;
+                                    push_field_from_bytes(field, &decompressed, item_vec)?;
+                                } else {
+                                    push_field_from_bytes(field, &plaintext, item_vec)?;
+                                }
                             }
                             Err(err) => tracing::error!(%err),
                         }
                     } else {
-                        field
-                            .kind
-                            .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
+                        if field.compressed == Some(true) {
+                            let bytes = root_vec
+                                .idx(field.idx as usize)
+                                .as_vector()
+                                .iter()
+                                .map(|v| v.as_u8())
+                                .collect::<Vec<u8>>();
+                            let decompressed =
+                                zstd::stream::decode_all(std::io::Cursor::new(bytes))?;
+
+                            push_field_from_bytes(field, &decompressed, item_vec)?;
+                        } else {
+                            field
+                                .kind
+                                .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
+                        }
                     }
                 }
             }
@@ -2191,7 +2235,6 @@ impl Storage {
             let txn = ReadTransaction::new(self.env.clone())?;
             let access = txn.access();
 
-
             match expression {
                 // gte / gt
                 0 | 3 => {
@@ -2214,14 +2257,14 @@ impl Storage {
                     loop {
                         if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
                             if qk[0] == model_idx && qk[1] == field_idx {
-                               count = self.get_for_keys(
+                                count = self.get_for_keys(
                                     model_config,
                                     &access,
                                     keys,
                                     &mut result,
                                     ref_depth,
                                     count,
-                                )?; 
+                                )?;
                             }
                         }
                     }
@@ -2245,14 +2288,14 @@ impl Storage {
                     loop {
                         if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access) {
                             if qk[0] == model_idx && qk[1] == field_idx {
-                               count = self.get_for_keys(
+                                count = self.get_for_keys(
                                     model_config,
                                     &access,
                                     keys,
                                     &mut result,
                                     ref_depth,
                                     count,
-                                )?; 
+                                )?;
                             }
                         }
                     }

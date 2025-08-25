@@ -6869,6 +6869,7 @@ dependencies = [
  "tantivy",
  "tracing",
  "uuid",
+ "zstd",
 ]
 
 [[package]]
