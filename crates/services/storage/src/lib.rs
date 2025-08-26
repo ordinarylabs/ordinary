@@ -31,11 +31,7 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, Term,
-    collector::TopDocs,
-    directory::MmapDirectory,
-    query::FuzzyTermQuery,
-    schema::{FAST, INDEXED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
+    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT}, Index, IndexWriter, TantivyDocument, Term
 };
 use tracing::{Level, instrument};
 use uuid::Uuid;
@@ -92,11 +88,11 @@ fn build_schema_for_fields(
     if has_searchable {
         if is_model {
             // stores the auto-incrementing int
-            builder.add_bytes_field("0", FAST);
+            builder.add_bytes_field("0", FAST | STORED);
         } else {
             if let Some(idx) = first_content_indexed {
                 // store first content index
-                builder.add_bytes_field(&idx.to_string(), FAST);
+                builder.add_bytes_field(&idx.to_string(), FAST | STORED);
             }
         }
     }
@@ -707,10 +703,10 @@ impl Storage {
                             (field.idx, field.kind.clone(), field.searchable),
                         );
 
-                        if field.indexed.is_some() && field.indexed.unwrap() == true {
+                        if field.indexed == Some(true) {
                             if let Some(real_field_value) = real_fields_map.get(&field.name) {
                                 match field.kind {
-                                    Kind::String => {
+                                    Kind::String | Kind::Url => {
                                         if let Some(value) = real_field_value.as_str() {
                                             let mut key = vec![content_def.idx, field.idx];
                                             key.extend_from_slice(value.as_bytes());
@@ -772,7 +768,7 @@ impl Storage {
                                     }
                                     _ => {
                                         return Err(
-                                            "cannot index on type non-uuid/string types".into()
+                                            "cannot index on type non-uuid/string/url types".into()
                                         );
                                     }
                                 }
