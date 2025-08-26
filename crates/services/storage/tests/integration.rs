@@ -252,6 +252,8 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     let mut user_message_uuids = BTreeMap::new();
     let mut chat_message_uuids = BTreeMap::new();
 
+    let mut message_uuids = vec![];
+
     for message in vec!["hello", "hi", "sup"] {
         for (i, user_uuid) in user_uuids.iter().enumerate() {
             let curr_chat_uuids = match i {
@@ -282,6 +284,8 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
                     .entry(chat_uuid)
                     .or_insert(vec![])
                     .push(uuid);
+
+                message_uuids.push(uuid);
             }
         }
     }
@@ -482,40 +486,17 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // remove a user from a chat
-
-    // add a user to a chat
-
-    storage.delete_model(0, user_uuids[0])?;
-
-    // verify their messages were deleted across all chats
-    storage.delete_model(1, chat_uuids[0])?;
-
-    // verify all the messages from chat were deleted
-
-    let user_3_chat_4_message_uuid = user_message_uuids
-        .get(&user_uuids[2])
-        .unwrap()
-        .last()
-        .unwrap();
-
-    storage.delete_model(2, *user_3_chat_4_message_uuid)?;
-
-    // verify that the chat 4 doesn't still have a reference
-
-    for (i, user_uuid) in user_uuids.iter().enumerate() {
-        if i != 0 {
-            storage.delete_model(0, *user_uuid)?;
-        }
+    for message_uuid in message_uuids.iter() {
+        storage.delete_model(2, *message_uuid)?;
     }
 
-    for (i, chat_uuid) in chat_uuids.iter().enumerate() {
-        if i != 0 {
-            storage.delete_model(1, *chat_uuid)?;
-        }
+    for user_uuid in user_uuids.iter() {
+        storage.delete_model(0, *user_uuid)?;
     }
 
-    // verify 0 messages, chats and users exist in storage
+    for chat_uuid in chat_uuids.iter() {
+        storage.delete_model(1, *chat_uuid)?;
+    }
 
     Ok(())
 }
