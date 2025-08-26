@@ -16,14 +16,15 @@ categories = ["database", "database-implementations"]
 bytes.workspace = true
 flexbuffers.workspace = true
 notatype.workspace = true
-parking_lot = { workspace = true }
-saferlmdb = { workspace = true }
+parking_lot.workspace = true
+saferlmdb.workspace = true
 serde_json.workspace = true
-uuid = { workspace = true }
+uuid.workspace = true
 configinator.workspace = true
 tracing.workspace = true
 bytesize.workspace = true
 tantivy.workspace = true
 chacha20poly1305.workspace = true
-smallvec = "1.15.1"
+smallvec.workspace = true
 zstd.workspace = true
+hashbrown.workspace = true
