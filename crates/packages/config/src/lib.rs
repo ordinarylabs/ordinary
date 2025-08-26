@@ -209,7 +209,9 @@ pub struct TemplateField {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum QueryExpression {
     Gte,
+    Gt,
     Lte,
+    Lt,
     Eq,
     BeginsWith,
 }

@@ -441,6 +441,12 @@ impl Template {
                                                 QueryExpression::Lte => {
                                                     Some(stewball::QueryExpression::Lte)
                                                 }
+                                                QueryExpression::Gt => {
+                                                    Some(stewball::QueryExpression::Gt)
+                                                }
+                                                QueryExpression::Lt => {
+                                                    Some(stewball::QueryExpression::Lt)
+                                                }
                                                 QueryExpression::Eq => {
                                                     Some(stewball::QueryExpression::Eq)
                                                 }
@@ -484,6 +490,12 @@ impl Template {
                                                 }
                                                 QueryExpression::Lte => {
                                                     Some(stewball::QueryExpression::Lte)
+                                                }
+                                                QueryExpression::Gt => {
+                                                    Some(stewball::QueryExpression::Gt)
+                                                }
+                                                QueryExpression::Lt => {
+                                                    Some(stewball::QueryExpression::Lt)
                                                 }
                                                 QueryExpression::Eq => {
                                                     Some(stewball::QueryExpression::Eq)
