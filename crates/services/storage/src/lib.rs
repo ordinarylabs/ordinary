@@ -1,9 +1,4 @@
-use std::{
-    error::Error,
-    path::Path,
-    str::FromStr,
-    sync::Arc,
-};
+use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 
 use hashbrown::{HashMap, HashSet};
 
@@ -113,7 +108,7 @@ fn add_field_to_doc_flexbuffer(
                     .as_vector()
                     .iter()
                     .map(|v| v.as_u8())
-                    .collect::<smallvec::SmallVec::<[u8; 16]>>(),
+                    .collect::<smallvec::SmallVec<[u8; 16]>>(),
             );
         }
         Kind::Bool => {
@@ -208,26 +203,63 @@ fn get_term(
     value: &[u8],
 ) -> Result<Term, Box<dyn Error>> {
     match kind {
-        Kind::Uuid => Ok(Term::from_field_bytes(
+        Kind::Uuid => Ok(Term::from_field_bytes(field, &value)),
+        Kind::Bool => Ok(Term::from_field_bool(
             field,
-            &value,
+            if value.len() == 1 {
+                value[0] == 1
+            } else {
+                false
+            },
         )),
-        Kind::Bool => Ok(Term::from_field_bool(field, if value.len() == 1 { value[0] == 1 } else { false })),
-        Kind::F32 => Ok(Term::from_field_f64(field, f32::from_be_bytes(value[..].try_into()?).into())),
-        Kind::F64 => Ok(Term::from_field_f64(field, f64::from_be_bytes(value[..].try_into()?))),
-        Kind::U8 => Ok(Term::from_field_u64(field, u8::from_be_bytes(value[..].try_into()?).into())),
-        Kind::U16 => Ok(Term::from_field_u64(field, u16::from_be_bytes(value[..].try_into()?).into())),
-        Kind::U32 => Ok(Term::from_field_u64(field, u32::from_be_bytes(value[..].try_into()?).into())),
-        Kind::U64 => Ok(Term::from_field_u64(field, u64::from_be_bytes(value[..].try_into()?))),
-        Kind::I8 => Ok(Term::from_field_i64(field, i8::from_be_bytes(value[..].try_into()?).into())),
-        Kind::I16 => Ok(Term::from_field_i64(field, i16::from_be_bytes(value[..].try_into()?).into())),
-        Kind::I32 => Ok(Term::from_field_i64(field, i32::from_be_bytes(value[..].try_into()?).into())),
-        Kind::I64 => Ok(Term::from_field_i64(field, i64::from_be_bytes(value[..].try_into()?))),
+        Kind::F32 => Ok(Term::from_field_f64(
+            field,
+            f32::from_be_bytes(value[..].try_into()?).into(),
+        )),
+        Kind::F64 => Ok(Term::from_field_f64(
+            field,
+            f64::from_be_bytes(value[..].try_into()?),
+        )),
+        Kind::U8 => Ok(Term::from_field_u64(
+            field,
+            u8::from_be_bytes(value[..].try_into()?).into(),
+        )),
+        Kind::U16 => Ok(Term::from_field_u64(
+            field,
+            u16::from_be_bytes(value[..].try_into()?).into(),
+        )),
+        Kind::U32 => Ok(Term::from_field_u64(
+            field,
+            u32::from_be_bytes(value[..].try_into()?).into(),
+        )),
+        Kind::U64 => Ok(Term::from_field_u64(
+            field,
+            u64::from_be_bytes(value[..].try_into()?),
+        )),
+        Kind::I8 => Ok(Term::from_field_i64(
+            field,
+            i8::from_be_bytes(value[..].try_into()?).into(),
+        )),
+        Kind::I16 => Ok(Term::from_field_i64(
+            field,
+            i16::from_be_bytes(value[..].try_into()?).into(),
+        )),
+        Kind::I32 => Ok(Term::from_field_i64(
+            field,
+            i32::from_be_bytes(value[..].try_into()?).into(),
+        )),
+        Kind::I64 => Ok(Term::from_field_i64(
+            field,
+            i64::from_be_bytes(value[..].try_into()?),
+        )),
         Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
             Ok(Term::from_field_text(field, std::str::from_utf8(value)?))
         }
         Kind::Timestamp { unit } => match unit {
-            TimeUnit::Seconds => Ok(Term::from_field_i64(field, i64::from_be_bytes(value[..].try_into()?))),
+            TimeUnit::Seconds => Ok(Term::from_field_i64(
+                field,
+                i64::from_be_bytes(value[..].try_into()?),
+            )),
         },
         _ => Err(format!("cannot search kind {:?}", kind).into()),
     }
@@ -264,7 +296,10 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Vec<u8> {
             TimeUnit::Seconds => reader.as_i64().to_be_bytes().to_vec(),
         },
         _ => {
-            tracing::error!("kind '{:?}' does not support encrypted/compressed", field.kind);
+            tracing::error!(
+                "kind '{:?}' does not support encrypted/compressed",
+                field.kind
+            );
             return vec![];
         }
     }
@@ -277,7 +312,11 @@ fn push_field_from_bytes(
 ) -> Result<(), Box<dyn Error>> {
     match &field.kind {
         Kind::Uuid => dest.push(bytes),
-        Kind::Bool => dest.push(if bytes.len() == 1 { bytes[0] == 1 } else { false }),
+        Kind::Bool => dest.push(if bytes.len() == 1 {
+            bytes[0] == 1
+        } else {
+            false
+        }),
         Kind::F32 => dest.push(f32::from_be_bytes(bytes[..].try_into()?)),
         Kind::F64 => dest.push(f64::from_be_bytes(bytes[..].try_into()?)),
         Kind::U8 => dest.push(u8::from_be_bytes(bytes[..].try_into()?)),
@@ -295,7 +334,10 @@ fn push_field_from_bytes(
             TimeUnit::Seconds => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
         },
         _ => {
-            tracing::error!("kind '{:?}' does not support encrypted/compressed", field.kind);
+            tracing::error!(
+                "kind '{:?}' does not support encrypted/compressed",
+                field.kind
+            );
         }
     }
 
@@ -835,7 +877,7 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self, def_idx, field_idx, field_value), fields(def, nm), err)]
+    #[instrument(skip(self, def_idx, field_idx, field_value), fields(i, nm), err)]
     pub fn get_content(
         &self,
         def_idx: u8,
@@ -843,23 +885,24 @@ impl Storage {
         field_value: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            tracing::Span::current().record("def", content_def.idx);
-            tracing::Span::current().record("nm", &content_def.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", content_def.idx);
+            curr_span.record("nm", &content_def.name);
 
             if let Some(field) = content_def.fields.get(field_idx as usize) {
                 match field.kind {
                     Kind::String | Kind::Url => tracing::info!(
-                        field = field.idx,
-                        name = field.name,
-                        value = std::str::from_utf8(field_value)?
+                        f = field.idx,
+                        nm = field.name,
+                        v = std::str::from_utf8(field_value)?
                     ),
                     Kind::Uuid => {
                         if field_value.len() == 16 {
                             let uuid: [u8; 16] = field_value[0..16].try_into()?;
                             tracing::info!(
-                                field = field.idx,
-                                name = field.name,
-                                value = Uuid::from_bytes(uuid).to_string()
+                                f = field.idx,
+                                nm = field.name,
+                                v = Uuid::from_bytes(uuid).to_string()
                             )
                         } else {
                             return Err("uuid is not 16 bytes".into());
@@ -889,11 +932,12 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, def_idx), fields(def, nm), err)]
+    #[instrument(skip(self, def_idx), fields(i, nm), err)]
     pub fn list_content(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            tracing::Span::current().record("def", content_def.idx);
-            tracing::Span::current().record("nm", &content_def.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", content_def.idx);
+            curr_span.record("nm", &content_def.name);
 
             let mut count = 0;
 
@@ -939,7 +983,7 @@ impl Storage {
         Err(format!("no content definition for idx {}", def_idx).into())
     }
 
-    #[instrument(skip(self, value, def_idx, field_idx), fields(def, nm), err)]
+    #[instrument(skip(self, value, def_idx, field_idx), fields(i, nm), err)]
     pub fn search_content(
         &self,
         def_idx: u8,
@@ -947,8 +991,9 @@ impl Storage {
         value: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            tracing::Span::current().record("def", &content_def.idx);
-            tracing::Span::current().record("nm", &content_def.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &content_def.idx);
+            curr_span.record("nm", &content_def.name);
 
             if let Some(first_indexed_field) =
                 content_def.fields.iter().find(|v| v.indexed == Some(true))
@@ -1075,6 +1120,11 @@ impl Storage {
         Ok(())
     }
 
+    pub fn write_txn(&self) -> Result<WriteTransaction<'static>, Box<dyn Error>> {
+        let txn = WriteTransaction::new(self.env.clone())?;
+        Ok(txn)
+    }
+
     #[instrument(skip(self, asset, path), err)]
     pub fn put_asset(&self, path: &str, asset: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let path_bytes = path.as_bytes();
@@ -1175,11 +1225,17 @@ impl Storage {
         Ok(())
     }
 
-    #[instrument(skip(self, payload, model_idx), fields(model, nm), err)]
-    pub fn insert_model(&self, model_idx: u8, payload: &[u8]) -> Result<[u8; 16], Box<dyn Error>> {
+    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid), err)]
+    pub fn insert_model(
+        &self,
+        model_idx: u8,
+        payload: &[u8],
+        txn: Option<WriteTransaction<'_>>,
+    ) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("model", &model.idx);
-            tracing::Span::current().record("nm", &model.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &model.idx);
+            curr_span.record("nm", &model.name);
 
             let mut size: isize = 0;
             let mut inserts = 0;
@@ -1193,15 +1249,21 @@ impl Storage {
                 Some(uuid_version) => match uuid_version {
                     UuidVersion::V4 => {
                         let uuid = Uuid::new_v4();
+                        curr_span.record("uuid", uuid.to_string());
+                        
                         *uuid.as_bytes()
                     }
                     UuidVersion::V7 => {
                         let uuid = Uuid::now_v7();
+                        curr_span.record("uuid", uuid.to_string());
+
                         *uuid.as_bytes()
                     }
                 },
                 None => {
                     let uuid = Uuid::new_v4();
+                    curr_span.record("uuid", uuid.to_string());
+
                     *uuid.as_bytes()
                 }
             };
@@ -1255,7 +1317,7 @@ impl Storage {
                 }
             }
 
-            let txn = WriteTransaction::new(self.env.clone())?;
+            let txn = txn.unwrap_or(WriteTransaction::new(self.env.clone())?);
 
             {
                 let mut access = txn.access();
@@ -1457,7 +1519,9 @@ impl Storage {
                             key.put_u8(field.idx);
 
                             match field.kind {
-                                Kind::String | Kind::Url => key.put(reader.as_str().as_bytes()),
+                                Kind::String | Kind::Url => {
+                                    key.put(reader.as_str().as_bytes());
+                                },
                                 Kind::Uuid => {
                                     for uuid_byte in reader.as_vector().iter() {
                                         key.put_u8(uuid_byte.as_u8());
@@ -1534,7 +1598,7 @@ impl Storage {
                                         &val.as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec::<[u8; 9]>>()[..],
+                                            .collect::<smallvec::SmallVec<[u8; 9]>>()[..],
                                     );
                                 }
 
@@ -1606,18 +1670,36 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, payload, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), nm, model), err)]
+    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid), err)]
     pub fn update_model(
         &self,
         model_idx: u8,
-        uuid: [u8; 16],
         payload: &[u8],
+        txn: Option<WriteTransaction<'_>>,
     ) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("model", &model.idx);
-            tracing::Span::current().record("nm", &model.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &model.idx);
+            curr_span.record("nm", &model.name);
 
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
+            let uuid = root_vec
+                .idx(0)
+                .as_vector()
+                .iter()
+                .fold([0u8; 16], |mut acc, v| {
+                    let pos = acc[15];
+
+                    if pos != 15 {
+                        acc[pos as usize] = v.as_u8();
+                        acc[15] += 1
+                    } else {
+                        acc[15] = v.as_u8();
+                    }
+
+                    acc
+                });
+            curr_span.record("uuid", Uuid::from_bytes(uuid).to_string());
 
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
@@ -1633,7 +1715,7 @@ impl Storage {
             let mut search = None;
             let mut has_search_field_changes = false;
 
-            let txn = WriteTransaction::new(self.env.clone())?;
+            let txn = txn.unwrap_or(WriteTransaction::new(self.env.clone())?);
 
             {
                 let mut access = txn.access();
@@ -1685,7 +1767,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
+                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
 
                                     existing_ref_item_ids
                                         .insert(Bytes::copy_from_slice(&ref_item_id[..]));
@@ -1803,7 +1885,7 @@ impl Storage {
                                             .as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec::<[u8; 16]>>(),
+                                            .collect::<smallvec::SmallVec<[u8; 16]>>(),
                                     );
 
                                     for ref_field in ref_model_fields {
@@ -1868,7 +1950,7 @@ impl Storage {
                                     .as_vector()
                                     .iter()
                                     .map(|v| v.as_u8())
-                                    .collect::<smallvec::SmallVec::<[u8; 9]>>();
+                                    .collect::<smallvec::SmallVec<[u8; 9]>>();
 
                                 if ref_item_id != &*existing_ref_item_id {
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
@@ -1893,7 +1975,7 @@ impl Storage {
                                             .as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec::<[u8; 16]>>(),
+                                            .collect::<smallvec::SmallVec<[u8; 16]>>(),
                                     );
 
                                     let root_vec =
@@ -1994,7 +2076,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
+                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
                                     ref_ids.push(&*ref_id);
                                 }
 
@@ -2148,7 +2230,7 @@ impl Storage {
                                             .as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec::<[u8; 9]>>();
+                                            .collect::<smallvec::SmallVec<[u8; 9]>>();
 
                                         if &key[..] != &item_key[..] {
                                             builder_vec.push(&key[..]);
@@ -2183,7 +2265,7 @@ impl Storage {
                                             &val.as_vector()
                                                 .iter()
                                                 .map(|v| v.as_u8())
-                                                .collect::<smallvec::SmallVec::<[u8; 9]>>()[..],
+                                                .collect::<smallvec::SmallVec<[u8; 9]>>()[..],
                                         );
                                     }
                                 }
@@ -2420,7 +2502,7 @@ impl Storage {
 
     #[instrument(
         skip(self, index_val, field_idx, model_idx, ref_depth),
-        fields(model, nm),
+        fields(i, nm),
         err
     )]
     pub fn get_model(
@@ -2431,24 +2513,25 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("model", &model_config.idx);
-            tracing::Span::current().record("nm", &model_config.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &model_config.idx);
+            curr_span.record("nm", &model_config.name);
 
             if let Some(idx) = (field_idx as usize).checked_sub(1) {
                 if let Some(field) = model_config.fields.get(idx) {
                     match field.kind {
                         Kind::String | Kind::Url => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            value = std::str::from_utf8(index_val)?
+                            f = field.idx,
+                            nm = field.name,
+                            v = std::str::from_utf8(index_val)?
                         ),
                         Kind::Uuid => {
                             if index_val.len() == 16 {
                                 let uuid: [u8; 16] = index_val[0..16].try_into()?;
                                 tracing::info!(
-                                    field = field.idx,
-                                    name = field.name,
-                                    value = Uuid::from_bytes(uuid).to_string()
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = Uuid::from_bytes(uuid).to_string()
                                 )
                             } else {
                                 return Err("uuid is not 16 bytes".into());
@@ -2467,9 +2550,9 @@ impl Storage {
                 if index_val.len() == 16 {
                     let uuid: [u8; 16] = index_val[0..16].try_into()?;
                     tracing::info!(
-                        field = 0,
-                        name = "uuid",
-                        value = Uuid::from_bytes(uuid).to_string()
+                        f = 0,
+                        nm = "uuid",
+                        v = Uuid::from_bytes(uuid).to_string()
                     )
                 } else {
                     return Err("uuid is not 16 bytes".into());
@@ -2539,7 +2622,7 @@ impl Storage {
 
     #[instrument(
         skip(self, value, field_idx, model_idx, expression, ref_depth),
-        fields(model, nm),
+        fields(i, nm),
         err
     )]
     pub fn query_model(
@@ -2551,8 +2634,9 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("model", &model_config.idx);
-            tracing::Span::current().record("nm", &model_config.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &model_config.idx);
+            curr_span.record("nm", &model_config.name);
 
             let exp = match expression {
                 0 => "gte",
@@ -2572,26 +2656,26 @@ impl Storage {
                                 return Err("invalid boolean".into());
                             }
                             tracing::info!(
-                                field = field.idx,
-                                name = field.name,
-                                expression = exp,
-                                value = value[0] == 1,
+                                f = field.idx,
+                                nm = field.name,
+                                exp,
+                                v = value[0] == 1,
                             );
                         }
                         Kind::String | Kind::Url => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = std::str::from_utf8(value)?
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = std::str::from_utf8(value)?
                         ),
                         Kind::Uuid => {
                             if value.len() == 16 {
                                 let uuid: [u8; 16] = value[0..16].try_into()?;
                                 tracing::info!(
-                                    field = field.idx,
-                                    name = field.name,
-                                    expression = exp,
-                                    value = Uuid::from_bytes(uuid).to_string()
+                                    f = field.idx,
+                                    nm = field.name,
+                                    exp,
+                                    v = Uuid::from_bytes(uuid).to_string()
                                 )
                             } else {
                                 return Err("uuid value is not 16 bytes".into());
@@ -2600,72 +2684,72 @@ impl Storage {
                         Kind::Timestamp { unit } => match &unit {
                             TimeUnit::Seconds => {
                                 tracing::info!(
-                                    field = field.idx,
-                                    name = field.name,
-                                    expression = exp,
-                                    value = i64::from_be_bytes(value[..].try_into()?)
+                                    f = field.idx,
+                                    nm = field.name,
+                                    exp,
+                                    v = i64::from_be_bytes(value[..].try_into()?)
                                 )
                             }
                         },
                         Kind::I8 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = i8::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = i8::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::I16 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = i16::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = i16::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::I32 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = i32::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = i32::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::I64 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = i64::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = i64::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::U8 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = u8::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = u8::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::U16 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = u16::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = u16::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::U32 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = u32::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = u32::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::U64 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = u64::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = u64::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::F32 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = f32::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = f32::from_be_bytes(value[..].try_into()?)
                         ),
                         Kind::F64 => tracing::info!(
-                            field = field.idx,
-                            name = field.name,
-                            expression = exp,
-                            value = f64::from_be_bytes(value[..].try_into()?)
+                            f = field.idx,
+                            nm = field.name,
+                            exp,
+                            v = f64::from_be_bytes(value[..].try_into()?)
                         ),
                         _ => {
                             tracing::error!("kind {:?} not yet supported as queryable", field.kind)
@@ -2680,10 +2764,10 @@ impl Storage {
                 if value.len() == 16 {
                     let uuid: [u8; 16] = value[0..16].try_into()?;
                     tracing::info!(
-                        field = 0,
-                        name = "uuid",
-                        expression = exp,
-                        value = Uuid::from_bytes(uuid).to_string()
+                        f = 0,
+                        nm = "uuid",
+                        exp,
+                        v = Uuid::from_bytes(uuid).to_string()
                     )
                 } else {
                     return Err("uuid value is not 16 bytes".into());
@@ -2837,7 +2921,7 @@ impl Storage {
 
     #[instrument(
         skip(self, value, model_idx, field_idx, ref_depth),
-        fields(model, nm),
+        fields(i, nm),
         err
     )]
     pub fn search_model(
@@ -2848,8 +2932,9 @@ impl Storage {
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("model", &model_config.idx);
-            tracing::Span::current().record("nm", &model_config.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &model_config.idx);
+            curr_span.record("nm", &model_config.name);
 
             let mut count = 0;
 
@@ -2917,15 +3002,16 @@ impl Storage {
     }
 
     /// !! inefficient and only useful for admin purposes
-    #[instrument(skip(self, model_idx, cursor), fields(model, nm), err)]
+    #[instrument(skip(self, model_idx, cursor), fields(i, nm), err)]
     pub fn list_model(
         &self,
         model_idx: u8,
         cursor: Option<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("model", &model_config.idx);
-            tracing::Span::current().record("nm", &model_config.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &model_config.idx);
+            curr_span.record("nm", &model_config.name);
 
             let mut index_key = BytesMut::new();
 
@@ -2995,11 +3081,17 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, model_idx), fields(uuid = Uuid::from_bytes(uuid).to_string(), nm, model), err)]
-    pub fn delete_model(&self, model_idx: u8, uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {
+    #[instrument(skip(self, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()), err)]
+    pub fn delete_model(
+        &self,
+        model_idx: u8,
+        uuid: [u8; 16],
+        txn: Option<WriteTransaction<'_>>,
+    ) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            tracing::Span::current().record("model", &model.idx);
-            tracing::Span::current().record("nm", &model.name);
+            let curr_span = tracing::Span::current();
+            curr_span.record("i", &model.idx);
+            curr_span.record("nm", &model.name);
 
             let mut index_key = BytesMut::new();
 
@@ -3007,7 +3099,7 @@ impl Storage {
             index_key.put_u8(0);
             index_key.put(&uuid[..]);
 
-            let txn = WriteTransaction::new(self.env.clone())?;
+            let txn = txn.unwrap_or(WriteTransaction::new(self.env.clone())?);
 
             {
                 let mut access = txn.access();
@@ -3043,7 +3135,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
+                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
 
                                     // update foreign
                                     let ref_item = access
@@ -3062,7 +3154,7 @@ impl Storage {
                                             .as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec::<[u8; 16]>>(),
+                                            .collect::<smallvec::SmallVec<[u8; 16]>>(),
                                     );
 
                                     for ref_field in ref_model_fields {
@@ -3111,7 +3203,7 @@ impl Storage {
                                     .as_vector()
                                     .iter()
                                     .map(|v| v.as_u8())
-                                    .collect::<smallvec::SmallVec::<[u8; 9]>>();
+                                    .collect::<smallvec::SmallVec<[u8; 9]>>();
 
                                 let ref_item =
                                     access.get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
@@ -3127,7 +3219,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 16]>>(),
+                                        .collect::<smallvec::SmallVec<[u8; 16]>>(),
                                 );
 
                                 for ref_field in ref_model_fields {
@@ -3224,7 +3316,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
+                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
 
                                     if &key[..] != &item_key[..] {
                                         builder_vec.push(&key[..]);

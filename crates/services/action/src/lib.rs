@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::vec;
 use std::{collections::BTreeSet, error::Error};
 
-use bytes::Bytes;
+use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::Auth;
 use gobetween::Integration;
 use notatype::{Field, Kind};
@@ -27,16 +27,16 @@ use wasmtime::{
 pub use wasmtime::Engine;
 
 #[inline(always)]
-fn read_wasm_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, len: i32) -> Option<Vec<u8>> {
+fn read_wasm_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, len: i32) -> Option<Bytes> {
     let mem = match caller.get_export("memory") {
         Some(Extern::Memory(mem)) => mem,
         _ => return None,
     };
 
-    let mut buf = vec![0u8; len as usize];
+    let mut buf = BytesMut::zeroed(len as usize);
 
     match mem.read(caller.as_context_mut(), ptr as usize, &mut buf) {
-        Ok(_) => Some(buf),
+        Ok(_) => Some(buf.into()),
         Err(_) => None,
     }
 }
@@ -71,6 +71,15 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
     let ptr64 = (ptr as i64) << 32;
     let len64 = len as i64;
     Some(ptr64 | len64)
+}
+
+enum TxCall {
+    Insert(u8, Bytes),
+    Update(u8, Bytes),
+    Delete(u8, [u8; 16]),
+    Get(u8, u8, Bytes, RefDepth),
+    Query(u8, u8, u8, Bytes, RefDepth),
+    Search(u8, u8, Bytes, RefDepth),
 }
 
 #[derive(Clone)]
@@ -271,9 +280,6 @@ impl Action {
 
     #[instrument(skip(self, args, actions), err)]
     pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
-        // todo: config.transactional should create a WriteTransaction and then
-        // todo: share that across func_wraps.
-
         let mut linker = Linker::new(&self.engine);
         add_to_linker(&mut linker, |s| s)?;
 
@@ -299,7 +305,7 @@ impl Action {
             },
         )?;
 
-        let out = Arc::new(Mutex::new(vec![]));
+        let out = Arc::new(Mutex::new(Bytes::new()));
         let out_clone = Arc::clone(&out);
 
         linker.func_wrap(
@@ -415,12 +421,11 @@ impl Action {
                                 let def_idx = root_vec.idx(0).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
-                                    let key_or_idx_value = root_vec
-                                        .idx(1)
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<Vec<u8>>();
+                                    let mut key_or_idx_value = BytesMut::new();
+
+                                    for byte in root_vec.idx(1).as_vector().iter() {
+                                        key_or_idx_value.put_u8(byte.as_u8());
+                                    }
 
                                     let field_idx = root_vec.idx(2).as_u8();
 
@@ -430,7 +435,7 @@ impl Action {
                                         if let Ok(val) = storage.get_content(
                                             def_idx,
                                             field_idx,
-                                            &key_or_idx_value,
+                                            &key_or_idx_value[..],
                                         ) {
                                             if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
@@ -498,18 +503,17 @@ impl Action {
                                 let field_idx = root_vec.idx(1).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
-                                    let value = root_vec
-                                        .idx(2)
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<Vec<u8>>();
+                                    let mut value = BytesMut::new();
+
+                                    for byte in root_vec.idx(2).as_vector().iter() {
+                                        value.put_u8(byte.as_u8());
+                                    }
 
                                     let span = tracing::info_span!("storage");
 
                                     return span.in_scope(|| {
                                         if let Ok(val) =
-                                            storage.search_content(def_idx, field_idx, &value)
+                                            storage.search_content(def_idx, field_idx, &value[..])
                                         {
                                             if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
@@ -529,9 +533,94 @@ impl Action {
             )?;
         }
 
+        let call_tx = if self.config.transactional == Some(true) {
+            let (tx, rx) = std::sync::mpsc::channel::<(TxCall, oneshot::Sender<Bytes>)>();
+            let storage = self.storage.clone();
+
+            std::thread::spawn(move || {
+                if let Ok(mut txn) = storage.write_txn() {
+                    while let Ok((call, send)) = rx.recv() {
+                        if let Ok(child_txn) = txn.child_tx() {
+                            match call {
+                                TxCall::Insert(idx, payload) => {
+                                    if let Ok(res) =
+                                        storage.insert_model(idx, &payload[..], Some(child_txn))
+                                    {
+                                        if let Err(err) =
+                                            send.send(Bytes::copy_from_slice(&res[..]))
+                                        {
+                                            tracing::error!(%err);
+                                        }
+                                    }
+                                }
+                                TxCall::Update(idx, payload) => {
+                                    if let Ok(()) =
+                                        storage.update_model(idx, &payload[..], Some(child_txn))
+                                    {
+                                        if let Err(err) = send.send(Bytes::new()) {
+                                            tracing::error!(%err);
+                                        }
+                                    }
+                                }
+                                TxCall::Delete(idx, payload) => {
+                                    if let Ok(()) =
+                                        storage.delete_model(idx, payload, Some(child_txn))
+                                    {
+                                        if let Err(err) = send.send(Bytes::new()) {
+                                            tracing::error!(%err);
+                                        }
+                                    }
+                                }
+                                TxCall::Get(model, field, payload, ref_depth) => {
+                                    if let Ok(res) =
+                                        storage.get_model(model, field, &payload[..], &ref_depth)
+                                    {
+                                        if let Err(err) = send.send(res) {
+                                            tracing::error!(%err);
+                                        }
+                                    }
+                                }
+                                TxCall::Query(model, field, expression, payload, ref_depth) => {
+                                    if let Ok(res) = storage.query_model(
+                                        model,
+                                        field,
+                                        expression,
+                                        &payload[..],
+                                        &ref_depth,
+                                    ) {
+                                        if let Err(err) = send.send(res) {
+                                            tracing::error!(%err);
+                                        }
+                                    }
+                                }
+                                TxCall::Search(model, field, payload, ref_depth) => {
+                                    if let Ok(res) =
+                                        storage.search_model(model, field, &payload[..], &ref_depth)
+                                    {
+                                        if let Err(err) = send.send(res) {
+                                            tracing::error!(%err);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if let Err(err) = txn.commit() {
+                        tracing::error!(%err);
+                    }
+                }
+            });
+
+            Arc::new(Some(tx))
+        } else {
+            Arc::new(None)
+        };
+
         if self.can_model_insert {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
+            let call_tx = call_tx.clone();
 
             linker.func_wrap(
                 "env",
@@ -555,12 +644,14 @@ impl Action {
                                             let mut item = builder.start_vector();
 
                                             for field in fields {
-                                                if let Err(err) = field.kind.copy_to(
-                                                    &payload.idx(field.idx as usize - 1),
-                                                    &mut item,
-                                                ) {
-                                                    tracing::error!(%err);
-                                                    return 0;
+                                                if field.idx != 0 {
+                                                    if let Err(err) = field.kind.copy_to(
+                                                        &payload.idx(field.idx as usize - 1),
+                                                        &mut item,
+                                                    ) {
+                                                        tracing::error!(%err);
+                                                        return 0;
+                                                    }
                                                 }
                                             }
 
@@ -569,17 +660,44 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage
-                                                    .insert_model(model_idx, builder.view())
-                                                {
-                                                    Ok(val) => {
-                                                        if let Some(res) =
-                                                            write_wasm_mem(&mut caller, &val)
-                                                        {
-                                                            return res;
-                                                        }
+                                                if let Some(call_tx) = &*call_tx {
+                                                    let (tx, rx) = oneshot::channel();
+
+                                                    if let Err(err) = call_tx.send((
+                                                        TxCall::Insert(
+                                                            model_idx,
+                                                            Bytes::copy_from_slice(builder.view()),
+                                                        ),
+                                                        tx,
+                                                    )) {
+                                                        tracing::error!(%err);
                                                     }
-                                                    Err(err) => tracing::error!(%err),
+
+                                                    match rx.recv() {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
+                                                } else {
+                                                    match storage.insert_model(
+                                                        model_idx,
+                                                        builder.view(),
+                                                        None,
+                                                    ) {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
                                                 }
 
                                                 return 0;
@@ -600,6 +718,7 @@ impl Action {
         if self.can_model_update {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
+            let call_tx = call_tx.clone();
 
             linker.func_wrap(
                 "env",
@@ -615,23 +734,7 @@ impl Action {
                                 if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                     for op in ops {
                                         if let ActionAccessModelOps::Update = op {
-                                            let uuid = root_vec.idx(1).as_vector().iter().fold(
-                                                [0u8; 16],
-                                                |mut acc, v| {
-                                                    let pos = acc[15];
-
-                                                    if pos != 15 {
-                                                        acc[pos as usize] = v.as_u8();
-                                                        acc[15] += 1
-                                                    } else {
-                                                        acc[15] = v.as_u8();
-                                                    }
-
-                                                    acc
-                                                },
-                                            );
-
-                                            let payload = root_vec.idx(2).as_vector();
+                                            let payload = root_vec.idx(1).as_vector();
 
                                             let mut builder = flexbuffers::Builder::new(
                                                 flexbuffers::BuilderOptions::SHARE_NONE,
@@ -653,15 +756,36 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.update_model(
-                                                    model_idx,
-                                                    uuid,
-                                                    builder.view(),
-                                                ) {
-                                                    Ok(_) => {
-                                                        return 1;
+                                                if let Some(call_tx) = &*call_tx {
+                                                    let (tx, rx) = oneshot::channel();
+
+                                                    if let Err(err) = call_tx.send((
+                                                        TxCall::Update(
+                                                            model_idx,
+                                                            Bytes::copy_from_slice(builder.view()),
+                                                        ),
+                                                        tx,
+                                                    )) {
+                                                        tracing::error!(%err);
                                                     }
-                                                    Err(err) => tracing::error!(%err),
+
+                                                    match rx.recv() {
+                                                        Ok(_) => {
+                                                            return 1;
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
+                                                } else {
+                                                    match storage.update_model(
+                                                        model_idx,
+                                                        builder.view(),
+                                                        None,
+                                                    ) {
+                                                        Ok(_) => {
+                                                            return 1;
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
                                                 }
                                                 return 0;
                                             });
@@ -681,6 +805,7 @@ impl Action {
         if self.can_model_delete {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
+            let call_tx = call_tx.clone();
 
             linker.func_wrap(
                 "env",
@@ -714,16 +839,33 @@ impl Action {
 
                                             let span = tracing::info_span!("storage");
 
-                                            return span.in_scope(|| {
-                                                match storage.delete_model(model_idx, uuid) {
-                                                    Ok(_) => {
-                                                        return 1;
-                                                    }
-                                                    Err(err) => {
+                                            span.in_scope(|| {
+                                                if let Some(call_tx) = &*call_tx {
+                                                    let (tx, rx) = oneshot::channel();
+
+                                                    if let Err(err) = call_tx
+                                                        .send((TxCall::Delete(model_idx, uuid), tx))
+                                                    {
                                                         tracing::error!(%err);
-                                                        return 0;
+                                                    }
+
+                                                    match rx.recv() {
+                                                        Ok(_) => {
+                                                            return 1;
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
+                                                } else {
+                                                    match storage
+                                                        .delete_model(model_idx, uuid, None)
+                                                    {
+                                                        Ok(_) => {
+                                                            return 1;
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
                                                     }
                                                 }
+                                                return 0;
                                             });
                                         }
                                     }
@@ -741,6 +883,7 @@ impl Action {
         if self.can_model_get {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
+            let call_tx = call_tx.clone();
 
             linker.func_wrap(
                 "env",
@@ -756,12 +899,11 @@ impl Action {
                                 if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                     for op in ops {
                                         if let ActionAccessModelOps::Get = op {
-                                            let key_or_idx_value = root_vec
-                                                .idx(1)
-                                                .as_vector()
-                                                .iter()
-                                                .map(|v| v.as_u8())
-                                                .collect::<Vec<u8>>();
+                                            let mut key_or_idx_value = BytesMut::new();
+
+                                            for byte in root_vec.idx(1).as_vector().iter() {
+                                                key_or_idx_value.put_u8(byte.as_u8());
+                                            }
 
                                             let field_idx = root_vec.idx(2).as_u8();
 
@@ -784,20 +926,47 @@ impl Action {
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.get_model(
-                                                    model_idx,
-                                                    field_idx,
-                                                    &key_or_idx_value,
-                                                    &RefDepth(vec![]), // todo
-                                                ) {
-                                                    Ok(val) => {
-                                                        if let Some(res) =
-                                                            write_wasm_mem(&mut caller, &val)
-                                                        {
-                                                            return res;
-                                                        }
+                                                if let Some(call_tx) = &*call_tx {
+                                                    let (tx, rx) = oneshot::channel();
+
+                                                    if let Err(err) = call_tx.send((
+                                                        TxCall::Get(
+                                                            model_idx,
+                                                            field_idx,
+                                                            key_or_idx_value.into(),
+                                                            RefDepth(vec![]), // todo
+                                                        ),
+                                                        tx,
+                                                    )) {
+                                                        tracing::error!(%err);
                                                     }
-                                                    Err(err) => tracing::error!(%err),
+
+                                                    match rx.recv() {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
+                                                } else {
+                                                    match storage.get_model(
+                                                        model_idx,
+                                                        field_idx,
+                                                        &key_or_idx_value[..],
+                                                        &RefDepth(vec![]), // todo
+                                                    ) {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
                                                 }
                                                 return 0;
                                             });
@@ -817,6 +986,7 @@ impl Action {
         if self.can_model_query {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
+            let call_tx = call_tx.clone();
 
             linker.func_wrap(
                 "env",
@@ -852,31 +1022,58 @@ impl Action {
 
                                             let expression = root_vec.idx(2).as_u8();
 
-                                            let value = root_vec
-                                                .idx(3)
-                                                .as_vector()
-                                                .iter()
-                                                .map(|v| v.as_u8())
-                                                .collect::<Vec<u8>>();
+                                            let mut value = BytesMut::new();
+
+                                            for byte in root_vec.idx(3).as_vector().iter() {
+                                                value.put_u8(byte.as_u8());
+                                            }
 
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.query_model(
-                                                    model_idx,
-                                                    queryable_field,
-                                                    expression,
-                                                    &value,
-                                                    &RefDepth(vec![]), // todo
-                                                ) {
-                                                    Ok(val) => {
-                                                        if let Some(res) =
-                                                            write_wasm_mem(&mut caller, &val)
-                                                        {
-                                                            return res;
-                                                        }
+                                                if let Some(call_tx) = &*call_tx {
+                                                    let (tx, rx) = oneshot::channel();
+
+                                                    if let Err(err) = call_tx.send((
+                                                        TxCall::Query(
+                                                            model_idx,
+                                                            queryable_field,
+                                                            expression,
+                                                            value.into(),
+                                                            RefDepth(vec![]), // todo
+                                                        ),
+                                                        tx,
+                                                    )) {
+                                                        tracing::error!(%err);
                                                     }
-                                                    Err(err) => tracing::error!(%err),
+
+                                                    match rx.recv() {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
+                                                } else {
+                                                    match storage.query_model(
+                                                        model_idx,
+                                                        queryable_field,
+                                                        expression,
+                                                        &value[..],
+                                                        &RefDepth(vec![]), // todo
+                                                    ) {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
                                                 }
                                                 return 0;
                                             });
@@ -929,30 +1126,56 @@ impl Action {
                                                 return 0;
                                             }
 
-                                            let value = root_vec
-                                                .idx(2)
-                                                .as_vector()
-                                                .iter()
-                                                .map(|v| v.as_u8())
-                                                .collect::<Vec<u8>>();
+                                            let mut value = BytesMut::new();
+
+                                            for byte in root_vec.idx(2).as_vector().iter() {
+                                                value.put_u8(byte.as_u8());
+                                            }
 
                                             let span = tracing::info_span!("storage");
 
                                             return span.in_scope(|| {
-                                                match storage.search_model(
-                                                    model_idx,
-                                                    searchable_field,
-                                                    &value,
-                                                    &RefDepth(vec![]), // todo
-                                                ) {
-                                                    Ok(val) => {
-                                                        if let Some(res) =
-                                                            write_wasm_mem(&mut caller, &val)
-                                                        {
-                                                            return res;
-                                                        }
+                                                if let Some(call_tx) = &*call_tx {
+                                                    let (tx, rx) = oneshot::channel();
+
+                                                    if let Err(err) = call_tx.send((
+                                                        TxCall::Search(
+                                                            model_idx,
+                                                            searchable_field,
+                                                            value.into(),
+                                                            RefDepth(vec![]), // todo
+                                                        ),
+                                                        tx,
+                                                    )) {
+                                                        tracing::error!(%err);
                                                     }
-                                                    Err(err) => tracing::error!(%err),
+
+                                                    match rx.recv() {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
+                                                } else {
+                                                    match storage.search_model(
+                                                        model_idx,
+                                                        searchable_field,
+                                                        &value[..],
+                                                        &RefDepth(vec![]), // todo
+                                                    ) {
+                                                        Ok(val) => {
+                                                            if let Some(res) =
+                                                                write_wasm_mem(&mut caller, &val)
+                                                            {
+                                                                return res;
+                                                            }
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
                                                 }
                                                 return 0;
                                             });
@@ -1115,6 +1338,6 @@ impl Action {
         }
 
         let out = out.lock();
-        Ok(Bytes::copy_from_slice(&out.clone()[..]))
+        Ok(out.clone())
     }
 }

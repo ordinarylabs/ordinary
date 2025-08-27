@@ -612,8 +612,38 @@ const JS: &'static str = concat!(
   warn(...v) { globalThis.__print(3, `${v.join(" ")}`); },
   error(...v) { globalThis.__print(4, `${v.join(" ")}`); },
 };
-globalThis.Ordinary = {"#
-                .to_string();
+globalThis.Ordinary = {
+    Get: {
+        UUID: 0,
+        STRING: 1,
+        URL: 2,
+    },
+    Expression: {
+        GTE: 0,
+        LTE: 1,
+        EQ: 2,
+        GT: 3,
+        LT: 4,
+        BEGINS_WITH: 5,
+    },
+    Query: {
+        UUID: 0,
+        STRING: 1,
+        URL: 2,
+        BOOL: 3,
+        F32: 4,
+        F64: 5,
+        U8: 6,
+        U16: 7,
+        U32: 8,
+        U64: 9,
+        I8: 10,
+        I16: 11,
+        I32: 12,
+        I64: 13,
+        TIMESTAMP_S: 14,
+    },"#
+            .to_string();
 
             js_body = r#"use rquickjs::{Context, Ctx, Function, Result, Runtime, Value};
 
@@ -637,8 +667,39 @@ fn main() -> Result<()> {
                 .to_string();
 
             js_types = r#"// generated
-declare namespace Ordinary {"#
-                .to_string();
+declare namespace Ordinary {
+    const Get: {
+        UUID: 0,
+        STRING: 1,
+        URL: 2,
+    }
+    const Expression: {
+        GTE: 0,
+        LTE: 1,
+        EQ: 2,
+        GT: 3,
+        LT: 4,
+        BEGINS_WITH: 5,
+    }
+    const Query: {
+        UUID: 0,
+        STRING: 1,
+        URL: 2,
+        BOOL: 3,
+        F32: 4,
+        F64: 5,
+        U8: 6,
+        U16: 7,
+        U32: 8,
+        U64: 9,
+        I8: 10,
+        I16: 11,
+        I32: 12,
+        I64: 13,
+        TIMESTAMP_S: 14,
+    }
+"#
+            .to_string();
         }
     };
 
@@ -972,6 +1033,148 @@ declare namespace Ordinary {"#
 
     block_defs.push(block);
 
+    let block = r#"pub enum Get {
+    Uuid([u8; 16]),
+    String(String),
+    Url(String),
+}
+
+impl Get {
+    pub fn as_bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Uuid(v) => v.to_vec(),
+            Self::String(v) | Self::Url(v) => v.as_bytes().to_vec(),
+        }
+    }
+}
+
+pub enum TimeUnit {
+    Seconds(i64),
+}
+
+pub enum Query {
+    Bool(bool),
+    Uuid([u8; 16]),
+    String(String),
+    Url(String),
+    Timestamp(TimeUnit),
+    U8(u8),
+    U16(u16),
+    U32(u32),
+    U64(u64),
+    I8(i8),
+    I16(i16),
+    I32(i32),
+    I64(i64),
+    F32(f32),
+    F64(f64),
+}
+
+impl Query {
+    pub fn as_bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Bool(v) => {
+                if *v {
+                    vec![1]
+                } else {
+                    vec![0]
+                }
+            }
+            Self::Uuid(v) => v.to_vec(),
+            Self::F32(v) => v.to_be_bytes().to_vec(),
+            Self::F64(v) => v.to_be_bytes().to_vec(),
+            Self::U8(v) => v.to_be_bytes().to_vec(),
+            Self::U16(v) => v.to_be_bytes().to_vec(),
+            Self::U32(v) => v.to_be_bytes().to_vec(),
+            Self::U64(v) => v.to_be_bytes().to_vec(),
+            Self::I8(v) => v.to_be_bytes().to_vec(),
+            Self::I16(v) => v.to_be_bytes().to_vec(),
+            Self::I32(v) => v.to_be_bytes().to_vec(),
+            Self::I64(v) => v.to_be_bytes().to_vec(),
+            Self::String(v) | Self::Url(v) => v.as_bytes().to_vec(),
+            Self::Timestamp(v) => match v {
+                TimeUnit::Seconds(v) => v.to_be_bytes().to_vec(),
+            },
+        }
+    }
+}
+
+pub enum Expression {
+    Gte,
+    Gt,
+    Lte,
+    Lt,
+    Eq,
+    BeginsWith,
+}
+
+impl Expression {
+    pub fn as_byte(&self) -> u8 {
+        match self {
+            Self::Gte => 0,
+            Self::Lte => 1,
+            Self::Eq => 2,
+            Self::Gt => 3,
+            Self::Lt => 4,
+            Self::BeginsWith => 5,
+        }
+    }
+}
+
+pub enum Search {
+    Bool(bool),
+    Uuid([u8; 16]),
+    String(String),
+    Url(String),
+    Json(String),
+    Markdown(String),
+    Timestamp(TimeUnit),
+    U8(u8),
+    U16(u16),
+    U32(u32),
+    U64(u64),
+    I8(i8),
+    I16(i16),
+    I32(i32),
+    I64(i64),
+    F32(f32),
+    F64(f64),
+}
+
+impl Search {
+    pub fn as_bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Bool(v) => {
+                if *v {
+                    vec![1]
+                } else {
+                    vec![0]
+                }
+            }
+            Self::Uuid(v) => v.to_vec(),
+            Self::F32(v) => v.to_be_bytes().to_vec(),
+            Self::F64(v) => v.to_be_bytes().to_vec(),
+            Self::U8(v) => v.to_be_bytes().to_vec(),
+            Self::U16(v) => v.to_be_bytes().to_vec(),
+            Self::U32(v) => v.to_be_bytes().to_vec(),
+            Self::U64(v) => v.to_be_bytes().to_vec(),
+            Self::I8(v) => v.to_be_bytes().to_vec(),
+            Self::I16(v) => v.to_be_bytes().to_vec(),
+            Self::I32(v) => v.to_be_bytes().to_vec(),
+            Self::I64(v) => v.to_be_bytes().to_vec(),
+            Self::String(v) | Self::Markdown(v) | Self::Json(v) | Self::Url(v) => {
+                v.as_bytes().to_vec()
+            }
+            Self::Timestamp(v) => match v {
+                TimeUnit::Seconds(v) => v.to_be_bytes().to_vec(),
+            },
+        }
+    }
+}"#
+    .to_string();
+
+    block_defs.push(block);
+
     for trigger in &action_config.triggered_by {
         match trigger {
             ActionTrigger::Registration => match &action_config.accepts {
@@ -1282,7 +1485,6 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                         js_base = format!(
                                             r#"{}
   insert{}Model(obj) {{
-    // todo: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
     globalThis.__insert{}Model(JSON.stringify(obj));
     return globalThis.__insert{}ModelResult;
   }},"#,
@@ -1297,7 +1499,6 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
         global.set(
             "__insert{}Model",
             Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {{
-                // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                 let object: ordinary::{} =
                     serde_json::from_str(val.as_str()).expect("failed to deserialize object");
 
@@ -1388,14 +1589,14 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
 
                                 block = format!(
                                     r#"{}
-pub fn query_{}_model(field_idx: u8, expression: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
     req.push(field_idx);
-    req.push(expression);
-    req.push(value);
+    req.push(expression.as_byte());
+    req.push(&value.as_bytes());
     
     req.end_vector();
 
@@ -1448,8 +1649,8 @@ pub fn query_{}_model(field_idx: u8, expression: u8, value: &[u8]) -> Result<Vec
                                     ActionLang::JavaScript => {
                                         js_base = format!(
                                             r#"{}
-  query{}Model(fieldIdx, expression, value) {{
-    globalThis.__query{}Model(fieldIdx, expression, value);
+  query{}Model(fieldIdx, expression, kind, value) {{
+    globalThis.__query{}Model(fieldIdx, expression, kind, JSON.stringify(value));
     return globalThis.__query{}ModelResult;
   }},"#,
                                             js_base,
@@ -1462,8 +1663,46 @@ pub fn query_{}_model(field_idx: u8, expression: u8, value: &[u8]) -> Result<Vec
                                             r#"{}
         global.set(
             "__query{}Model",
-            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, expression: u8, value: Vec<u8>| -> Result<()> {{
-                if let Ok(items) = ordinary::query_{}_model(field_idx, expression, &value) {{
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, expression: u8, kind: u8, value: String| -> Result<()> {{
+                let exp = match expression {{
+                    0 => ordinary::Expression::Gte,
+                    1 => ordinary::Expression::Lte,
+                    2 => ordinary::Expression::Eq,
+                    3 => ordinary::Expression::Gt,
+                    4 => ordinary::Expression::Lt,
+                    5 => ordinary::Expression::BeginsWith,
+                    _ => {{
+                        ordinary::trace(4, &format!("invalid expression {{}}", expression))
+                            .unwrap();
+                        ordinary::Expression::Eq
+                    }}
+                }};
+
+                let query = match kind {{
+                    0 => ordinary::Query::Uuid(serde_json::from_str(&value).unwrap()),
+                    1 => ordinary::Query::String(serde_json::from_str(&value).unwrap()),
+                    2 => ordinary::Query::Url(serde_json::from_str(&value).unwrap()),
+                    3 => ordinary::Query::Bool(serde_json::from_str(&value).unwrap()),
+                    4 => ordinary::Query::F32(serde_json::from_str(&value).unwrap()),
+                    5 => ordinary::Query::F64(serde_json::from_str(&value).unwrap()),
+                    6 => ordinary::Query::U8(serde_json::from_str(&value).unwrap()),
+                    7 => ordinary::Query::U16(serde_json::from_str(&value).unwrap()),
+                    8 => ordinary::Query::U32(serde_json::from_str(&value).unwrap()),
+                    9 => ordinary::Query::U64(serde_json::from_str(&value).unwrap()),
+                    10 => ordinary::Query::I8(serde_json::from_str(&value).unwrap()),
+                    11 => ordinary::Query::I16(serde_json::from_str(&value).unwrap()),
+                    12 => ordinary::Query::I32(serde_json::from_str(&value).unwrap()),
+                    13 => ordinary::Query::I64(serde_json::from_str(&value).unwrap()),
+                    14 => ordinary::Query::Timestamp(ordinary::TimeUnit::Seconds(
+                        serde_json::from_str(&value).unwrap(),
+                    )),
+                    _ => {{
+                        ordinary::trace(4, &format!("invalid get kind {{}}", kind)).unwrap();
+                        ordinary::Query::String("".to_string())
+                    }}
+                }};
+
+                if let Ok(items) = ordinary::query_{}_model(field_idx, exp, query) {{
                     let global = ctx.globals();
 
                         if let Ok(items) = rquickjs_serde::to_value(ctx.clone(), items) {{
@@ -1484,7 +1723,12 @@ pub fn query_{}_model(field_idx: u8, expression: u8, value: &[u8]) -> Result<Vec
 
                                         js_types = format!(
                                             "{}
-    function query{}Model(field_idx: number, expression: number, value: string): {}[];",
+    function query{}Model(
+        field_idx: number, 
+        expression: typeof Expression[keyof typeof Expression], 
+        kind: typeof Query[keyof typeof Query], 
+        value: any
+    ): {}[];",
                                             js_types,
                                             model_config.name.to_pascal_case(),
                                             model_config.name.to_pascal_case()
@@ -1493,10 +1737,18 @@ pub fn query_{}_model(field_idx: u8, expression: u8, value: &[u8]) -> Result<Vec
                                 };
                             }
                         }
-                        ActionAccessModelOps::Search => {}
-                        ActionAccessModelOps::Update => {}
-                        ActionAccessModelOps::Get => {}
-                        ActionAccessModelOps::Delete => {}
+                        ActionAccessModelOps::Search => {
+                            // todo
+                        }
+                        ActionAccessModelOps::Update => {
+                            // todo
+                        }
+                        ActionAccessModelOps::Get => {
+                            // todo
+                        }
+                        ActionAccessModelOps::Delete => {
+                            // todo
+                        }
                     }
                 }
             }
@@ -1577,13 +1829,12 @@ pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
     Ok(out)
 }}
 
-// todo: input should be a struct/enum and cleaner
-pub fn get_{}_content(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
+pub fn get_{}_content(field: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
-    req.push(value);
+    req.push(&value.as_bytes());
     req.push(field);
 
     req.end_vector();
@@ -1612,13 +1863,13 @@ pub fn get_{}_content(field: u8, value: &[u8]) -> Result<{}, Box<dyn Error>> {{
     Ok({})
 }}
 
-pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
     req.push(field);
-    req.push(value);
+    req.push(&value.as_bytes());
 
     req.end_vector();
 
@@ -1699,8 +1950,8 @@ pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
                         ActionLang::JavaScript => {
                             js_base = format!(
                                 r#"{}
-  get{}Content(field, value) {{
-    globalThis.__get{}Content(field, value);
+  get{}Content(field, kind, value) {{
+    globalThis.__get{}Content(field, kind, JSON.stringify(value));
     return globalThis.__get{}ContentResult;
   }},"#,
                                 js_base,
@@ -1715,8 +1966,18 @@ pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
             "__get{}Content",
             Function::new(
                 ctx.clone(),
-                |ctx: Ctx, field: u8, val: Vec<u8>| -> Result<()> {{
-                    if let Ok(obj) = ordinary::get_{}_content(field, &val) {{
+                |ctx: Ctx, field: u8, kind: u8, val: String| -> Result<()> {{
+                    let get = match kind {{
+                        0 => ordinary::Get::Uuid(serde_json::from_str(&val).unwrap()),
+                        1 => ordinary::Get::String(serde_json::from_str(&val).unwrap()),
+                        2 => ordinary::Get::Url(serde_json::from_str(&val).unwrap()),
+                        _ => {{
+                            ordinary::trace(4, &format!("invalid get kind {{}}", kind)).unwrap();
+                            ordinary::Get::String("".to_string())
+                        }}
+                    }};
+
+                    if let Ok(obj) = ordinary::get_{}_content(field, get) {{
                         let global = ctx.globals();
 
                         if let Ok(obj) = rquickjs_serde::to_value(ctx.clone(), obj) {{
@@ -1738,7 +1999,11 @@ pub fn search_{}_content(field: u8, value: &[u8]) -> Result<Vec<{}>, Box<dyn Err
 
                             js_types = format!(
                                 "{}
-function get{}Content(fieldIdx: number, value: number[]): {};",
+    function get{}Content(
+        fieldIdx: number, 
+        kind: typeof Get[keyof typeof Get], 
+        value: any,
+    ): {};",
                                 js_types,
                                 content_def.name.to_pascal_case(),
                                 content_def.name.to_pascal_case()
@@ -1906,7 +2171,6 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
                             js_base = format!(
                                 r#"{}
   {}(send) {{
-    // todo start: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
     globalThis.__{}(JSON.stringify(send));
     return globalThis.__{}Result;
   }},"#,
@@ -1923,7 +2187,6 @@ function get{}Content(fieldIdx: number, value: number[]): {};",
             Function::new(
                 ctx.clone(),
                 |ctx: Ctx, send: String| -> Result<()> {{
-                    // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                     let send: ordinary::{} =
                         serde_json::from_str(send.as_str()).expect("failed to deserialize send");
 

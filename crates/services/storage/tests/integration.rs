@@ -203,7 +203,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
         user_buffer_vec.end_vector();
 
-        let uuid = storage.insert_model(0, user_buffer.view())?;
+        let uuid = storage.insert_model(0, user_buffer.view(), None)?;
         user_uuids.push(uuid);
     }
 
@@ -245,7 +245,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
         chat_buffer_vec.end_vector();
 
-        let uuid = storage.insert_model(1, chat_buffer.view())?;
+        let uuid = storage.insert_model(1, chat_buffer.view(), None)?;
         chat_uuids.push(uuid);
     }
 
@@ -274,7 +274,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
                 message_buffer_vec.end_vector();
 
-                let uuid = storage.insert_model(2, message_buffer.view())?;
+                let uuid = storage.insert_model(2, message_buffer.view(), None)?;
 
                 user_message_uuids
                     .entry(user_uuid)
@@ -487,15 +487,15 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     for message_uuid in message_uuids.iter() {
-        storage.delete_model(2, *message_uuid)?;
+        storage.delete_model(2, *message_uuid, None)?;
     }
 
     for user_uuid in user_uuids.iter() {
-        storage.delete_model(0, *user_uuid)?;
+        storage.delete_model(0, *user_uuid, None)?;
     }
 
     for chat_uuid in chat_uuids.iter() {
-        storage.delete_model(1, *chat_uuid)?;
+        storage.delete_model(1, *chat_uuid, None)?;
     }
 
     Ok(())
