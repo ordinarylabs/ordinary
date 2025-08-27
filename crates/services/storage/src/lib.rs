@@ -205,30 +205,29 @@ fn add_field_to_doc_json(
 fn get_term(
     kind: &Kind,
     field: tantivy::schema::Field,
-    value: &Reader<&[u8]>,
+    value: &[u8],
 ) -> Result<Term, Box<dyn Error>> {
     match kind {
         Kind::Uuid => Ok(Term::from_field_bytes(
             field,
-            &value
-                .as_vector()
-                .iter()
-                .map(|v| v.as_u8())
-                .collect::<smallvec::SmallVec::<[u8; 16]>>(),
+            &value,
         )),
-        Kind::Bool => Ok(Term::from_field_bool(field, value.as_bool())),
-        Kind::F32 | Kind::F64 => Ok(Term::from_field_f64(field, value.as_f64())),
-        Kind::U8 | Kind::U16 | Kind::U32 | Kind::U64 => {
-            Ok(Term::from_field_u64(field, value.as_u64()))
-        }
-        Kind::I8 | Kind::I16 | Kind::I32 | Kind::I64 => {
-            Ok(Term::from_field_i64(field, value.as_i64()))
-        }
+        Kind::Bool => Ok(Term::from_field_bool(field, if value.len() == 1 { value[0] == 1 } else { false })),
+        Kind::F32 => Ok(Term::from_field_f64(field, f32::from_be_bytes(value[..].try_into()?).into())),
+        Kind::F64 => Ok(Term::from_field_f64(field, f64::from_be_bytes(value[..].try_into()?))),
+        Kind::U8 => Ok(Term::from_field_u64(field, u8::from_be_bytes(value[..].try_into()?).into())),
+        Kind::U16 => Ok(Term::from_field_u64(field, u16::from_be_bytes(value[..].try_into()?).into())),
+        Kind::U32 => Ok(Term::from_field_u64(field, u32::from_be_bytes(value[..].try_into()?).into())),
+        Kind::U64 => Ok(Term::from_field_u64(field, u64::from_be_bytes(value[..].try_into()?))),
+        Kind::I8 => Ok(Term::from_field_i64(field, i8::from_be_bytes(value[..].try_into()?).into())),
+        Kind::I16 => Ok(Term::from_field_i64(field, i16::from_be_bytes(value[..].try_into()?).into())),
+        Kind::I32 => Ok(Term::from_field_i64(field, i32::from_be_bytes(value[..].try_into()?).into())),
+        Kind::I64 => Ok(Term::from_field_i64(field, i64::from_be_bytes(value[..].try_into()?))),
         Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
-            Ok(Term::from_field_text(field, value.as_str()))
+            Ok(Term::from_field_text(field, std::str::from_utf8(value)?))
         }
         Kind::Timestamp { unit } => match unit {
-            TimeUnit::Seconds => Ok(Term::from_field_i64(field, value.as_i64())),
+            TimeUnit::Seconds => Ok(Term::from_field_i64(field, i64::from_be_bytes(value[..].try_into()?))),
         },
         _ => Err(format!("cannot search kind {:?}", kind).into()),
     }
@@ -265,7 +264,7 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Vec<u8> {
             TimeUnit::Seconds => reader.as_i64().to_be_bytes().to_vec(),
         },
         _ => {
-            tracing::error!("kind '{:?}' does not support encrypted", field.kind);
+            tracing::error!("kind '{:?}' does not support encrypted/compressed", field.kind);
             return vec![];
         }
     }
@@ -278,7 +277,7 @@ fn push_field_from_bytes(
 ) -> Result<(), Box<dyn Error>> {
     match &field.kind {
         Kind::Uuid => dest.push(bytes),
-        Kind::Bool => dest.push(bytes[0] == 1),
+        Kind::Bool => dest.push(if bytes.len() == 1 { bytes[0] == 1 } else { false }),
         Kind::F32 => dest.push(f32::from_be_bytes(bytes[..].try_into()?)),
         Kind::F64 => dest.push(f64::from_be_bytes(bytes[..].try_into()?)),
         Kind::U8 => dest.push(u8::from_be_bytes(bytes[..].try_into()?)),
@@ -296,7 +295,7 @@ fn push_field_from_bytes(
             TimeUnit::Seconds => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
         },
         _ => {
-            tracing::error!("kind '{:?}' does not support encrypted", field.kind);
+            tracing::error!("kind '{:?}' does not support encrypted/compressed", field.kind);
         }
     }
 
@@ -945,7 +944,7 @@ impl Storage {
         &self,
         def_idx: u8,
         field_idx: u8,
-        value: &Reader<&[u8]>,
+        value: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             tracing::Span::current().record("def", &content_def.idx);
@@ -2845,7 +2844,7 @@ impl Storage {
         &self,
         model_idx: u8,
         field_idx: u8,
-        value: &Reader<&[u8]>,
+        value: &[u8],
         ref_depth: &RefDepth,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {

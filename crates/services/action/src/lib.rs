@@ -184,6 +184,18 @@ impl Action {
                             }
 
                             let mut fields = model_config.fields.clone();
+                            fields.push(Field {
+                                idx: 0,
+                                name: "uuid".into(),
+                                kind: Kind::Uuid,
+                                indexed: Some(true),
+                                queryable: None,
+                                searchable: None,
+                                mapping: None,
+                                doc: None,
+                                encrypted: None,
+                                compressed: None,
+                            });
                             fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
                             allowed_model_ops.insert(model_config.idx, (ops.to_vec(), fields));
@@ -326,7 +338,7 @@ impl Action {
 
                             return 1;
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => tracing::error!(%err),
                     }
                 }
 
@@ -372,13 +384,13 @@ impl Action {
                                     match auth.set_claims(account, builder.view()) {
                                         Ok(_) => 1,
                                         Err(err) => {
-                                            tracing::error!("{err}");
+                                            tracing::error!(%err);
                                             0
                                         }
                                     }
                                 });
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -429,7 +441,7 @@ impl Action {
                                     });
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -462,7 +474,7 @@ impl Action {
                                     });
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -486,14 +498,19 @@ impl Action {
                                 let field_idx = root_vec.idx(1).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
+                                    let value = root_vec
+                                        .idx(2)
+                                        .as_vector()
+                                        .iter()
+                                        .map(|v| v.as_u8())
+                                        .collect::<Vec<u8>>();
+
                                     let span = tracing::info_span!("storage");
 
                                     return span.in_scope(|| {
-                                        if let Ok(val) = storage.search_content(
-                                            def_idx,
-                                            field_idx,
-                                            &root_vec.idx(2),
-                                        ) {
+                                        if let Ok(val) =
+                                            storage.search_content(def_idx, field_idx, &value)
+                                        {
                                             if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
                                             }
@@ -503,7 +520,7 @@ impl Action {
                                     });
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -562,7 +579,7 @@ impl Action {
                                                             return res;
                                                         }
                                                     }
-                                                    Err(err) => tracing::error!("{err}"),
+                                                    Err(err) => tracing::error!(%err),
                                                 }
 
                                                 return 0;
@@ -571,7 +588,7 @@ impl Action {
                                     }
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -644,7 +661,7 @@ impl Action {
                                                     Ok(_) => {
                                                         return 1;
                                                     }
-                                                    Err(err) => tracing::error!("{err}"),
+                                                    Err(err) => tracing::error!(%err),
                                                 }
                                                 return 0;
                                             });
@@ -652,7 +669,7 @@ impl Action {
                                     }
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -703,7 +720,7 @@ impl Action {
                                                         return 1;
                                                     }
                                                     Err(err) => {
-                                                        tracing::error!("{err}");
+                                                        tracing::error!(%err);
                                                         return 0;
                                                     }
                                                 }
@@ -712,7 +729,7 @@ impl Action {
                                     }
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -736,7 +753,7 @@ impl Action {
 
                                 let model_idx = root_vec.idx(0).as_u8();
 
-                                if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
+                                if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                     for op in ops {
                                         if let ActionAccessModelOps::Get = op {
                                             let key_or_idx_value = root_vec
@@ -747,6 +764,22 @@ impl Action {
                                                 .collect::<Vec<u8>>();
 
                                             let field_idx = root_vec.idx(2).as_u8();
+
+                                            if let Some(idx_f) = fields.get(field_idx as usize) {
+                                                if idx_f.indexed != Some(true) {
+                                                    tracing::error!(
+                                                        i = field_idx,
+                                                        "field is not indexed"
+                                                    );
+                                                    return 0;
+                                                }
+                                            } else {
+                                                tracing::error!(
+                                                    i = field_idx,
+                                                    "field out of range"
+                                                );
+                                                return 0;
+                                            }
 
                                             let span = tracing::info_span!("storage");
 
@@ -764,7 +797,7 @@ impl Action {
                                                             return res;
                                                         }
                                                     }
-                                                    Err(err) => tracing::error!("{err}"),
+                                                    Err(err) => tracing::error!(%err),
                                                 }
                                                 return 0;
                                             });
@@ -772,7 +805,7 @@ impl Action {
                                     }
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -796,11 +829,26 @@ impl Action {
 
                                 let model_idx = root_vec.idx(0).as_u8();
 
-                                if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
+                                if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                     for op in ops {
                                         if let ActionAccessModelOps::Query = op {
                                             let queryable_field = root_vec.idx(1).as_u8();
-                                            // todo: check against field
+
+                                            if let Some(qf) = fields.get(queryable_field as usize) {
+                                                if qf.queryable != Some(true) {
+                                                    tracing::error!(
+                                                        i = queryable_field,
+                                                        "field is not queryable"
+                                                    );
+                                                    return 0;
+                                                }
+                                            } else {
+                                                tracing::error!(
+                                                    i = queryable_field,
+                                                    "field out of range"
+                                                );
+                                                return 0;
+                                            }
 
                                             let expression = root_vec.idx(2).as_u8();
 
@@ -828,7 +876,7 @@ impl Action {
                                                             return res;
                                                         }
                                                     }
-                                                    Err(err) => tracing::error!("{err}"),
+                                                    Err(err) => tracing::error!(%err),
                                                 }
                                                 return 0;
                                             });
@@ -836,7 +884,7 @@ impl Action {
                                     }
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -856,15 +904,37 @@ impl Action {
                     if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
-                                let model_idx = root.as_vector().idx(0).as_u8();
+                                let root_vec = root.as_vector();
+                                let model_idx = root_vec.idx(0).as_u8();
 
-                                if let Some((ops, _fields)) = allowed_model_ops.get(&model_idx) {
+                                if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                     for op in ops {
                                         if let ActionAccessModelOps::Search = op {
-                                            let searchable_field = root.as_vector().idx(1).as_u8();
-                                            // todo: check against fields
+                                            let searchable_field = root_vec.idx(1).as_u8();
 
-                                            let value = root.as_vector().idx(2);
+                                            if let Some(sf) = fields.get(searchable_field as usize)
+                                            {
+                                                if sf.searchable != Some(true) {
+                                                    tracing::error!(
+                                                        i = searchable_field,
+                                                        "field is not searchable"
+                                                    );
+                                                    return 0;
+                                                }
+                                            } else {
+                                                tracing::error!(
+                                                    i = searchable_field,
+                                                    "field out of range"
+                                                );
+                                                return 0;
+                                            }
+
+                                            let value = root_vec
+                                                .idx(2)
+                                                .as_vector()
+                                                .iter()
+                                                .map(|v| v.as_u8())
+                                                .collect::<Vec<u8>>();
 
                                             let span = tracing::info_span!("storage");
 
@@ -882,7 +952,7 @@ impl Action {
                                                             return res;
                                                         }
                                                     }
-                                                    Err(err) => tracing::error!("{err}"),
+                                                    Err(err) => tracing::error!(%err),
                                                 }
                                                 return 0;
                                             });
@@ -890,7 +960,7 @@ impl Action {
                                     }
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -941,7 +1011,7 @@ impl Action {
                                                         return res;
                                                     }
                                                 }
-                                                Err(err) => tracing::error!("{err}"),
+                                                Err(err) => tracing::error!(%err),
                                             }
 
                                             return 0;
@@ -955,7 +1025,7 @@ impl Action {
                                     );
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
@@ -1008,7 +1078,7 @@ impl Action {
                                                         return res;
                                                     }
                                                 }
-                                                Err(err) => tracing::error!("{err}"),
+                                                Err(err) => tracing::error!(%err),
                                             }
                                             return 0;
                                         });
@@ -1022,7 +1092,7 @@ impl Action {
                                     );
                                 }
                             }
-                            Err(err) => tracing::error!("{err}"),
+                            Err(err) => tracing::error!(%err),
                         }
                     }
 
