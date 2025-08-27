@@ -22,10 +22,10 @@ use stewball::saferlmdb::{self, EnvBuilder};
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
-use tikv_jemallocator::Jemalloc;
+use mimalloc::MiMalloc;
 
 #[global_allocator]
-static GLOBAL: Jemalloc = Jemalloc;
+static GLOBAL: MiMalloc = MiMalloc;
 
 #[derive(Clone)]
 pub enum LogLevel {

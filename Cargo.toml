@@ -87,7 +87,6 @@ wasi-common = "35.0.0"
 wasmtime = "35.0.0"
 rustls = { version = "0.23.29", features = ["aws-lc-rs"] }
 clap = { version = "4.5.35", features = ["derive"] }
-tikv-jemallocator = "0.6.0"
 zstd = "0.13"
 x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
 rustls-acme = "0.14.0"
