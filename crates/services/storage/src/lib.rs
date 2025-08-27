@@ -1534,7 +1534,7 @@ impl Storage {
                                         &val.as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec::<[u8; 10]>>()[..],
+                                            .collect::<smallvec::SmallVec::<[u8; 9]>>()[..],
                                     );
                                 }
 
@@ -1685,7 +1685,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 10]>>();
+                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
 
                                     existing_ref_item_ids
                                         .insert(Bytes::copy_from_slice(&ref_item_id[..]));
@@ -1868,7 +1868,7 @@ impl Storage {
                                     .as_vector()
                                     .iter()
                                     .map(|v| v.as_u8())
-                                    .collect::<smallvec::SmallVec::<[u8; 10]>>();
+                                    .collect::<smallvec::SmallVec::<[u8; 9]>>();
 
                                 if ref_item_id != &*existing_ref_item_id {
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
@@ -1994,7 +1994,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 10]>>();
+                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
                                     ref_ids.push(&*ref_id);
                                 }
 
@@ -2148,7 +2148,7 @@ impl Storage {
                                             .as_vector()
                                             .iter()
                                             .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec::<[u8; 10]>>();
+                                            .collect::<smallvec::SmallVec::<[u8; 9]>>();
 
                                         if &key[..] != &item_key[..] {
                                             builder_vec.push(&key[..]);
@@ -2183,7 +2183,7 @@ impl Storage {
                                             &val.as_vector()
                                                 .iter()
                                                 .map(|v| v.as_u8())
-                                                .collect::<smallvec::SmallVec::<[u8; 10]>>()[..],
+                                                .collect::<smallvec::SmallVec::<[u8; 9]>>()[..],
                                         );
                                     }
                                 }
@@ -3043,7 +3043,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 10]>>();
+                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
 
                                     // update foreign
                                     let ref_item = access
@@ -3111,7 +3111,7 @@ impl Storage {
                                     .as_vector()
                                     .iter()
                                     .map(|v| v.as_u8())
-                                    .collect::<smallvec::SmallVec::<[u8; 10]>>();
+                                    .collect::<smallvec::SmallVec::<[u8; 9]>>();
 
                                 let ref_item =
                                     access.get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
@@ -3224,7 +3224,7 @@ impl Storage {
                                         .as_vector()
                                         .iter()
                                         .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec::<[u8; 10]>>();
+                                        .collect::<smallvec::SmallVec::<[u8; 9]>>();
 
                                     if &key[..] != &item_key[..] {
                                         builder_vec.push(&key[..]);
