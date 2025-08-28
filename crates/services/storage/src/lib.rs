@@ -46,6 +46,7 @@ fn build_schema_for_fields(
         }
 
         if field.searchable == Some(true) {
+            tracing::warn!(?field);
             has_searchable = true;
 
             match &field.kind {
@@ -516,6 +517,7 @@ impl Storage {
 
                 model_search_indexes.push(Some((schema, index, reader.try_into()?)));
             } else {
+                model_search_indexes.push(None);
                 drop(schema_builder);
             }
 
@@ -651,6 +653,7 @@ impl Storage {
 
                 content_search_indexes.push(Some((schema, index, reader.try_into()?)));
             } else {
+                content_search_indexes.push(None);
                 drop(schema_builder);
             }
         }

@@ -642,6 +642,25 @@ globalThis.Ordinary = {
         I32: 12,
         I64: 13,
         TIMESTAMP_S: 14,
+    },
+    Search: {
+        UUID: 0,
+        STRING: 1,
+        URL: 2,
+        BOOL: 3,
+        F32: 4,
+        F64: 5,
+        U8: 6,
+        U16: 7,
+        U32: 8,
+        U64: 9,
+        I8: 10,
+        I16: 11,
+        I32: 12,
+        I64: 13,
+        TIMESTAMP_S: 14,
+        MARKDOWN: 15,
+        JSON: 16,
     },"#
             .to_string();
 
@@ -697,6 +716,26 @@ declare namespace Ordinary {
         I32: 12,
         I64: 13,
         TIMESTAMP_S: 14,
+    }
+
+    const Search: {
+        UUID: 0,
+        STRING: 1,
+        URL: 2,
+        BOOL: 3,
+        F32: 4,
+        F64: 5,
+        U8: 6,
+        U16: 7,
+        U32: 8,
+        U64: 9,
+        I8: 10,
+        I16: 11,
+        I32: 12,
+        I64: 13,
+        TIMESTAMP_S: 14,
+        MARKDOWN: 15,
+        JSON: 16,
     }
 "#
             .to_string();
@@ -1279,7 +1318,9 @@ impl Search {
     let mut auth_has_been_def = false;
     let mut integration_has_been_def = false;
     let mut model_insert_has_been_def = false;
+    let mut model_get_has_been_def = false;
     let mut model_query_has_been_def = false;
+    let mut model_search_has_been_def = false;
 
     for access in &action_config.access {
         match access {
@@ -1338,7 +1379,6 @@ impl Search {
                                             js_base = format!(
                                                 r#"{}
                   setTokenClaims(account, claims) {{
-                    // todo start: remove stringify when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                     globalThis.__setTokenClaims(account, JSON.stringify(claims));
                   }},"#,
                                                 js_base,
@@ -1351,7 +1391,6 @@ impl Search {
                             Function::new(
                                 ctx.clone(),
                                 |_ctx: Ctx, account: String, claims: String| -> Result<()> {{
-                                    // todo start: switch to rquickjs_serde when https://github.com/rquickjs/rquickjs-serde/issues/1 is resolved
                                     let claims: ordinary::Claims =
                                         serde_json::from_str(&claims).expect("failed to deserialize claims");
                 
@@ -1525,6 +1564,170 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                             js_types,
                                             model_config.name.to_pascal_case(),
                                             model_config.name,
+                                            model_config.name.to_pascal_case()
+                                        );
+                                    }
+                                };
+                            }
+                        }
+                        ActionAccessModelOps::Update => {
+                            // todo
+                        }
+                        ActionAccessModelOps::Delete => {
+                            // todo
+                        }
+                        ActionAccessModelOps::Get => {
+                            if let Some(model_config) = model_map.get(name) {
+                                if !model_get_has_been_def {
+                                    ffi_block = format!(
+                                        "{}\nfn host_model_get(ptr: i32, len: i32) -> i64;",
+                                        ffi_block
+                                    );
+
+                                    model_get_has_been_def = true;
+                                }
+
+                                let mut block = String::new();
+
+                                let output_model_struct_name =
+                                    format!("Read{}", model_config.name.clone().to_pascal_case());
+
+                                if !defined_models.contains(&output_model_struct_name) {
+                                    let (top, nested, external_type_defs) = fields_to_struct(
+                                        &action_config,
+                                        output_model_struct_name.clone(),
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        true,
+                                    );
+
+                                    match action_config.lang {
+                                        ActionLang::Rust => {}
+                                        ActionLang::JavaScript => {
+                                            js_types =
+                                                format!("{}\n{}", js_types, external_type_defs)
+                                        }
+                                    }
+
+                                    defined_models.insert(output_model_struct_name.clone());
+
+                                    block = top;
+
+                                    for nest in nested {
+                                        block = format!("{}\n{}", block, nest);
+                                    }
+                                }
+
+                                block = format!(
+                                    r#"{}
+pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.push(field_idx);
+    req.push(&value.as_bytes());
+    
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let item = unsafe {{ host_model_get(ptr as i32, len as i32) }};
+
+    if item == 0 {{
+        return Err("failed to insert".into());
+    }}
+
+    let item_ptr = (item >> 32) as i32;
+    let item_len = item as i32;
+
+    let item =
+        unsafe {{ Vec::from_raw_parts(item_ptr as *mut u8, item_len as usize, item_len as usize) }};
+
+    let args = flexbuffers::Reader::get_root(&item[..])?;
+
+    Ok({})
+}}"#,
+                                    block,
+                                    model_config.name,
+                                    output_model_struct_name.clone(),
+                                    model_config.idx,
+                                    flex_to_struct_fill(
+                                        true,
+                                        output_model_struct_name.clone(),
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        true,
+                                    )?,
+                                );
+
+                                block_defs.push(block);
+
+                                match action_config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        js_base = format!(
+                                            r#"{}
+  get{}Model(fieldIdx, kind, value) {{
+    globalThis.__get{}Model(fieldIdx, kind, JSON.stringify(value));
+    return globalThis.__get{}ModelResult;
+  }},"#,
+                                            js_base,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
+
+                                        js_body = format!(
+                                            r#"{}
+        global.set(
+            "__get{}Model",
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, kind: u8, value: String| -> Result<()> {{
+                let get = match kind {{
+                    0 => ordinary::Get::Uuid(serde_json::from_str(&value).unwrap()),
+                    1 => ordinary::Get::String(serde_json::from_str(&value).unwrap()),
+                    2 => ordinary::Get::Url(serde_json::from_str(&value).unwrap()),
+                    _ => {{
+                        ordinary::trace(4, &format!("invalid get kind {{}}", kind)).unwrap();
+                        ordinary::Get::String("".to_string())
+                    }}
+                }};
+
+                if let Ok(item) = ordinary::get_{}_model(field_idx, exp, get) {{
+                    let global = ctx.globals();
+
+                        if let Ok(item) = rquickjs_serde::to_value(ctx.clone(), item) {{
+                            global.set("__get{}ModelResult", item)?;
+                        }}
+                }}
+
+                Ok(())
+            }})?
+            .with_name("__get{}Model"),
+        )?;"#,
+                                            js_body,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                        );
+
+                                        js_types = format!(
+                                            "{}
+    function get{}Model(
+        field_idx: number, 
+        kind: typeof Get[keyof typeof Get],
+        value: any
+    ): {};",
+                                            js_types,
+                                            model_config.name.to_pascal_case(),
                                             model_config.name.to_pascal_case()
                                         );
                                     }
@@ -1738,16 +1941,196 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                             }
                         }
                         ActionAccessModelOps::Search => {
-                            // todo
-                        }
-                        ActionAccessModelOps::Update => {
-                            // todo
-                        }
-                        ActionAccessModelOps::Get => {
-                            // todo
-                        }
-                        ActionAccessModelOps::Delete => {
-                            // todo
+                            if let Some(model_config) = model_map.get(name) {
+                                if model_config
+                                    .fields
+                                    .iter()
+                                    .find(|f| f.searchable == Some(true))
+                                    .is_none()
+                                {
+                                    return Err(format!(
+                                        "no searchable fields for model {} ({})",
+                                        model_config.idx, model_config.name
+                                    )
+                                    .into());
+                                }
+
+                                if !model_search_has_been_def {
+                                    ffi_block = format!(
+                                        "{}\nfn host_model_search(ptr: i32, len: i32) -> i64;",
+                                        ffi_block
+                                    );
+
+                                    model_search_has_been_def = true;
+                                }
+
+                                let mut block = String::new();
+
+                                let output_model_struct_name =
+                                    format!("Read{}", model_config.name.clone().to_pascal_case());
+
+                                if !defined_models.contains(&output_model_struct_name) {
+                                    let (top, nested, external_type_defs) = fields_to_struct(
+                                        &action_config,
+                                        output_model_struct_name.clone(),
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        true,
+                                    );
+
+                                    match action_config.lang {
+                                        ActionLang::Rust => {}
+                                        ActionLang::JavaScript => {
+                                            js_types =
+                                                format!("{}\n{}", js_types, external_type_defs)
+                                        }
+                                    }
+
+                                    defined_models.insert(output_model_struct_name.clone());
+
+                                    block = top;
+
+                                    for nest in nested {
+                                        block = format!("{}\n{}", block, nest);
+                                    }
+                                }
+
+                                block = format!(
+                                    r#"{}
+pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.push(field_idx);
+    req.push(&value.as_bytes());
+    
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let items = unsafe {{ host_model_search(ptr as i32, len as i32) }};
+
+    if items == 0 {{
+        return Err("failed to insert".into());
+    }}
+
+    let items_ptr = (items >> 32) as i32;
+    let items_len = items as i32;
+
+    let items =
+        unsafe {{ Vec::from_raw_parts(items_ptr as *mut u8, items_len as usize, items_len as usize) }};
+
+    let root = flexbuffers::Reader::get_root(&items[..])?;
+
+    let out = root.as_vector().iter().map(|args| {{
+        {}
+    }}).collect::<Vec<{}>>();
+
+    Ok(out)
+}}"#,
+                                    block,
+                                    model_config.name,
+                                    output_model_struct_name.clone(),
+                                    model_config.idx,
+                                    flex_to_struct_fill(
+                                        true,
+                                        output_model_struct_name.clone(),
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        true,
+                                    )?,
+                                    output_model_struct_name.clone(),
+                                );
+
+                                block_defs.push(block);
+
+                                match action_config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        js_base = format!(
+                                            r#"{}
+  search{}Model(fieldIdx, kind, value) {{
+    globalThis.__search{}Model(fieldIdx, kind, JSON.stringify(value));
+    return globalThis.__search{}ModelResult;
+  }},"#,
+                                            js_base,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
+
+                                        js_body = format!(
+                                            r#"{}
+        global.set(
+            "__search{}Model",
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, kind: u8, value: String| -> Result<()> {{
+                let search = match kind {{
+                    0 => ordinary::Search::Uuid(serde_json::from_str(&value).unwrap()),
+                    1 => ordinary::Search::String(serde_json::from_str(&value).unwrap()),
+                    2 => ordinary::Search::Url(serde_json::from_str(&value).unwrap()),
+                    3 => ordinary::Search::Bool(serde_json::from_str(&value).unwrap()),
+                    4 => ordinary::Search::F32(serde_json::from_str(&value).unwrap()),
+                    5 => ordinary::Search::F64(serde_json::from_str(&value).unwrap()),
+                    6 => ordinary::Search::U8(serde_json::from_str(&value).unwrap()),
+                    7 => ordinary::Search::U16(serde_json::from_str(&value).unwrap()),
+                    8 => ordinary::Search::U32(serde_json::from_str(&value).unwrap()),
+                    9 => ordinary::Search::U64(serde_json::from_str(&value).unwrap()),
+                    10 => ordinary::Search::I8(serde_json::from_str(&value).unwrap()),
+                    11 => ordinary::Search::I16(serde_json::from_str(&value).unwrap()),
+                    12 => ordinary::Search::I32(serde_json::from_str(&value).unwrap()),
+                    13 => ordinary::Search::I64(serde_json::from_str(&value).unwrap()),
+                    14 => ordinary::Search::Timestamp(ordinary::TimeUnit::Seconds(
+                        serde_json::from_str(&value).unwrap(),
+                    )),
+                    15 => ordinary::Search::Markdown(serde_json::from_str(&value).unwrap()),
+                    16 => ordinary::Search::Json(serde_json::from_str(&value).unwrap()),
+                    _ => {{
+                        ordinary::trace(4, &format!("invalid get kind {{}}", kind)).unwrap();
+                        ordinary::Search::String("".to_string())
+                    }}
+                }};
+
+                if let Ok(items) = ordinary::search_{}_model(field_idx, exp, search) {{
+                    let global = ctx.globals();
+
+                        if let Ok(items) = rquickjs_serde::to_value(ctx.clone(), items) {{
+                            global.set("__search{}ModelResult", items)?;
+                        }}
+                }}
+
+                Ok(())
+            }})?
+            .with_name("__search{}Model"),
+        )?;"#,
+                                            js_body,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case(),
+                                        );
+
+                                        js_types = format!(
+                                            "{}
+    function search{}Model(
+        field_idx: number, 
+        kind: typeof Search[keyof typeof Search],
+        value: any
+    ): {}[];",
+                                            js_types,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
+                                    }
+                                };
+                            }
                         }
                     }
                 }

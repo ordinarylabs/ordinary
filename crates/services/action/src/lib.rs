@@ -974,13 +974,7 @@ impl Action {
                                 if let Some((ops, fields)) = allowed_model_ops.get(&model_idx) {
                                     for op in ops {
                                         if let ActionAccessModelOps::Get = op {
-                                            let mut key_or_idx_value = BytesMut::new();
-
-                                            for byte in root_vec.idx(1).as_vector().iter() {
-                                                key_or_idx_value.put_u8(byte.as_u8());
-                                            }
-
-                                            let field_idx = root_vec.idx(2).as_u8();
+                                            let field_idx = root_vec.idx(1).as_u8();
 
                                             if let Some(idx_f) = fields.get(field_idx as usize) {
                                                 if idx_f.indexed != Some(true) {
@@ -996,6 +990,12 @@ impl Action {
                                                     "field out of range"
                                                 );
                                                 return 0;
+                                            }
+
+                                            let mut key_or_idx_value = BytesMut::new();
+
+                                            for byte in root_vec.idx(2).as_vector().iter() {
+                                                key_or_idx_value.put_u8(byte.as_u8());
                                             }
 
                                             return storage_span_clone.in_scope(|| {
