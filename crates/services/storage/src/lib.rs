@@ -12,7 +12,7 @@ use notatype::{ContentObject, Field, Kind, TimeUnit, json_to_flexbuffer_vec};
 use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
-    WriteTransaction, put,
+    WriteAccessor, WriteTransaction, put,
 };
 
 pub use bytes;
@@ -266,16 +266,14 @@ fn get_term(
 }
 
 fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
-                let mut out = BytesMut::new();
+    let mut out = BytesMut::new();
 
     match &field.kind {
         Kind::Uuid => {
-            for byte in reader
-            .as_vector()
-            .iter() {
+            for byte in reader.as_vector().iter() {
                 out.put_u8(byte.as_u8());
             }
-        },
+        }
         Kind::Bool => {
             if reader.as_bool() {
                 out.put_u8(1);
@@ -294,7 +292,7 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
         Kind::I32 => out.put_i32(reader.as_i32()),
         Kind::I64 => out.put_i64(reader.as_i64()),
         Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
-           out.put(reader.as_str().as_bytes());
+            out.put(reader.as_str().as_bytes());
         }
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => out.put_i64(reader.as_i64()),
@@ -347,6 +345,16 @@ fn push_field_from_bytes(
     }
 
     Ok(())
+}
+
+enum Transaction<'a> {
+    Read(&'a ReadTransaction<'a>),
+    Write(&'a WriteTransaction<'a>),
+}
+
+enum Accessor<'a> {
+    Const(&'a ConstAccessor<'a>),
+    Write(&'a WriteAccessor<'a>),
 }
 
 #[derive(Debug)]
@@ -1125,7 +1133,7 @@ impl Storage {
         Ok(())
     }
 
-    pub fn write_txn(&self) -> Result<WriteTransaction<'static>, Box<dyn Error>> {
+    pub fn write_txn(&self) -> Result<WriteTransaction<'_>, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
         Ok(txn)
     }
@@ -1202,7 +1210,9 @@ impl Storage {
 
             let plaintext = if field.compressed == Some(true) {
                 let bytes = field_to_bytes(&field, &reader);
-               Bytes::copy_from_slice(&zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?[..])
+                Bytes::copy_from_slice(
+                    &zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?[..],
+                )
             } else {
                 field_to_bytes(&field, &reader)
             };
@@ -1231,7 +1241,7 @@ impl Storage {
     }
 
     #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid), err)]
-    pub fn insert_model(
+    pub fn insert_model<'a>(
         &self,
         model_idx: u8,
         payload: &[u8],
@@ -1322,7 +1332,10 @@ impl Storage {
                 }
             }
 
-            let txn = txn.unwrap_or(WriteTransaction::new(self.env.clone())?);
+            let txn = match txn {
+                Some(txn) => txn,
+                None => WriteTransaction::new(self.env.clone())?,
+            };
 
             {
                 let mut access = txn.access();
@@ -1526,7 +1539,7 @@ impl Storage {
                             match field.kind {
                                 Kind::String | Kind::Url => {
                                     key.put(reader.as_str().as_bytes());
-                                },
+                                }
                                 Kind::Uuid => {
                                     for uuid_byte in reader.as_vector().iter() {
                                         key.put_u8(uuid_byte.as_u8());
@@ -1720,7 +1733,10 @@ impl Storage {
             let mut search = None;
             let mut has_search_field_changes = false;
 
-            let txn = txn.unwrap_or(WriteTransaction::new(self.env.clone())?);
+            let txn = match txn {
+                Some(txn) => txn,
+                None => WriteTransaction::new(self.env.clone())?,
+            };
 
             {
                 let mut access = txn.access();
@@ -2335,13 +2351,17 @@ impl Storage {
     fn build_item(
         &self,
         model_config: &ModelConfig,
-        access: &ConstAccessor<'_>,
+        access: &Accessor,
         item_key: &[u8],
         item_vec: &mut flexbuffers::VectorBuilder,
         ref_depth: &RefDepth,
         mut count: usize,
     ) -> Result<usize, Box<dyn Error>> {
-        let item = access.get::<[u8], [u8]>(&self.item_db, item_key)?;
+        let item = match access {
+            Accessor::Write(access) => access.get::<[u8], [u8]>(&self.item_db, item_key)?,
+            Accessor::Const(access) => access.get::<[u8], [u8]>(&self.item_db, item_key)?,
+        };
+
         let root_vec = flexbuffers::Reader::get_root(item)?.as_vector();
 
         let mut item_uuid = BytesMut::new();
@@ -2372,8 +2392,16 @@ impl Storage {
                                         index_key.put_u8(0);
                                         index_key.put(&cursor[..]);
 
-                                        let item_key = access
-                                            .get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+                                        let item_key = match access {
+                                            Accessor::Write(access) => access.get::<[u8], [u8]>(
+                                                &self.index_db,
+                                                &index_key[..],
+                                            )?,
+                                            Accessor::Const(access) => access.get::<[u8], [u8]>(
+                                                &self.index_db,
+                                                &index_key[..],
+                                            )?,
+                                        };
                                         Some(item_key)
                                     }
                                     None => None,
@@ -2516,6 +2544,7 @@ impl Storage {
         field_idx: u8,
         index_val: &[u8],
         ref_depth: &RefDepth,
+        txn: Option<WriteTransaction<'_>>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
@@ -2554,11 +2583,7 @@ impl Storage {
             } else {
                 if index_val.len() == 16 {
                     let uuid: [u8; 16] = index_val[0..16].try_into()?;
-                    tracing::info!(
-                        f = 0,
-                        nm = "uuid",
-                        v = Uuid::from_bytes(uuid).to_string()
-                    )
+                    tracing::info!(f = 0, nm = "uuid", v = Uuid::from_bytes(uuid).to_string())
                 } else {
                     return Err("uuid is not 16 bytes".into());
                 }
@@ -2574,13 +2599,43 @@ impl Storage {
                 flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item_vec = result_builder.start_vector();
 
-            let txn = ReadTransaction::new(self.env.clone())?;
-            let access = txn.access();
+            let txn = match &txn {
+                Some(txn) => Transaction::Write(txn),
+                None => Transaction::Read(&ReadTransaction::new(self.env.clone())?),
+            };
 
-            let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+            let count: usize;
 
-            let count =
-                self.build_item(model_config, &access, item_key, &mut item_vec, ref_depth, 0)?;
+            match txn {
+                Transaction::Write(txn) => {
+                    let access = txn.access();
+
+                    let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+
+                    count = self.build_item(
+                        model_config,
+                        &Accessor::Write(&access),
+                        item_key,
+                        &mut item_vec,
+                        ref_depth,
+                        0,
+                    )?;
+                }
+                Transaction::Read(txn) => {
+                    let access = txn.access();
+
+                    let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+
+                    count = self.build_item(
+                        model_config,
+                        &Accessor::Const(&access),
+                        item_key,
+                        &mut item_vec,
+                        ref_depth,
+                        0,
+                    )?;
+                }
+            }
 
             tracing::info!(count);
             item_vec.end_vector();
@@ -2594,7 +2649,7 @@ impl Storage {
     fn get_for_keys(
         &self,
         model_config: &ModelConfig,
-        access: &ConstAccessor<'_>,
+        access: &Accessor,
         keys: &[u8],
         result: &mut flexbuffers::VectorBuilder,
         ref_depth: &RefDepth,
@@ -2637,6 +2692,7 @@ impl Storage {
         expression: u8,
         value: &[u8],
         ref_depth: &RefDepth,
+        txn: Option<WriteTransaction<'_>>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
@@ -2660,12 +2716,7 @@ impl Storage {
                             if value.len() != 1 {
                                 return Err("invalid boolean".into());
                             }
-                            tracing::info!(
-                                f = field.idx,
-                                nm = field.name,
-                                exp,
-                                v = value[0] == 1,
-                            );
+                            tracing::info!(f = field.idx, nm = field.name, exp, v = value[0] == 1,);
                         }
                         Kind::String | Kind::Url => tracing::info!(
                             f = field.idx,
@@ -2790,20 +2841,158 @@ impl Storage {
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut result = builder.start_vector();
 
-            let txn = ReadTransaction::new(self.env.clone())?;
-            let access = txn.access();
+            let txn = match &txn {
+                Some(txn) => Transaction::Write(txn),
+                None => Transaction::Read(&ReadTransaction::new(self.env.clone())?),
+            };
 
             match expression {
                 // gte / gt
-                0 | 3 => {
-                    let mut cursor = txn.cursor(self.index_db.clone())?;
-                    let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                0 | 3 => match txn {
+                    Transaction::Write(txn) => {
+                        let access = txn.access();
 
-                    if expression == 0 || qk != &query_key[..] {
-                        if qk[0] == model_idx && qk[1] == field_idx {
+                        let mut cursor = txn.cursor(self.index_db.clone())?;
+                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+
+                        if expression == 0 || qk != &query_key[..] {
+                            if qk[0] == model_idx && qk[1] == field_idx {
+                                count = self.get_for_keys(
+                                    model_config,
+                                    &Accessor::Write(&access),
+                                    keys,
+                                    &mut result,
+                                    ref_depth,
+                                    count,
+                                )?;
+                            }
+                        }
+
+                        loop {
+                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
+                                if qk[0] == model_idx && qk[1] == field_idx {
+                                    count = self.get_for_keys(
+                                        model_config,
+                                        &Accessor::Write(&access),
+                                        keys,
+                                        &mut result,
+                                        ref_depth,
+                                        count,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
+                    Transaction::Read(txn) => {
+                        let access = txn.access();
+
+                        let mut cursor = txn.cursor(self.index_db.clone())?;
+                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+
+                        if expression == 0 || qk != &query_key[..] {
+                            if qk[0] == model_idx && qk[1] == field_idx {
+                                count = self.get_for_keys(
+                                    model_config,
+                                    &Accessor::Const(&access),
+                                    keys,
+                                    &mut result,
+                                    ref_depth,
+                                    count,
+                                )?;
+                            }
+                        }
+
+                        loop {
+                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
+                                if qk[0] == model_idx && qk[1] == field_idx {
+                                    count = self.get_for_keys(
+                                        model_config,
+                                        &Accessor::Const(&access),
+                                        keys,
+                                        &mut result,
+                                        ref_depth,
+                                        count,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
+                },
+                // lte / lt
+                1 | 4 => match txn {
+                    Transaction::Write(txn) => {
+                        let access = txn.access();
+
+                        let mut cursor = txn.cursor(self.index_db.clone())?;
+                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+
+                        if expression == 1 && qk == &query_key[..] {
                             count = self.get_for_keys(
                                 model_config,
-                                &access,
+                                &Accessor::Write(&access),
+                                keys,
+                                &mut result,
+                                ref_depth,
+                                count,
+                            )?;
+                        }
+
+                        loop {
+                            if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access) {
+                                if qk[0] == model_idx && qk[1] == field_idx {
+                                    count = self.get_for_keys(
+                                        model_config,
+                                        &Accessor::Write(&access),
+                                        keys,
+                                        &mut result,
+                                        ref_depth,
+                                        count,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
+                    Transaction::Read(txn) => {
+                        let access = txn.access();
+
+                        let mut cursor = txn.cursor(self.index_db.clone())?;
+                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+
+                        if expression == 1 && qk == &query_key[..] {
+                            count = self.get_for_keys(
+                                model_config,
+                                &Accessor::Const(&access),
+                                keys,
+                                &mut result,
+                                ref_depth,
+                                count,
+                            )?;
+                        }
+
+                        loop {
+                            if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access) {
+                                if qk[0] == model_idx && qk[1] == field_idx {
+                                    count = self.get_for_keys(
+                                        model_config,
+                                        &Accessor::Const(&access),
+                                        keys,
+                                        &mut result,
+                                        ref_depth,
+                                        count,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
+                },
+                // eq
+                2 => match txn {
+                    Transaction::Write(txn) => {
+                        let access = txn.access();
+                        if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
+                            count = self.get_for_keys(
+                                model_config,
+                                &Accessor::Write(&access),
                                 keys,
                                 &mut result,
                                 ref_depth,
@@ -2811,90 +3000,31 @@ impl Storage {
                             )?;
                         }
                     }
-
-                    loop {
-                        if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
-                            if qk[0] == model_idx && qk[1] == field_idx {
-                                count = self.get_for_keys(
-                                    model_config,
-                                    &access,
-                                    keys,
-                                    &mut result,
-                                    ref_depth,
-                                    count,
-                                )?;
-                            }
+                    Transaction::Read(txn) => {
+                        let access = txn.access();
+                        if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
+                            count = self.get_for_keys(
+                                model_config,
+                                &Accessor::Const(&access),
+                                keys,
+                                &mut result,
+                                ref_depth,
+                                count,
+                            )?;
                         }
                     }
-                }
-                // lte / lt
-                1 | 4 => {
-                    let mut cursor = txn.cursor(self.index_db.clone())?;
-                    let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
-
-                    if expression == 1 && qk == &query_key[..] {
-                        count = self.get_for_keys(
-                            model_config,
-                            &access,
-                            keys,
-                            &mut result,
-                            ref_depth,
-                            count,
-                        )?;
-                    }
-
-                    loop {
-                        if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access) {
-                            if qk[0] == model_idx && qk[1] == field_idx {
-                                count = self.get_for_keys(
-                                    model_config,
-                                    &access,
-                                    keys,
-                                    &mut result,
-                                    ref_depth,
-                                    count,
-                                )?;
-                            }
-                        }
-                    }
-                }
-                // eq
-                2 => {
-                    if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
-                        count = self.get_for_keys(
-                            model_config,
-                            &access,
-                            keys,
-                            &mut result,
-                            ref_depth,
-                            count,
-                        )?;
-                    }
-                }
+                },
                 // begins_with
                 5 => {
                     let query_key_len = query_key.len();
 
-                    let mut cursor = txn.cursor(self.index_db.clone())?;
-                    let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                    match txn {
+                        Transaction::Write(txn) => {
+                            let access = txn.access();
 
-                    if qk[0] == model_idx
-                        && qk[1] == field_idx
-                        && qk.len() >= query_key_len
-                        && &qk[..query_key_len] == &query_key[..]
-                    {
-                        count = self.get_for_keys(
-                            model_config,
-                            &access,
-                            keys,
-                            &mut result,
-                            ref_depth,
-                            count,
-                        )?;
-                    }
+                            let mut cursor = txn.cursor(self.index_db.clone())?;
+                            let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
 
-                    loop {
-                        if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
                             if qk[0] == model_idx
                                 && qk[1] == field_idx
                                 && qk.len() >= query_key_len
@@ -2902,12 +3032,71 @@ impl Storage {
                             {
                                 count = self.get_for_keys(
                                     model_config,
-                                    &access,
+                                    &Accessor::Write(&access),
                                     keys,
                                     &mut result,
                                     ref_depth,
                                     count,
                                 )?;
+                            }
+
+                            loop {
+                                if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
+                                    if qk[0] == model_idx
+                                        && qk[1] == field_idx
+                                        && qk.len() >= query_key_len
+                                        && &qk[..query_key_len] == &query_key[..]
+                                    {
+                                        count = self.get_for_keys(
+                                            model_config,
+                                            &Accessor::Write(&access),
+                                            keys,
+                                            &mut result,
+                                            ref_depth,
+                                            count,
+                                        )?;
+                                    }
+                                }
+                            }
+                        }
+                        Transaction::Read(txn) => {
+                            let access = txn.access();
+
+                            let mut cursor = txn.cursor(self.index_db.clone())?;
+                            let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+
+                            if qk[0] == model_idx
+                                && qk[1] == field_idx
+                                && qk.len() >= query_key_len
+                                && &qk[..query_key_len] == &query_key[..]
+                            {
+                                count = self.get_for_keys(
+                                    model_config,
+                                    &Accessor::Const(&access),
+                                    keys,
+                                    &mut result,
+                                    ref_depth,
+                                    count,
+                                )?;
+                            }
+
+                            loop {
+                                if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
+                                    if qk[0] == model_idx
+                                        && qk[1] == field_idx
+                                        && qk.len() >= query_key_len
+                                        && &qk[..query_key_len] == &query_key[..]
+                                    {
+                                        count = self.get_for_keys(
+                                            model_config,
+                                            &Accessor::Const(&access),
+                                            keys,
+                                            &mut result,
+                                            ref_depth,
+                                            count,
+                                        )?;
+                                    }
+                                }
                             }
                         }
                     }
@@ -2924,17 +3113,14 @@ impl Storage {
         }
     }
 
-    #[instrument(
-        skip(self, value, model_idx, field_idx, ref_depth),
-        fields(i, nm),
-        err
-    )]
+    #[instrument(skip(self, value, model_idx, field_idx, ref_depth), fields(i, nm), err)]
     pub fn search_model(
         &self,
         model_idx: u8,
         field_idx: u8,
         value: &[u8],
         ref_depth: &RefDepth,
+        txn: Option<WriteTransaction<'_>>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
@@ -2973,24 +3159,54 @@ impl Storage {
                         flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                     let mut results_vec = results_builder.start_vector();
 
-                    let txn = ReadTransaction::new(self.env.clone())?;
-                    let access = txn.access();
+                    let txn = match &txn {
+                        Some(txn) => Transaction::Write(txn),
+                        None => Transaction::Read(&ReadTransaction::new(self.env.clone())?),
+                    };
 
-                    for (_score, doc_addr) in docs {
-                        let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                        if let Some(item_key) = doc.get_first(schema.get_field("0")?) {
-                            if let Some(item_key) = item_key.as_bytes() {
-                                let mut item_vec = results_vec.start_vector();
+                    match txn {
+                        Transaction::Write(txn) => {
+                            let access = txn.access();
 
-                                count = self.build_item(
-                                    model_config,
-                                    &access,
-                                    item_key,
-                                    &mut item_vec,
-                                    ref_depth,
-                                    count,
-                                )?;
-                                item_vec.end_vector();
+                            for (_score, doc_addr) in docs {
+                                let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                                if let Some(item_key) = doc.get_first(schema.get_field("0")?) {
+                                    if let Some(item_key) = item_key.as_bytes() {
+                                        let mut item_vec = results_vec.start_vector();
+
+                                        count = self.build_item(
+                                            model_config,
+                                            &Accessor::Write(&access),
+                                            item_key,
+                                            &mut item_vec,
+                                            ref_depth,
+                                            count,
+                                        )?;
+                                        item_vec.end_vector();
+                                    }
+                                }
+                            }
+                        }
+                        Transaction::Read(txn) => {
+                            let access = txn.access();
+
+                            for (_score, doc_addr) in docs {
+                                let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                                if let Some(item_key) = doc.get_first(schema.get_field("0")?) {
+                                    if let Some(item_key) = item_key.as_bytes() {
+                                        let mut item_vec = results_vec.start_vector();
+
+                                        count = self.build_item(
+                                            model_config,
+                                            &Accessor::Const(&access),
+                                            item_key,
+                                            &mut item_vec,
+                                            ref_depth,
+                                            count,
+                                        )?;
+                                        item_vec.end_vector();
+                                    }
+                                }
                             }
                         }
                     }
@@ -3043,7 +3259,7 @@ impl Storage {
                 let mut first_item_vec = result.start_vector();
                 count = self.build_item(
                     model_config,
-                    &access,
+                    &Accessor::Const(&access),
                     v,
                     &mut first_item_vec,
                     &RefDepth(vec![]),
@@ -3062,7 +3278,7 @@ impl Storage {
                         let mut item_vec = result.start_vector();
                         count = self.build_item(
                             model_config,
-                            &access,
+                            &Accessor::Const(&access),
                             v,
                             &mut item_vec,
                             &RefDepth(vec![]),
@@ -3104,7 +3320,10 @@ impl Storage {
             index_key.put_u8(0);
             index_key.put(&uuid[..]);
 
-            let txn = txn.unwrap_or(WriteTransaction::new(self.env.clone())?);
+            let txn = match txn {
+                Some(txn) => txn,
+                None => WriteTransaction::new(self.env.clone())?,
+            };
 
             {
                 let mut access = txn.access();

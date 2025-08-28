@@ -346,7 +346,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     ]);
 
     for user_uuid in &user_uuids {
-        let user_item = storage.get_model(0, 0, user_uuid, &user_ref_depth)?;
+        let user_item = storage.get_model(0, 0, user_uuid, &user_ref_depth, None)?;
         let user_item_root = flexbuffers::Reader::get_root(&user_item[..])?;
 
         for (i, user_field) in user_item_root.as_vector().iter().enumerate() {
@@ -432,7 +432,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     ]);
 
     for chat_uuid in &chat_uuids {
-        let chat_item = storage.get_model(1, 0, chat_uuid, &chats_ref_depth)?;
+        let chat_item = storage.get_model(1, 0, chat_uuid, &chats_ref_depth, None)?;
         let chat_item_root = flexbuffers::Reader::get_root(&chat_item[..])?;
 
         for (i, chat_field) in chat_item_root.as_vector().iter().enumerate() {

@@ -691,6 +691,7 @@ impl Template {
                                     exp.as_byte(),
                                     &indexed_val,
                                     &ref_depth,
+                                    None,
                                 )
                             })?;
 
@@ -716,6 +717,7 @@ impl Template {
                                     *field_idx,
                                     &indexed_val,
                                     &ref_depth,
+                                    None,
                                 )
                             })?;
 

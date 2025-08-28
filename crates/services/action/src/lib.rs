@@ -546,11 +546,18 @@ impl Action {
         }
 
         let call_tx = if self.config.transactional == Some(true) {
-            let (tx, rx) = std::sync::mpsc::channel::<(TxCall, oneshot::Sender<Bytes>)>();
+            let (tx, rx) = std::sync::mpsc::channel::<(TxCall, oneshot::Sender<Option<Bytes>>)>();
             let storage = self.storage.clone();
 
+            let curr_span = tracing::Span::current();
+
+            let storage_span = curr_span.in_scope(|| tracing::info_span!("storage"));
+            let transaction_span = storage_span.in_scope(|| tracing::info_span!("transaction"));
+
             std::thread::spawn(move || {
-                if let Ok(mut txn) = storage.write_txn() {
+                let mut txn = storage.write_txn().unwrap();
+
+                transaction_span.in_scope(|| {
                     while let Ok((call, send)) = rx.recv() {
                         if let Ok(child_txn) = txn.child_tx() {
                             match call {
@@ -559,37 +566,49 @@ impl Action {
                                         storage.insert_model(idx, &payload[..], Some(child_txn))
                                     {
                                         if let Err(err) =
-                                            send.send(Bytes::copy_from_slice(&res[..]))
+                                            send.send(Some(Bytes::copy_from_slice(&res[..])))
                                         {
                                             tracing::error!(%err);
                                         }
+                                    } else {
+                                        send.send(None).unwrap();
                                     }
                                 }
                                 TxCall::Update(idx, payload) => {
                                     if let Ok(()) =
                                         storage.update_model(idx, &payload[..], Some(child_txn))
                                     {
-                                        if let Err(err) = send.send(Bytes::new()) {
+                                        if let Err(err) = send.send(Some(Bytes::new())) {
                                             tracing::error!(%err);
                                         }
+                                    } else {
+                                        send.send(None).unwrap();
                                     }
                                 }
                                 TxCall::Delete(idx, payload) => {
                                     if let Ok(()) =
                                         storage.delete_model(idx, payload, Some(child_txn))
                                     {
-                                        if let Err(err) = send.send(Bytes::new()) {
+                                        if let Err(err) = send.send(Some(Bytes::new())) {
                                             tracing::error!(%err);
                                         }
+                                    } else {
+                                        send.send(None).unwrap();
                                     }
                                 }
                                 TxCall::Get(model, field, payload, ref_depth) => {
-                                    if let Ok(res) =
-                                        storage.get_model(model, field, &payload[..], &ref_depth)
-                                    {
-                                        if let Err(err) = send.send(res) {
+                                    if let Ok(res) = storage.get_model(
+                                        model,
+                                        field,
+                                        &payload[..],
+                                        &ref_depth,
+                                        Some(child_txn),
+                                    ) {
+                                        if let Err(err) = send.send(Some(res)) {
                                             tracing::error!(%err);
                                         }
+                                    } else {
+                                        send.send(None).unwrap();
                                     }
                                 }
                                 TxCall::Query(model, field, expression, payload, ref_depth) => {
@@ -599,19 +618,28 @@ impl Action {
                                         expression,
                                         &payload[..],
                                         &ref_depth,
+                                        Some(child_txn),
                                     ) {
-                                        if let Err(err) = send.send(res) {
+                                        if let Err(err) = send.send(Some(res)) {
                                             tracing::error!(%err);
                                         }
+                                    } else {
+                                        send.send(None).unwrap();
                                     }
                                 }
                                 TxCall::Search(model, field, payload, ref_depth) => {
-                                    if let Ok(res) =
-                                        storage.search_model(model, field, &payload[..], &ref_depth)
-                                    {
-                                        if let Err(err) = send.send(res) {
+                                    if let Ok(res) = storage.search_model(
+                                        model,
+                                        field,
+                                        &payload[..],
+                                        &ref_depth,
+                                        Some(child_txn),
+                                    ) {
+                                        if let Err(err) = send.send(Some(res)) {
                                             tracing::error!(%err);
                                         }
+                                    } else {
+                                        send.send(None).unwrap();
                                     }
                                 }
                             }
@@ -621,7 +649,7 @@ impl Action {
                     if let Err(err) = txn.commit() {
                         tracing::error!(%err);
                     }
-                }
+                });
             });
 
             Arc::new(Some(tx))
@@ -689,9 +717,14 @@ impl Action {
 
                                                     match rx.recv() {
                                                         Ok(val) => {
-                                                            if let Some(res) =
-                                                                write_wasm_mem(&mut caller, &val)
-                                                            {
+                                                            if val.is_none() {
+                                                                return 0;
+                                                            }
+
+                                                            if let Some(res) = write_wasm_mem(
+                                                                &mut caller,
+                                                                &val.unwrap()[0..16],
+                                                            ) {
                                                                 return res;
                                                             }
                                                         }
@@ -963,9 +996,14 @@ impl Action {
 
                                                     match rx.recv() {
                                                         Ok(val) => {
-                                                            if let Some(res) =
-                                                                write_wasm_mem(&mut caller, &val)
-                                                            {
+                                                            if val.is_none() {
+                                                                return 0;
+                                                            }
+
+                                                            if let Some(res) = write_wasm_mem(
+                                                                &mut caller,
+                                                                &val.unwrap(),
+                                                            ) {
                                                                 return res;
                                                             }
                                                         }
@@ -977,6 +1015,7 @@ impl Action {
                                                         field_idx,
                                                         &key_or_idx_value[..],
                                                         &RefDepth(vec![]), // todo
+                                                        None,
                                                     ) {
                                                         Ok(val) => {
                                                             if let Some(res) =
@@ -1071,9 +1110,14 @@ impl Action {
 
                                                     match rx.recv() {
                                                         Ok(val) => {
-                                                            if let Some(res) =
-                                                                write_wasm_mem(&mut caller, &val)
-                                                            {
+                                                            if val.is_none() {
+                                                                return 0;
+                                                            }
+
+                                                            if let Some(res) = write_wasm_mem(
+                                                                &mut caller,
+                                                                &val.unwrap(),
+                                                            ) {
                                                                 return res;
                                                             }
                                                         }
@@ -1086,6 +1130,7 @@ impl Action {
                                                         expression,
                                                         &value[..],
                                                         &RefDepth(vec![]), // todo
+                                                        None,
                                                     ) {
                                                         Ok(val) => {
                                                             if let Some(res) =
@@ -1176,9 +1221,14 @@ impl Action {
 
                                                     match rx.recv() {
                                                         Ok(val) => {
-                                                            if let Some(res) =
-                                                                write_wasm_mem(&mut caller, &val)
-                                                            {
+                                                            if val.is_none() {
+                                                                return 0;
+                                                            }
+
+                                                            if let Some(res) = write_wasm_mem(
+                                                                &mut caller,
+                                                                &val.unwrap(),
+                                                            ) {
                                                                 return res;
                                                             }
                                                         }
@@ -1190,6 +1240,7 @@ impl Action {
                                                         searchable_field,
                                                         &value[..],
                                                         &RefDepth(vec![]), // todo
+                                                        None,
                                                     ) {
                                                         Ok(val) => {
                                                             if let Some(res) =
