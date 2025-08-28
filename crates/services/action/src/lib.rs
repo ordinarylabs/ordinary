@@ -27,18 +27,18 @@ use wasmtime::{
 pub use wasmtime::Engine;
 
 #[inline(always)]
-fn read_wasm_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, len: i32) -> Option<Bytes> {
+fn read_wasm_mem(
+    caller: &mut Caller<'_, WasiCtx>,
+    ptr: i32,
+    buf: &mut [u8],
+) -> Result<(), Box<dyn Error>> {
     let mem = match caller.get_export("memory") {
         Some(Extern::Memory(mem)) => mem,
-        _ => return None,
+        _ => return Err("no mem".into()),
     };
 
-    let mut buf = BytesMut::zeroed(len as usize);
-
-    match mem.read(caller.as_context_mut(), ptr as usize, &mut buf) {
-        Ok(_) => Some(buf.into()),
-        Err(_) => None,
-    }
+    mem.read(caller.as_context_mut(), ptr as usize, buf)?;
+    Ok(())
 }
 
 #[inline(always)]
@@ -305,16 +305,18 @@ impl Action {
             },
         )?;
 
-        let out = Arc::new(Mutex::new(Bytes::new()));
+        let out = Arc::new(Mutex::new(None));
         let out_clone = Arc::clone(&out);
 
         linker.func_wrap(
             "env",
             "host_set_output",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                if let Some(buf) = read_wasm_mem(&mut caller, ptr, len) {
+                let mut buf = BytesMut::zeroed(len as usize);
+
+                if read_wasm_mem(&mut caller, ptr, &mut buf).is_ok() {
                     let mut out = out_clone.lock();
-                    *out = buf;
+                    *out = Some(buf.into());
 
                     return 1;
                 }
@@ -327,7 +329,9 @@ impl Action {
             "env",
             "host_trace",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                let mut payload = BytesMut::zeroed(len as usize);
+
+                if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                     match flexbuffers::Reader::get_root(&payload[..]) {
                         Ok(root) => {
                             let level = root.as_vector().idx(0).as_u8();
@@ -359,7 +363,9 @@ impl Action {
                 "env",
                 "host_auth_set_claims",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let account = root.as_vector().idx(0).as_str().as_bytes();
@@ -413,7 +419,9 @@ impl Action {
                 "env",
                 "host_content_get",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -461,7 +469,9 @@ impl Action {
                 "env",
                 "host_content_list",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let def_idx = root.as_vector().idx(0).as_u8();
@@ -494,7 +504,9 @@ impl Action {
                 "env",
                 "host_content_search",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -626,7 +638,9 @@ impl Action {
                 "env",
                 "host_model_insert",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -724,7 +738,9 @@ impl Action {
                 "env",
                 "host_model_update",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -811,7 +827,9 @@ impl Action {
                 "env",
                 "host_model_delete",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -889,7 +907,9 @@ impl Action {
                 "env",
                 "host_model_get",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -992,7 +1012,9 @@ impl Action {
                 "env",
                 "host_model_query",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -1098,7 +1120,9 @@ impl Action {
                 "env",
                 "host_model_search",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -1200,7 +1224,9 @@ impl Action {
                 "env",
                 "host_integration",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -1265,7 +1291,9 @@ impl Action {
                 "env",
                 "host_action",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
-                    if let Some(payload) = read_wasm_mem(&mut caller, ptr, len) {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                         match flexbuffers::Reader::get_root(&payload[..]) {
                             Ok(root) => {
                                 let root_vec = root.as_vector();
@@ -1338,6 +1366,6 @@ impl Action {
         }
 
         let out = out.lock();
-        Ok(out.clone())
+        Ok(out.clone().unwrap_or(Bytes::new()))
     }
 }

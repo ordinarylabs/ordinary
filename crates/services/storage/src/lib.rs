@@ -265,44 +265,49 @@ fn get_term(
     }
 }
 
-fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Vec<u8> {
+fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
+                let mut out = BytesMut::new();
+
     match &field.kind {
-        Kind::Uuid => reader
+        Kind::Uuid => {
+            for byte in reader
             .as_vector()
-            .iter()
-            .map(|v| v.as_u8())
-            .collect::<Vec<u8>>(),
+            .iter() {
+                out.put_u8(byte.as_u8());
+            }
+        },
         Kind::Bool => {
             if reader.as_bool() {
-                vec![1]
+                out.put_u8(1);
             } else {
-                vec![0]
+                out.put_u8(0);
             }
         }
-        Kind::F32 => reader.as_f32().to_be_bytes().to_vec(),
-        Kind::F64 => reader.as_f64().to_be_bytes().to_vec(),
-        Kind::U8 => reader.as_u8().to_be_bytes().to_vec(),
-        Kind::U16 => reader.as_u16().to_be_bytes().to_vec(),
-        Kind::U32 => reader.as_u32().to_be_bytes().to_vec(),
-        Kind::U64 => reader.as_u64().to_be_bytes().to_vec(),
-        Kind::I8 => reader.as_i8().to_be_bytes().to_vec(),
-        Kind::I16 => reader.as_i16().to_be_bytes().to_vec(),
-        Kind::I32 => reader.as_i32().to_be_bytes().to_vec(),
-        Kind::I64 => reader.as_i64().to_be_bytes().to_vec(),
+        Kind::F32 => out.put_f32(reader.as_f32()),
+        Kind::F64 => out.put_f64(reader.as_f64()),
+        Kind::U8 => out.put_u8(reader.as_u8()),
+        Kind::U16 => out.put_u16(reader.as_u16()),
+        Kind::U32 => out.put_u32(reader.as_u32()),
+        Kind::U64 => out.put_u64(reader.as_u64()),
+        Kind::I8 => out.put_i8(reader.as_i8()),
+        Kind::I16 => out.put_i16(reader.as_i16()),
+        Kind::I32 => out.put_i32(reader.as_i32()),
+        Kind::I64 => out.put_i64(reader.as_i64()),
         Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
-            reader.as_str().as_bytes().to_vec()
+           out.put(reader.as_str().as_bytes());
         }
         Kind::Timestamp { unit } => match unit {
-            TimeUnit::Seconds => reader.as_i64().to_be_bytes().to_vec(),
+            TimeUnit::Seconds => out.put_i64(reader.as_i64()),
         },
         _ => {
             tracing::error!(
                 "kind '{:?}' does not support encrypted/compressed",
                 field.kind
             );
-            return vec![];
         }
     }
+
+    out.into()
 }
 
 fn push_field_from_bytes(
@@ -1197,7 +1202,7 @@ impl Storage {
 
             let plaintext = if field.compressed == Some(true) {
                 let bytes = field_to_bytes(&field, &reader);
-                zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?
+               Bytes::copy_from_slice(&zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?[..])
             } else {
                 field_to_bytes(&field, &reader)
             };
@@ -1250,7 +1255,7 @@ impl Storage {
                     UuidVersion::V4 => {
                         let uuid = Uuid::new_v4();
                         curr_span.record("uuid", uuid.to_string());
-                        
+
                         *uuid.as_bytes()
                     }
                     UuidVersion::V7 => {

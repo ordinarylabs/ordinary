@@ -1,4 +1,4 @@
-use bytes::Bytes;
+use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::Auth;
 use configinator::{
     ContentDefinition, ModelConfig, QueryExpression, TemplateConfig, TemplateRef, TemplateRefField,
@@ -23,18 +23,18 @@ use wasmtime::{
 
 pub use wasmtime::Engine;
 
-fn read_wasm_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, len: i32) -> Option<Vec<u8>> {
+fn read_wasm_mem(
+    caller: &mut Caller<'_, WasiCtx>,
+    ptr: i32,
+    buf: &mut [u8],
+) -> Result<(), Box<dyn Error>> {
     let mem = match caller.get_export("memory") {
         Some(Extern::Memory(mem)) => mem,
-        _ => return None,
+        _ => return Err("no mem".into()),
     };
 
-    let mut buf = vec![0u8; len as usize];
-
-    match mem.read(caller.as_context_mut(), ptr as usize, &mut buf) {
-        Ok(_) => Some(buf),
-        Err(_) => None,
-    }
+    mem.read(caller.as_context_mut(), ptr as usize, buf)?;
+    Ok(())
 }
 
 fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64> {
@@ -594,7 +594,7 @@ impl Template {
                     Query::ContentMulti(_) => &Kind::Void,
                 };
 
-                let indexed_val = match query_kind {
+                let indexed_val: Bytes = match query_kind {
                     QueryKind::Segment(pos) => {
                         if pos <= &segments.len() {
                             let val = segments[*pos];
@@ -602,10 +602,10 @@ impl Template {
                             match kind {
                                 Kind::Uuid => {
                                     let uuid = uuid::Uuid::from_str(&val)?;
-                                    uuid.as_bytes().to_vec()
+                                    Bytes::copy_from_slice(uuid.as_bytes())
                                 }
-                                Kind::String => val.as_bytes().to_vec(),
-                                _ => val.as_bytes().to_vec(),
+                                Kind::String => Bytes::copy_from_slice(val.as_bytes()),
+                                _ => Bytes::copy_from_slice(val.as_bytes()),
                             }
                         } else {
                             return Err("position out of bounds for route".into());
@@ -617,19 +617,22 @@ impl Template {
                             let reader = claims_root.as_vector().idx(*field_idx as usize);
 
                             match kind {
-                                Kind::Uuid => reader
-                                    .as_vector()
-                                    .iter()
-                                    .map(|v| v.as_u8())
-                                    .collect::<Vec<u8>>(),
-                                Kind::String => reader.as_str().as_bytes().to_vec(),
-                                _ => Vec::new(),
+                                Kind::Uuid => {
+                                    let mut uuid = BytesMut::new();
+                                    for byte in reader.as_vector().iter() {
+                                        uuid.put_u8(byte.as_u8());
+                                    }
+
+                                    uuid.into()
+                                }
+                                Kind::String => Bytes::copy_from_slice(reader.as_str().as_bytes()),
+                                _ => Bytes::new(),
                             }
                         } else {
                             return Err("no claims on query".into());
                         }
                     }
-                    QueryKind::None => Vec::new(),
+                    QueryKind::None => Bytes::new(),
                 };
 
                 let span = info_span!("storage");
@@ -660,11 +663,11 @@ impl Template {
                         let mut object_vector = vec_builder.start_vector();
 
                         for object in objects {
-                            let obj_bytes = object
-                                .as_vector()
-                                .iter()
-                                .map(|v| v.as_u8())
-                                .collect::<Vec<u8>>();
+                            let mut obj_bytes = BytesMut::new();
+
+                            for byte in object.as_vector().iter() {
+                                obj_bytes.put_u8(byte.as_u8());
+                            }
 
                             let object = flexbuffers::Reader::get_root(&obj_bytes[..])?;
 
@@ -803,16 +806,18 @@ impl Template {
             },
         )?;
 
-        let out = Arc::new(Mutex::new(vec![]));
+        let out = Arc::new(Mutex::new(None));
         let out_clone = Arc::clone(&out);
 
         linker.func_wrap(
             "env",
             "host_set_output",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                if let Some(buf) = read_wasm_mem(&mut caller, ptr, len) {
+                let mut buf = BytesMut::zeroed(len as usize);
+
+                if read_wasm_mem(&mut caller, ptr, &mut buf).is_ok() {
                     let mut out = out_clone.lock();
-                    *out = buf;
+                    *out = Some(buf.into());
 
                     return 1;
                 }
@@ -837,7 +842,7 @@ impl Template {
         let out = out.lock();
         Ok((
             self.config.mime.clone(),
-            Bytes::copy_from_slice(&out.clone()[..]),
+            out.clone().unwrap_or(Bytes::new()),
         ))
     }
 }
