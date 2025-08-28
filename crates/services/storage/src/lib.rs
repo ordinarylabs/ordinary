@@ -253,8 +253,11 @@ fn get_term(
             field,
             i64::from_be_bytes(value[..].try_into()?),
         )),
-        Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
+        Kind::String | Kind::Markdown | Kind::Url => {
             Ok(Term::from_field_text(field, std::str::from_utf8(value)?))
+        }
+        Kind::Json => {
+            Ok(Term::from_field_json_path(field, std::str::from_utf8(value)?, true))
         }
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => Ok(Term::from_field_i64(
@@ -3138,9 +3141,107 @@ impl Storage {
 
             if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
                 if let Some((schema, _index, reader)) = searchable {
-                    let field_kind = if let Some(idx) = (field_idx as usize).checked_sub(1) {
-                        if let Some(model_field) = model_config.fields.get(idx) {
-                            model_field.kind.clone()
+                    let field_kind: Kind;
+
+                    if let Some(idx) = (field_idx as usize).checked_sub(1) {
+                        if let Some(field) = model_config.fields.get(idx) {
+                            match &field.kind {
+                                Kind::Bool => {
+                                    if value.len() != 1 {
+                                        return Err("invalid boolean".into());
+                                    }
+                                    tracing::info!(
+                                        f = field.idx,
+                                        nm = field.name,
+                                        v = value[0] == 1,
+                                    );
+                                }
+                                Kind::String | Kind::Url | Kind::Json | Kind::Markdown => {
+                                    tracing::info!(
+                                        f = field.idx,
+                                        nm = field.name,
+                                        v = std::str::from_utf8(value)?
+                                    )
+                                }
+                                Kind::Uuid => {
+                                    if value.len() == 16 {
+                                        let uuid: [u8; 16] = value[0..16].try_into()?;
+                                        tracing::info!(
+                                            f = field.idx,
+                                            nm = field.name,
+                                            v = Uuid::from_bytes(uuid).to_string()
+                                        )
+                                    } else {
+                                        return Err("uuid value is not 16 bytes".into());
+                                    }
+                                }
+                                Kind::Timestamp { unit } => match &unit {
+                                    TimeUnit::Seconds => {
+                                        tracing::info!(
+                                            f = field.idx,
+                                            nm = field.name,
+                                            v = i64::from_be_bytes(value[..].try_into()?)
+                                        )
+                                    }
+                                },
+                                Kind::I8 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = i8::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::I16 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = i16::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::I32 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = i32::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::I64 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = i64::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::U8 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = u8::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::U16 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = u16::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::U32 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = u32::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::U64 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = u64::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::F32 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = f32::from_be_bytes(value[..].try_into()?)
+                                ),
+                                Kind::F64 => tracing::info!(
+                                    f = field.idx,
+                                    nm = field.name,
+                                    v = f64::from_be_bytes(value[..].try_into()?)
+                                ),
+                                _ => {
+                                    tracing::error!(
+                                        "kind {:?} not yet supported as queryable",
+                                        field.kind
+                                    )
+                                }
+                            }
+                            field_kind = field.kind.clone()
                         } else {
                             return Err(format!(
                                 "no field idx {} for model {}",
@@ -3149,8 +3250,8 @@ impl Storage {
                             .into());
                         }
                     } else {
-                        Kind::Uuid
-                    };
+                        field_kind = Kind::Uuid;
+                    }
 
                     let field = schema.get_field(&field_idx.to_string())?;
 
@@ -3574,8 +3675,10 @@ impl Storage {
                         let id_field = schema.get_field("0")?;
                         let del_term = Term::from_field_bytes(id_field, &item_key[..]);
 
-                        let index_writer: IndexWriter = index.writer(15_000_000)?;
+                        let mut index_writer: IndexWriter = index.writer(15_000_000)?;
                         index_writer.delete_term(del_term);
+
+                        index_writer.commit()?;
                     }
                 }
 
