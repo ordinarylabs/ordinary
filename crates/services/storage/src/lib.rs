@@ -988,7 +988,7 @@ impl Storage {
             }
 
             objects_vec.end_vector();
-            tracing::info!(count);
+            tracing::info!(ct = count);
 
             return Ok(Bytes::copy_from_slice(objects_builder.view()));
         }
@@ -2534,7 +2534,7 @@ impl Storage {
     }
 
     #[instrument(
-        skip(self, index_val, field_idx, model_idx, ref_depth),
+        skip(self, index_val, field_idx, model_idx, ref_depth, txn),
         fields(i, nm),
         err
     )]
@@ -2637,7 +2637,7 @@ impl Storage {
                 }
             }
 
-            tracing::info!(count);
+            tracing::info!(ct = count);
             item_vec.end_vector();
 
             Ok(Bytes::copy_from_slice(result_builder.view()))
@@ -2681,7 +2681,7 @@ impl Storage {
     }
 
     #[instrument(
-        skip(self, value, field_idx, model_idx, expression, ref_depth),
+        skip(self, value, field_idx, model_idx, expression, ref_depth, txn),
         fields(i, nm),
         err
     )]
@@ -3105,7 +3105,7 @@ impl Storage {
             }
 
             result.end_vector();
-            tracing::info!(count);
+            tracing::info!(ct = count);
 
             Ok(Bytes::copy_from_slice(builder.view()))
         } else {
@@ -3113,7 +3113,11 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, value, model_idx, field_idx, ref_depth), fields(i, nm), err)]
+    #[instrument(
+        skip(self, value, model_idx, field_idx, ref_depth, txn),
+        fields(i, nm),
+        err
+    )]
     pub fn search_model(
         &self,
         model_idx: u8,
@@ -3212,7 +3216,7 @@ impl Storage {
                     }
 
                     results_vec.end_vector();
-                    tracing::info!(count);
+                    tracing::info!(ct = count);
 
                     return Ok(Bytes::copy_from_slice(results_builder.view()));
                 }
@@ -3294,7 +3298,7 @@ impl Storage {
             }
 
             result.end_vector();
-            tracing::info!(count);
+            tracing::info!(ct = count);
 
             Ok(Bytes::copy_from_slice(builder.view()))
         } else {

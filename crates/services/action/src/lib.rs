@@ -292,6 +292,34 @@ impl Action {
 
         let args = args.to_vec();
 
+        let auth_span = if self.can_auth_set_token_fields {
+            Some(tracing::info_span!("auth"))
+        } else {
+            None
+        };
+        let storage_span = if self.can_model_delete
+            || self.can_model_get
+            || self.can_model_insert
+            || self.can_model_query
+            || self.can_model_search
+            || self.can_model_update
+            || self.has_content_defs
+        {
+            Some(tracing::info_span!("storage"))
+        } else {
+            None
+        };
+        let integration_span = if self.has_integrations {
+            Some(tracing::info_span!("integration"))
+        } else {
+            None
+        };
+        let action_span = if self.has_actions {
+            Some(tracing::info_span!("action"))
+        } else {
+            None
+        };
+
         linker.func_wrap(
             "env",
             "host_get_input",
@@ -358,6 +386,7 @@ impl Action {
 
         if self.can_auth_set_token_fields {
             let auth = self.auth.clone();
+            let auth_span = auth_span.unwrap();
 
             linker.func_wrap(
                 "env",
@@ -390,9 +419,7 @@ impl Action {
 
                                 claims_builder.end_vector();
 
-                                let span = tracing::info_span!("auth");
-
-                                return span.in_scope(|| {
+                                return auth_span.in_scope(|| {
                                     match auth.set_claims(account, builder.view()) {
                                         Ok(_) => 1,
                                         Err(err) => {
@@ -414,6 +441,7 @@ impl Action {
         if self.has_content_defs {
             let storage = self.storage.clone();
             let allowed_content_defs = self.allowed_content_defs.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -437,9 +465,7 @@ impl Action {
 
                                     let field_idx = root_vec.idx(2).as_u8();
 
-                                    let span = tracing::info_span!("storage");
-
-                                    return span.in_scope(|| {
+                                    return storage_span_clone.in_scope(|| {
                                         if let Ok(val) = storage.get_content(
                                             def_idx,
                                             field_idx,
@@ -464,6 +490,7 @@ impl Action {
 
             let storage = self.storage.clone();
             let allowed_content_defs = self.allowed_content_defs.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -477,9 +504,7 @@ impl Action {
                                 let def_idx = root.as_vector().idx(0).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
-                                    let span = tracing::info_span!("storage");
-
-                                    return span.in_scope(|| {
+                                    return storage_span_clone.in_scope(|| {
                                         if let Ok(val) = storage.list_content(def_idx) {
                                             if let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
@@ -499,6 +524,7 @@ impl Action {
 
             let storage = self.storage.clone();
             let allowed_content_defs = self.allowed_content_defs.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -521,9 +547,7 @@ impl Action {
                                         value.put_u8(byte.as_u8());
                                     }
 
-                                    let span = tracing::info_span!("storage");
-
-                                    return span.in_scope(|| {
+                                    return storage_span_clone.in_scope(|| {
                                         if let Ok(val) =
                                             storage.search_content(def_idx, field_idx, &value[..])
                                         {
@@ -549,15 +573,15 @@ impl Action {
             let (tx, rx) = std::sync::mpsc::channel::<(TxCall, oneshot::Sender<Option<Bytes>>)>();
             let storage = self.storage.clone();
 
-            let curr_span = tracing::Span::current();
-
-            let storage_span = curr_span.in_scope(|| tracing::info_span!("storage"));
-            let transaction_span = storage_span.in_scope(|| tracing::info_span!("transaction"));
+            let txn_span = storage_span
+                .clone()
+                .unwrap()
+                .in_scope(|| tracing::info_span!("txn"));
 
             std::thread::spawn(move || {
                 let mut txn = storage.write_txn().unwrap();
 
-                transaction_span.in_scope(|| {
+                txn_span.in_scope(|| {
                     while let Ok((call, send)) = rx.recv() {
                         if let Ok(child_txn) = txn.child_tx() {
                             match call {
@@ -661,6 +685,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -699,9 +724,7 @@ impl Action {
 
                                             item.end_vector();
 
-                                            let span = tracing::info_span!("storage");
-
-                                            return span.in_scope(|| {
+                                            return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
                                                     let (tx, rx) = oneshot::channel();
 
@@ -766,6 +789,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -802,9 +826,7 @@ impl Action {
 
                                             item.end_vector();
 
-                                            let span = tracing::info_span!("storage");
-
-                                            return span.in_scope(|| {
+                                            return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
                                                     let (tx, rx) = oneshot::channel();
 
@@ -855,6 +877,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -888,9 +911,7 @@ impl Action {
                                                 },
                                             );
 
-                                            let span = tracing::info_span!("storage");
-
-                                            span.in_scope(|| {
+                                            return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
                                                     let (tx, rx) = oneshot::channel();
 
@@ -935,6 +956,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -976,9 +998,7 @@ impl Action {
                                                 return 0;
                                             }
 
-                                            let span = tracing::info_span!("storage");
-
-                                            return span.in_scope(|| {
+                                            return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
                                                     let (tx, rx) = oneshot::channel();
 
@@ -1046,6 +1066,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -1089,9 +1110,7 @@ impl Action {
                                                 value.put_u8(byte.as_u8());
                                             }
 
-                                            let span = tracing::info_span!("storage");
-
-                                            return span.in_scope(|| {
+                                            return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
                                                     let (tx, rx) = oneshot::channel();
 
@@ -1160,6 +1179,7 @@ impl Action {
         if self.can_model_search {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
+            let storage_span_clone = storage_span.clone().unwrap();
 
             linker.func_wrap(
                 "env",
@@ -1201,9 +1221,7 @@ impl Action {
                                                 value.put_u8(byte.as_u8());
                                             }
 
-                                            let span = tracing::info_span!("storage");
-
-                                            return span.in_scope(|| {
+                                            return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
                                                     let (tx, rx) = oneshot::channel();
 
@@ -1270,6 +1288,7 @@ impl Action {
         if self.has_integrations {
             let integrations = self.integrations.clone();
             let allowed_integrations = self.allowed_integrations.clone();
+            let integration_span = integration_span.unwrap();
 
             linker.func_wrap(
                 "env",
@@ -1300,9 +1319,7 @@ impl Action {
 
                                         item.end_vector();
 
-                                        let span = tracing::info_span!("integration");
-
-                                        return span.in_scope(|| {
+                                        return integration_span.in_scope(|| {
                                             match integration.call(builder.view()) {
                                                 Ok(val) => {
                                                     if let Some(res) =
@@ -1337,6 +1354,7 @@ impl Action {
         if self.has_actions {
             let actions = actions.clone();
             let allowed_actions = self.allowed_actions.clone();
+            let action_span = action_span.unwrap();
 
             linker.func_wrap(
                 "env",
@@ -1369,9 +1387,7 @@ impl Action {
 
                                         accepts.end_vector();
 
-                                        let span = tracing::info_span!("action");
-
-                                        return span.in_scope(|| {
+                                        return action_span.in_scope(|| {
                                             match action.call(builder.view(), &actions) {
                                                 Ok(val) => {
                                                     if let Some(res) =
