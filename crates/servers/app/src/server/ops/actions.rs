@@ -25,7 +25,7 @@ pub async fn invoke(
         "action",
         i = tracing::field::Empty,
         nm = tracing::field::Empty,
-        trigger = "Ordinary",
+        tgr = "Ordinary",
     );
 
     span.in_scope(|| {
@@ -112,7 +112,7 @@ pub async fn form(
         "action",
         i = tracing::field::Empty,
         nm = tracing::field::Empty,
-        trigger = "Form",
+        tgr = "Form",
     );
 
     span.in_scope(|| {
@@ -287,7 +287,7 @@ pub async fn rest(
         "action",
         i = tracing::field::Empty,
         nm = tracing::field::Empty,
-        trigger = "Rest",
+        tgr = "Rest",
     );
 
     span.in_scope(|| {

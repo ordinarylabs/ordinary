@@ -1,4 +1,4 @@
-FROM rust:1.88-bookworm AS builder
+FROM rust:1.89-bookworm AS builder
 
 ENV USER=ordinaryd
 ENV UID=10001
@@ -34,4 +34,4 @@ USER ordinaryd:ordinaryd
 EXPOSE 433
 
 # todo: specify a mounted --data-dir
-CMD ["./ordinaryd", "--project-dir", "project", "--port", "80", "--insecure"]
+CMD ["./ordinaryd", "--project-dir", "project", "--port", "80", "--insecure", "--log-headers", "--stdio-logs"]
