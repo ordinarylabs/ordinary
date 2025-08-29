@@ -75,7 +75,7 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 
 enum TxCall {
     Insert(u8, Bytes),
-    Update(u8, Bytes),
+    Update(u8, [u8; 16], Bytes),
     Delete(u8, [u8; 16]),
     Get(u8, u8, Bytes, RefDepth),
     Query(u8, u8, u8, Bytes, RefDepth),
@@ -598,10 +598,13 @@ impl Action {
                                         send.send(None).unwrap();
                                     }
                                 }
-                                TxCall::Update(idx, payload) => {
-                                    if let Ok(()) =
-                                        storage.update_model(idx, &payload[..], Some(child_txn))
-                                    {
+                                TxCall::Update(idx, uuid, payload) => {
+                                    if let Ok(()) = storage.update_model(
+                                        idx,
+                                        uuid,
+                                        &payload[..],
+                                        Some(child_txn),
+                                    ) {
                                         if let Err(err) = send.send(Some(Bytes::new())) {
                                             tracing::error!(%err);
                                         }
@@ -815,16 +818,34 @@ impl Action {
                                             let mut item = builder.start_vector();
 
                                             for field in fields {
-                                                if let Err(err) = field.kind.copy_to(
-                                                    &payload.idx(field.idx as usize - 1),
-                                                    &mut item,
-                                                ) {
-                                                    tracing::error!(%err);
-                                                    return 0;
+                                                if field.idx != 0 {
+                                                    if let Err(err) = field.kind.copy_to(
+                                                        &payload.idx(field.idx as usize - 1),
+                                                        &mut item,
+                                                    ) {
+                                                        tracing::error!(%err);
+                                                        return 0;
+                                                    }
                                                 }
                                             }
 
                                             item.end_vector();
+
+                                            let uuid = root_vec.idx(1).as_vector().iter().fold(
+                                                [0u8; 16],
+                                                |mut acc, v| {
+                                                    let pos = acc[15];
+
+                                                    if pos != 15 {
+                                                        acc[pos as usize] = v.as_u8();
+                                                        acc[15] += 1
+                                                    } else {
+                                                        acc[15] = v.as_u8();
+                                                    }
+
+                                                    acc
+                                                },
+                                            );
 
                                             return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
@@ -833,6 +854,7 @@ impl Action {
                                                     if let Err(err) = call_tx.send((
                                                         TxCall::Update(
                                                             model_idx,
+                                                            uuid,
                                                             Bytes::copy_from_slice(builder.view()),
                                                         ),
                                                         tx,
@@ -849,6 +871,7 @@ impl Action {
                                                 } else {
                                                     match storage.update_model(
                                                         model_idx,
+                                                        uuid,
                                                         builder.view(),
                                                         None,
                                                     ) {
@@ -882,7 +905,7 @@ impl Action {
             linker.func_wrap(
                 "env",
                 "host_model_delete",
-                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                     let mut payload = BytesMut::zeroed(len as usize);
 
                     if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {

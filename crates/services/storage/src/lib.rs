@@ -1694,10 +1694,11 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid), err)]
+    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()), err)]
     pub fn update_model(
         &self,
         model_idx: u8,
+        uuid: [u8; 16],
         payload: &[u8],
         txn: Option<WriteTransaction<'_>>,
     ) -> Result<(), Box<dyn Error>> {
@@ -1707,24 +1708,7 @@ impl Storage {
             curr_span.record("nm", &model.name);
 
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
-            let uuid = root_vec
-                .idx(0)
-                .as_vector()
-                .iter()
-                .fold([0u8; 16], |mut acc, v| {
-                    let pos = acc[15];
-
-                    if pos != 15 {
-                        acc[pos as usize] = v.as_u8();
-                        acc[15] += 1
-                    } else {
-                        acc[15] = v.as_u8();
-                    }
-
-                    acc
-                });
-            curr_span.record("uuid", Uuid::from_bytes(uuid).to_string());
-
+            
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
@@ -1772,7 +1756,7 @@ impl Storage {
                     flexbuffers::Reader::get_root(&existing_item[..])?.as_vector();
 
                 for field in &model.fields {
-                    let reader = root_vec.idx(field.idx as usize);
+                    let reader = root_vec.idx(field.idx as usize - 1);
                     let existing_reader = existing_root_vec.idx(field.idx as usize);
 
                     if let Kind::Ref {
