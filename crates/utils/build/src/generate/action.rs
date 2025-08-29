@@ -59,7 +59,7 @@ fn rust_type_to_ts_type(rs_type: &str) -> String {
     }
 }
 
-// todo: ref depth should be specified in config so it can be used to generate the structs.
+// todo: ref depth could be specified in config so it can be used to generate the structs.
 
 fn struct_to_vec_push(
     parent_name: String,
@@ -2124,7 +2124,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                         serde_json::from_str(&value).unwrap(),
                     )),
                     _ => {{
-                        ordinary::trace(4, &format!("invalid get kind {{}}", kind)).unwrap();
+                        ordinary::trace(4, &format!("invalid query kind {{}}", kind)).unwrap();
                         ordinary::Query::String("".to_string())
                     }}
                 }};
@@ -2317,7 +2317,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
                     15 => ordinary::Search::Markdown(serde_json::from_str(&value).unwrap()),
                     16 => ordinary::Search::Json(serde_json::from_str(&value).unwrap()),
                     _ => {{
-                        ordinary::trace(4, &format!("invalid get kind {{}}", kind)).unwrap();
+                        ordinary::trace(4, &format!("invalid search kind {{}}", kind)).unwrap();
                         ordinary::Search::String("".to_string())
                     }}
                 }};
@@ -2555,6 +2555,9 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                     match action_config.lang {
                         ActionLang::Rust => {}
                         ActionLang::JavaScript => {
+                            // todo: search{}Content
+                            // todo: list{}Content
+
                             js_base = format!(
                                 r#"{}
   get{}Content(field, kind, value) {{
