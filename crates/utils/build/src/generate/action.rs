@@ -1318,6 +1318,8 @@ impl Search {
     let mut auth_has_been_def = false;
     let mut integration_has_been_def = false;
     let mut model_insert_has_been_def = false;
+    let mut model_update_has_been_def = false;
+    let mut model_delete_has_been_def = false;
     let mut model_get_has_been_def = false;
     let mut model_query_has_been_def = false;
     let mut model_search_has_been_def = false;
@@ -1571,10 +1573,232 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                             }
                         }
                         ActionAccessModelOps::Update => {
-                            // todo
+                            if !model_update_has_been_def {
+                                ffi_block = format!(
+                                    "{}\nfn host_model_update(ptr: i32, len: i32) -> i32;",
+                                    ffi_block
+                                );
+
+                                model_update_has_been_def = true;
+                            }
+
+                            if let Some(model_config) = model_map.get(name) {
+                                let mut block = String::new();
+
+                                let input_model_struct_name =
+                                    format!("Write{}", model_config.name.clone().to_pascal_case());
+
+                                if !defined_models_lifetime.contains(&input_model_struct_name) {
+                                    let (top, nested, external_type_defs) =
+                                        fields_to_struct_lifetime(
+                                            &action_config,
+                                            input_model_struct_name.clone(),
+                                            model_config.fields.clone(),
+                                            model_map,
+                                            true,
+                                            true,
+                                            use_cow_str,
+                                        );
+
+                                    match action_config.lang {
+                                        ActionLang::Rust => {}
+                                        ActionLang::JavaScript => {
+                                            js_types =
+                                                format!("{}\n{}", js_types, external_type_defs)
+                                        }
+                                    }
+
+                                    defined_models_lifetime.insert(input_model_struct_name.clone());
+
+                                    block = top;
+
+                                    for nest in nested {
+                                        block = format!("{}\n{}", block, nest);
+                                    }
+                                }
+
+                                block = format!(
+                                    r#"{}
+pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> Result<(), Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.push(&uuid[..]);
+    
+    {}
+    
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let val = unsafe {{ host_model_update(ptr as i32, len as i32) }};
+
+    if val == 0 {{
+        return Err("failed to update".into());
+    }}
+
+    Ok(())
+}}"#,
+                                    block,
+                                    model_config.name,
+                                    model_config.name,
+                                    input_model_struct_name,
+                                    model_config.idx,
+                                    struct_to_vec_push(
+                                        "req".into(),
+                                        model_config.name.clone(),
+                                        model_config.fields.clone(),
+                                        model_map,
+                                        true,
+                                        use_cow_str,
+                                    )
+                                );
+
+                                block_defs.push(block);
+
+                                match action_config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        js_base = format!(
+                                            r#"{}
+  update{}Model(uuid, obj) {{
+    globalThis.__update{}Model(uuid, JSON.stringify(obj));
+    return;
+  }},"#,
+                                            js_base,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
+
+                                        js_body = format!(
+                                            r#"{}
+        global.set(
+            "__update{}Model",
+            Function::new(ctx.clone(), |ctx: Ctx, uuid: Vec<u8>, val: String| -> Result<()> {{
+                let uuid: [u8; 16] = uuid[..].try_into().unwrap();
+
+                let object: ordinary::{} =
+                    serde_json::from_str(val.as_str()).expect("failed to deserialize object");
+
+                if let Err(err) = ordinary::update_{}_model(uuid, object) {{
+                    ordinary::trace(4, &format!("{{err}}")).unwrap();
+                }}
+
+                Ok(())
+            }})?
+            .with_name("__update{}Model"),
+        )?;"#,
+                                            js_body,
+                                            model_config.name.to_pascal_case(),
+                                            input_model_struct_name,
+                                            model_config.name,
+                                            model_config.name.to_pascal_case(),
+                                        );
+
+                                        js_types = format!(
+                                            "{}
+    function update{}Model(uuid: number[], {}: {}): void;",
+                                            js_types,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name,
+                                            model_config.name.to_pascal_case()
+                                        );
+                                    }
+                                };
+                            }
                         }
                         ActionAccessModelOps::Delete => {
-                            // todo
+                            if !model_delete_has_been_def {
+                                ffi_block = format!(
+                                    "{}\nfn host_model_delete(ptr: i32, len: i32) -> i32;",
+                                    ffi_block
+                                );
+
+                                model_delete_has_been_def = true;
+                            }
+
+                            if let Some(model_config) = model_map.get(name) {
+                                let mut block = String::new();
+
+                                block = format!(
+                                    r#"{}
+pub fn delete_{}_model(uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {{
+    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut req = builder.start_vector();
+
+    req.push({});
+    req.push(&uuid[..]);
+    
+    req.end_vector();
+
+    let mut req = builder.view().to_vec();
+
+    let len = req.len();
+    let ptr = req.as_mut_ptr();
+
+    std::mem::forget(req);
+
+    let val = unsafe {{ host_model_update(ptr as i32, len as i32) }};
+
+    if val == 0 {{
+        return Err("failed to delete".into());
+    }}
+
+    Ok(())
+}}"#,
+                                    block, model_config.name, model_config.idx,
+                                );
+
+                                block_defs.push(block);
+
+                                match action_config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        js_base = format!(
+                                            r#"{}
+  delete{}Model(uuid) {{
+    globalThis.__delete{}Model(uuid);
+    return;
+  }},"#,
+                                            js_base,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name.to_pascal_case()
+                                        );
+
+                                        js_body = format!(
+                                            r#"{}
+        global.set(
+            "__delete{}Model",
+            Function::new(ctx.clone(), |ctx: Ctx, uuid: Vec<u8>| -> Result<()> {{
+                let uuid: [u8; 16] = uuid[..].try_into().unwrap();
+                if let Err(err) = ordinary::delete_{}_model(uuid) {{
+                    ordinary::trace(4, &format!("{{err}}")).unwrap();
+                }}
+                Ok(())
+            }})?
+            .with_name("__delete{}Model"),
+        )?;"#,
+                                            js_body,
+                                            model_config.name.to_pascal_case(),
+                                            model_config.name,
+                                            model_config.name.to_pascal_case(),
+                                        );
+
+                                        js_types = format!(
+                                            "{}
+    function delete{}Model(uuid: number[]): void;",
+                                            js_types,
+                                            model_config.name.to_pascal_case(),
+                                        );
+                                    }
+                                };
+                            }
                         }
                         ActionAccessModelOps::Get => {
                             if let Some(model_config) = model_map.get(name) {
@@ -1641,7 +1865,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
     let item = unsafe {{ host_model_get(ptr as i32, len as i32) }};
 
     if item == 0 {{
-        return Err("failed to insert".into());
+        return Err("failed to get".into());
     }}
 
     let item_ptr = (item >> 32) as i32;
@@ -1700,7 +1924,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
                     }}
                 }};
 
-                if let Ok(item) = ordinary::get_{}_model(field_idx, exp, get) {{
+                if let Ok(item) = ordinary::get_{}_model(field_idx, get) {{
                     let global = ctx.globals();
 
                         if let Ok(item) = rquickjs_serde::to_value(ctx.clone(), item) {{
@@ -1813,7 +2037,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
     let items = unsafe {{ host_model_query(ptr as i32, len as i32) }};
 
     if items == 0 {{
-        return Err("failed to insert".into());
+        return Err("failed to query".into());
     }}
 
     let items_ptr = (items >> 32) as i32;
@@ -2018,7 +2242,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
     let items = unsafe {{ host_model_search(ptr as i32, len as i32) }};
 
     if items == 0 {{
-        return Err("failed to insert".into());
+        return Err("failed to search".into());
     }}
 
     let items_ptr = (items >> 32) as i32;
@@ -2098,7 +2322,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
                     }}
                 }};
 
-                if let Ok(items) = ordinary::search_{}_model(field_idx, exp, search) {{
+                if let Ok(items) = ordinary::search_{}_model(field_idx, search) {{
                     let global = ctx.globals();
 
                         if let Ok(items) = rquickjs_serde::to_value(ctx.clone(), items) {{

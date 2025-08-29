@@ -794,7 +794,7 @@ impl Action {
             linker.func_wrap(
                 "env",
                 "host_model_update",
-                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                     let mut payload = BytesMut::zeroed(len as usize);
 
                     if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
