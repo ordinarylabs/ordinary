@@ -46,6 +46,9 @@ pub fn server_start(
 /// encrypted token
 pub fn server_finish(
     token: &[u8],
+    mfa_code: &String,
+    encrypted_mfa_code: &[u8],
+    mfa_code_nonce: &[u8],
     client_finish: &[u8],
     server_start: &[u8],
 ) -> Result<Bytes, Box<dyn Error>> {
@@ -63,6 +66,14 @@ pub fn server_finish(
     hasher.finalize_variable(&mut key).unwrap();
 
     let cipher = XChaCha20Poly1305::new(&key.into());
+
+    let mfa_nonce = XNonce::from_slice(mfa_code_nonce);
+    let mfa_code_bytes = cipher.decrypt(&mfa_nonce, encrypted_mfa_code).unwrap();
+
+    if mfa_code.as_bytes() != mfa_code_bytes {
+        return Err("MFA codes do not match".into());
+    }
+
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
     let mut ciphertext = cipher.encrypt(&nonce, token.as_ref()).unwrap();
 

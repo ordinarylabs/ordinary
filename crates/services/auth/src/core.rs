@@ -34,6 +34,8 @@ pub struct Auth {
 
     pub config: AuthConfig,
 
+    totp_alg: Algorithm,
+
     token_hmac_key: [u8; 32],
 
     token_signing_key: [u8; 32],
@@ -218,6 +220,10 @@ impl Auth {
 
         Ok(Self {
             domain,
+
+            totp_alg: match &config.mfa.totp.algorithm {
+                AuthTotpAlgorithm::Sha1 => Algorithm::SHA1,
+            },
             config,
 
             token_hmac_key,
@@ -446,11 +452,13 @@ impl Auth {
             let account = payload[1..account_len + 1].to_vec();
             tracing::info!(account = std::str::from_utf8(&account)?);
 
-            // ?? may want to send the MFA code encrypted with the session key, on a follow up request, instead.
-            // ?? probably not the end of the world because already TLS, but if TLS is XiTM in some way
-            // ?? the Opaque KE isn't, then encrypting with session key could add a layer over the weak SHA1 TOTP.
-            let mfa_code_bytes = &payload[account_len + 1..account_len + 7];
-            let client_finish = payload[account_len + 7..].to_vec();
+            if payload.len() < account_len + 1 + 6 + 24 {
+                return Err("invalid format".into());
+            }
+
+            let encrypted_mfa_code = &payload[account_len + 1..account_len + 1 + 22];
+            let mfa_code_nonce = &payload[account_len + 1 + 22..account_len + 1 + 22 + 24];
+            let client_finish = payload[account_len + 1 + 22 + 24..].to_vec();
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -468,8 +476,7 @@ impl Auth {
                 };
 
                 let mfa_code = TOTP::new(
-                    // todo: base on config
-                    Algorithm::SHA1,
+                    self.totp_alg,
                     6,
                     1,
                     30,
@@ -479,16 +486,18 @@ impl Auth {
                 )?
                 .generate_current()?;
 
-                if mfa_code.as_bytes() != mfa_code_bytes {
-                    return Err("mfa codes do not match".into());
-                }
-
                 let server_start: &[u8] = access.get(&self.auth_db.clone(), &account)?;
 
                 let refresh_token = self.generate_refresh_token(&account)?;
 
-                let encrypted_refresh_token =
-                    crate::login::server_finish(&refresh_token[..], &client_finish, &server_start)?;
+                let encrypted_refresh_token = crate::login::server_finish(
+                    &refresh_token[..],
+                    &mfa_code,
+                    encrypted_mfa_code,
+                    mfa_code_nonce,
+                    &client_finish,
+                    &server_start,
+                )?;
 
                 access.del_key(&self.auth_db, &account)?;
 

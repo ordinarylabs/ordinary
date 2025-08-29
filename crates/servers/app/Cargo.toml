@@ -49,13 +49,13 @@ hyper.workspace = true
 hyper-util.workspace = true
 uuid.workspace = true
 
-aes-gcm = "0.10.3"
+aes-gcm.workspace = true
+sha2.workspace = true
 
 axum-extra = { version = "0.10.1", features = ["cookie"] }
 
 mime = "0.3.17"
 
-sha2 = "0.10.9"
 cookie = "0.18.1"
 certifiably.workspace = true
 rustls-acme.workspace = true

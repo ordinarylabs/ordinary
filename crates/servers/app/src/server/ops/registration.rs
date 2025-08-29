@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use aes_gcm::{
-    Aes256Gcm,
-    Key, // Or `Aes128Gcm`
+    Aes256Gcm, Key,
     aead::{Aead, AeadCore, KeyInit, OsRng},
 };
 use axum::body::Bytes;
@@ -12,6 +11,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
 use bytes::{BufMut, BytesMut};
 use cbwaw::AuthClient;
+use configinator::ClientPasswordHash;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use x25519_dalek::{EphemeralSecret, PublicKey};
@@ -100,25 +100,29 @@ pub async fn form(
         }
 
         let password = register_form.password.as_bytes();
-
         let app_name = state.config.domain.as_bytes();
 
         let mut input = app_name.to_vec();
         input.extend_from_slice(account);
         input.extend_from_slice(password);
 
-        // todo: make hash algo configurable
-        let mut hasher = Sha256::new();
+        let mut password = vec![];
 
-        hasher.update(&input);
+        if let Some(auth) = &state.config.auth {
+            match &auth.password.client_hash {
+                ClientPasswordHash::Sha256 => {
+                    let mut hasher = Sha256::new();
+                    hasher.update(&input);
+                    password = hasher.finalize().to_vec();
+                }
+            };
+        }
 
-        let password = &hasher.finalize()[..];
-
-        match AuthClient::registration_start_req(account, password) {
+        match AuthClient::registration_start_req(account, &password[..]) {
             Ok((client_state, req)) => match state.auth.registration_start(req) {
                 Ok(server_message) => match AuthClient::registration_finish_req(
                     account,
-                    password,
+                    &password[..],
                     &client_state,
                     &server_message[..],
                 ) {

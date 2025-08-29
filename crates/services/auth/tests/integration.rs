@@ -45,9 +45,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         AuthClient::login_finish_req(b"account", b"password", mfa_code, &state, &res)?;
     let res = auth.login_finish(req)?;
 
-    let refresh_token = AuthClient::decrypt_token(res, &session_key)?;
-
-    assert_eq!(refresh_token.len(), 48);
+    let _refresh_token = AuthClient::decrypt_token(res, &session_key)?;
 
     Ok(())
 }

@@ -1,7 +1,11 @@
+use blake2::{
+    Blake2bVar,
+    digest::{Update, VariableOutput},
+};
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, KeyInit},
+    aead::{Aead, AeadCore, KeyInit},
 };
 use qrcodegen::QrCode;
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -162,11 +166,24 @@ impl AuthClient {
             return Err("account is too long".into());
         }
 
-        let mut buf = BytesMut::with_capacity(1 + account_len + client_finish.len());
+        let mut buf = BytesMut::with_capacity(1 + account_len + 6 + 24 + client_finish.len());
 
         buf.put_u8(account_len as u8);
         buf.put(account);
-        buf.put(mfa_code.as_bytes());
+
+        let mut key = [0u8; 32];
+
+        let mut hasher = Blake2bVar::new(32).unwrap();
+        hasher.update(&session_key[..]);
+        hasher.finalize_variable(&mut key).unwrap();
+
+        let cipher = XChaCha20Poly1305::new(&key.into());
+
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let mut encrypted_mfa_code = cipher.encrypt(&nonce, mfa_code.as_bytes()).unwrap();
+        encrypted_mfa_code.extend_from_slice(&nonce);
+
+        buf.put(&encrypted_mfa_code[..]);
         buf.put(&client_finish[..]);
 
         Ok((buf.into(), session_key))

@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use cbwaw::AuthClient;
-use configinator::AuthConfig;
+use configinator::{AuthConfig, ClientPasswordHash};
 use cookie::time::Duration;
 use serde::Deserialize;
 
@@ -116,18 +116,23 @@ pub async fn form(
         input.extend_from_slice(account);
         input.extend_from_slice(password);
 
-        // todo: make hash algo configurable
-        let mut hasher = Sha256::new();
+        let mut password = vec![];
 
-        hasher.update(&input);
+        if let Some(auth) = &state.config.auth {
+            match &auth.password.client_hash {
+                ClientPasswordHash::Sha256 => {
+                    let mut hasher = Sha256::new();
+                    hasher.update(&input);
+                    password = hasher.finalize().to_vec();
+                }
+            };
+        }
 
-        let password = &hasher.finalize()[..];
-
-        match AuthClient::login_start_req(account, password) {
+        match AuthClient::login_start_req(account, &password[..]) {
             Ok((client_state, req)) => match state.auth.login_start(req) {
                 Ok(server_message) => match AuthClient::login_finish_req(
                     account,
-                    password,
+                    &password[..],
                     mfa_code,
                     &client_state,
                     &server_message[..],
