@@ -1,7 +1,10 @@
 const ACCESS_TOKEN = 'ORDINARY_ACCESS_TOKEN';
 const REFRESH_TOKEN = 'ORDINARY_REFRESH_TOKEN';
-const REFLECTION = 'ORDINARY_REFLECTION';
+const TOKEN_SIGNING_KEY = 'ORDINARY_TOKEN_SIGNING_KEY';
+const SCHEMA = 'ORDINARY_SCHEMA';
 const CORRELATION = 'ORDINARY_CORRELATION_ID';
+
+const DEFAULT_CLIENT_EXP_S = 3;
 
 const MIN_EVENT_DELAY_S = 5;
 const MAX_EVENT_DELAY_S = 10;
@@ -43,11 +46,11 @@ export async function getHeaders({
     }
 }
 
-export async function getReflection() {
-    const reflection = localStorage.getItem(REFLECTION);
+export async function getSchema() {
+    const schema = localStorage.getItem(SCHEMA);
 
-    if (reflection) {
-        const [compression, encoded] = reflection.split(',');
+    if (schema) {
+        const [compression, encoded] = schema.split(',');
 
         const decoded = base64decode(encoded);
         const decompressed = decompress(decoded, 'application/json', compression);
@@ -59,7 +62,7 @@ export async function getReflection() {
         }
     }
 
-    const res = await fetch('/.ordinary/reflection', {
+    const res = await fetch('/.ordinary/schema', {
         headers: await getHeaders(),
     });
     const json = await res.json();
@@ -67,7 +70,7 @@ export async function getReflection() {
     const [compression, compressed] = await compress(JSON.stringify(json), 'application/json');
     const encoded = await base64encode(compressed);
 
-    localStorage.setItem(REFLECTION, `${compression},${encoded}`);
+    localStorage.setItem(SCHEMA, `${compression},${encoded}`);
 
     return json;
 }
@@ -77,10 +80,10 @@ export async function getFlag(flagName) {
     const flag = localStorage.getItem(FLAG);
 
     if (!flag) {
-        const reflection = await getReflection();
+        const schema = await getSchema();
 
-        for (let i = 0; i < reflection.flags.length; i += 1) {
-            const flag = reflection.flags[i];
+        for (let i = 0; i < schema.flags.length; i += 1) {
+            const flag = schema.flags[i];
 
             if (flag.name == flagName) {
                 const select = Math.floor(Math.random() * 101);
@@ -105,12 +108,11 @@ export async function getFlag(flagName) {
 }
 
 async function getFlags() {
-    const reflection = await getReflection();
+    const schema = await getSchema();
     const flags = {};
 
-
-    for (let i = 0; i < reflection.flags.length; i += 1) {
-        const name = reflection.flags[i].name;
+    for (let i = 0; i < schema.flags.length; i += 1) {
+        const name = schema.flags[i].name;
 
 
         flags[name] = await getFlag(name);
@@ -174,6 +176,43 @@ export async function tryCompress(value, mime, force) {
     };
 }
 
+export async function setTokenSigningKey(key) {
+    const encoded = await base64encode(key);
+    // ?? encrypt/decrypt with a hashed passcode that lives in SessionStorage
+    localStorage.setItem(TOKEN_SIGNING_KEY, encoded);
+
+    localStorage.removeItem(REFRESH_TOKEN);
+    localStorage.removeItem(ACCESS_TOKEN);
+}
+
+async function trySigningToken(token) {
+    const encoded = localStorage.getItem(TOKEN_SIGNING_KEY);
+
+    if (!encoded) return token;
+
+    const exp = new ArrayBuffer(4);
+    const buf = new DataView(exp);
+
+    // todo: make the client exp settable in config
+    buf.setUint32(0, Math.floor(Date.now() / 1000) + DEFAULT_CLIENT_EXP_S, false);
+
+    const withExp = new Uint8Array([...token, ...new Uint8Array(exp)]);
+    const decoded = base64decode(encoded);
+
+    const signingKey = await crypto.subtle.importKey(
+        'pkcs8',
+        decoded,
+        {
+            name: 'Ed25519'
+        },
+        false,
+        ['sign']
+    );
+
+    const signature = await crypto.subtle.sign("Ed25519", signingKey, withExp);
+    return new Uint8Array([...withExp, ...new Uint8Array(signature)]);
+}
+
 export async function setRefresh(token) {
     const encoded = await base64encode(token);
     localStorage.setItem(REFRESH_TOKEN, encoded);
@@ -197,9 +236,11 @@ async function refetchAccess(withCookies) {
         throw new Error('refresh token expired.');
     }
 
+    const signed_token = await trySigningToken(refresh_token);
+
     const access_res = await fetch('/access_get', {
         method: 'PUT',
-        body: refresh_token,
+        body: signed_token,
         credentials: withCookies ? 'include' : 'omit',
         headers: await getHeaders(),
     });
@@ -218,23 +259,26 @@ async function setAccess(token) {
 export async function getAccess(withCookies) {
     const encoded = localStorage.getItem(ACCESS_TOKEN);
 
+    let access_token;
+
     if (!encoded) {
-        return await refetchAccess(withCookies);
+        access_token = await refetchAccess(withCookies);
+    } else {
+        access_token = base64decode(encoded);
+        const exp = new DataView(access_token.buffer).getUint32(0, false);
+
+        if (exp < Math.round(new Date().getTime() / 1000)) {
+            access_token = await refetchAccess(withCookies);
+        }
     }
 
-    const access_token = base64decode(encoded);
-    const exp = new DataView(access_token.buffer).getUint32(0, false);
-
-    if (exp < Math.round(new Date().getTime() / 1000)) {
-        return await refetchAccess(withCookies);
-    }
-
-    return access_token;
+    const signed_token = await trySigningToken(access_token);
+    return signed_token;
 }
 
 async function getActualDelayS() {
-    const maxDelayS = (await getReflection())?.logging?.client?.max_delay ?? MAX_EVENT_DELAY_S;
-    const minDelayS = (await getReflection())?.logging?.client?.min_delay ?? MIN_EVENT_DELAY_S;
+    const maxDelayS = (await getSchema())?.logging?.client?.max_delay ?? MAX_EVENT_DELAY_S;
+    const minDelayS = (await getSchema())?.logging?.client?.min_delay ?? MIN_EVENT_DELAY_S;
 
     return Math.floor(Math.random() * (maxDelayS - minDelayS + 1) + minDelayS);
 }
@@ -250,8 +294,8 @@ async function flushEventsDelayed(db) {
 }
 
 async function flushEvents(db, immediate) {
-    const maxBuffer = (await getReflection())?.logging?.client?.max_buffer ?? MAX_EVENT_BUFFER;
-    const maxBatch = (await getReflection())?.logging?.client?.max_buffer ?? MAX_EVENT_BATCH;
+    const maxBuffer = (await getSchema())?.logging?.client?.max_buffer ?? MAX_EVENT_BUFFER;
+    const maxBatch = (await getSchema())?.logging?.client?.max_buffer ?? MAX_EVENT_BATCH;
 
     const actualDelayS = await getActualDelayS();
 

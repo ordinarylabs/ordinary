@@ -137,6 +137,16 @@ pub fn generate_hmac(
     }
 }
 
+pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
+    if token.len() >= 4 + 32 {
+        let claims: &'a [u8] = &token[4 + 32..];
+
+        Ok(claims)
+    } else {
+        return Err("no signature for token".into());
+    }
+}
+
 #[inline(always)]
 pub fn verify_hmac<'a>(
     token: &'a [u8],
@@ -175,6 +185,33 @@ pub fn verify_hmac<'a>(
     } else {
         return Err("no token hmac".into());
     }
+}
+
+pub fn verify_client_signature(
+    token: &[u8],
+    verifying_key_bytes: [u8; 32],
+) -> Result<(), Box<dyn Error>> {
+    let client_exp_as_bytes = token[token.len() - (4 + 64)..token.len() - 64].try_into()?;
+    let client_exp = u32::from_be_bytes(client_exp_as_bytes);
+
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)?
+        .as_secs() as u32;
+
+    if client_exp < now {
+        return Err("client exp exceeded".into());
+    }
+
+    let signature_bytes: [u8; 64] = token[token.len() - 64..].try_into()?;
+
+    let signature = Signature::from_bytes(&signature_bytes);
+    let verifying_key = VerifyingKey::from_bytes(&verifying_key_bytes)?;
+
+    tracing::warn!("hits");
+
+    verifying_key.verify(&token[..token.len() - 64], &signature)?;
+
+    Ok(())
 }
 
 #[cfg(test)]

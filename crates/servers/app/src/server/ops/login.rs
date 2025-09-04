@@ -136,6 +136,7 @@ pub async fn form(
                     mfa_code,
                     &client_state,
                     &server_message[..],
+                    None,
                 ) {
                     Ok((req, session_key)) => match state.auth.login_finish(req) {
                         Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
@@ -183,7 +184,15 @@ pub async fn hash_only(
 
             let account = &body[1..account_len + 1];
             let mfa_code = &body[account_len + 1..account_len + 1 + 6];
-            let password = &body[account_len + 6 + 1..];
+            let password = &body[account_len + 1 + 6..account_len + 1 + 6 + 32];
+
+            let mut client_verifier = None;
+
+            // if cookies are enabled there is no meaningful advantage to only signing the token _sometimes_
+            if body.len() == account_len + 1 + 6 + 32 + 32 && !state.auth.config.cookies_enabled {
+                client_verifier =
+                    Some(&body[account_len + 1 + 6 + 32..account_len + 1 + 6 + 32 + 32]);
+            }
 
             if let Ok(mfa_code) = std::str::from_utf8(mfa_code) {
                 match AuthClient::login_start_req(account, password) {
@@ -194,6 +203,7 @@ pub async fn hash_only(
                             mfa_code.into(),
                             &client_state,
                             &server_message[..],
+                            client_verifier,
                         ) {
                             Ok((req, session_key)) => match state.auth.login_finish(req) {
                                 Ok(res) => match AuthClient::decrypt_token(res, &session_key) {

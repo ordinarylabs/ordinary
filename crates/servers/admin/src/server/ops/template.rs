@@ -2,6 +2,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
+use stewball::bytes::BytesMut;
 
 use std::sync::Arc;
 
@@ -20,7 +21,8 @@ pub async fn upload(
         tracing::info!("uploading");
 
         // todo: validate claims
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };

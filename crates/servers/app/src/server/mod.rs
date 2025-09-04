@@ -128,7 +128,7 @@ pub struct App {
 
 #[derive(Clone)]
 struct AppState {
-    reflection: String,
+    schema: String,
     config: Arc<AppConfig>,
 
     auth: Arc<Auth>,
@@ -157,7 +157,7 @@ impl App {
     ) -> Result<App, Box<dyn Error>> {
         let mut registration_actions = vec![];
 
-        let reflection = serde_json::to_string(&config)?;
+        let schema = serde_json::to_string(&config)?;
 
         let mut integrations = vec![];
 
@@ -307,7 +307,7 @@ impl App {
 
         let state = Arc::new(AppState {
             config: config.clone(),
-            reflection,
+            schema,
             auth,
             storage,
             templates,
@@ -465,25 +465,25 @@ impl App {
                 }),
             )
             .route(
-                "/.ordinary/reflection",
+                "/.ordinary/schema",
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
                         StatusCode::OK,
                         [("content-type", "application/json")],
-                        state.reflection.clone(),
+                        state.schema.clone(),
                     )
                 }),
             )
             // todo: allows people to generate code for custom clients
             // todo: and test against endpoints.
-            // ?? just returns reflection JSON for now
+            // ?? just returns schema JSON for now
             .route(
                 "/.ordinary/playground",
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
                         StatusCode::OK,
                         [("content-type", "application/json")],
-                        state.reflection.clone(),
+                        state.schema.clone(),
                     )
                 }),
             );

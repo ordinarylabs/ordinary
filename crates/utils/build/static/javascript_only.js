@@ -1,4 +1,4 @@
-import { getReflection, getHeaders, setRefresh, tryCompress, ALG } from '/assets/{{ version }}/js/core.js';
+import { getSchema, getHeaders, setRefresh, tryCompress, ALG, setTokenSigningKey } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     app_name,
@@ -13,9 +13,9 @@ async function hash(
 
     const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
 
-    const reflection = await getReflection();
+    const schema = await getSchema();
 
-    const alg = ALG[reflection.auth.password.client_hash]
+    const alg = ALG[schema.auth.password.client_hash]
     const hash = await crypto.subtle.digest(alg, all);
 
     return [encoded_account, new Uint8Array(hash)];
@@ -106,7 +106,33 @@ export async function login(
     const txt_encoder = new TextEncoder();
     const encoded_mfa = txt_encoder.encode(mfa_code);
 
-    const body = new Uint8Array([encoded_account.length, ...encoded_account, ...encoded_mfa, ...password_hash]);
+    const schema = await getSchema();
+
+    let body;
+
+    if (schema.auth.cookies_enabled) {
+        body = new Uint8Array([encoded_account.length, ...encoded_account, ...encoded_mfa, ...password_hash]);
+    } else {
+        const keypair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+
+        const pubKeyBytes = new Uint8Array(
+            await crypto.subtle.exportKey("raw", keypair.publicKey),
+        );
+
+        const privKeyBytes = new Uint8Array(
+            await crypto.subtle.exportKey("pkcs8", keypair.privateKey),
+        );
+
+        await setTokenSigningKey(privKeyBytes);
+
+        body = new Uint8Array([
+            encoded_account.length,
+            ...encoded_account,
+            ...encoded_mfa,
+            ...password_hash,
+            ...pubKeyBytes
+        ]);
+    }
 
     const res = await fetch('/login', {
         method: 'PUT',

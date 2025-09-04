@@ -4,6 +4,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
 use notatype::ContentObject;
+use stewball::bytes::BytesMut;
 
 use std::sync::Arc;
 
@@ -22,7 +23,8 @@ pub async fn update(
         tracing::info!("updating");
 
         // todo: validate claims
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };

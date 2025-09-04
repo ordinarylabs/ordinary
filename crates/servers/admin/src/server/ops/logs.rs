@@ -5,6 +5,7 @@ use hyper::HeaderMap;
 use insightful::QueryFormat;
 use serde::Deserialize;
 use std::sync::Arc;
+use stewball::bytes::BytesMut;
 
 #[derive(Deserialize)]
 pub struct Params {
@@ -28,7 +29,8 @@ pub async fn get(
 
     span.in_scope(move || {
         // todo: validate claims
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, [("content-type", "plain/text")], String::new()),
         };

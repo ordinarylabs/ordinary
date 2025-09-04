@@ -579,7 +579,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     if let Ok(path) = path.strip_prefix(parent_path) {
                         if let Some(path) = path.to_str() {
                             if let Err(err) = app_clone.put_asset(path, &content) {
-                                println!("{err}");
+                                tracing::error!(%err);
                             }
                         }
                     }

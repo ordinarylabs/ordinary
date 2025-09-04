@@ -131,8 +131,14 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .bytes()
         .await?;
 
-    let (login_finish_req, session_key) =
-        AuthClient::login_finish_req(b"account", b"password", mfa_code, &state, &login_start_res)?;
+    let (login_finish_req, session_key) = AuthClient::login_finish_req(
+        b"account",
+        b"password",
+        mfa_code,
+        &state,
+        &login_start_res,
+        None,
+    )?;
     let login_finish_res = client
         .put(format!("http://{addr}/login_finish"))
         .body(login_finish_req)

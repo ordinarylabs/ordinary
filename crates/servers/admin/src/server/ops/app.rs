@@ -6,6 +6,7 @@ use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
+use stewball::bytes::BytesMut;
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -47,7 +48,8 @@ pub async fn deploy(
         tracing::info!("deploying");
 
         // todo: validate claims
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -240,7 +242,8 @@ pub async fn patch(
         tracing::info!("patching");
 
         // todo: validate claims
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -330,7 +333,8 @@ pub async fn migrate(
         tracing::info!("migrating");
 
         // todo: verify user has perms to migrate apps
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -359,7 +363,8 @@ pub async fn list(
     _body: Bytes,
 ) -> impl IntoResponse {
     // todo: verify user has perms to list apps
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+    let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
     };
@@ -374,7 +379,8 @@ pub async fn bridge(
     _body: Bytes,
 ) -> impl IntoResponse {
     // todo: verify user has perms to bridge apps
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+    let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
     };
@@ -394,7 +400,8 @@ pub async fn kill(
         tracing::info!("killing");
 
         // todo: verify user has perms to kill app
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -428,7 +435,8 @@ pub async fn erase(
         tracing::info!("erasing");
 
         // todo: verify user has perms to erase app
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -464,7 +472,8 @@ pub async fn accounts_list(
         tracing::info!("listing");
 
         // todo: verify user has perms to list the accounts in the app
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -494,7 +503,8 @@ pub async fn items_list(
         tracing::info!("listing");
 
         // todo: verify user has perms to list the items in the app
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };

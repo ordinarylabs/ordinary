@@ -58,27 +58,25 @@ pub async fn invoke(
                         .map(|v| v.as_u8())
                         .collect::<Vec<u8>>();
                     match state.auth.verify_access_token(&token) {
-                        Ok(real_claims) => {
-                            if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
-                                let mut claims_vec = payload_vec.start_vector();
+                        Ok(claims_root) => {
+                            let mut claims_vec = payload_vec.start_vector();
 
-                                let empty_system_claims = claims_vec.start_vector();
-                                empty_system_claims.end_vector();
+                            let empty_system_claims = claims_vec.start_vector();
+                            empty_system_claims.end_vector();
 
-                                for field in &state.auth.config.access_token.claims {
-                                    // todo: use the check to validate any claims
+                            for field in &state.auth.config.access_token.claims {
+                                // todo: use the check to validate any claims
 
-                                    if let Err(err) = field.kind.copy_to(
-                                        &claims_root.as_vector().idx(field.idx as usize),
-                                        &mut claims_vec,
-                                    ) {
-                                        tracing::error!(%err);
-                                        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
-                                    }
+                                if let Err(err) = field
+                                    .kind
+                                    .copy_to(&claims_root.idx(field.idx as usize), &mut claims_vec)
+                                {
+                                    tracing::error!(%err);
+                                    return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
                                 }
-
-                                claims_vec.end_vector();
                             }
+
+                            claims_vec.end_vector();
                         }
                         Err(err) => {
                             tracing::error!("{err}");
@@ -149,27 +147,25 @@ pub async fn form(
                     };
 
                     match state.auth.verify_access_token(&token) {
-                        Ok(real_claims) => {
-                            if let Ok(claims_root) = flexbuffers::Reader::get_root(real_claims) {
-                                let mut claims_vec = payload_vec.start_vector();
+                        Ok(claims_root) => {
+                            let mut claims_vec = payload_vec.start_vector();
 
-                                let empty_system_claims = claims_vec.start_vector();
-                                empty_system_claims.end_vector();
+                            let empty_system_claims = claims_vec.start_vector();
+                            empty_system_claims.end_vector();
 
-                                for field in &state.auth.config.access_token.claims {
-                                    // todo: use the check to validate any claims
+                            for field in &state.auth.config.access_token.claims {
+                                // todo: use the check to validate any claims
 
-                                    if let Err(err) = field.kind.copy_to(
-                                        &claims_root.as_vector().idx(field.idx as usize),
-                                        &mut claims_vec,
-                                    ) {
-                                        tracing::error!(%err);
-                                        return Err(StatusCode::INTERNAL_SERVER_ERROR);
-                                    }
+                                if let Err(err) = field
+                                    .kind
+                                    .copy_to(&claims_root.idx(field.idx as usize), &mut claims_vec)
+                                {
+                                    tracing::error!(%err);
+                                    return Err(StatusCode::INTERNAL_SERVER_ERROR);
                                 }
-
-                                claims_vec.end_vector();
                             }
+
+                            claims_vec.end_vector();
                         }
                         Err(err) => {
                             tracing::error!("{err}");
@@ -312,35 +308,28 @@ pub async fn rest(
                             if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
                                 if let Ok(token) = b64.decode(b64_token) {
                                     match state.auth.verify_access_token(&token) {
-                                        Ok(real_claims) => {
-                                            if let Ok(claims_root) =
-                                                flexbuffers::Reader::get_root(real_claims)
-                                            {
-                                                let mut claims_vec = payload_vec.start_vector();
+                                        Ok(claims_root) => {
+                                            let mut claims_vec = payload_vec.start_vector();
 
-                                                let empty_system_claims = claims_vec.start_vector();
-                                                empty_system_claims.end_vector();
+                                            let empty_system_claims = claims_vec.start_vector();
+                                            empty_system_claims.end_vector();
 
-                                                for field in &state.auth.config.access_token.claims
-                                                {
-                                                    // todo: use the check to validate any claims
+                                            for field in &state.auth.config.access_token.claims {
+                                                // todo: use the check to validate any claims
 
-                                                    if let Err(err) = field.kind.copy_to(
-                                                        &claims_root
-                                                            .as_vector()
-                                                            .idx(field.idx as usize),
-                                                        &mut claims_vec,
-                                                    ) {
-                                                        tracing::error!(%err);
-                                                        return (
-                                                            StatusCode::INTERNAL_SERVER_ERROR,
-                                                            String::new(),
-                                                        );
-                                                    }
+                                                if let Err(err) = field.kind.copy_to(
+                                                    &claims_root.idx(field.idx as usize),
+                                                    &mut claims_vec,
+                                                ) {
+                                                    tracing::error!(%err);
+                                                    return (
+                                                        StatusCode::INTERNAL_SERVER_ERROR,
+                                                        String::new(),
+                                                    );
                                                 }
-
-                                                claims_vec.end_vector();
                                             }
+
+                                            claims_vec.end_vector();
                                         }
                                         Err(err) => {
                                             tracing::error!("{err}");

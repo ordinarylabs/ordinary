@@ -157,6 +157,7 @@ impl AuthClient {
         mfa_code: String,
         client_state: &[u8],
         server_message: &[u8],
+        client_verifier: Option<&[u8]>,
     ) -> Result<(Bytes, Vec<u8>), Box<dyn std::error::Error>> {
         let (client_finish, session_key) =
             crate::login::client_finish(password, client_state, server_message)?;
@@ -184,6 +185,14 @@ impl AuthClient {
         encrypted_mfa_code.extend_from_slice(&nonce);
 
         buf.put(&encrypted_mfa_code[..]);
+
+        if let Some(client_verifier) = client_verifier {
+            buf.put_u8(1);
+            buf.put(client_verifier);
+        } else {
+            buf.put_u8(0);
+        }
+
         buf.put(&client_finish[..]);
 
         Ok((buf.into(), session_key))

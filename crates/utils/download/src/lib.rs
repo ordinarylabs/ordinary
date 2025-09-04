@@ -59,7 +59,7 @@ pub async fn download(
 
         for template_config in templates {
             if template_config.models.is_some() {
-                println!(
+                tracing::info!(
                     "skipping template {} because models cannot be statically generated.",
                     template_config.name
                 );
@@ -99,7 +99,7 @@ pub async fn download(
                                     field: _,
                                     expression: _,
                                 } => {
-                                    println!(
+                                    tracing::warn!(
                                         "cannot generate for templates whose content binds to token fields"
                                     )
                                 }
@@ -113,14 +113,14 @@ pub async fn download(
                 }
             }
 
-            println!("generating files for template \"{}\"", template_config.name);
+            tracing::info!("generating files for template \"{}\"", template_config.name);
 
             // for request_route in &request_routes {
             // todo: create the matrix of route permutations for multi-slug
             // }
 
             for request_route in request_routes {
-                println!("route: \"{}\"", request_route);
+                tracing::info!("route: \"{}\"", request_route);
 
                 let res = client
                     .get(format!("{}{}", url.clone(), request_route))
@@ -158,7 +158,7 @@ pub async fn download(
                     }
                 };
 
-                println!("output: {:?}", file_path);
+                tracing::info!("output: {:?}", file_path);
 
                 let mut file = File::create(file_path)?;
                 file.write_all(&res)?;

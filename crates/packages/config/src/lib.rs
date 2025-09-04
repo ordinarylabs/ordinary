@@ -167,6 +167,10 @@ pub struct AuthConfig {
     /// Note: when set to `false`, `protected` templates, and actions triggered
     /// by form submission will fail. Form based registration and login will
     /// necessarily be disabled, also.
+    ///
+    /// !! Important: when set to `true`, tokens retrieved for `js` and `noscript` flavors
+    /// !! do not support client signatures, because http-only cookies cannot be signed by
+    /// !! the client.
     pub cookies_enabled: bool,
 }
 

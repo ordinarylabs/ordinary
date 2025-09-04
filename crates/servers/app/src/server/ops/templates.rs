@@ -28,6 +28,7 @@ pub async fn get(
             None => None,
         };
 
+        let token: Vec<u8>;
         let mut claims = None;
 
         if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
@@ -42,7 +43,7 @@ pub async fn get(
                         "ORDINARY-ACCESS-TOKEN"
                     };
 
-                    let token = if let Some(token) = jar.get(cookie_name) {
+                    token = if let Some(token) = jar.get(cookie_name) {
                         if let Ok(token) = b64.decode(token.value()) {
                             token
                         } else {
@@ -54,7 +55,7 @@ pub async fn get(
 
                     match state.auth.verify_access_token(&token) {
                         Ok(real_claims) => {
-                            claims = Some(Bytes::copy_from_slice(real_claims));
+                            claims = Some(real_claims);
                         }
                         Err(_) => {
                             return Err((StatusCode::UNAUTHORIZED, Redirect::to("/access")));
@@ -112,6 +113,7 @@ pub async fn query(
     );
 
     span.in_scope(|| {
+        let token: Vec<u8>;
         let mut claims = None;
 
         if let Some(template) = state.templates.get(idx as usize) {
@@ -122,12 +124,12 @@ pub async fn query(
                 if let Some(val) = req.headers().get("authorization") {
                     if let Ok(str_val) = val.to_str() {
                         if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
-                            if let Ok(token) = b64.decode(b64_token) {
+                            if let Ok(t) = b64.decode(b64_token) {
+                                token = t;
                                 match state.auth.verify_access_token(&token) {
                                     Ok(real_claims) => {
                                         // todo: validate claims against the `_check`
-
-                                        claims = Some(Bytes::copy_from_slice(real_claims));
+                                        claims = Some(real_claims);
                                     }
                                     Err(err) => {
                                         tracing::error!("{err}");

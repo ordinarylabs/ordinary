@@ -1,10 +1,10 @@
 mod ops;
 
-use axum::body::Bytes;
 use axum::http::HeaderValue;
 use axum::http::Request;
 use axum::response::Redirect;
 use axum::{Extension, extract::ConnectInfo};
+use flexbuffers::VectorReader;
 use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
@@ -70,16 +70,17 @@ use std::error::Error;
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
-pub fn check_ordinary_auth(
+pub fn check_ordinary_auth<'a>(
     state: &crate::server::ServerState,
     headers: &HeaderMap,
-) -> Result<Bytes, StatusCode> {
+    slice: &'a mut [u8],
+) -> Result<VectorReader<&'a [u8]>, StatusCode> {
     if let Some(auth_header) = headers.get("authorization") {
         if let Ok(str_val) = auth_header.to_str() {
             if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
-                if let Ok(access_token) = b64.decode(b64_token) {
-                    match state.auth.verify_access_token(&access_token) {
-                        Ok(claims) => return Ok(Bytes::copy_from_slice(claims)),
+                if let Ok(_) = b64.decode_slice(b64_token, slice) {
+                    match state.auth.verify_access_token(slice) {
+                        Ok(claims) => return Ok(claims),
                         Err(err) => tracing::error!("{err}"),
                     }
                 }

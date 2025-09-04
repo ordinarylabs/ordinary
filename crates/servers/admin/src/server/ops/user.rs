@@ -3,6 +3,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
+use stewball::bytes::BytesMut;
 
 use std::sync::Arc;
 
@@ -18,7 +19,8 @@ pub async fn list(
         tracing::info!("listing");
 
         // todo: validate that this token can list users
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -38,7 +40,8 @@ pub async fn create(
     span.in_scope(|| {
         tracing::info!("creating");
         // todo: validate that this token can create users
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };
@@ -59,7 +62,8 @@ pub async fn delete(
         tracing::info!("deleting");
 
         // todo: validate that this token can delete users
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers) {
+        let mut tmp = BytesMut::new();
+        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
             Ok(claims) => claims,
             Err(code) => return (code, Bytes::new()),
         };

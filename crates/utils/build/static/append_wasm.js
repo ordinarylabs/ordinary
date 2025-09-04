@@ -1,4 +1,4 @@
-import { getReflection, base64decode, base64encode, getAccess, setRefresh, getHeaders, tryCompress, ALG } from '/assets/{{ version }}/js/core.js';
+import { getSchema, getAccess, setTokenSigningKey, setRefresh, getHeaders, tryCompress, ALG } from '/assets/{{ version }}/js/core.js';
 
 // ?? key poll rate should also be configurable
 const MAX_KEY_SYNC_DELAY_S = 60 * 30;
@@ -160,9 +160,9 @@ async function hash(
 
     const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
 
-    const reflection = await getReflection();
+    const schema = await getSchema();
 
-    const alg = ALG[reflection.auth.password.client_hash]
+    const alg = ALG[schema.auth.password.client_hash]
     const hash = await crypto.subtle.digest(alg, all);
 
     return new Uint8Array(hash)
@@ -220,8 +220,20 @@ export async function login(
     });
     const server_message = await start_res.bytes();
 
+    const keypair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+
+    const pubKeyBytes = new Uint8Array(
+        await crypto.subtle.exportKey("raw", keypair.publicKey),
+    );
+
+    const privKeyBytes = new Uint8Array(
+        await crypto.subtle.exportKey("pkcs8", keypair.privateKey),
+    );
+
+    await setTokenSigningKey(privKeyBytes);
+
     const finish_req = login_finish_req(
-        account, password_hash, mfa_code, start_req.client_state, server_message
+        account, password_hash, mfa_code, start_req.client_state, server_message, pubKeyBytes
     );
 
     const finish_res = await fetch('/login_finish', {
@@ -240,10 +252,10 @@ export async function login(
 export async function invoke(actionId, payload) {
     await __wbg_init();
 
-    const reflection = await getReflection();
+    const schema = await getSchema();
 
-    for (let i = 0; i < reflection.actions.length; i += 1) {
-        const action = reflection.actions[i];
+    for (let i = 0; i < schema.actions.length; i += 1) {
+        const action = schema.actions[i];
 
         if ((action.name == actionId || action.idx == actionId) && action.triggered_by.includes("Ordinary")) {
             const req = invoke_req(

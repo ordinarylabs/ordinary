@@ -215,6 +215,7 @@ pub fn login_finish_req(
     mfa_code: String,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
+    client_verifier: Vec<u8>,
 ) -> Result<LoginFinishReq, String> {
     match AuthClient::login_finish_req(
         account.as_bytes(),
@@ -222,6 +223,7 @@ pub fn login_finish_req(
         mfa_code,
         &client_state,
         &server_message,
+        Some(&client_verifier),
     ) {
         Ok((request, session_key)) => Ok(LoginFinishReq {
             session_key,

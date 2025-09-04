@@ -38,6 +38,7 @@ fn access_token_cookie(
     )
 }
 
+// todo: have separate endpoint for wasm and js
 #[axum::debug_handler]
 pub async fn access_get(
     State(state): State<Arc<crate::server::AppState>>,

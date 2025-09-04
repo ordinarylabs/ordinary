@@ -4,6 +4,7 @@ use configinator::{
     ContentDefinition, ModelConfig, QueryExpression, TemplateConfig, TemplateRef, TemplateRefField,
     TemplateRefFieldBind,
 };
+use flexbuffers::VectorReader;
 use notatype::{Field, Kind};
 use std::str::FromStr;
 use std::sync::Arc;
@@ -566,7 +567,7 @@ impl Template {
         error: Option<(String, u16)>,
         // svg qr_code and account
         totp: Option<(String, String)>,
-        claims: &Option<Bytes>,
+        claims: &Option<VectorReader<&[u8]>>,
     ) -> Result<Bytes, Box<dyn Error>> {
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
@@ -613,8 +614,7 @@ impl Template {
                     }
                     QueryKind::Token(field_idx) => {
                         if let Some(claims) = claims {
-                            let claims_root = flexbuffers::Reader::get_root(&claims[..])?;
-                            let reader = claims_root.as_vector().idx(*field_idx as usize);
+                            let reader = claims.idx(*field_idx as usize);
 
                             match kind {
                                 Kind::Uuid => {
@@ -780,7 +780,7 @@ impl Template {
         error: Option<(String, u16)>,
         // svg qr_code and account
         totp: Option<(String, String)>,
-        claims: &Option<Bytes>,
+        claims: &Option<VectorReader<&[u8]>>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
         let args = self.query(path, params, error, totp, claims)?;
 
