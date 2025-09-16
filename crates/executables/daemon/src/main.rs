@@ -698,6 +698,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             cli.log_cleanup_interval_s,
         ));
 
+        let admin_domain = cli.admin_domain.unwrap_or("localhost".into());
+
         if cli.init {
             let port = if cli.insecure {
                 cli.port.unwrap_or(80)
@@ -709,6 +711,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
             match Admin::init(
                 &cli.environment,
+                &admin_domain,
                 &port.to_string(),
                 &cli.password,
                 &cli.data_dir,
@@ -737,7 +740,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             };
         }
 
-        let admin = Admin::new(&cli.environment, &cli.data_dir, log_manager.clone())?;
+        let admin = Admin::new(
+            &cli.environment,
+            &admin_domain,
+            &cli.data_dir,
+            log_manager.clone(),
+        )?;
         let cert_dir_path = environment_path.join("certs");
 
         let redirect_listener = if !cli.insecure {
@@ -774,7 +782,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 cli.log_headers,
                 cli.log_ips,
                 cli.log_size,
-                cli.admin_domain.unwrap_or("localhost".into()),
+                admin_domain,
                 cli.admin_contacts.unwrap_or(vec![]),
                 redirect_listener,
                 cli.dedicated_ports,

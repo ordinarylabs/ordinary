@@ -8,6 +8,7 @@ use bytes::{BufMut, BytesMut};
 use cbwaw::{Auth, AuthClient, OsRng};
 use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use saferlmdb::EnvBuilder;
+use sha2::{Digest, Sha256};
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,8 +41,12 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
     let (res, _) = auth.registration_finish(req)?;
 
-    let mfa_code =
-        AuthClient::decrypt_totp_mfa_code(res, private_key, "test".into(), "account".into())?;
+    let mfa_code = AuthClient::decrypt_totp_mfa_code(
+        res,
+        private_key,
+        "test.example.com".into(),
+        "account".into(),
+    )?;
 
     // login start
     let (state, req) = AuthClient::login_start_req(b"account", b"password")?;
@@ -51,11 +56,19 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mut signing_key: SigningKey = SigningKey::generate(&mut OsRng);
     let verifying_key = signing_key.verifying_key();
 
+    let mut mfa_input = b"test.example.com".to_vec();
+    mfa_input.extend_from_slice(b"account");
+    mfa_input.extend_from_slice(mfa_code.as_bytes());
+
+    let mut hasher = Sha256::new();
+    hasher.update(&mfa_input);
+    let mfa_hash = hasher.finalize().to_vec();
+
     // login finish
     let (req, session_key) = AuthClient::login_finish_req(
         b"account",
         b"password",
-        mfa_code.clone(),
+        &mfa_hash,
         &state,
         &res,
         Some(verifying_key.as_bytes()),
@@ -105,7 +118,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     // login finish
     let (req, session_key) =
-        AuthClient::login_finish_req(b"account", b"password", mfa_code, &state, &res, None)?;
+        AuthClient::login_finish_req(b"account", b"password", &mfa_hash, &state, &res, None)?;
     let res = auth.login_finish(req)?;
 
     let refresh_token = AuthClient::decrypt_token(res, &session_key)?;

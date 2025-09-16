@@ -13,6 +13,7 @@ use insightful::Manager;
 use parking_lot::RwLock;
 use rand_chacha::rand_core::RngCore;
 use rand_chacha::rand_core::SeedableRng;
+use sha2::{Digest, Sha256};
 use skyhook::server::App;
 use std::fs::File;
 use std::io::Write;
@@ -170,6 +171,7 @@ pub struct DeploymentEnvConfig {
 impl Admin {
     pub fn init(
         env_name: &str,
+        domain: &str,
         port: &str,
         password: &str,
         base_dir_path: impl AsRef<Path>,
@@ -190,18 +192,23 @@ impl Admin {
 
         fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-        let admin = Admin::new(&env_name, base_dir_path, log_manager)?;
+        let admin = Admin::new(&env_name, &domain, base_dir_path, log_manager)?;
 
-        let (state, reg_start_req) =
-            AuthClient::registration_start_req(b"root", password.as_bytes())?;
+        let mut input = domain.as_bytes().to_vec();
+        input.extend_from_slice(b"root");
+
+        let mut password_input = input.clone();
+        password_input.extend_from_slice(password.as_bytes());
+
+        let mut hasher = Sha256::new();
+        hasher.update(&password_input);
+        let password = hasher.finalize().to_vec();
+
+        let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password)?;
         let reg_start_res = admin.auth.registration_start(reg_start_req)?;
 
-        let (private_key, reg_finish_req) = AuthClient::registration_finish_req(
-            b"root",
-            password.as_bytes(),
-            &state,
-            &reg_start_res,
-        )?;
+        let (private_key, reg_finish_req) =
+            AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
         let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req)?;
 
         let totp = AuthClient::decrypt_totp_mfa(
@@ -216,6 +223,7 @@ impl Admin {
 
     pub fn new(
         env_name: &str,
+        domain: &str,
         base_dir_path: impl AsRef<Path>,
         log_manager: Arc<Manager>,
     ) -> Result<Admin, Box<dyn Error>> {
@@ -269,7 +277,7 @@ impl Admin {
             auth_key
         };
 
-        let auth = Arc::new(Auth::new("admin".into(), None, auth_key, env.clone())?);
+        let auth = Arc::new(Auth::new(domain.into(), None, auth_key, env.clone())?);
 
         Ok(Admin {
             config,

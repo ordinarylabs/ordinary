@@ -345,7 +345,7 @@ impl App {
             // action calls
             .route("/invoke", put(ops::actions::invoke))
             // token
-            .route("/access_get", put(ops::token::access_get))
+            .route("/access", put(ops::token::fetch_access))
             // auth
             .route("/registration_start", put(ops::registration::start))
             .route("/registration_finish", put(ops::registration::finish))
@@ -492,7 +492,8 @@ impl App {
             router = router
                 .route("/register", post(ops::registration::form))
                 .route("/login", post(ops::login::form))
-                .route("/access", get(ops::token::access));
+                .route("/access", get(ops::token::redirect_access))
+                .route("/access", post(ops::token::fetch_access_cookies));
         }
 
         if let Some(action_configs) = &state.config.actions {

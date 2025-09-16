@@ -154,7 +154,7 @@ impl AuthClient {
     pub fn login_finish_req(
         account: &[u8],
         password: &[u8],
-        mfa_code: String,
+        mfa_hash: &[u8],
         client_state: &[u8],
         server_message: &[u8],
         client_verifier: Option<&[u8]>,
@@ -167,7 +167,7 @@ impl AuthClient {
             return Err("account is too long".into());
         }
 
-        let mut buf = BytesMut::with_capacity(1 + account_len + 6 + 24 + client_finish.len());
+        let mut buf = BytesMut::with_capacity(1 + account_len + 32 + 32 + 16 + 24 + 64);
 
         buf.put_u8(account_len as u8);
         buf.put(account);
@@ -180,19 +180,18 @@ impl AuthClient {
 
         let cipher = XChaCha20Poly1305::new(&key.into());
 
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let mut encrypted_mfa_code = cipher.encrypt(&nonce, mfa_code.as_bytes()).unwrap();
-        encrypted_mfa_code.extend_from_slice(&nonce);
-
-        buf.put(&encrypted_mfa_code[..]);
+        let mut mfa_hash_verifier_key = BytesMut::with_capacity(64);
+        mfa_hash_verifier_key.put(mfa_hash);
 
         if let Some(client_verifier) = client_verifier {
-            buf.put_u8(1);
-            buf.put(client_verifier);
-        } else {
-            buf.put_u8(0);
+            mfa_hash_verifier_key.put(client_verifier);
         }
 
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let mut encrypted_mfa_hash = cipher.encrypt(&nonce, &mfa_hash_verifier_key[..]).unwrap();
+        encrypted_mfa_hash.extend_from_slice(&nonce);
+
+        buf.put(&encrypted_mfa_hash[..]);
         buf.put(&client_finish[..]);
 
         Ok((buf.into(), session_key))

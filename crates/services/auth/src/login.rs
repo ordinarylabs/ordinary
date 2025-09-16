@@ -18,6 +18,7 @@ use tracing::instrument;
 use crate::DefaultCipherSuite;
 
 /// (state, message)
+#[cfg(feature = "core")]
 pub fn server_start(
     setup: &ServerSetup<DefaultCipherSuite>,
     account: &[u8],
@@ -44,11 +45,13 @@ pub fn server_start(
 }
 
 /// encrypted token
+#[cfg(feature = "core")]
 pub fn server_finish(
-    token: &[u8],
-    mfa_code: &String,
-    encrypted_mfa_code: &[u8],
-    mfa_code_nonce: &[u8],
+    auth: &crate::Auth,
+    account: &[u8],
+    mfa_hash: &[u8],
+    encrypted_mfa_hash: &[u8],
+    mfa_hash_nonce: &[u8],
     client_finish: &[u8],
     server_start: &[u8],
 ) -> Result<Bytes, Box<dyn Error>> {
@@ -60,19 +63,24 @@ pub fn server_finish(
 
     let mut key = [0u8; 32];
 
-    // session key is hashed down to 32 bytes from 64 bytes
     let mut hasher = Blake2bVar::new(32).unwrap();
     hasher.update(&finish_result.session_key);
     hasher.finalize_variable(&mut key).unwrap();
 
     let cipher = XChaCha20Poly1305::new(&key.into());
 
-    let mfa_nonce = XNonce::from_slice(mfa_code_nonce);
-    let mfa_code_bytes = cipher.decrypt(&mfa_nonce, encrypted_mfa_code).unwrap();
+    let mfa_nonce = XNonce::from_slice(mfa_hash_nonce);
+    let mfa_hash_verifier_key_bytes = cipher.decrypt(&mfa_nonce, encrypted_mfa_hash).unwrap();
 
-    if mfa_code.as_bytes() != mfa_code_bytes {
+    if mfa_hash != &mfa_hash_verifier_key_bytes[0..32] {
         return Err("MFA codes do not match".into());
     }
+
+    let token = if mfa_hash_verifier_key_bytes.len() == 64 {
+        auth.generate_refresh_token(&account, Some(&mfa_hash_verifier_key_bytes[32..]))?
+    } else {
+        auth.generate_refresh_token(&account, None)?
+    };
 
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
     let mut ciphertext = cipher.encrypt(&nonce, token.as_ref()).unwrap();
@@ -84,6 +92,7 @@ pub fn server_finish(
 
 /// (state, message)
 #[instrument(skip(password), err)]
+#[cfg(feature = "client")]
 pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let mut rng = OsRng;
 
@@ -98,6 +107,7 @@ pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error
 
 /// (message, session_key)
 #[instrument(skip(password, client_start, server_start), err)]
+#[cfg(feature = "client")]
 pub fn client_finish(
     password: &[u8],
     client_start: &[u8],
@@ -127,6 +137,7 @@ pub fn client_finish(
 }
 
 /// token
+#[cfg(feature = "client")]
 pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
     let mut key = [0u8; 32];
 

@@ -38,14 +38,13 @@ fn access_token_cookie(
     )
 }
 
-// todo: have separate endpoint for wasm and js
 #[axum::debug_handler]
-pub async fn access_get(
+pub async fn fetch_access_cookies(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("token", flavor = "fetch");
+    let span = tracing::info_span!("token", flv = "cookie");
 
     span.in_scope(|| match state.auth.access_get(body) {
         Ok(token) => {
@@ -70,11 +69,27 @@ pub async fn access_get(
 }
 
 #[axum::debug_handler]
-pub async fn access(
+pub async fn fetch_access(
+    State(state): State<Arc<crate::server::AppState>>,
+    body: Bytes,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("token", flv = "fetch");
+
+    span.in_scope(|| match state.auth.access_get(body) {
+        Ok(token) => (StatusCode::OK, token),
+        Err(e) => {
+            tracing::warn!("{e}");
+            (StatusCode::UNAUTHORIZED, Bytes::new())
+        }
+    })
+}
+
+#[axum::debug_handler]
+pub async fn redirect_access(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
-    let span = tracing::info_span!("token", flavor = "redirect");
+    let span = tracing::info_span!("token", flv = "redirect");
 
     let cookie_name = if state.secure_cookies {
         "__Secure-ORDINARY-REFRESH-TOKEN"

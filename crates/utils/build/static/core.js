@@ -238,12 +238,24 @@ async function refetchAccess(withCookies) {
 
     const signed_token = await trySigningToken(refresh_token);
 
-    const access_res = await fetch('/access_get', {
-        method: 'PUT',
-        body: signed_token,
-        credentials: withCookies ? 'include' : 'omit',
-        headers: await getHeaders(),
-    });
+    let access_res;
+
+    const schema = await getSchema();
+
+    if (withCookies && schema.auth.cookies_enabled) {
+        access_res = await fetch('/access', {
+            method: 'POST',
+            body: signed_token,
+            credentials: 'include',
+            headers: await getHeaders(),
+        });
+    } else {
+        access_res = await fetch('/access', {
+            method: 'PUT',
+            body: signed_token,
+            headers: await getHeaders(),
+        });
+    }
 
     const token = await access_res.bytes();
     await setAccess(token);
@@ -277,8 +289,10 @@ export async function getAccess(withCookies) {
 }
 
 async function getActualDelayS() {
-    const maxDelayS = (await getSchema())?.logging?.client?.max_delay ?? MAX_EVENT_DELAY_S;
-    const minDelayS = (await getSchema())?.logging?.client?.min_delay ?? MIN_EVENT_DELAY_S;
+    const clientConfig = (await getSchema())?.logging?.client;
+
+    const maxDelayS = clientConfig?.max_delay ?? MAX_EVENT_DELAY_S;
+    const minDelayS = clientConfig?.min_delay ?? MIN_EVENT_DELAY_S;
 
     return Math.floor(Math.random() * (maxDelayS - minDelayS + 1) + minDelayS);
 }
@@ -294,8 +308,10 @@ async function flushEventsDelayed(db) {
 }
 
 async function flushEvents(db, immediate) {
-    const maxBuffer = (await getSchema())?.logging?.client?.max_buffer ?? MAX_EVENT_BUFFER;
-    const maxBatch = (await getSchema())?.logging?.client?.max_buffer ?? MAX_EVENT_BATCH;
+    const clientConfig = (await getSchema())?.logging?.client;
+
+    const maxBuffer = clientConfig?.max_buffer ?? MAX_EVENT_BUFFER;
+    const maxBatch = clientConfig?.max_buffer ?? MAX_EVENT_BATCH;
 
     const actualDelayS = await getActualDelayS();
 

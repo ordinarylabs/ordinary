@@ -8,6 +8,7 @@ use opaque_ke::{
 use rand::rngs::OsRng;
 
 /// message
+#[cfg(feature = "core")]
 pub fn server_start(
     setup: &ServerSetup<DefaultCipherSuite>,
     account: &[u8],
@@ -26,6 +27,7 @@ pub fn server_start(
 }
 
 /// password_file
+#[cfg(feature = "core")]
 pub fn server_finish(client_finish: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let registration_upload =
         RegistrationUpload::<DefaultCipherSuite>::deserialize(client_finish).unwrap();
@@ -36,6 +38,7 @@ pub fn server_finish(client_finish: &[u8]) -> Result<Vec<u8>, Box<dyn std::error
 }
 
 /// (state, message)
+#[cfg(feature = "client")]
 pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn std::error::Error>> {
     let mut rng = OsRng;
     match ClientRegistration::<DefaultCipherSuite>::start(&mut rng, password) {
@@ -48,6 +51,7 @@ pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn std::
 }
 
 /// message
+#[cfg(feature = "client")]
 pub fn client_finish(
     password: &[u8],
     client_state: &[u8],

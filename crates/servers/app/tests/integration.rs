@@ -1,5 +1,6 @@
 use std::{net::SocketAddr, sync::Arc};
 
+use sha2::{Digest, Sha256};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
@@ -131,10 +132,18 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .bytes()
         .await?;
 
+    let mut mfa_input = b"example.com".to_vec();
+    mfa_input.extend_from_slice(b"account");
+    mfa_input.extend_from_slice(mfa_code.as_bytes());
+
+    let mut hasher = Sha256::new();
+    hasher.update(&mfa_input);
+    let mfa_hash = hasher.finalize().to_vec();
+
     let (login_finish_req, session_key) = AuthClient::login_finish_req(
         b"account",
         b"password",
-        mfa_code,
+        &mfa_hash,
         &state,
         &login_start_res,
         None,

@@ -212,7 +212,7 @@ impl LoginFinishReq {
 pub fn login_finish_req(
     account: String,
     password: Vec<u8>,
-    mfa_code: String,
+    mfa_code: Vec<u8>,
     client_state: Vec<u8>,
     server_message: Vec<u8>,
     client_verifier: Vec<u8>,
@@ -220,7 +220,7 @@ pub fn login_finish_req(
     match AuthClient::login_finish_req(
         account.as_bytes(),
         &password,
-        mfa_code,
+        &mfa_code,
         &client_state,
         &server_message,
         Some(&client_verifier),

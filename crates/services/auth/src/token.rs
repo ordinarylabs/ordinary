@@ -207,8 +207,6 @@ pub fn verify_client_signature(
     let signature = Signature::from_bytes(&signature_bytes);
     let verifying_key = VerifyingKey::from_bytes(&verifying_key_bytes)?;
 
-    tracing::warn!("hits");
-
     verifying_key.verify(&token[..token.len() - 64], &signature)?;
 
     Ok(())

@@ -1,32 +1,42 @@
 import { getSchema, getHeaders, setRefresh, tryCompress, ALG, setTokenSigningKey } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
-    app_name,
+    domain,
     account,
     password,
+    mfa_code,
 ) {
     const txt_encoder = new TextEncoder();
 
-    const encoded_app_name = txt_encoder.encode(app_name);
+    const encoded_domain = txt_encoder.encode(domain);
     const encoded_account = txt_encoder.encode(account);
     const encoded_password = txt_encoder.encode(password);
 
-    const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
+    const all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_password]);
 
     const schema = await getSchema();
 
     const alg = ALG[schema.auth.password.client_hash]
-    const hash = await crypto.subtle.digest(alg, all);
+    const password_hash = await crypto.subtle.digest(alg, all);
 
-    return [encoded_account, new Uint8Array(hash)];
+    if (mfa_code) {
+        const encoded_mfa_code = txt_encoder.encode(mfa_code);
+        const mfa_all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_mfa_code]);
+
+        const mfa_hash = await crypto.subtle.digest(alg, mfa_all);
+
+        return [encoded_account, new Uint8Array(password_hash), new Uint8Array(mfa_hash)]
+    } else {
+        return [encoded_account, new Uint8Array(password_hash)];
+    }
 }
 
 export async function register(
     account,
     password,
-    app_name,
+    domain,
 ) {
-    const [encoded_account, password_hash] = await hash(app_name, account, password);
+    const [encoded_account, password_hash] = await hash(domain, account, password);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
     const keypair = await crypto.subtle.generateKey(
@@ -97,21 +107,18 @@ export async function login(
     account,
     password,
     mfa_code,
-    app_name,
+    domain,
     get_cookies,
 ) {
-    const [encoded_account, password_hash] = await hash(app_name, account, password);
+    const [encoded_account, password_hash, mfa_hash] = await hash(domain, account, password, mfa_code);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
-
-    const txt_encoder = new TextEncoder();
-    const encoded_mfa = txt_encoder.encode(mfa_code);
 
     const schema = await getSchema();
 
     let body;
 
     if (schema.auth.cookies_enabled) {
-        body = new Uint8Array([encoded_account.length, ...encoded_account, ...encoded_mfa, ...password_hash]);
+        body = new Uint8Array([encoded_account.length, ...encoded_account, ...mfa_hash, ...password_hash]);
     } else {
         const keypair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
 
@@ -128,7 +135,7 @@ export async function login(
         body = new Uint8Array([
             encoded_account.length,
             ...encoded_account,
-            ...encoded_mfa,
+            ...mfa_hash,
             ...password_hash,
             ...pubKeyBytes
         ]);

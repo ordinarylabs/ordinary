@@ -148,34 +148,44 @@ export async function reveal(value) {
 }
 
 async function hash(
-    app_name,
+    domain,
     account,
     password,
+    mfa_code,
 ) {
     const encoder = new TextEncoder();
 
-    const encoded_app_name = encoder.encode(app_name);
+    const encoded_domain = encoder.encode(domain);
     const encoded_account = encoder.encode(account);
     const encoded_password = encoder.encode(password);
 
-    const all = new Uint8Array([...encoded_app_name, ...encoded_account, ...encoded_password]);
+    const all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_password]);
 
     const schema = await getSchema();
 
     const alg = ALG[schema.auth.password.client_hash]
-    const hash = await crypto.subtle.digest(alg, all);
+    const password_hash = await crypto.subtle.digest(alg, all);
 
-    return new Uint8Array(hash)
+    if (mfa_code) {
+        const encoded_mfa_code = encoder.encode(mfa_code);
+        const mfa_all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_mfa_code]);
+
+        const mfa_hash = await crypto.subtle.digest(alg, mfa_all);
+
+        return [new Uint8Array(password_hash), new Uint8Array(mfa_hash)];
+    } else {
+        return new Uint8Array(password_hash);
+    }
 }
 
 export async function register(
     account,
     password,
-    app_name,
+    domain,
 ) {
     await __wbg_init();
 
-    const password_hash = await hash(app_name, account, password);
+    const password_hash = await hash(domain, account, password);
     const start_req = registration_start_req(account, password_hash);
 
     const start_res = await fetch('/registration_start', {
@@ -196,7 +206,7 @@ export async function register(
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
-    const mfa_qr_code = decrypt_totp_mfa(encrypted_totp_mfa, finish_req.private_key, app_name, account);
+    const mfa_qr_code = decrypt_totp_mfa(encrypted_totp_mfa, finish_req.private_key, domain, account);
 
     return mfa_qr_code;
 }
@@ -205,12 +215,12 @@ export async function login(
     account,
     password,
     mfa_code,
-    app_name,
+    domain,
     get_cookies,
 ) {
     await __wbg_init();
 
-    const password_hash = await hash(app_name, account, password);
+    const [password_hash, mfa_hash] = await hash(domain, account, password, mfa_code);
     const start_req = login_start_req(account, password_hash);
 
     const start_res = await fetch('/login_start', {
@@ -233,7 +243,7 @@ export async function login(
     await setTokenSigningKey(privKeyBytes);
 
     const finish_req = login_finish_req(
-        account, password_hash, mfa_code, start_req.client_state, server_message, pubKeyBytes
+        account, password_hash, mfa_hash, start_req.client_state, server_message, pubKeyBytes
     );
 
     const finish_res = await fetch('/login_finish', {

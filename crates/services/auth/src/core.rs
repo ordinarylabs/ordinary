@@ -30,6 +30,8 @@ use crate::{
     token::extract_signed_no_check,
 };
 
+use sha2::{Digest, Sha256};
+
 pub struct Auth {
     domain: String,
 
@@ -453,25 +455,17 @@ impl Auth {
             let account = &payload[1..account_len + 1];
             tracing::info!(account = std::str::from_utf8(&account)?);
 
-            if payload.len() < account_len + 1 + 22 + 24 {
+            let payload_len = payload.len();
+
+            if payload_len != account_len + 1 + 32 + 16 + 24 + 64
+                && payload_len != account_len + 1 + 32 + 32 + 16 + 24 + 64
+            {
                 return Err("invalid format".into());
             }
 
-            let encrypted_mfa_code = &payload[account_len + 1..account_len + 1 + 22];
-            let mfa_code_nonce = &payload[account_len + 1 + 22..account_len + 1 + 22 + 24];
-
-            let mut verifier_claim = None;
-            let client_finish: &[u8];
-
-            if payload[account_len + 1 + 22 + 24] == 1 {
-                verifier_claim = Some(
-                    &payload[account_len + 1 + 22 + 24 + 1..account_len + 1 + 22 + 24 + 1 + 32],
-                );
-
-                client_finish = &payload[account_len + 1 + 22 + 24 + 1 + 32..];
-            } else {
-                client_finish = &payload[account_len + 1 + 22 + 24 + 1..];
-            }
+            let encrypted_mfa_code = &payload[account_len + 1..payload_len - 24 - 64];
+            let mfa_code_nonce = &payload[payload_len - 24 - 64..payload_len - 64];
+            let client_finish = &payload[payload_len - 64..];
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -499,13 +493,26 @@ impl Auth {
                 )?
                 .generate_current()?;
 
+                let mut mfa_input = self.domain.as_bytes().to_vec();
+                mfa_input.extend_from_slice(&account);
+                mfa_input.extend_from_slice(mfa_code.as_bytes());
+
+                let mfa_hash;
+
+                match &self.config.password.client_hash {
+                    ClientPasswordHash::Sha256 => {
+                        let mut hasher = Sha256::new();
+                        hasher.update(&mfa_input);
+                        mfa_hash = hasher.finalize().to_vec();
+                    }
+                };
+
                 let server_start: &[u8] = access.get(&self.auth_db.clone(), &account[..])?;
 
-                let refresh_token = self.generate_refresh_token(&account, verifier_claim)?;
-
                 let encrypted_refresh_token = crate::login::server_finish(
-                    &refresh_token[..],
-                    &mfa_code,
+                    &self,
+                    &account[..],
+                    &mfa_hash[..],
                     encrypted_mfa_code,
                     mfa_code_nonce,
                     &client_finish,
@@ -769,7 +776,7 @@ impl Auth {
 
     #[inline(always)]
     #[instrument(skip(self, account, verifier_claim), err)]
-    fn generate_refresh_token(
+    pub(crate) fn generate_refresh_token(
         &self,
         account: &[u8],
         verifier_claim: Option<&[u8]>,

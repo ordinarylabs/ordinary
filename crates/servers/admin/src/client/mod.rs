@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::{fs::read_to_string, path::Path};
 use tracing::instrument;
 
+use sha2::{Digest, Sha256};
+
 use cbwaw::AuthClient;
 
 /// client for admin interaction with deployment servers
@@ -46,10 +48,26 @@ impl AdminClient {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
+        let mut input = strip_http(domain).as_bytes().to_vec();
+        input.extend_from_slice(account.as_bytes());
+
+        let mut password_input = input.clone();
+        password_input.extend_from_slice(password.as_bytes());
+
+        let mut mfa_input = input.clone();
+        mfa_input.extend_from_slice(mfa_code.as_bytes());
+
+        let mut hasher = Sha256::new();
+        hasher.update(&password_input);
+        let password = hasher.finalize().to_vec();
+
+        let mut hasher = Sha256::new();
+        hasher.update(&mfa_input);
+        let mfa_code = hasher.finalize().to_vec();
+
         let client = client_builder.build()?;
 
-        let (state, login_start_req) =
-            AuthClient::login_start_req(account.as_bytes(), password.as_bytes())?;
+        let (state, login_start_req) = AuthClient::login_start_req(account.as_bytes(), &password)?;
 
         tracing::info!("login starting...");
         let login_start_res = client
@@ -63,8 +81,8 @@ impl AdminClient {
 
         let (login_finish_req, session_key) = AuthClient::login_finish_req(
             account.as_bytes(),
-            password.as_bytes(),
-            mfa_code.to_string(),
+            &password,
+            &mfa_code,
             &state,
             &login_start_res,
             None, // todo
