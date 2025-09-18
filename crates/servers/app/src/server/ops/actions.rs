@@ -58,7 +58,7 @@ pub async fn invoke(
                         .map(|v| v.as_u8())
                         .collect::<Vec<u8>>();
                     match state.auth.verify_access_token(&token) {
-                        Ok(claims_root) => {
+                        Ok((_account, claims_root)) => {
                             let mut claims_vec = payload_vec.start_vector();
 
                             let empty_system_claims = claims_vec.start_vector();
@@ -147,7 +147,7 @@ pub async fn form(
                     };
 
                     match state.auth.verify_access_token(&token) {
-                        Ok(claims_root) => {
+                        Ok((_account, claims_root)) => {
                             let mut claims_vec = payload_vec.start_vector();
 
                             let empty_system_claims = claims_vec.start_vector();
@@ -308,7 +308,7 @@ pub async fn rest(
                             if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
                                 if let Ok(token) = b64.decode(b64_token) {
                                     match state.auth.verify_access_token(&token) {
-                                        Ok(claims_root) => {
+                                        Ok((_account, claims_root)) => {
                                             let mut claims_vec = payload_vec.start_vector();
 
                                             let empty_system_claims = claims_vec.start_vector();

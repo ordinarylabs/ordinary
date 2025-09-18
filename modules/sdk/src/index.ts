@@ -44,7 +44,6 @@ type ClientPasswordHash = 'Sha256';
 
 export interface PasswordConfig {
     protocol: PasswordProtocol,
-    client_hash: ClientPasswordHash,
 }
 
 export type TotpAlgorithm = 'Sha1';
@@ -73,11 +72,24 @@ export interface AccessTokenConfig {
     claims: Field[],
 }
 
+export type InviteMode =
+    | 'Viral';
+// | 'Selective'
+// | { Limited: { count: number, interval_s?: number } };
+
+export interface InviteConfig {
+    lifetime: number,
+    mode: InviteMode,
+}
+
 export interface AuthConfig {
     password: PasswordConfig,
     mfa: MfaConfig,
     refresh_token: RefreshTokenConfig,
     access_token: AccessTokenConfig,
+    client_hash: ClientPasswordHash,
+    cookies_enabled: boolean,
+    invite?: InviteConfig,
 }
 
 export interface Check {

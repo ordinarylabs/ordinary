@@ -124,11 +124,10 @@ pub enum PasswordProtocol {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PasswordConfig {
     pub protocol: PasswordProtocol,
-    pub client_hash: ClientPasswordHash,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum AuthTotpAlgorithm {
+pub enum TotpAlgorithm {
     /// only allowing SHA1 for now
     /// because many of the major MFA authenticator
     /// apps don't support SHA256 or SHA512, and fail silently.
@@ -136,18 +135,36 @@ pub enum AuthTotpAlgorithm {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct AuthTotp {
+pub struct TotpConfig {
     /// Used for response after registration form is submitted.
     /// Will just return a QR code SVG if not set.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub template: Option<String>,
-    pub algorithm: AuthTotpAlgorithm,
+    pub algorithm: TotpAlgorithm,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct AuthMfa {
-    pub totp: AuthTotp,
+pub struct MfaConfig {
+    pub totp: TotpConfig,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum InviteMode {
+    /// anyone who has been invited can invite anyone else
+    Viral,
+    // ?? anyone who has been invited has a limited set of invites they
+    // ?? can share on an optional interval.
+    // todo: Limited
+    // ?? only those with invited with permission to invite can invite others
+    // todo: Selective,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct InviteConfig {
+    pub lifetime: u32,
+    pub mode: InviteMode,
+    pub cleanup_interval: u32,
 }
 
 /// Auth configuration.
@@ -156,7 +173,7 @@ pub struct AuthConfig {
     /// Configuration for passwords.
     pub password: PasswordConfig,
     /// MFA configuration for auth.
-    pub mfa: AuthMfa,
+    pub mfa: MfaConfig,
     /// Configuration for refresh tokens.
     pub refresh_token: RefreshTokenConfig,
     /// Configuration for access tokens.
@@ -172,6 +189,13 @@ pub struct AuthConfig {
     /// !! do not support client signatures, because http-only cookies cannot be signed by
     /// !! the client.
     pub cookies_enabled: bool,
+    /// what algorithm is used to hash passwords and MFA codes
+    pub client_hash: ClientPasswordHash,
+
+    /// invite config
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub invite: Option<InviteConfig>,
 }
 
 /// Template caching policy.

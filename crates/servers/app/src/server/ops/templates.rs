@@ -54,7 +54,7 @@ pub async fn get(
                     };
 
                     match state.auth.verify_access_token(&token) {
-                        Ok(real_claims) => {
+                        Ok((_account, real_claims)) => {
                             claims = Some(real_claims);
                         }
                         Err(_) => {
@@ -127,7 +127,7 @@ pub async fn query(
                             if let Ok(t) = b64.decode(b64_token) {
                                 token = t;
                                 match state.auth.verify_access_token(&token) {
-                                    Ok(real_claims) => {
+                                    Ok((_account, real_claims)) => {
                                         // todo: validate claims against the `_check`
                                         claims = Some(real_claims);
                                     }

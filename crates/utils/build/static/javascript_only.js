@@ -16,7 +16,7 @@ async function hash(
 
     const schema = await getSchema();
 
-    const alg = ALG[schema.auth.password.client_hash]
+    const alg = ALG[schema.auth.client_hash]
     const password_hash = await crypto.subtle.digest(alg, all);
 
     if (mfa_code) {

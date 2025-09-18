@@ -81,7 +81,7 @@ pub fn check_ordinary_auth<'a>(
             if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
                 if let Ok(_) = b64.decode_slice(b64_token, slice) {
                     match state.auth.verify_access_token(slice) {
-                        Ok(claims) => return Ok(claims),
+                        Ok((_account, claims)) => return Ok(claims),
                         Err(err) => tracing::error!("{err}"),
                     }
                 }
@@ -245,7 +245,7 @@ impl Admin {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(10).unwrap();
+            env_builder.set_maxdbs(11).unwrap();
             env_builder
                 .open(&data_path_str, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()

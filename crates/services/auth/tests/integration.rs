@@ -19,7 +19,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         let mut env_builder = EnvBuilder::new().unwrap();
         env_builder.set_maxreaders(126).unwrap();
         env_builder.set_mapsize(16384 * 2560).unwrap();
-        env_builder.set_maxdbs(10).unwrap();
+        env_builder.set_maxdbs(11).unwrap();
         env_builder
             .open("./.ordinary/store", saferlmdb::open::Flags::empty(), 0o600)
             .unwrap()
@@ -106,7 +106,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     access_token.put(&signature.to_bytes()[..]);
 
-    let claims = auth.verify_access_token(&access_token[..])?;
+    let (_account, claims) = auth.verify_access_token(&access_token[..])?;
 
     assert_eq!(claims.idx(0).as_vector().idx(0).as_vector().len(), 16);
 
@@ -126,7 +126,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // get access
     let access_token = auth.access_get(refresh_token)?;
 
-    let claims = auth.verify_access_token(&access_token[..])?;
+    let (_account, claims) = auth.verify_access_token(&access_token[..])?;
 
     assert_eq!(claims.idx(0).as_vector().idx(0).as_vector().len(), 16);
 

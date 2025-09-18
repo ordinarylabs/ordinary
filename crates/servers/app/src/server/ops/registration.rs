@@ -109,7 +109,7 @@ pub async fn form(
         let mut password = vec![];
 
         if let Some(auth) = &state.config.auth {
-            match &auth.password.client_hash {
+            match &auth.client_hash {
                 ClientPasswordHash::Sha256 => {
                     let mut hasher = Sha256::new();
                     hasher.update(&input);

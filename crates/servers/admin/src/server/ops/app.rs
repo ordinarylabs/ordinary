@@ -89,7 +89,7 @@ pub async fn deploy(
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(10).unwrap();
+            env_builder.set_maxdbs(11).unwrap();
             env_builder
                 .open(&data_dir_str, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()

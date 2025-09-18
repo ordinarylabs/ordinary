@@ -6,8 +6,8 @@ use chacha20poly1305::{
     aead::{Aead, AeadCore, KeyInit},
 };
 use configinator::{
-    AccessTokenConfig, AuthConfig, AuthMfa, AuthTotp, AuthTotpAlgorithm, ClientPasswordHash,
-    PasswordConfig, PasswordProtocol, RefreshTokenConfig, TokenAlgorithm,
+    AccessTokenConfig, AuthConfig, ClientPasswordHash, InviteMode, MfaConfig, PasswordConfig,
+    PasswordProtocol, RefreshTokenConfig, TokenAlgorithm, TotpAlgorithm, TotpConfig,
 };
 use flexbuffers::VectorReader;
 use std::error::Error;
@@ -55,6 +55,9 @@ pub struct Auth {
 
     /// account -> state | opaque
     auth_db: Arc<Database<'static>>,
+
+    /// token_id -> []
+    invite_db: Arc<Database<'static>>,
 }
 
 impl Auth {
@@ -78,6 +81,12 @@ impl Auth {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        let invite_db = Arc::new(Database::open(
+            env.clone(),
+            Some("invite"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
         // alg_byte -> uuid.nonce.encrypted_key(s)
         let key_db = Arc::new(Database::open(
             env.clone(),
@@ -90,12 +99,11 @@ impl Auth {
             None => AuthConfig {
                 password: PasswordConfig {
                     protocol: PasswordProtocol::Opaque,
-                    client_hash: ClientPasswordHash::Sha256,
                 },
-                mfa: AuthMfa {
-                    totp: AuthTotp {
+                mfa: MfaConfig {
+                    totp: TotpConfig {
                         template: None,
-                        algorithm: AuthTotpAlgorithm::Sha1,
+                        algorithm: TotpAlgorithm::Sha1,
                     },
                 },
                 refresh_token: RefreshTokenConfig {
@@ -109,7 +117,9 @@ impl Auth {
                     rotation: 60 * 60 * 24 * 7,
                     claims: vec![],
                 },
+                client_hash: ClientPasswordHash::Sha256,
                 cookies_enabled: true,
+                invite: None,
             },
         };
 
@@ -221,11 +231,15 @@ impl Auth {
 
         txn.commit()?;
 
+        // todo: if invite config / run the cleanup on an interval.
+        // todo: remove all uuid7s whose timestamp + config.lifetime
+        // todo: is less than now.
+
         Ok(Self {
             domain,
 
             totp_alg: match &config.mfa.totp.algorithm {
-                AuthTotpAlgorithm::Sha1 => Algorithm::SHA1,
+                TotpAlgorithm::Sha1 => Algorithm::SHA1,
             },
             config,
 
@@ -239,6 +253,7 @@ impl Auth {
             env,
             auth_db,
             user_db,
+            invite_db,
         })
     }
 
@@ -248,12 +263,18 @@ impl Auth {
         if let Some(account_len) = payload.get(0) {
             let account_len = *account_len as usize;
 
-            if account_len > payload.len() - 2 {
+            if account_len > payload.len() - (1 + 32) {
                 return Err("invalid format".into());
             }
 
             let account = &payload[1..account_len + 1];
             tracing::info!(account = std::str::from_utf8(account)?);
+
+            if self.config.invite.is_some() {
+                let invite_token = &payload[account_len + 1 + 32..];
+
+                self.invite_check(invite_token)?;
+            }
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -268,7 +289,7 @@ impl Auth {
                     return Err("account has already been registered.".into());
                 }
 
-                let client_start = &payload[account_len + 1..];
+                let client_start = &payload[account_len + 1..account_len + 1 + 32];
 
                 let mut rng = OsRng;
                 let opaque = ServerSetup::<DefaultCipherSuite>::new(&mut rng);
@@ -373,7 +394,6 @@ impl Auth {
             let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
 
             let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-            // ?? because shared secret is ephemeral, a null nonce might be worth considering
             let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
             let mut encrypted_secret = cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
@@ -499,7 +519,7 @@ impl Auth {
 
                 let mfa_hash;
 
-                match &self.config.password.client_hash {
+                match &self.config.client_hash {
                     ClientPasswordHash::Sha256 => {
                         let mut hasher = Sha256::new();
                         hasher.update(&mfa_input);
@@ -531,22 +551,65 @@ impl Auth {
         Err("invalid payload size 0".into())
     }
 
-    pub fn reset_password_start() {
+    pub fn reset_password_login_start() {
         // todo
+
+        // ?? login start
     }
 
-    pub fn reset_password_finish() {
+    pub fn reset_password_login_finish() {
         // todo
+
+        // ?? login finish
+        // !! issue reset token
     }
 
-    pub fn reset_mfa() {
+    pub fn reset_password_registration_start() {
         // todo
 
-        // ?? need to include recovery keys for mfa
+        // ?? registration start + reset token
     }
 
-    pub fn delete_account() {
+    pub fn reset_password_registration_finish() {
         // todo
+
+        // ?? registration finish
+    }
+
+    pub fn forgot_password_start() {
+        // todo
+
+        // ?? recovery code + registration start
+    }
+
+    pub fn forgot_password_finish() {
+        // todo
+
+        // ?? registration finish
+    }
+
+    pub fn reset_mfa_start() {
+        // todo
+
+        // ?? login start
+    }
+
+    pub fn reset_mfa_finish() {
+        // todo
+
+        // ?? login finish + reset key
+    }
+
+    pub fn delete_account_start() {
+        // todo
+
+        // ?? login start
+    }
+
+    pub fn delete_account_finish() {
+        // todo
+
+        // ?? login finish - delete account
     }
 
     /// returns flexbuffer that is a vector of account.claim_field.claim_field...
@@ -651,6 +714,109 @@ impl Auth {
         Ok(())
     }
 
+    #[instrument(skip(self, access_token), err)]
+    pub fn invite_get(&self, access_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        if let Some(invite_config) = &self.config.invite {
+            let (inviter, _) = self.verify_access_token(&access_token)?;
+
+            let mut invite_claims =
+                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut invite_claims_vec = invite_claims.start_vector();
+
+            let token_uuid = uuid::Uuid::now_v7();
+            let token_uuid_bytes = token_uuid.as_bytes();
+
+            invite_claims_vec.push(inviter);
+            invite_claims_vec.push(&token_uuid_bytes[..]);
+
+            invite_claims_vec.end_vector();
+
+            match &invite_config.mode {
+                InviteMode::Viral => {
+                    let invite_token = crate::token::generate_hmac(
+                        invite_claims.view(),
+                        invite_config.lifetime,
+                        // todo: use different key
+                        self.token_hmac_key,
+                    )?;
+
+                    let txn = WriteTransaction::new(self.env.clone())?;
+                    {
+                        let mut access = txn.access();
+                        access.put(
+                            &self.invite_db,
+                            &token_uuid_bytes[..],
+                            &[] as &[u8],
+                            put::Flags::empty(),
+                        )?;
+                    }
+
+                    txn.commit()?;
+
+                    Ok(invite_token)
+                }
+            }
+        } else {
+            Err("no invite config".into())
+        }
+    }
+
+    #[instrument(skip(self, invite_token), err)]
+    pub fn invite_check(&self, invite_token: &[u8]) -> Result<(), Box<dyn Error>> {
+        if let Some(invite_config) = &self.config.invite {
+            let claims = crate::token::verify_hmac(
+                &invite_token,
+                // todo: use different key
+                self.token_hmac_key,
+            )?;
+
+            let claims_root = flexbuffers::Reader::get_root(claims)?;
+            let invite_claims = claims_root.as_vector();
+
+            let token_uuid_bytes =
+                invite_claims
+                    .idx(1)
+                    .as_vector()
+                    .iter()
+                    .fold([0u8; 16], |mut acc, v| {
+                        let pos = acc[15];
+
+                        if pos != 15 {
+                            acc[pos as usize] = v.as_u8();
+                            acc[15] += 1
+                        } else {
+                            acc[15] = v.as_u8();
+                        }
+
+                        acc
+                    });
+
+            match invite_config.mode {
+                InviteMode::Viral => {
+                    let txn = WriteTransaction::new(self.env.clone())?;
+                    {
+                        let mut access = txn.access();
+
+                        if access
+                            .get::<[u8], [u8]>(&self.invite_db, &token_uuid_bytes[..])
+                            .is_err()
+                        {
+                            return Err("token id does not exist".into());
+                        }
+
+                        access.del_key(&self.invite_db, &token_uuid_bytes[..])?;
+                    }
+
+                    txn.commit()?;
+                }
+            }
+
+            Ok(())
+        } else {
+            Err("no invite config".into())
+        }
+    }
+
     #[instrument(skip(self, refresh_token), err)]
     pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let (account, client_verifying_key) = self.verify_refresh_token(&refresh_token[..])?;
@@ -701,7 +867,7 @@ impl Auth {
     pub fn verify_access_token<'a>(
         &self,
         token: &'a [u8],
-    ) -> Result<VectorReader<&'a [u8]>, Box<dyn Error>> {
+    ) -> Result<(&'a str, VectorReader<&'a [u8]>), Box<dyn Error>> {
         let claims: &'a [u8] = crate::token::extract_hmac_no_check(token)?;
 
         let claims_vec = match flexbuffers::Reader::get_root(
@@ -764,7 +930,7 @@ impl Auth {
                 "verified"
             );
 
-            Ok(claims_vec)
+            Ok((claims_account, claims_vec))
         } else {
             return Err(format!(
                 "domain {} does not match for user {} with token {}",
