@@ -204,7 +204,7 @@ impl Admin {
         hasher.update(&password_input);
         let password = hasher.finalize().to_vec();
 
-        let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password)?;
+        let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password, None)?;
         let reg_start_res = admin.auth.registration_start(reg_start_req)?;
 
         let (private_key, reg_finish_req) =

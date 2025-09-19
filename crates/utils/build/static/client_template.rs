@@ -89,8 +89,13 @@ impl RegistrationStartReq {
 pub fn registration_start_req(
     account: String,
     password: Vec<u8>,
+    invite_token: Option<Vec<u8>>,
 ) -> Result<RegistrationStartReq, String> {
-    match AuthClient::registration_start_req(account.as_bytes(), &password) {
+    match AuthClient::registration_start_req(
+        account.as_bytes(),
+        &password,
+        invite_token.map(|t| Bytes::copy_from_slice(&t[..])),
+    ) {
         Ok((client_state, request)) => Ok(RegistrationStartReq {
             client_state,
             request: request.to_vec(),

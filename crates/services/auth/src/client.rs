@@ -22,6 +22,7 @@ impl AuthClient {
     pub fn registration_start_req(
         account: &[u8],
         password: &[u8],
+        invite_token: Option<Bytes>,
     ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
@@ -30,11 +31,15 @@ impl AuthClient {
             return Err("account is too long".into());
         }
 
-        let mut buf = BytesMut::with_capacity(1 + account_len + client_start.len());
+        let mut buf = BytesMut::with_capacity(1 + account_len + 32);
 
         buf.put_u8(account_len as u8);
         buf.put(&account[..]);
         buf.put(&client_start[..]);
+
+        if let Some(token) = invite_token {
+            buf.put(token);
+        }
 
         Ok((client_state, buf.into()))
     }

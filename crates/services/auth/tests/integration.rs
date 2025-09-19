@@ -33,7 +33,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     )?);
 
     // registration start
-    let (state, req) = AuthClient::registration_start_req(b"account", b"password")?;
+    let (state, req) = AuthClient::registration_start_req(b"account", b"password", None)?;
     let res = auth.registration_start(req)?;
 
     // registration finish

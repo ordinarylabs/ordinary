@@ -1,4 +1,4 @@
-import { getSchema, getAccess, setTokenSigningKey, setRefresh, getHeaders, tryCompress, ALG } from '/assets/{{ version }}/js/core.js';
+import { getSchema, getAccess, setTokenSigningKey, setRefresh, getHeaders, tryCompress, ALG, base64decode } from '/assets/{{ version }}/js/core.js';
 
 // ?? key poll rate should also be configurable
 const MAX_KEY_SYNC_DELAY_S = 60 * 30;
@@ -182,11 +182,19 @@ export async function register(
     account,
     password,
     domain,
+    invite_token = null,
 ) {
+    const schema = await getSchema();
+    if (schema.auth.invite && !invite_token) throw new Error('invite token must be included');
+
     await __wbg_init();
 
     const password_hash = await hash(domain, account, password);
-    const start_req = registration_start_req(account, password_hash);
+    const start_req = registration_start_req(
+        account,
+        password_hash,
+        invite_token ? base64decode(invite_token) : invite_token,
+    );
 
     const start_res = await fetch('/registration_start', {
         method: 'PUT',

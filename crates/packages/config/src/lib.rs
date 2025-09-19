@@ -155,8 +155,8 @@ pub enum InviteMode {
     Viral,
     // ?? anyone who has been invited has a limited set of invites they
     // ?? can share on an optional interval.
-    // todo: Limited
-    // ?? only those with invited with permission to invite can invite others
+    // todo: Limited,
+    // ?? only those invited with permission to invite can invite others
     // todo: Selective,
 }
 

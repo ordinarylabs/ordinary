@@ -9,6 +9,7 @@ use axum::extract::{Form, State};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use bytes::{BufMut, BytesMut};
 use cbwaw::AuthClient;
 use configinator::ClientPasswordHash;
@@ -78,6 +79,7 @@ pub async fn finish(
 pub struct RegisterForm {
     account: String,
     password: String,
+    invite_token: Option<String>,
 }
 
 /// for <noscript> users
@@ -118,7 +120,27 @@ pub async fn form(
             };
         }
 
-        match AuthClient::registration_start_req(account, &password[..]) {
+        let mut invite_token = None;
+
+        if state.auth.config.invite.is_some() {
+            if let Some(token) = register_form.invite_token {
+                match b64.decode(token) {
+                    Ok(decoded) => {
+                        invite_token = Some(Bytes::copy_from_slice(&decoded[..]));
+                    }
+                    Err(err) => {
+                        tracing::error!(%err);
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            [(CONTENT_TYPE, "text/plain".to_string())],
+                            Bytes::copy_from_slice(b"error!"),
+                        );
+                    }
+                }
+            }
+        }
+
+        match AuthClient::registration_start_req(account, &password[..], invite_token) {
             Ok((client_state, req)) => match state.auth.registration_start(req) {
                 Ok(server_message) => match AuthClient::registration_finish_req(
                     account,
@@ -233,16 +255,28 @@ pub async fn hash_only(
             }
 
             let account_bytes = &body[1..account_len + 1];
-            let password = &body[account_len + 1..account_len + 33];
-            let public_key: [u8; 32] = match body[account_len + 33..].try_into() {
-                Ok(pk) => pk,
-                Err(err) => {
-                    tracing::error!("{err}");
-                    return (StatusCode::EXPECTATION_FAILED, Bytes::new());
-                }
-            };
+            let password = &body[account_len + 1..account_len + 1 + 32];
+            let public_key: [u8; 32] =
+                match body[account_len + 1 + 32..account_len + 1 + 32 + 32].try_into() {
+                    Ok(pk) => pk,
+                    Err(err) => {
+                        tracing::error!("{err}");
+                        return (StatusCode::EXPECTATION_FAILED, Bytes::new());
+                    }
+                };
 
-            match AuthClient::registration_start_req(account_bytes, password) {
+            let mut invite_token = None;
+
+            if state.auth.config.invite.is_some() {
+                if body.len() < account_len + 1 + 32 + 32 + 1 {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+                }
+
+                let token = &body[account_len + 1 + 32 + 32..];
+                invite_token = Some(Bytes::copy_from_slice(token))
+            }
+
+            match AuthClient::registration_start_req(account_bytes, password, invite_token) {
                 Ok((client_state, req)) => match state.auth.registration_start(req) {
                     Ok(server_message) => match AuthClient::registration_finish_req(
                         account_bytes,

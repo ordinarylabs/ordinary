@@ -272,7 +272,6 @@ impl Auth {
 
             if self.config.invite.is_some() {
                 let invite_token = &payload[account_len + 1 + 32..];
-
                 self.invite_check(invite_token)?;
             }
 

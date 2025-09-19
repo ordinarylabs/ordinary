@@ -1,4 +1,4 @@
-import { getSchema, getHeaders, setRefresh, tryCompress, ALG, setTokenSigningKey } from '/assets/{{ version }}/js/core.js';
+import { getSchema, getHeaders, setRefresh, tryCompress, ALG, setTokenSigningKey, base64decode } from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     domain,
@@ -35,7 +35,11 @@ export async function register(
     account,
     password,
     domain,
+    invite_token,
 ) {
+    const schema = await getSchema();
+    if (schema.auth.invite && !invite_token) throw new Error('invite token must be included');
+
     const [encoded_account, password_hash] = await hash(domain, account, password);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
@@ -56,6 +60,7 @@ export async function register(
         ...encoded_account,
         ...password_hash,
         ...pubKeyBytes,
+        ...(invite_token ? base64decode(invite_token) : []),
     ]);
 
     const res = await fetch('/register', {

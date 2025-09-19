@@ -93,7 +93,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     // register
 
-    let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password")?;
+    let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password", None)?;
 
     let reg_start_res = client
         .put(format!("http://{addr}/registration_start"))
