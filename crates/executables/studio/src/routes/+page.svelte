@@ -318,25 +318,23 @@
       {/if}
     {/if}
     <Dock />
-    {#each languageToolchainsToInstall.langs as lang}
-      <AdditionalSoftware
-        language={lang}
-        onclose={() =>
-          (languageToolchainsToInstall.langs =
-            languageToolchainsToInstall.langs.filter((val) => val != lang))}
-      />
-    {/each}
-    {#each hostComponentsToInstall.components as component}
-      <AdditionalSoftware
-        {component}
-        onclose={() =>
-          (hostComponentsToInstall.components =
-            hostComponentsToInstall.components.filter(
-              (val) => val != component,
-            ))}
-      />
-    {/each}
   {:else}
     <Projects />
   {/if}
+  {#each languageToolchainsToInstall.langs as lang}
+    <AdditionalSoftware
+      language={lang}
+      onclose={() =>
+        (languageToolchainsToInstall.langs =
+          languageToolchainsToInstall.langs.filter((val) => val != lang))}
+    />
+  {/each}
+  {#each hostComponentsToInstall.components as component}
+    <AdditionalSoftware
+      {component}
+      onclose={() =>
+        (hostComponentsToInstall.components =
+          hostComponentsToInstall.components.filter((val) => val != component))}
+    />
+  {/each}
 </main>

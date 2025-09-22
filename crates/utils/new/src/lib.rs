@@ -1,7 +1,9 @@
 use std::error::Error;
 use std::{io::Write, path::Path};
 
-use configinator::{AppConfig, Content, ContentDefinition, TemplateCachePolicy, TemplateConfig};
+use configinator::{
+    AppConfig, CallCachePolicy, Content, ContentDefinition, TemplateCache, TemplateConfig,
+};
 use heck::ToTitleCase;
 use notatype::ContentObject;
 
@@ -47,7 +49,7 @@ pub fn template(
     name: &String,
     route: &String,
     mime: &String,
-    cache: &String,
+    call_cache: &String,
 ) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
@@ -62,12 +64,17 @@ pub fn template(
     if templates.len() < 255 {
         let next_idx = templates.len();
 
-        let cache = match cache.as_str() {
-            "Never" => Some(TemplateCachePolicy::Never),
-            "Static" => Some(TemplateCachePolicy::Static),
-            "Computed" => Some(TemplateCachePolicy::Computed),
+        let call_cache = match call_cache.as_str() {
+            "Never" => Some(CallCachePolicy::Never),
+            "Static" => Some(CallCachePolicy::Static),
+            "Derived" => Some(CallCachePolicy::Derived),
             _ => None,
         };
+
+        let cache = Some(TemplateCache {
+            call: call_cache,
+            http: None,
+        });
 
         let file_ext = match mime.as_str() {
             "text/html" => "html",

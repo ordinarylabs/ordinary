@@ -3,7 +3,7 @@ use std::{sync::Arc, time::SystemTime};
 use bytes::Bytes;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit},
+    aead::{Aead, AeadCore},
 };
 use configinator::{
     AccessTokenConfig, AuthConfig, ClientPasswordHash, InviteMode, MfaConfig, PasswordConfig,
@@ -136,6 +136,7 @@ impl Auth {
             let mut access = txn.access();
             let mut rng = OsRng;
 
+            use chacha20poly1305::aead::KeyInit;
             let cipher = XChaCha20Poly1305::new(&storage_encryption_key.into());
 
             let hmac_key = match access
@@ -336,6 +337,7 @@ impl Auth {
 
             let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
+            use chacha20poly1305::aead::KeyInit;
             let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
             let totp_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
             let opaque_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -427,6 +429,7 @@ impl Auth {
 
                 let user_record: &[u8] = access.get(&self.user_db.clone(), account)?;
 
+                use chacha20poly1305::aead::KeyInit;
                 let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
 
                 let nonce = XNonce::from_slice(&user_record[144..168]);
@@ -493,7 +496,10 @@ impl Auth {
 
                 let user_record: &[u8] = access.get(&self.user_db.clone(), &account[..])?;
 
-                let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+                let cipher = {
+                    use chacha20poly1305::aead::KeyInit;
+                    XChaCha20Poly1305::new(&self.storage_encryption_key.into())
+                };
 
                 let nonce = XNonce::from_slice(&user_record[204..228]);
                 let mfa_secret = match cipher.decrypt(nonce, &user_record[168..204]) {

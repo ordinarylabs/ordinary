@@ -290,8 +290,12 @@
         <span>{template.config?.route}</span>
     </div>
     <div class="config-item">
-        <strong>Cache</strong>
-        <span>{template.config?.cache}</span>
+        <strong>Call Cache</strong>
+        <span>{template.config?.cache?.call}</span>
+    </div>
+    <div class="config-item">
+        <strong>HTTP Cache</strong>
+        <span>{template.config?.cache?.http}</span>
     </div>
     <div class="config-item">
         <strong>Path</strong>

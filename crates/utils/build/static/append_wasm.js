@@ -224,7 +224,6 @@ export async function login(
     password,
     mfa_code,
     domain,
-    get_cookies,
 ) {
     await __wbg_init();
 
@@ -257,7 +256,7 @@ export async function login(
     const finish_res = await fetch('/login_finish', {
         method: 'PUT',
         body: finish_req.request,
-        credentials: get_cookies ? 'include' : 'omit',
+        credentials: 'omit',
         headers: await getHeaders({ cookies: false }),
     });
     const encrypted_token = await finish_res.bytes();

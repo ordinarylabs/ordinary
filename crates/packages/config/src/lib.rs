@@ -198,26 +198,20 @@ pub struct AuthConfig {
     pub invite: Option<InviteConfig>,
 }
 
-/// Template caching policy.
-///
-/// todo: should probably just base on cache-control header
-/// ?? https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control
+/// Call caching policy.
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum TemplateCachePolicy {
-    /// Set so that the template is always evaluated
-    /// and executed at runtime.
+pub enum CallCachePolicy {
+    /// No value is ever stored for reuse.
     Never,
-    /// If all resources accessed by the template allow
-    /// for "Static" compilation, a file can be generated
-    /// instead of doing any execution at runtime.
+    /// The first call is stored and reused.
     Static,
-    /// The cache is aware of the resources the template
-    /// accessed, and will automatically invalidate the cache
-    /// when an item is modified in the database (only works
-    /// with models defined in the Ordinary Application, and not
-    /// with Integrations).
-    Computed,
+    /// Cache is invalidated when resources update.
+    Derived,
 }
+
+/// HTTP cache policy.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum HttpCachePolicy {}
 
 /// Field used within the scope of a single template.
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -333,6 +327,16 @@ pub struct TemplateParamRef {
     pub name: String,
 }
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct TemplateCache {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub call: Option<CallCachePolicy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub http: Option<HttpCachePolicy>,
+}
+
 /// Template configuration for Ordinary Applications.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateConfig {
@@ -377,17 +381,10 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub protected: Option<Check>,
-    /// Used to specify the cache policy for this template. If a template
-    /// only leverages static resources (content, assets, and globals), it can
-    /// set "Static" cache and generate a file to be served instead of interpreted
-    /// at runtime.
-    ///
-    /// Note: this will be swapped out for HTTP cache-control header values at some
-    /// point in the future.
+    /// Used to specify the cache policy for this template.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    // todo: swap for cache-control header values, and integrate into responses
-    pub cache: Option<TemplateCachePolicy>,
+    pub cache: Option<TemplateCache>,
     /// Used for template-specific variables that don't need to be shared
     /// beyond the scope of the given template, and don't warrant a content
     /// object.

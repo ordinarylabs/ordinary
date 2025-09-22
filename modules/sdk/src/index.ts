@@ -208,7 +208,10 @@ export interface TemplateConfig {
     idx: number,
     name: string,
     path: string,
-    cache: string,
+    cache?: {
+        call?: 'Never' | 'Static' | 'Derived',
+        http?: string,
+    },
     mime: string,
     route: string,
     minify?: boolean,

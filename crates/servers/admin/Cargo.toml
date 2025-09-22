@@ -52,6 +52,7 @@ axum.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 flexbuffers.workspace = true
+bytes.workspace = true
 
 tower-service.workspace = true
 

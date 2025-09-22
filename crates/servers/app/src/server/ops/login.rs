@@ -57,29 +57,15 @@ pub async fn start(
 #[axum::debug_handler]
 pub async fn finish(
     State(state): State<Arc<crate::server::AppState>>,
-    jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = "wasm");
 
     span.in_scope(|| match state.auth.login_finish(body) {
-        Ok(token) => {
-            let cookie = if state.auth.config.cookies_enabled {
-                Some(refresh_token_cookie(
-                    jar,
-                    &token,
-                    &state.auth.config,
-                    state.secure_cookies,
-                ))
-            } else {
-                None
-            };
-
-            (StatusCode::OK, cookie, token)
-        }
+        Ok(token) => (StatusCode::OK, token),
         Err(e) => {
             tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
+            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
     })
 }

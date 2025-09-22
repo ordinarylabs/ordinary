@@ -1,4 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
 use notatype::flexbuffer_reader_to_json;
@@ -7,12 +8,14 @@ use std::error::Error;
 use std::fs::DirEntry;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 use std::{fs::read_to_string, path::Path};
 use tracing::instrument;
 
+use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use sha2::{Digest, Sha256};
 
-use cbwaw::AuthClient;
+use cbwaw::{AuthClient, OsRng};
 
 /// client for admin interaction with deployment servers
 pub struct AdminClient {}
@@ -65,6 +68,9 @@ impl AdminClient {
         hasher.update(&mfa_input);
         let mfa_code = hasher.finalize().to_vec();
 
+        let signing_key: SigningKey = SigningKey::generate(&mut OsRng);
+        let verifying_key = signing_key.verifying_key();
+
         let client = client_builder.build()?;
 
         let (state, login_start_req) = AuthClient::login_start_req(account.as_bytes(), &password)?;
@@ -85,7 +91,7 @@ impl AdminClient {
             &mfa_code,
             &state,
             &login_start_res,
-            None, // todo
+            Some(verifying_key.as_bytes()),
         )?;
 
         tracing::info!("finishing login...");
@@ -107,6 +113,10 @@ impl AdminClient {
             format!("./.ordinary/clients/{}/refresh_token", strip_http(domain)),
             refresh_token,
         )?;
+        std::fs::write(
+            format!("./.ordinary/clients/{}/signing_key", strip_http(domain)),
+            signing_key.as_bytes(),
+        )?;
 
         tracing::info!("logged in.");
 
@@ -125,7 +135,14 @@ impl AdminClient {
             strip_http(domain)
         ));
 
-        if if let Ok(access_token) = &access_token {
+        let signing_key_bytes: [u8; 32] = std::fs::read(format!(
+            "./.ordinary/clients/{}/signing_key",
+            strip_http(domain)
+        ))?
+        .try_into()
+        .unwrap();
+
+        let mut access_token: BytesMut = if if let Ok(access_token) = &access_token {
             if access_token.len() < 4 {
                 tracing::warn!("access token doesn't have expiration; fetching...");
                 true
@@ -141,13 +158,29 @@ impl AdminClient {
             tracing::warn!("access token not present; fetching...");
             true
         } {
-            let refresh_token = std::fs::read(format!(
-                "./.ordinary/clients/{}/refresh_token",
-                strip_http(domain)
-            ))?;
+            let mut refresh_token: BytesMut = Bytes::copy_from_slice(
+                &std::fs::read(format!(
+                    "./.ordinary/clients/{}/refresh_token",
+                    strip_http(domain)
+                ))?[..],
+            )
+            .into();
 
-            // todo: check if refresh is expired
-            if false {
+            let exp = SystemTime::now()
+                .checked_add(Duration::from_secs(3))
+                .unwrap()
+                .duration_since(SystemTime::UNIX_EPOCH)?
+                .as_secs() as u32;
+
+            refresh_token.put_u32(exp);
+
+            let mut signing_key: SigningKey = SigningKey::from_bytes(&signing_key_bytes);
+
+            let signature = signing_key.sign(&refresh_token[..]);
+
+            refresh_token.put(&signature.to_bytes()[..]);
+
+            if check_exp(&refresh_token[..])? == false {
                 return Err("expired refresh token. login again".into());
             }
 
@@ -177,12 +210,29 @@ impl AdminClient {
             )?;
 
             tracing::info!("access granted.");
-            Ok(access_token.to_vec())
+            access_token
         } else {
             tracing::info!("access granted.");
             let token = access_token?;
-            Ok(token)
+            Bytes::copy_from_slice(&token[..])
         }
+        .into();
+
+        let exp = SystemTime::now()
+            .checked_add(Duration::from_secs(3))
+            .unwrap()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs() as u32;
+
+        access_token.put_u32(exp);
+
+        let mut signing_key: SigningKey = SigningKey::from_bytes(&signing_key_bytes);
+
+        let signature = signing_key.sign(&access_token[..]);
+
+        access_token.put(&signature.to_bytes()[..]);
+
+        Ok(access_token.into())
     }
 
     /// deploy app to a deployment server

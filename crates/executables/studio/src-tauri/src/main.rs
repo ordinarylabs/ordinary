@@ -37,6 +37,7 @@ fn main() {
                 "--log-level",
                 "debug",
                 "--log-index",
+                "--stdio-logs",
             ])
             .stdout(Stdio::inherit())
             .output()

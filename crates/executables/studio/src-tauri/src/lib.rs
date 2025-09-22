@@ -243,11 +243,7 @@ fn get_deployed(proj_path: &str) -> Result<u16, ()> {
         .output()
     {
         Ok(port) => {
-            let str_port = std::str::from_utf8(&port.stdout)
-                .unwrap()
-                .split("\n")
-                .collect::<Vec<&str>>();
-            let str_port = str_port.last().unwrap();
+            let str_port = std::str::from_utf8(&port.stdout).unwrap();
 
             tracing::info!("deployed and running on port {}", str_port);
 
@@ -283,11 +279,7 @@ fn get_patched(proj_path: &str) -> Result<u16, ()> {
         .output()
     {
         Ok(port) => {
-            let str_port = std::str::from_utf8(&port.stdout)
-                .unwrap()
-                .split("\n")
-                .collect::<Vec<&str>>();
-            let str_port = str_port.last().unwrap();
+            let str_port = std::str::from_utf8(&port.stdout).unwrap();
 
             tracing::info!("deployed and running on port {}", str_port);
 
@@ -571,7 +563,7 @@ async fn new_template(
     name: &str,
     route: &str,
     mime: &str,
-    cache: &str,
+    call_cache: &str,
 ) -> Result<u16, ()> {
     // todo: replace with Command::new("ordinary")
     match itsalive::template(
@@ -579,7 +571,7 @@ async fn new_template(
         &name.to_string(),
         &route.to_string(),
         &mime.to_string(),
-        &cache.to_string(),
+        &call_cache.to_string(),
     ) {
         Ok(_) => tracing::info!("new template created!"),
         Err(err) => tracing::error!("{err}"),
