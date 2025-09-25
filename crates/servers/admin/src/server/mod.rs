@@ -8,7 +8,6 @@ use flexbuffers::VectorReader;
 use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
-#[cfg(feature = "server")]
 use insightful::Manager;
 use parking_lot::RwLock;
 use rand_chacha::rand_core::RngCore;
@@ -344,7 +343,7 @@ impl Admin {
         let env_name = state.env_name.clone();
 
         let service = Router::new()
-            .route("/", get(|| async { (StatusCode::OK, "hello console!") }))
+            .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
             // auth ops
             .route("/login_start", put(ops::auth::login_start))
             .route("/login_finish", put(ops::auth::login_finish))

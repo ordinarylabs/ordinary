@@ -1,13 +1,12 @@
 [workspace]
 members = [
-    "crates/services/*",
-    "crates/servers/*",
+    "crates/apps/studio/src-tauri",
+    "crates/apps/dashboard/src-tauri",
+    "crates/executables/*",
     "crates/packages/*",
+    "crates/servers/*",
+    "crates/services/*",
     "crates/utils/*",
-    "crates/executables/studio/src-tauri",
-    "crates/executables/dashboard/src-tauri",
-    "crates/executables/cli",
-    "crates/executables/daemon",
 ]
 resolver = "3"
 
