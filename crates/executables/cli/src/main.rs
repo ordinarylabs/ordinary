@@ -1,5 +1,3 @@
-use std::process::{Command, Stdio};
-
 use clap::{Parser, Subcommand};
 use godfather::client::AdminClient;
 
@@ -44,11 +42,6 @@ pub enum Commands {
         /// rebuild whole project even if nothing has changed
         #[arg(short, long, default_value_t = false)]
         ignore_cache: bool,
-    },
-    /// run a standalone app
-    Preview {
-        /// project path
-        project: String,
     },
     /// download the static template files
     Download {
@@ -339,24 +332,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             project,
             ignore_cache,
         } => hammertime::build(project, *ignore_cache)?,
-        Commands::Preview { project } => {
-            let mut args = vec!["--project-dir", project, "--insecure", "--insecure-cookies"];
-
-            if cli.verbose {
-                args.extend_from_slice(
-                    &["--log-headers", "--stdio-logs", "--log-level", "debug"][..],
-                );
-            }
-
-            match Command::new("ordinaryd")
-                .args(&args)
-                .stdout(Stdio::inherit())
-                .output()
-            {
-                Ok(_) => tracing::info!("done"),
-                Err(msg) => tracing::error!(%msg, "terminated"),
-            }
-        }
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 
         // commands for interacting with Ordinary Server

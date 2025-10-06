@@ -22,10 +22,12 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ```
 
-Next, install the `ordinary` CLI.
+Next, install the `ordinary` CLI, `ordinaryd` (Ordinary Server) and `wasm-bindgen-cli`.
 
 ```sh
 cargo install ordinary
+cargo install ordinaryd
+cargo install wasm-bindgen-cli
 ```
 
 Build the example project.
@@ -37,7 +39,7 @@ ordinary build --verbose ./examples/static
 Run the example standalone.
 
 ```sh
-ordinary preview --verbose ./examples/static
+ordinaryd --project-dir ./examples/static --port 8080 --insecure --stdio-logs --log-headers --log-level debug
 ```
 
 ## Run The Example Project in a Container

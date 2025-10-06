@@ -8,8 +8,10 @@ use heck::ToTitleCase;
 use notatype::ContentObject;
 
 pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
-    tracing::info!("creating project at {path}");
-    std::fs::create_dir_all(path)?;
+    let path = Path::new(path).join(domain);
+
+    tracing::info!("creating project at {:?}", path);
+    std::fs::create_dir_all(&path)?;
 
     let app_config = AppConfig {
         domain: domain.clone(),
@@ -24,12 +26,12 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
 
         // todo: all of these should be set with defaults
         assets: None,
-        templates: None,
         content: None,
         error: None,
         // todo /
         flags: None,
 
+        templates: None,
         auth: None,
         actions: None,
         models: None,
@@ -38,8 +40,16 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
 
     let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-    let mut file = std::fs::File::create(format!("{}/ordinary.json", path))?;
+    let mut file = std::fs::File::create(path.join("ordinary.json"))?;
     file.write_all(ordinary_json.as_bytes())?;
+
+    template(
+        &path.to_str().unwrap().into(),
+        &"index".into(),
+        &"/".into(),
+        &"text/html".into(),
+        &"Static".into(),
+    )?;
 
     Ok(())
 }
@@ -102,6 +112,7 @@ pub fn template(
 </head>
 
 <body>
+    <header><a href="/">{{{{ domain }}}}</a></header>
     <h1>{}</h1>
 </body>
 "#,
