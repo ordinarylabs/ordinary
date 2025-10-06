@@ -36,25 +36,25 @@ struct LogSpan {
     // flavor: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct LogFields {
-    // message: Option<String>,
+// #[derive(Deserialize)]
+// struct LogFields {
+// message: Option<String>,
 
-    // ip: Option<String>,
-    // version: Option<String>,
-    // method: Option<String>,
-    // uri: Option<String>,
-    // headers: Option<String>,
-    // status: Option<u16>,
+// ip: Option<String>,
+// version: Option<String>,
+// method: Option<String>,
+// uri: Option<String>,
+// headers: Option<String>,
+// status: Option<u16>,
 
-    // token: Option<String>,
+// token: Option<String>,
 
-    // ts: Option<String>,
-    // path: Option<String>,
-    // query: Option<String>,
-    // correlation: Option<String>,
-    // flags: Option<String>,
-}
+// ts: Option<String>,
+// path: Option<String>,
+// query: Option<String>,
+// correlation: Option<String>,
+// flags: Option<String>,
+// }
 
 #[derive(Deserialize)]
 struct LogLine {

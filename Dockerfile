@@ -1,4 +1,4 @@
-FROM rust:1.89-bookworm AS builder
+FROM rust:1.90-bookworm AS builder
 
 ENV USER=ordinaryd
 ENV UID=10001
