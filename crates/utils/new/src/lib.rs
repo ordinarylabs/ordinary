@@ -2,12 +2,15 @@ use std::error::Error;
 use std::{io::Write, path::Path};
 
 use configinator::{
-    AppConfig, CallCachePolicy, Content, ContentDefinition, TemplateCache, TemplateConfig,
+    ActionConfig, AppConfig, CallCachePolicy, Content, ContentDefinition, TemplateCache,
+    TemplateConfig,
 };
 use heck::ToTitleCase;
 use notatype::ContentObject;
+use tracing::instrument;
 
-pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
+#[instrument(err)]
+pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
     let path = Path::new(path).join(domain);
 
     tracing::info!("creating project at {:?}", path);
@@ -43,7 +46,7 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
     let mut file = std::fs::File::create(path.join("ordinary.json"))?;
     file.write_all(ordinary_json.as_bytes())?;
 
-    template(
+    add_template(
         &path.to_str().unwrap().into(),
         &"index".into(),
         &"/".into(),
@@ -54,7 +57,153 @@ pub fn project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-pub fn template(
+#[instrument(err)]
+pub fn add_action(
+    path: &String,
+    name: &String,
+    lang: &String,
+    _access: (),
+    _accepts: (),
+    _returns: (),
+    transactional: &Option<bool>,
+    _protected: (),
+) -> Result<(), Box<dyn Error>> {
+    let proj_path = Path::new(path);
+    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+
+    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+
+    let mut actions = match app_config.actions {
+        Some(t) => t,
+        None => vec![],
+    };
+
+    if actions.len() <= 225 {
+        let next_idx = actions.len();
+
+        let language = match lang.as_str() {
+            "Rust" | "rs" => configinator::ActionLang::Rust,
+            "JavaScript" | "JS" | "js" => configinator::ActionLang::JavaScript,
+            _ => return Err(format!("language {} not yet supported", lang).into()),
+        };
+
+        let action_dir_path = proj_path.join("actions").join(name);
+        std::fs::create_dir_all(&action_dir_path)?;
+
+        match language {
+            configinator::ActionLang::Rust => {
+                let gitignore = "/target";
+
+                let cargo_toml = format!(
+                    r#"[workspace]
+
+[package]
+name = "action"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ordinary = {{ path = "../../.ordinary/gen/actions/{}" }}
+
+[profile.release]
+strip = true
+lto = true
+opt-level = 'z'
+codegen-units = 1
+"#,
+                    name
+                );
+
+                let main_rs = r#"use std::error::Error;
+use ordinary::{recv_in, send_out};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let _input = recv_in()?;
+    
+    ordinary::trace(2, "Hello, Ordinary!")?;
+
+    send_out(())
+}
+"#;
+
+                let mut gitignore_file = std::fs::File::create(action_dir_path.join(".gitignore"))?;
+                gitignore_file.write_all(gitignore.as_bytes())?;
+
+                let mut cargo_toml_file =
+                    std::fs::File::create(action_dir_path.join("Cargo.toml"))?;
+                cargo_toml_file.write_all(cargo_toml.as_bytes())?;
+
+                std::fs::create_dir_all(action_dir_path.join("src"))?;
+                let mut main_rs_file =
+                    std::fs::File::create(action_dir_path.join("src").join("main.rs"))?;
+                main_rs_file.write_all(main_rs.as_bytes())?;
+            }
+            configinator::ActionLang::JavaScript => {
+                let gitignore = r#"/target
+node_modules"#;
+
+                let package_json = r#"{
+  "name": "action",
+  "version": "0.1.0",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "types": "client.d.ts",
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=index.js --target=es2020 --format=iife --global-name=action"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
+                "#;
+
+                let main_js = r#"export function main(input) {
+    console.log("Hello, Ordinary!");                
+}"#;
+
+                let mut gitignore_file = std::fs::File::create(action_dir_path.join(".gitignore"))?;
+                gitignore_file.write_all(gitignore.as_bytes())?;
+
+                let mut package_json_file =
+                    std::fs::File::create(action_dir_path.join("package.json"))?;
+                package_json_file.write_all(package_json.as_bytes())?;
+
+                let mut main_js_file = std::fs::File::create(action_dir_path.join("main.js"))?;
+                main_js_file.write_all(main_js.as_bytes())?;
+            }
+        }
+
+        actions.push(ActionConfig {
+            idx: next_idx as u8,
+            dir_path: format!("./actions/{}", name),
+            name: name.clone(),
+            lang: language,
+            access: vec![],
+            accepts: notatype::Kind::Json,
+            returns: notatype::Kind::Void,
+            triggered_by: vec![],
+            transactional: *transactional,
+            protected: None,
+        });
+
+        app_config.actions = Some(actions);
+
+        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
+
+        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        file.write_all(ordinary_json.as_bytes())?;
+    } else {
+        tracing::error!("cannot support more than 255 actions for a single project.")
+    }
+
+    Ok(())
+}
+
+#[instrument(err)]
+pub fn add_template(
     path: &String,
     name: &String,
     route: &String,
@@ -71,7 +220,7 @@ pub fn template(
         None => vec![],
     };
 
-    if templates.len() < 255 {
+    if templates.len() <= 255 {
         let next_idx = templates.len();
 
         let call_cache = match call_cache.as_str() {
@@ -95,9 +244,9 @@ pub fn template(
 
         std::fs::create_dir_all(proj_path.join("templates"))?;
 
-        let file_path = format!("./templates/{}.{}", name, file_ext);
+        let file_name = format!("{}.{}", name, file_ext);
 
-        let mut file = std::fs::File::create(proj_path.join(&file_path))?;
+        let mut file = std::fs::File::create(proj_path.join("templates").join(&file_name))?;
         // todo: have a default file for each extension/mime type
 
         match mime.as_str() {
@@ -133,7 +282,7 @@ pub fn template(
             // todo: check against valid mime types
             mime: mime.clone(),
             cache: cache,
-            path: Some(file_path),
+            path: Some(format!("./templates/{}", file_name)),
             protected: None,
             globals: None,
             flags: None,
@@ -158,7 +307,14 @@ pub fn template(
     Ok(())
 }
 
-pub fn content_def(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
+#[instrument(err)]
+pub fn add_integration(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
+    // todo
+    Ok(())
+}
+
+#[instrument(err)]
+pub fn add_content_def(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -204,7 +360,8 @@ pub fn content_def(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-pub fn content_obj(path: &String, object_json: &String) -> Result<(), Box<dyn Error>> {
+#[instrument(err)]
+pub fn add_content_obj(path: &String, object_json: &String) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -227,5 +384,11 @@ pub fn content_obj(path: &String, object_json: &String) -> Result<(), Box<dyn Er
         file.write_all(new_objects.as_bytes())?;
     }
 
+    Ok(())
+}
+
+#[instrument(err)]
+pub fn add_model(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
+    // todo
     Ok(())
 }

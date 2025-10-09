@@ -549,7 +549,7 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 #[tauri::command]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
     // todo: replace with Command::new("ordinary")
-    match itsalive::project(&proj_path.to_string(), &domain.to_string()) {
+    match itsalive::create_project(&proj_path.to_string(), &domain.to_string()) {
         Ok(_) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     };
@@ -566,7 +566,7 @@ async fn new_template(
     call_cache: &str,
 ) -> Result<u16, ()> {
     // todo: replace with Command::new("ordinary")
-    match itsalive::template(
+    match itsalive::add_template(
         &proj_path.to_string(),
         &name.to_string(),
         &route.to_string(),
@@ -583,7 +583,7 @@ async fn new_template(
 #[tauri::command]
 async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
     // todo: replace with Command::new("ordinary")
-    match itsalive::content_def(&proj_path.to_string(), &name.to_string()) {
+    match itsalive::add_content_def(&proj_path.to_string(), &name.to_string()) {
         Ok(_) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     };
@@ -594,7 +594,7 @@ async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
 #[tauri::command]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
     // todo: replace with Command::new("ordinary")
-    match itsalive::content_obj(&proj_path.to_string(), &object_json.to_string()) {
+    match itsalive::add_content_obj(&proj_path.to_string(), &object_json.to_string()) {
         Ok(_) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     };

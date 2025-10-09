@@ -34,6 +34,11 @@ pub enum Commands {
         /// project domain
         domain: String,
     },
+    /// add component
+    Add {
+        #[command(subcommand)]
+        add_commands: AddCommands,
+    },
     /// build a project
     Build {
         /// project path
@@ -227,6 +232,39 @@ pub enum Commands {
     },
 }
 
+#[derive(Subcommand)]
+pub enum AddCommands {
+    Action {
+        project: String,
+        name: String,
+        lang: String,
+        transactional: Option<bool>,
+    },
+    Template {
+        project: String,
+        name: String,
+        route: String,
+        mime: String,
+        call_cache: String,
+    },
+    Integration {
+        project: String,
+        name: String,
+    },
+    ContentDef {
+        project: String,
+        name: String,
+    },
+    ContentObj {
+        project: String,
+        object_json: String,
+    },
+    Model {
+        project: String,
+        name: String,
+    },
+}
+
 /// permission for app operations on the Ordinary Server
 #[derive(Clone)]
 pub enum Permission {
@@ -234,7 +272,6 @@ pub enum Permission {
     Write,
     Upload,
     Install,
-    Add,
     Deploy,
     Bridge,
     Kill,
@@ -248,7 +285,6 @@ impl clap::ValueEnum for Permission {
             Self::Write,
             Self::Upload,
             Self::Install,
-            Self::Add,
             Self::Deploy,
             Self::Bridge,
             Self::Kill,
@@ -262,7 +298,6 @@ impl clap::ValueEnum for Permission {
             Self::Write => Some(clap::builder::PossibleValue::new("write")),
             Self::Upload => Some(clap::builder::PossibleValue::new("upload")),
             Self::Install => Some(clap::builder::PossibleValue::new("install")),
-            Self::Add => Some(clap::builder::PossibleValue::new("add")),
             Self::Deploy => Some(clap::builder::PossibleValue::new("deploy")),
             Self::Bridge => Some(clap::builder::PossibleValue::new("bridge")),
             Self::Kill => Some(clap::builder::PossibleValue::new("kill")),
@@ -315,7 +350,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with(
                 tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                     format!(
-                        "godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
+                        "itsalive=debug,godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
                     )
                     .into()
                 }),
@@ -326,15 +361,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     match &cli.command {
-        // commands for creating and running projects locally
-        Commands::New { name, domain } => itsalive::project(name, domain)?,
+        // commands for creating and modifying projects, locally
+        Commands::New { name, domain } => itsalive::create_project(name, domain)?,
+        Commands::Add { add_commands } => match add_commands {
+            AddCommands::Action {
+                project,
+                name,
+                lang,
+                transactional,
+            } => {
+                itsalive::add_action(project, name, lang, (), (), (), transactional, ())?;
+            }
+            AddCommands::Template {
+                project,
+                name,
+                route,
+                mime,
+                call_cache,
+            } => {
+                itsalive::add_template(project, name, route, mime, call_cache)?;
+            }
+            AddCommands::Integration { project, name } => {
+                itsalive::add_integration(project, name)?;
+            }
+            AddCommands::ContentDef { project, name } => {
+                itsalive::add_content_def(project, name)?;
+            }
+            AddCommands::ContentObj {
+                project,
+                object_json,
+            } => {
+                itsalive::add_content_def(project, object_json)?;
+            }
+            AddCommands::Model { project, name } => {
+                itsalive::add_model(project, name)?;
+            }
+        },
         Commands::Build {
             project,
             ignore_cache,
         } => hammertime::build(project, *ignore_cache)?,
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 
-        // commands for interacting with Ordinary Server
+        // commands for interacting with `ordinaryd` (Ordinary Server)
         Commands::Login {
             domain,
             account,
