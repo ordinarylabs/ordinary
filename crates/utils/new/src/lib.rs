@@ -2,8 +2,8 @@ use std::error::Error;
 use std::{io::Write, path::Path};
 
 use configinator::{
-    ActionConfig, AppConfig, CallCachePolicy, Content, ContentDefinition, TemplateCache,
-    TemplateConfig,
+    ActionConfig, AppConfig, CallCachePolicy, Content, ContentDefinition, IntegrationConfig,
+    IntegrationProtocol, ModelConfig, TemplateCache, TemplateConfig, UuidVersion,
 };
 use heck::ToTitleCase;
 use notatype::ContentObject;
@@ -308,8 +308,50 @@ pub fn add_template(
 }
 
 #[instrument(err)]
-pub fn add_integration(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
-    // todo
+pub fn add_integration(
+    path: &String,
+    name: &String,
+    endpoint: &String,
+    protocol: &String,
+) -> Result<(), Box<dyn Error>> {
+    let proj_path = Path::new(path);
+    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+
+    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+
+    let mut integrations = match app_config.integrations {
+        Some(t) => t,
+        None => vec![],
+    };
+
+    if integrations.len() <= 255 {
+        let next_idx = integrations.len();
+
+        integrations.push(IntegrationConfig {
+            idx: next_idx as u8,
+            name: name.to_string(),
+            protocol: match protocol.as_str() {
+                "REST" | "rest" => IntegrationProtocol::Rest {
+                    method: "GET".to_string(),
+                    headers: vec![],
+                },
+                _ => return Err("invalid protocol".into()),
+            },
+            endpoint: endpoint.to_string(),
+            send: notatype::Kind::Json,
+            recv: notatype::Kind::Json,
+        });
+
+        app_config.integrations = Some(integrations);
+
+        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
+
+        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        file.write_all(ordinary_json.as_bytes())?;
+    } else {
+        tracing::error!("cannot support more than 255 integrations for a single project.")
+    }
+
     Ok(())
 }
 
@@ -388,7 +430,47 @@ pub fn add_content_obj(path: &String, object_json: &String) -> Result<(), Box<dy
 }
 
 #[instrument(err)]
-pub fn add_model(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
-    // todo
+pub fn add_model(
+    path: &String,
+    name: &String,
+    uuid: &Option<String>,
+) -> Result<(), Box<dyn Error>> {
+    let proj_path = Path::new(path);
+    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+
+    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+
+    let mut models = match app_config.models {
+        Some(t) => t,
+        None => vec![],
+    };
+
+    if models.len() <= 255 {
+        let next_idx = models.len();
+
+        models.push(ModelConfig {
+            idx: next_idx as u8,
+            name: name.to_string(),
+            fields: vec![],
+            uuid: match uuid {
+                Some(uuid) => match uuid.as_str() {
+                    "v4" | "4" => Some(UuidVersion::V4),
+                    "v7" | "7" => Some(UuidVersion::V7),
+                    _ => return Err("invalid UUID version".into()),
+                },
+                None => None,
+            },
+        });
+
+        app_config.models = Some(models);
+
+        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
+
+        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        file.write_all(ordinary_json.as_bytes())?;
+    } else {
+        tracing::error!("cannot support more than 255 models for a single project.")
+    }
+
     Ok(())
 }

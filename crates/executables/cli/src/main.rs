@@ -250,6 +250,8 @@ pub enum AddCommands {
     Integration {
         project: String,
         name: String,
+        endpoint: String,
+        protocol: String,
     },
     ContentDef {
         project: String,
@@ -262,6 +264,7 @@ pub enum AddCommands {
     Model {
         project: String,
         name: String,
+        uuid_version: Option<String>,
     },
 }
 
@@ -381,8 +384,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 itsalive::add_template(project, name, route, mime, call_cache)?;
             }
-            AddCommands::Integration { project, name } => {
-                itsalive::add_integration(project, name)?;
+            AddCommands::Integration {
+                project,
+                name,
+                endpoint,
+                protocol,
+            } => {
+                itsalive::add_integration(project, name, endpoint, protocol)?;
             }
             AddCommands::ContentDef { project, name } => {
                 itsalive::add_content_def(project, name)?;
@@ -393,8 +401,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 itsalive::add_content_def(project, object_json)?;
             }
-            AddCommands::Model { project, name } => {
-                itsalive::add_model(project, name)?;
+            AddCommands::Model {
+                project,
+                name,
+                uuid_version,
+            } => {
+                itsalive::add_model(project, name, uuid_version)?;
             }
         },
         Commands::Build {
