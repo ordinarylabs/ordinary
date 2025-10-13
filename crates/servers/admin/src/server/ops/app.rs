@@ -6,8 +6,8 @@ use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::bytes::BytesMut;
 use stewball::Storage;
+use stewball::bytes::BytesMut;
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
@@ -89,7 +89,7 @@ pub async fn deploy(
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(11).unwrap();
+            env_builder.set_maxdbs(12).unwrap();
             env_builder
                 .open(&data_dir_str, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
@@ -364,7 +364,7 @@ pub async fn list(
 ) -> impl IntoResponse {
     // todo: verify user has perms to list apps
     let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
     };
@@ -380,7 +380,7 @@ pub async fn bridge(
 ) -> impl IntoResponse {
     // todo: verify user has perms to bridge apps
     let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
+    let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
         Ok(claims) => claims,
         Err(code) => return (code, Bytes::new()),
     };

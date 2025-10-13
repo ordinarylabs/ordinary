@@ -40,7 +40,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         let mut env_builder = EnvBuilder::new().unwrap();
         env_builder.set_maxreaders(126).unwrap();
         env_builder.set_mapsize(16384 * 2560).unwrap();
-        env_builder.set_maxdbs(11).unwrap();
+        env_builder.set_maxdbs(12).unwrap();
         env_builder
             .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
             .unwrap()

@@ -256,9 +256,11 @@ fn get_term(
         Kind::String | Kind::Markdown | Kind::Url => {
             Ok(Term::from_field_text(field, std::str::from_utf8(value)?))
         }
-        Kind::Json => {
-            Ok(Term::from_field_json_path(field, std::str::from_utf8(value)?, true))
-        }
+        Kind::Json => Ok(Term::from_field_json_path(
+            field,
+            std::str::from_utf8(value)?,
+            true,
+        )),
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => Ok(Term::from_field_i64(
                 field,
@@ -367,6 +369,13 @@ pub enum ArtifactKind {
     Action,
 }
 
+#[derive(Debug)]
+pub enum CacheKind {
+    Template,
+    Action,
+    Integration,
+}
+
 /// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
 /// ((field idx, limit, cursor), next depth)
 #[derive(Clone, Debug)]
@@ -414,6 +423,8 @@ pub struct Storage {
     asset_db: Arc<Database<'static>>,
     /// stores artifacts to be executed by plugin and template tasks
     artifact_db: Arc<Database<'static>>,
+    /// stores cached results
+    cache_db: Arc<Database<'static>>,
     /// stores the content to be piped into template renderers
     ///
     /// key([definition_idx][field_idx][indexed_value]) -> value([flexbuffer_bytes])
@@ -476,6 +487,11 @@ impl Storage {
         let artifact_db = Arc::new(Database::open(
             env.clone(),
             Some("artifact"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+        let cache_db = Arc::new(Database::open(
+            env.clone(),
+            Some("cache"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
         let content_db = Arc::new(Database::open(
@@ -673,6 +689,7 @@ impl Storage {
 
             asset_db,
             artifact_db,
+            cache_db,
             content_db,
 
             model_configs,
@@ -1145,7 +1162,7 @@ impl Storage {
     }
 
     #[instrument(skip(self, asset, path), err)]
-    pub fn put_asset(&self, path: &str, asset: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn put_asset(&self, path: &str, asset: Bytes) -> Result<(), Box<dyn Error>> {
         let path_bytes = path.as_bytes();
 
         if self.log_size {
@@ -1166,7 +1183,7 @@ impl Storage {
 
         txn.commit()?;
 
-        Ok(Bytes::new())
+        Ok(())
     }
 
     #[instrument(skip(self, path), err(level = Level::WARN))]
@@ -1182,7 +1199,7 @@ impl Storage {
     }
 
     #[instrument(skip(self, path), err)]
-    pub fn del_asset(&self, path: &str) -> Result<Bytes, Box<dyn Error>> {
+    pub fn del_asset(&self, path: &str) -> Result<(), Box<dyn Error>> {
         tracing::info!(path);
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -1194,7 +1211,67 @@ impl Storage {
 
         txn.commit()?;
 
-        Ok(Bytes::new())
+        Ok(())
+    }
+
+    /// Check the `cache_db` for a hit; returns Err() if not.
+    #[instrument(skip(self, addr), err(level = Level::WARN))]
+    pub fn check(&self, kind: CacheKind, idx: u8, addr: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+        let mut key = BytesMut::new();
+
+        match kind {
+            CacheKind::Action => key.put_u8(0),
+            CacheKind::Template => key.put_u8(1),
+            CacheKind::Integration => key.put_u8(2),
+        };
+
+        key.put_u8(idx);
+        key.put(addr);
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        let result = access.get(&self.cache_db, &key[..])?;
+
+        Ok(Bytes::copy_from_slice(result))
+    }
+
+    /// Caches item for kind and index at specified addr.
+    #[instrument(skip(self, kind, addr), err)]
+    pub fn cache(
+        &self,
+        kind: CacheKind,
+        idx: u8,
+        addr: &[u8],
+        val: Bytes,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut key = BytesMut::new();
+
+        match kind {
+            CacheKind::Action => key.put_u8(0),
+            CacheKind::Template => key.put_u8(1),
+            CacheKind::Integration => key.put_u8(2),
+        };
+
+        key.put_u8(idx);
+        key.put(addr);
+
+        if self.log_size {
+            tracing::info!(
+                size = %bytesize::ByteSize((addr.len() + key.len()) as u64)
+            );
+        }
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.put(&self.cache_db, &key[..], &val[..], put::Flags::empty())?;
+        }
+
+        txn.commit()?;
+
+        Ok(())
     }
 
     fn encrypt_compress_copy_to(
@@ -1708,7 +1785,7 @@ impl Storage {
             curr_span.record("nm", &model.name);
 
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
-            
+
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
