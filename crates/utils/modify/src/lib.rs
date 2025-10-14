@@ -182,7 +182,7 @@ node_modules"#;
             name: name.clone(),
             lang: language,
             access: vec![],
-            accepts: notatype::Kind::Json,
+            accepts: notatype::Kind::Void,
             returns: notatype::Kind::Void,
             triggered_by: vec![],
             transactional: *transactional,

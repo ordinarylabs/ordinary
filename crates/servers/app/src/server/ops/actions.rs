@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use axum::Form;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
-use axum::{Form, Json};
 use axum_extra::extract::CookieJar;
 use configinator::ActionTrigger;
 use flexbuffers::BuilderOptions;
@@ -275,7 +275,7 @@ pub async fn rest(
     State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,
     headers: HeaderMap,
-    body: Json<serde_json::Value>,
+    body: Bytes,
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
@@ -295,8 +295,20 @@ pub async fn rest(
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
+                let json_body = if body.len() > 0 {
+                    match serde_json::from_slice(&body[..]) {
+                        Ok(b) => b,
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());
+                        }
+                    }
+                } else {
+                    serde_json::Value::Null
+                };
+
                 if let Err(err) =
-                    json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
+                    json_to_flexbuffer_vec(&action.config.accepts, &json_body, &mut payload_vec)
                 {
                     tracing::error!("{err}");
                     return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());

@@ -919,13 +919,11 @@ declare namespace Ordinary {
 
                 (struct_name, fill)
             } else {
-                (
-                    accepts_type_name,
-                    format!(
-                        "args{}.into()",
-                        action_config.accepts.to_flexbuffer_accessor().unwrap()
-                    ),
-                )
+                if let Some(accessor) = action_config.accepts.to_flexbuffer_accessor() {
+                    (accepts_type_name, format!("args{}.into()", accessor))
+                } else {
+                    (accepts_type_name, format!("()"))
+                }
             };
 
         let block = format!(
@@ -1237,17 +1235,26 @@ impl Search {
                 route: _,
                 method: _,
                 redirect: _,
-            } => {
-                //
-            }
-            ActionTrigger::Rest {
-                route: _,
-                method: _,
             } => match &action_config.accepts {
                 Kind::Json | Kind::List { kind: _ } | Kind::Object { name: _, fields: _ } => (),
                 _ => {
                     return Err(
                         "triggered by 'Rest' must accept kinds 'Json' | 'List' | 'Object'".into(),
+                    );
+                }
+            },
+            ActionTrigger::Rest {
+                route: _,
+                method: _,
+            } => match &action_config.accepts {
+                Kind::Void
+                | Kind::Json
+                | Kind::List { kind: _ }
+                | Kind::Object { name: _, fields: _ } => (),
+                _ => {
+                    return Err(
+                        "triggered by 'Rest' must accept kinds 'Void' | 'Json' | 'List' | 'Object'"
+                            .into(),
                     );
                 }
             },
