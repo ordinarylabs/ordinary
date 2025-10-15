@@ -26,6 +26,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
         logging: None,
         // todo: set this on last arm of path
         globals: None,
+        secrets: None,
 
         // todo: all of these should be set with defaults
         assets: None,
@@ -340,6 +341,7 @@ pub fn add_integration(
             endpoint: endpoint.to_string(),
             send: notatype::Kind::Json,
             recv: notatype::Kind::Json,
+            secrets: None,
         });
 
         app_config.integrations = Some(integrations);

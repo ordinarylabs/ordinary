@@ -19,6 +19,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
             name: "test".into(),
             fields: vec![],
         },
+        secrets: None,
     })?;
 
     let mut send_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);

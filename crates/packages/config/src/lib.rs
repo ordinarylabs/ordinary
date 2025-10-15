@@ -445,6 +445,61 @@ pub struct Global {
     // todo: pub value: serde_json::Value;
 }
 
+/// Where Ordinary will look for the secret.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum SecretSource {
+    /// Name of the host provided environment variable/secret.
+    ///
+    /// `Env` secrets are available to every tenant for a given
+    /// admin server (when running in "multi" mode).
+    ///
+    /// This is useful in scenarios where a provider running the admin
+    /// server would like to expose convenient integrations with 3rd parties, for
+    /// which it only wants to maintain a single set of credentials.
+    ///
+    /// `Env` secrets are also useful when you're running a standalone
+    /// application and do not need a more complicated secrets management
+    /// paradigm.
+    Env(String),
+    /// Name of a stored secret.
+    ///
+    /// `Stored` secrets are application scoped, and can be set
+    /// through an admin server on which the application runs.
+    ///
+    /// `Stored` secrets live in their own database and are only
+    /// accessible to components with permissions.
+    Stored(String),
+    // todo: Manager
+}
+
+/// Where the secret is accessible from.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum SecretVisibility {
+    // `Actions` visibility level should only be set in cases
+    // where you're confident in the code that's being executed,
+    // or the secret is not shared between trusted/untrusted modules.
+    //
+    // Because `Action` visible secrets are passed into the module,
+    // they can be (intentionally OR unintentionally) leaked if
+    // included in what's returned by the module.
+    // todo: Actions,
+    /// `Integrations` level visibility runs the risk of unintentionally
+    /// sending a secret to the incorrect endpoint, but does not expose
+    /// secrets to any user defined modules.
+    Integrations,
+}
+
+/// Mechanism for exposing secrets to `Integration`s.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct Secret {
+    /// Name of the secret.
+    name: String,
+    /// Where to retrieve the secret from.
+    source: SecretSource,
+    /// Where the secret is to be used.
+    visibility: SecretVisibility,
+}
+
 /// Option for the feature flag.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct FlagOption {
@@ -576,6 +631,10 @@ pub struct IntegrationConfig {
     ///
     /// (Automatically translated from the service's protocol/encoding format).
     pub recv: Kind,
+    /// Names of secrets to include
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub secrets: Option<Vec<String>>,
 }
 
 /// The language in which the action is written.
@@ -785,6 +844,10 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub globals: Option<Vec<Global>>,
+    /// Secrets that can be used by integrations.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub secrets: Option<Vec<Secret>>,
     /// Feature flags which can be referenced from templates
     /// to inform application behavior, and run experiments.
     #[serde(skip_serializing_if = "Option::is_none")]
