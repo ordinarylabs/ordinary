@@ -4,6 +4,10 @@ use axum::http::HeaderValue;
 use axum::http::Request;
 use axum::response::Redirect;
 use axum::{Extension, extract::ConnectInfo};
+#[cfg(feature = "server")]
+use configinator::AdminCapabilities;
+#[cfg(feature = "server")]
+use configinator::AdminLimits;
 use flexbuffers::VectorReader;
 use hyper::HeaderMap;
 use hyper::body::Incoming;
@@ -136,6 +140,9 @@ pub struct ServerState {
     pub server_span: Span,
     pub log_manager: Arc<Manager>,
     pub log_index: bool,
+    pub capabilities: String,
+    pub limits: String,
+    pub config: AdminConfig,
 }
 
 #[derive(PartialEq, Clone)]
@@ -160,18 +167,12 @@ pub struct Admin {
 }
 
 #[cfg(feature = "server")]
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Clone)]
 pub struct AdminConfig {
     env_name: String,
     port: u16,
-    //
-    // todo: allowed/blocked integration endpoints
-    // todo: available env secrets
-    //
-    // ?? admin config needs to be used to advertise
-    // ?? supported capabilities (i.e an admin server
-    // ?? could support templates but not actions, or
-    // ?? the inverse).
+    capabilities: AdminCapabilities,
+    limits: AdminLimits,
 }
 
 #[cfg(feature = "server")]
@@ -187,6 +188,14 @@ impl Admin {
         let config = AdminConfig {
             env_name: env_name.to_string(),
             port: port.parse()?,
+            capabilities: AdminCapabilities {
+                accounts: true,
+                templates: true,
+                actions: true,
+                integrations: true,
+                secrets: true,
+            },
+            limits: AdminLimits {},
         };
         let config_file = serde_json::to_string(&config)?;
 
@@ -312,6 +321,8 @@ impl Admin {
     where
         P: AsRef<Path>,
     {
+        use axum::extract::State;
+
         let server_span =
             tracing::info_span!("server", env = &self.config.env_name, pid = process::id());
         let server_span_clone = server_span.clone();
@@ -342,6 +353,9 @@ impl Admin {
             server_span,
             log_manager: self.log_manager.clone(),
             log_index,
+            capabilities: serde_json::to_string(&self.config.capabilities)?,
+            limits: serde_json::to_string(&self.config.limits)?,
+            config: self.config.clone(),
         });
 
         let port = self.config.port.clone();
@@ -386,6 +400,26 @@ impl Admin {
             // content ops
             .route("/content_update/{domain}", put(ops::content::update))
             .route("/logs/{domain}", get(ops::logs::get))
+            .route(
+                "/.ordinary/capabilities",
+                get(|State(state): State<Arc<ServerState>>| async move {
+                    (
+                        StatusCode::OK,
+                        [("content-type", "application/json")],
+                        state.capabilities.clone(),
+                    )
+                }),
+            )
+            .route(
+                "/.ordinary/limits",
+                get(|State(state): State<Arc<ServerState>>| async move {
+                    (
+                        StatusCode::OK,
+                        [("content-type", "application/json")],
+                        state.limits.clone(),
+                    )
+                }),
+            )
             .fallback(|| async { (StatusCode::NOT_FOUND, "404 not found") })
             .with_state(state.clone())
             .layer(

@@ -16,7 +16,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
-use configinator::AppConfig;
+use configinator::{AdminCapabilities, AppConfig};
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
 
@@ -449,6 +449,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             config.domain = domain_override;
         }
 
+        let capabilities = AdminCapabilities {
+            accounts: true,
+            templates: true,
+            actions: true,
+            integrations: true,
+            secrets: true,
+        };
+
         let data_dir = Path::new(&cli.data_dir).join(&config.domain);
 
         tracing::debug!("setting up DB environment...");
@@ -548,6 +556,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tracing::debug!("instantiating app...");
         let app = Arc::new(App::new(
             config.clone(),
+            capabilities,
             auth,
             storage,
             !cli.insecure_cookies,

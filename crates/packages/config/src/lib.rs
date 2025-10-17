@@ -1,6 +1,22 @@
 use notatype::{Field, Kind};
 use serde::{Deserialize, Serialize};
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct AdminCapabilities {
+    pub accounts: bool,
+    pub templates: bool,
+    pub actions: bool,
+    pub integrations: bool,
+    pub secrets: bool,
+    // todo: allowed/blocked integration endpoints
+    // todo: available env secrets
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct AdminLimits {
+    // todo: per-tenant storage/bandwidth/cpu/memory
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 struct ClientLoggingConfig {
     /// bottom end of the delayed delivery range (seconds)

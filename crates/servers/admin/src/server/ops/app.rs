@@ -1,5 +1,5 @@
 use cbwaw::Auth;
-use configinator::AppConfig;
+use configinator::{AdminCapabilities, AppConfig};
 use notatype::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
 use rustls_acme::AcmeConfig;
@@ -187,6 +187,7 @@ pub async fn deploy(
             state.log_headers,
             state.log_ips,
             config,
+            state.config.capabilities.clone(),
             auth_clone,
             storage_clone,
             match state
@@ -264,6 +265,7 @@ pub async fn patch(
                 state.log_headers,
                 state.log_ips,
                 config,
+                state.config.capabilities.clone(),
                 auth.clone(),
                 storage.clone(),
                 match state
@@ -544,6 +546,7 @@ fn start(
     log_headers: bool,
     log_ips: bool,
     config: AppConfig,
+    capabilities: AdminCapabilities,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
     provision: skyhook::server::ProvisionMode,
@@ -598,6 +601,7 @@ fn start(
 
     match App::new(
         config,
+        capabilities,
         auth,
         storage,
         secure_cookies,

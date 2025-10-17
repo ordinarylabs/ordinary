@@ -1,5 +1,6 @@
 mod ops;
 
+use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 
 use std::collections::BTreeMap;
@@ -148,6 +149,7 @@ struct AppState {
 impl App {
     pub fn new(
         config: AppConfig,
+        _capabilities: AdminCapabilities,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
         secure_cookies: bool,
@@ -475,19 +477,6 @@ impl App {
             )
             .route(
                 "/.ordinary/schema",
-                get(|State(state): State<Arc<AppState>>| async move {
-                    (
-                        StatusCode::OK,
-                        [("content-type", "application/json")],
-                        state.schema.clone(),
-                    )
-                }),
-            )
-            // todo: allows people to generate code for custom clients
-            // todo: and test against endpoints.
-            // ?? just returns schema JSON for now
-            .route(
-                "/.ordinary/playground",
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
                         StatusCode::OK,

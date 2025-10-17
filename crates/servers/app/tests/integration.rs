@@ -6,7 +6,7 @@ use tokio::net::TcpListener;
 
 use cbwaw::{Auth, AuthClient};
 
-use configinator::AppConfig;
+use configinator::{AdminCapabilities, AppConfig};
 use skyhook::{self, server::App};
 
 async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
@@ -28,6 +28,14 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         templates: None,
         content: None,
         flags: None,
+    };
+
+    let capabilities = AdminCapabilities {
+        accounts: true,
+        templates: true,
+        actions: true,
+        integrations: true,
+        secrets: true,
     };
 
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
@@ -71,7 +79,16 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         false,
     )?);
 
-    let app = App::new(config, auth, storage, false, false, false, None)?;
+    let app = App::new(
+        config,
+        capabilities,
+        auth,
+        storage,
+        false,
+        false,
+        false,
+        None,
+    )?;
 
     tokio::spawn(async move {
         app.start::<&str>(
