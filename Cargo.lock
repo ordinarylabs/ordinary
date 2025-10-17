@@ -3068,6 +3068,7 @@ dependencies = [
  "notatype",
  "reqwest",
  "serde_json",
+ "stewball",
  "tracing",
 ]
 

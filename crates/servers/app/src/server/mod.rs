@@ -159,6 +159,14 @@ impl App {
 
         let schema = serde_json::to_string(&config)?;
 
+        let mut secrets = BTreeMap::new();
+
+        if let Some(secret_configs) = &config.secrets {
+            for secret in secret_configs {
+                secrets.insert(secret.name.clone(), secret);
+            }
+        }
+
         let mut integrations = vec![];
 
         if let Some(mut integration_configs) = config.integrations.clone() {
@@ -169,7 +177,8 @@ impl App {
                     tracing::error!("gap in action indexes");
                 }
 
-                if let Ok(integration) = Integration::new(config.clone()) {
+                if let Ok(integration) = Integration::new(config.clone(), storage.clone(), &secrets)
+                {
                     integrations.push(integration);
                 }
             }

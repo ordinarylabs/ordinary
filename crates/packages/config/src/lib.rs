@@ -469,6 +469,9 @@ pub enum SecretSource {
     /// `Stored` secrets live in their own database and are only
     /// accessible to components with permissions.
     Stored(String),
+    // `Manager` mode allows you to select an external secrets
+    // manager, by setting a `Stored` secret with the external `Manager`'s
+    // token/password.
     // todo: Manager
 }
 
@@ -493,11 +496,11 @@ pub enum SecretVisibility {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Secret {
     /// Name of the secret.
-    name: String,
+    pub name: String,
     /// Where to retrieve the secret from.
-    source: SecretSource,
+    pub source: SecretSource,
     /// Where the secret is to be used.
-    visibility: SecretVisibility,
+    pub visibility: SecretVisibility,
 }
 
 /// Option for the feature flag.

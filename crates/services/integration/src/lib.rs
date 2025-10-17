@@ -1,7 +1,8 @@
 use bytes::Bytes;
-use configinator::{IntegrationConfig, IntegrationProtocol};
+use configinator::{IntegrationConfig, IntegrationProtocol, Secret};
 use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
-use std::error::Error;
+use std::{collections::BTreeMap, error::Error, sync::Arc};
+use stewball::Storage;
 use tracing::instrument;
 
 // for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
@@ -12,8 +13,39 @@ pub struct Integration {
 }
 
 impl Integration {
-    pub fn new(config: IntegrationConfig) -> Result<Integration, Box<dyn Error>> {
-        Ok(Integration { config })
+    pub fn new(
+        config: IntegrationConfig,
+        storage: Arc<Storage>,
+        secrets: &BTreeMap<String, &Secret>,
+    ) -> Result<Integration, Box<dyn Error>> {
+        let mut usable_config = config.clone();
+
+        if let Some(secret_names) = &config.secrets {
+            for secret_name in secret_names {
+                if let Some(secret) = secrets.get(secret_name) {
+                    match secret.visibility {
+                        configinator::SecretVisibility::Integrations => {
+                            let val = match &secret.source {
+                                configinator::SecretSource::Env(name) => std::env::var(name)?,
+                                configinator::SecretSource::Stored(name) => {
+                                    storage.retrieve_secret(name)?
+                                }
+                            };
+
+                            // ?? probably the silliest way to go about this
+                            let mut str_config = serde_json::to_string(&config)?;
+                            str_config =
+                                str_config.replace(&format!("{{{{{}}}}}", secret.name), &val);
+                            usable_config = serde_json::from_str(&str_config)?;
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(Integration {
+            config: usable_config,
+        })
     }
 
     #[instrument(skip(self, payload), fields(nm), err)]

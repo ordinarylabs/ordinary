@@ -463,7 +463,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(12).unwrap();
+            env_builder.set_maxdbs(13).unwrap();
             env_builder
                 .open(
                     &store_path.to_str().unwrap(),

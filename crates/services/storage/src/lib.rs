@@ -431,6 +431,8 @@ pub struct Storage {
     ///
     /// in the 'flexbuffer_bytes' references are stored as a vector of the internal item_keys.
     content_db: Arc<Database<'static>>,
+    /// stores application secrets.
+    secrets_db: Arc<Database<'static>>,
 
     /// used for server-side field encryption
     encryption_key: [u8; 32],
@@ -497,6 +499,11 @@ impl Storage {
         let content_db = Arc::new(Database::open(
             env.clone(),
             Some("content"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+        let secrets_db = Arc::new(Database::open(
+            env.clone(),
+            Some("secrets"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
@@ -691,6 +698,7 @@ impl Storage {
             artifact_db,
             cache_db,
             content_db,
+            secrets_db,
 
             model_configs,
             model_config_map,
@@ -1215,7 +1223,7 @@ impl Storage {
     }
 
     /// Check the `cache_db` for a hit; returns Err() if not.
-    #[instrument(skip(self, addr), err(level = Level::WARN))]
+    #[instrument(skip(self, kind, idx, addr), err(level = Level::WARN))]
     pub fn check(&self, kind: CacheKind, idx: u8, addr: &[u8]) -> Result<Bytes, Box<dyn Error>> {
         let mut key = BytesMut::new();
 
@@ -1237,7 +1245,7 @@ impl Storage {
     }
 
     /// Caches item for kind and index at specified addr.
-    #[instrument(skip(self, kind, addr), err)]
+    #[instrument(skip(self, kind, idx, addr, val), err)]
     pub fn cache(
         &self,
         kind: CacheKind,
@@ -1272,6 +1280,65 @@ impl Storage {
         txn.commit()?;
 
         Ok(())
+    }
+
+    /// Stores a secret for the application.
+    #[instrument(skip(self, name, value), err)]
+    pub fn store_secret(&self, name: &str, value: &str) -> Result<(), Box<dyn Error>> {
+        tracing::info!(name);
+
+        let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+
+            match cipher.encrypt(&nonce, value.as_bytes()) {
+                Ok(mut encrypted) => {
+                    encrypted.extend_from_slice(&nonce);
+                    access.put(
+                        &self.secrets_db,
+                        name.as_bytes(),
+                        &encrypted,
+                        put::Flags::empty(),
+                    )?;
+                }
+                Err(err) => {
+                    return Err(err.to_string().into());
+                }
+            }
+        }
+
+        txn.commit()?;
+
+        Ok(())
+    }
+
+    /// Retrieves a secret for the application.
+    #[instrument(skip(self, name), err)]
+    pub fn retrieve_secret(&self, name: &str) -> Result<String, Box<dyn Error>> {
+        tracing::info!(name);
+
+        let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        let result = access.get::<[u8], [u8]>(&self.secrets_db, name.as_bytes())?;
+
+        let ciphertext_len = result.len() - 24;
+
+        match cipher.decrypt(
+            XNonce::from_slice(&result[ciphertext_len..]),
+            &result[..ciphertext_len],
+        ) {
+            Ok(plaintext) => Ok(String::from(std::str::from_utf8(&plaintext)?)),
+            Err(err) => {
+                return Err(err.to_string().into());
+            }
+        }
     }
 
     fn encrypt_compress_copy_to(

@@ -14,7 +14,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         let mut env_builder = EnvBuilder::new().unwrap();
         env_builder.set_maxreaders(126).unwrap();
         env_builder.set_mapsize(16384 * 2560).unwrap();
-        env_builder.set_maxdbs(12).unwrap();
+        env_builder.set_maxdbs(13).unwrap();
         env_builder
             .open("./store", saferlmdb::open::Flags::empty(), 0o600)
             .unwrap()
@@ -497,6 +497,11 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
     for chat_uuid in chat_uuids.iter() {
         storage.delete_model(1, *chat_uuid, None)?;
     }
+
+    storage.store_secret("TEST", "TEST_SECRET")?;
+    let secret = storage.retrieve_secret("TEST")?;
+
+    assert_eq!(secret, "TEST_SECRET");
 
     Ok(())
 }

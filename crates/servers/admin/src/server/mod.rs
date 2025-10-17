@@ -153,7 +153,7 @@ pub enum SecurityMode<T: AsRef<Path>> {
 pub struct Admin {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
-    config: DeploymentEnvConfig,
+    config: AdminConfig,
     apps: Arc<RwLock<BTreeMap<String, WrappedApp>>>,
     apps_dir: PathBuf,
     log_manager: Arc<Manager>,
@@ -161,9 +161,17 @@ pub struct Admin {
 
 #[cfg(feature = "server")]
 #[derive(Deserialize, Serialize)]
-pub struct DeploymentEnvConfig {
+pub struct AdminConfig {
     env_name: String,
     port: u16,
+    //
+    // todo: allowed/blocked integration endpoints
+    // todo: available env secrets
+    //
+    // ?? admin config needs to be used to advertise
+    // ?? supported capabilities (i.e an admin server
+    // ?? could support templates but not actions, or
+    // ?? the inverse).
 }
 
 #[cfg(feature = "server")]
@@ -176,7 +184,7 @@ impl Admin {
         base_dir_path: impl AsRef<Path>,
         log_manager: Arc<Manager>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
-        let config = DeploymentEnvConfig {
+        let config = AdminConfig {
             env_name: env_name.to_string(),
             port: port.parse()?,
         };
@@ -228,7 +236,7 @@ impl Admin {
     ) -> Result<Admin, Box<dyn Error>> {
         let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
 
-        let config: DeploymentEnvConfig = serde_json::from_str(&fs::read_to_string(
+        let config: AdminConfig = serde_json::from_str(&fs::read_to_string(
             environment_dir_path.join("config.json"),
         )?)?;
 
@@ -244,7 +252,7 @@ impl Admin {
             let mut env_builder = EnvBuilder::new().unwrap();
             env_builder.set_maxreaders(126).unwrap();
             env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(12).unwrap();
+            env_builder.set_maxdbs(13).unwrap();
             env_builder
                 .open(&data_path_str, saferlmdb::open::Flags::empty(), 0o600)
                 .unwrap()
