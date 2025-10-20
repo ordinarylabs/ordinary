@@ -116,6 +116,21 @@ pub struct Action {
 }
 
 impl Action {
+    #[instrument(
+        skip(
+            src,
+            engine,
+            config,
+            auth,
+            storage,
+            integrations,
+            model_map,
+            content_map,
+            action_configs
+        ),
+        fields(i, nm),
+        err
+    )]
     pub fn new(
         src: Option<Bytes>,
         engine: Engine,
@@ -127,6 +142,9 @@ impl Action {
         content_map: &BTreeMap<String, &ContentDefinition>,
         action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
+        tracing::Span::current().record("i", &config.idx);
+        tracing::Span::current().record("nm", &config.name);
+
         let module = if let Some(src) = src {
             Arc::new(RwLock::new(Some(unsafe {
                 Module::deserialize(&engine, src)

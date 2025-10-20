@@ -277,6 +277,11 @@ pub struct Template {
 }
 
 impl Template {
+    #[instrument(
+        skip(src, engine, config, auth, storage, model_map, content_map),
+        fields(i, nm),
+        err
+    )]
     pub fn new(
         src: Option<Bytes>,
 
@@ -288,6 +293,9 @@ impl Template {
         engine: Engine,
         storage: Arc<Storage>,
     ) -> Result<Template, Box<dyn Error>> {
+        tracing::Span::current().record("i", &config.idx);
+        tracing::Span::current().record("nm", &config.name);
+
         let module = if let Some(src) = src {
             Arc::new(RwLock::new(Some(unsafe {
                 Module::deserialize(&engine, src)

@@ -13,11 +13,15 @@ pub struct Integration {
 }
 
 impl Integration {
+    #[instrument(skip(config, storage, secrets), fields(i, nm), err)]
     pub fn new(
         config: IntegrationConfig,
         storage: Arc<Storage>,
         secrets: &BTreeMap<String, &Secret>,
     ) -> Result<Integration, Box<dyn Error>> {
+        tracing::Span::current().record("i", &config.idx);
+        tracing::Span::current().record("nm", &config.name);
+
         let mut usable_config = config.clone();
 
         if let Some(secret_names) = &config.secrets {
@@ -48,8 +52,9 @@ impl Integration {
         })
     }
 
-    #[instrument(skip(self, payload), fields(nm), err)]
+    #[instrument(skip(self, payload), fields(i, nm), err)]
     pub fn call(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+        tracing::Span::current().record("i", &self.config.idx);
         tracing::Span::current().record("nm", &self.config.name);
 
         match &self.config.protocol {
