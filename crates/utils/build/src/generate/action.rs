@@ -2686,16 +2686,12 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
                             (struct_name, fill)
                         } else {
-                            if let Kind::Uuid = integration_config.send {
-                                (
+                            match &integration_config.send {
+                                Kind::Uuid => (
                                     send_type_name,
-                                    "builder.build_singleton(&output[..]);".to_string(),
-                                )
-                            } else {
-                                (
-                                    send_type_name,
-                                    "builder.build_singleton(output);".to_string(),
-                                )
+                                    "builder.build_singleton(&send[..]);".to_string(),
+                                ),
+                                _ => (send_type_name, "builder.build_singleton(send);".to_string()),
                             }
                         };
 
