@@ -161,6 +161,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                     &content_def_map,
                     &integration_config_map,
                     &config.auth,
+                    &config.domain,
                 )?;
 
                 if let Some((main_rs, cargo_toml, type_defs)) = extras {

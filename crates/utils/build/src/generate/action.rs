@@ -590,6 +590,7 @@ pub fn generate_action_bindings(
     content_map: &BTreeMap<String, ContentDefinition>,
     integrations_map: &BTreeMap<String, IntegrationConfig>,
     auth_config: &Option<AuthConfig>,
+    domain: &String,
 ) -> Result<(String, Option<(String, String, String)>), Box<dyn Error>> {
     let use_cow_str = match action_config.lang {
         ActionLang::JavaScript => true,
@@ -687,6 +688,8 @@ fn main() -> Result<()> {
 
             js_types = r#"// generated
 declare namespace Ordinary {
+    const Domain: string
+
     const Get: {
         UUID: 0,
         STRING: 1,
@@ -717,7 +720,6 @@ declare namespace Ordinary {
         I64: 13,
         TIMESTAMP_S: 14,
     }
-
     const Search: {
         UUID: 0,
         STRING: 1,
@@ -2835,7 +2837,12 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
     ffi_block = format!("{}\n}}", ffi_block);
 
-    let mut generated_file = format!("{}\n{}", ffi_block, BINDINGS);
+    let mut generated_file = format!(
+        "{}\n{}\n{}\n\n",
+        ffi_block,
+        BINDINGS,
+        format!(r#"pub const DOMAIN: &'static str = "{}";"#, domain)
+    );
 
     for block_def in block_defs {
         generated_file = format!("{}{}", generated_file, block_def);
@@ -2846,12 +2853,13 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
         ActionLang::JavaScript => {
             js_base = format!(
                 r##"{}
+    Domain: "{}"
 }};"#,
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/index.js")),
     "action.main(globalThis.__params, globalThis.__claims)"
 );
 "##,
-                js_base
+                js_base, domain
             );
 
             js_body = format!(
