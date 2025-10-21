@@ -2688,13 +2688,18 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
                             (struct_name, fill)
                         } else {
-                            match &integration_config.send {
-                                Kind::Uuid => (
-                                    send_type_name,
-                                    "builder.build_singleton(&send[..]);".to_string(),
-                                ),
-                                _ => (send_type_name, "builder.build_singleton(send);".to_string()),
-                            }
+                            let fill = format!(
+                                "let mut req = builder.start_vector();
+                                req.push({});\n{}\n{}",
+                                integration_config.idx,
+                                match &integration_config.send {
+                                    Kind::Uuid => "req.push(&send[..]);".to_string(),
+                                    _ => "req.push(send);".to_string(),
+                                },
+                                "req.end_vector();"
+                            );
+
+                            (send_type_name, fill)
                         };
 
                     let (recv_type_name, recv_struct_def) =

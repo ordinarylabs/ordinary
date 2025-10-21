@@ -35,9 +35,11 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
         IntegrationConfig {
             idx: 0,
             name: "test".into(),
-            protocol: IntegrationProtocol::Rest {
+            protocol: IntegrationProtocol::Http {
                 method: "GET".into(),
                 headers: vec![],
+                send_encoding: configinator::IntegrationProtocolHttpEncoding::Json,
+                recv_encoding: configinator::IntegrationProtocolHttpEncoding::Json,
             },
             endpoint: "https://jsonplaceholder.typicode.com/todos/1".into(),
             send: Kind::List {
@@ -62,7 +64,7 @@ fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     send_builder_vec.end_vector();
 
-    integration.call(send_builder.view())?;
+    integration.invoke(send_builder.view())?;
 
     Ok(())
 }

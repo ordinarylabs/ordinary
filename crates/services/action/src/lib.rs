@@ -310,6 +310,8 @@ impl Action {
 
         let args = args.to_vec();
 
+        let trace_span = tracing::info_span!("trace");
+
         let auth_span = if self.can_auth_set_token_fields {
             Some(tracing::info_span!("auth"))
         } else {
@@ -380,19 +382,21 @@ impl Action {
                 if read_wasm_mem(&mut caller, ptr, &mut payload).is_ok() {
                     match flexbuffers::Reader::get_root(&payload[..]) {
                         Ok(root) => {
-                            let level = root.as_vector().idx(0).as_u8();
-                            let content = root.as_vector().idx(1).as_str();
+                            return trace_span.in_scope(|| {
+                                let level = root.as_vector().idx(0).as_u8();
+                                let content = root.as_vector().idx(1).as_str();
 
-                            match level {
-                                0 => tracing::trace!("{:?}", content),
-                                1 => tracing::debug!("{:?}", content),
-                                2 => tracing::info!("{:?}", content),
-                                3 => tracing::warn!("{:?}", content),
-                                4 => tracing::error!("{:?}", content),
-                                _ => (),
-                            }
+                                match level {
+                                    0 => tracing::trace!("{:?}", content),
+                                    1 => tracing::debug!("{:?}", content),
+                                    2 => tracing::info!("{:?}", content),
+                                    3 => tracing::warn!("{:?}", content),
+                                    4 => tracing::error!("{:?}", content),
+                                    _ => (),
+                                }
 
-                            return 1;
+                                1
+                            });
                         }
                         Err(err) => tracing::error!(%err),
                     }
@@ -1361,7 +1365,7 @@ impl Action {
                                         item.end_vector();
 
                                         return integration_span.in_scope(|| {
-                                            match integration.call(builder.view()) {
+                                            match integration.invoke(builder.view()) {
                                                 Ok(val) => {
                                                     if let Some(res) =
                                                         write_wasm_mem(&mut caller, &val[..])

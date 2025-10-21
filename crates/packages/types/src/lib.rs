@@ -755,6 +755,102 @@ pub fn json_to_flexbuffer_vec(
     Ok(())
 }
 
+pub fn flexbuffer_reader_to_string(
+    kind: &Kind,
+    val: flexbuffers::Reader<&[u8]>,
+) -> Result<String, Box<dyn Error>> {
+    let out = match kind {
+        Kind::Ref {
+            model: _,
+            field: _,
+            many: _,
+        } => "".into(),
+        Kind::Void => "".into(),
+        Kind::Bool => format!("{}", val.as_bool()),
+        Kind::U8 => format!("{}", val.as_u8()),
+        Kind::I8 => format!("{}", val.as_i8()),
+        Kind::U16 => format!("{}", val.as_u16()),
+        Kind::I16 => format!("{}", val.as_i16()),
+        Kind::U32 => format!("{}", val.as_u32()),
+        Kind::I32 => format!("{}", val.as_i32()),
+        Kind::U64 => format!("{}", val.as_u64()),
+        Kind::I64 => format!("{}", val.as_i64()),
+        Kind::Timestamp { unit } => match unit {
+            TimeUnit::Seconds => format!("{}", val.as_i64()),
+        },
+        Kind::F32 => format!("{}", val.as_f32()),
+        Kind::F64 => format!("{}", val.as_f64()),
+        Kind::Uuid => Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
+            let pos = acc[15];
+
+            if pos != 15 {
+                acc[pos as usize] = v.as_u8();
+                acc[15] += 1
+            } else {
+                acc[15] = v.as_u8();
+            }
+
+            acc
+        }))
+        .to_string(),
+
+        Kind::Blob => Value::Array(
+            val.as_vector()
+                .iter()
+                .map(|v| Value::Number(v.as_u8().into()))
+                .collect(),
+        )
+        .to_string(),
+        Kind::Url => {
+            let val = val.as_str();
+            Url::parse(val)?;
+
+            val.into()
+        }
+        Kind::String | Kind::Markdown | Kind::Json => val.as_str().into(),
+        Kind::Enum { name: _, opts } => {
+            let opt_idx = val.as_u8();
+
+            for opt in opts {
+                if opt.idx == opt_idx {
+                    return Ok(opt.name.clone());
+                }
+            }
+
+            "".into()
+        }
+        Kind::List { kind } => Value::Array({
+            let mut out = vec![];
+
+            for v in val.as_vector().iter() {
+                out.push(flexbuffer_reader_to_json(kind, v)?);
+            }
+
+            out
+        })
+        .to_string(),
+        Kind::Object { name: _, fields } => {
+            let mut fields = fields.clone();
+            fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+            let mut map = serde_json::Map::new();
+
+            for (i, v) in val.as_vector().iter().enumerate() {
+                if let Some(field) = fields.get(i) {
+                    map.insert(
+                        field.name.clone(),
+                        flexbuffer_reader_to_json(&field.kind, v)?,
+                    );
+                }
+            }
+
+            Value::Object(map).to_string()
+        }
+    };
+
+    Ok(out)
+}
+
 pub fn flexbuffer_reader_to_json(
     kind: &Kind,
     val: flexbuffers::Reader<&[u8]>,

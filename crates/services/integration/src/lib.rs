@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use configinator::{IntegrationConfig, IntegrationProtocol, Secret};
-use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
+use notatype::{flexbuffer_reader_to_json, flexbuffer_reader_to_string, json_to_flexbuffer_vec};
+use reqwest::blocking::Response;
 use std::{collections::BTreeMap, error::Error, sync::Arc};
 use stewball::Storage;
 use tracing::instrument;
@@ -53,22 +54,43 @@ impl Integration {
     }
 
     #[instrument(skip(self, payload), fields(i, nm), err)]
-    pub fn call(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+    pub fn invoke(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
         tracing::Span::current().record("i", &self.config.idx);
         tracing::Span::current().record("nm", &self.config.name);
 
         match &self.config.protocol {
-            IntegrationProtocol::Rest { method, headers } => {
+            IntegrationProtocol::Http {
+                method,
+                headers,
+                send_encoding,
+                recv_encoding,
+            } => {
                 let root = flexbuffers::Reader::get_root(payload)?;
-                let json = flexbuffer_reader_to_json(&self.config.send, root.as_vector().idx(0))?;
 
-                let res = self.rest(method, headers, json.to_string())?;
+                let body = match send_encoding {
+                    configinator::IntegrationProtocolHttpEncoding::Json => {
+                        flexbuffer_reader_to_json(&self.config.send, root.as_vector().idx(0))?
+                            .to_string()
+                    }
+                    configinator::IntegrationProtocolHttpEncoding::Text => {
+                        flexbuffer_reader_to_string(&self.config.send, root.as_vector().idx(0))?
+                    }
+                };
+
+                let res = self.rest(method, headers, body)?;
 
                 let mut builder =
                     flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut builder_vec = builder.start_vector();
 
-                json_to_flexbuffer_vec(&self.config.recv, &res, &mut builder_vec)?;
+                match recv_encoding {
+                    configinator::IntegrationProtocolHttpEncoding::Json => {
+                        json_to_flexbuffer_vec(&self.config.recv, &res.json()?, &mut builder_vec)?;
+                    }
+                    configinator::IntegrationProtocolHttpEncoding::Text => {
+                        builder_vec.push(res.text()?.as_str());
+                    }
+                }
 
                 builder_vec.end_vector();
 
@@ -89,7 +111,7 @@ impl Integration {
         method: &String,
         headers: &Vec<(String, String)>,
         body: String,
-    ) -> Result<serde_json::Value, Box<dyn Error>> {
+    ) -> Result<Response, Box<dyn Error>> {
         tracing::Span::current().record("endpoint", &self.config.endpoint);
 
         let client = reqwest::blocking::Client::new();
@@ -102,7 +124,7 @@ impl Integration {
                     req = req.header(key, val);
                 }
 
-                let res: serde_json::Value = req.send()?.json()?;
+                let res = req.send()?;
 
                 Ok(res)
             }
@@ -113,7 +135,7 @@ impl Integration {
                     req = req.header(key, val);
                 }
 
-                let res: serde_json::Value = req.send()?.json()?;
+                let res = req.send()?;
 
                 Ok(res)
             }
@@ -124,7 +146,7 @@ impl Integration {
                     req = req.header(key, val);
                 }
 
-                let res: serde_json::Value = req.send()?.json()?;
+                let res = req.send()?;
 
                 Ok(res)
             }
@@ -135,7 +157,7 @@ impl Integration {
                     req = req.header(key, val);
                 }
 
-                let res: serde_json::Value = req.send()?.json()?;
+                let res = req.send()?;
 
                 Ok(res)
             }
@@ -146,7 +168,7 @@ impl Integration {
                     req = req.header(key, val);
                 }
 
-                let res: serde_json::Value = req.send()?.json()?;
+                let res = req.send()?;
 
                 Ok(res)
             }

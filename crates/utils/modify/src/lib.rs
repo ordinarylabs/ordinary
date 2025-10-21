@@ -332,9 +332,11 @@ pub fn add_integration(
             idx: next_idx as u8,
             name: name.to_string(),
             protocol: match protocol.as_str() {
-                "REST" | "rest" => IntegrationProtocol::Rest {
+                "REST" | "rest" => IntegrationProtocol::Http {
                     method: "GET".to_string(),
                     headers: vec![],
+                    send_encoding: configinator::IntegrationProtocolHttpEncoding::Text,
+                    recv_encoding: configinator::IntegrationProtocolHttpEncoding::Text,
                 },
                 _ => return Err("invalid protocol".into()),
             },

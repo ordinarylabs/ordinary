@@ -606,15 +606,25 @@ pub struct ModelConfig {
     pub uuid: Option<UuidVersion>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum IntegrationProtocolHttpEncoding {
+    Json,
+    Text,
+}
+
 /// The protocol for the integration.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum IntegrationProtocol {
-    /// For integrating an external JSON/HTTP API.
-    Rest {
+    /// For integrating an external HTTP API.
+    Http {
         /// HTTP method.
         method: String,
         /// static http headers
         headers: Vec<(String, String)>,
+        /// how to encode the value passed from the action
+        send_encoding: IntegrationProtocolHttpEncoding,
+        /// how to decode the value passed back to the action
+        recv_encoding: IntegrationProtocolHttpEncoding,
     },
     // When integrating an external gRPC API.
     // todo: Grpc { metadata: Vec<(String, String)> },
