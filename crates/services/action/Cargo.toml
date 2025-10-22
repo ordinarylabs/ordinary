@@ -16,6 +16,7 @@ categories = ["virtualization", "wasm", "web-programming"]
 wasi-common.workspace = true
 wasmtime.workspace = true
 parking_lot = { workspace = true }
+hashbrown.workspace = true
 stewball.workspace = true
 bytes.workspace = true
 gobetween.workspace = true

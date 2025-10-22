@@ -2,6 +2,7 @@ mod ops;
 
 use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
+use hashbrown::HashMap;
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -136,8 +137,8 @@ struct AppState {
     storage: Arc<Storage>,
     templates: Vec<Template>,
     actions: Arc<Vec<Action>>,
-    template_route_map: BTreeMap<String, usize>,
-    action_route_map: BTreeMap<String, usize>,
+    template_route_map: HashMap<String, usize>,
+    action_route_map: HashMap<String, usize>,
     registration_actions: Vec<u8>,
 
     error_template_idx: Option<u8>,
@@ -192,8 +193,8 @@ impl App {
 
         let mut actions = vec![];
         let mut templates = vec![];
-        let mut template_route_map = BTreeMap::new();
-        let mut action_route_map = BTreeMap::new();
+        let mut template_route_map = HashMap::new();
+        let mut action_route_map = HashMap::new();
 
         let mut model_map = BTreeMap::new();
         let mut content_map = BTreeMap::new();

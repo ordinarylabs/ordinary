@@ -5,6 +5,7 @@ use configinator::{
     TemplateRefFieldBind,
 };
 use flexbuffers::VectorReader;
+use hashbrown::HashMap;
 use notatype::{Field, Kind};
 use std::str::FromStr;
 use std::sync::Arc;
@@ -89,7 +90,7 @@ impl Include {
                 let mut nested = vec![];
                 let mut is_list = false;
 
-                let mut nested_field_map = BTreeMap::new();
+                let mut nested_field_map = HashMap::new();
 
                 match &field.kind {
                     Kind::List { kind } => {
@@ -153,7 +154,7 @@ impl Include {
         let mut fields_clone = template_ref.fields.clone();
         fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
 
-        let mut content_def_field_map = BTreeMap::new();
+        let mut content_def_field_map = HashMap::new();
         for field in &content_def.fields {
             content_def_field_map.insert(field.name.clone(), field);
         }
@@ -183,7 +184,7 @@ impl Include {
         let mut fields_clone = template_ref.fields.clone();
         fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
 
-        let mut model_config_field_map = BTreeMap::new();
+        let mut model_config_field_map = HashMap::new();
         for field in &model_config.fields {
             model_config_field_map.insert(field.name.clone(), field);
         }

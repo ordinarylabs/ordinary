@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use hashbrown::{HashMap, HashSet};
 use std::sync::Arc;
 use std::vec;
-use std::{collections::BTreeSet, error::Error};
+use std::{collections::BTreeMap, error::Error};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::Auth;
@@ -95,14 +95,14 @@ pub struct Action {
     integrations: Arc<Vec<Integration>>,
 
     has_integrations: bool,
-    allowed_integrations: Arc<BTreeMap<u8, Kind>>,
+    allowed_integrations: Arc<HashMap<u8, Kind>>,
     has_actions: bool,
-    allowed_actions: Arc<BTreeSet<u8>>,
+    allowed_actions: Arc<HashSet<u8>>,
 
     has_content_defs: bool,
-    allowed_content_defs: Arc<BTreeSet<u8>>,
+    allowed_content_defs: Arc<HashSet<u8>>,
 
-    allowed_model_ops: Arc<BTreeMap<u8, (Vec<ActionAccessModelOps>, Vec<Field>)>>,
+    allowed_model_ops: Arc<HashMap<u8, (Vec<ActionAccessModelOps>, Vec<Field>)>>,
 
     can_auth_set_token_fields: bool,
 
@@ -154,15 +154,15 @@ impl Action {
         };
 
         let mut has_integrations = false;
-        let mut allowed_integrations = BTreeMap::new();
+        let mut allowed_integrations = HashMap::new();
 
         let mut has_actions = false;
-        let mut allowed_actions = BTreeSet::new();
+        let mut allowed_actions = HashSet::new();
 
         let mut has_content_defs = false;
-        let mut allowed_content_defs = BTreeSet::new();
+        let mut allowed_content_defs = HashSet::new();
 
-        let mut allowed_model_ops = BTreeMap::new();
+        let mut allowed_model_ops = HashMap::new();
 
         let mut can_auth_set_token_fields = false;
 

@@ -41,6 +41,7 @@ configinator.workspace = true
 ed25519-dalek.workspace = true
 x25519-dalek.workspace = true
 zstd.workspace = true
+hashbrown.workspace = true
 
 tokio-rustls.workspace = true
 tower-service.workspace = true
