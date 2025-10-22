@@ -9,6 +9,7 @@ use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use flexbuffers::VectorReader;
+use hashbrown::HashMap;
 use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
@@ -40,7 +41,6 @@ use tower_http::classify::ServerErrorsFailureClass;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use uuid::Uuid;
 
-use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::path::PathBuf;
@@ -131,9 +131,9 @@ pub struct ServerState {
     pub log_ips: bool,
     pub log_size: bool,
     pub auth: Arc<Auth>,
-    pub apps: Arc<RwLock<BTreeMap<String, WrappedApp>>>,
+    pub apps: Arc<RwLock<HashMap<String, WrappedApp>>>,
     pub apps_dir: PathBuf,
-    pub dbs: Arc<Mutex<BTreeMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
+    pub dbs: Arc<Mutex<HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
     pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
@@ -161,7 +161,7 @@ pub struct Admin {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
     config: AdminConfig,
-    apps: Arc<RwLock<BTreeMap<String, WrappedApp>>>,
+    apps: Arc<RwLock<HashMap<String, WrappedApp>>>,
     apps_dir: PathBuf,
     log_manager: Arc<Manager>,
 }
@@ -299,7 +299,7 @@ impl Admin {
             config,
             auth,
             _env: env,
-            apps: Arc::new(RwLock::new(BTreeMap::new())),
+            apps: Arc::new(RwLock::new(HashMap::new())),
             apps_dir: environment_dir_path.join("apps"),
             log_manager: log_manager,
         })
@@ -343,7 +343,7 @@ impl Admin {
             auth: self.auth.clone(),
             apps: self.apps.clone(),
             apps_dir: self.apps_dir.clone(),
-            dbs: Arc::new(Mutex::new(BTreeMap::new())),
+            dbs: Arc::new(Mutex::new(HashMap::new())),
             env_name: self.config.env_name.clone(),
             provision_mode: match &mode {
                 SecurityMode::Insecure => None,

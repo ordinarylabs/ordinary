@@ -3097,6 +3097,7 @@ dependencies = [
  "configinator",
  "ed25519-dalek",
  "fexbluffers",
+ "hashbrown 0.15.5",
  "heck 0.5.0",
  "hyper",
  "hyper-util",
