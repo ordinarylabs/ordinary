@@ -22,12 +22,18 @@ pub async fn update(
     span.in_scope(|| {
         tracing::info!("updating");
 
-        // todo: validate claims
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 3) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
+
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         match serde_json::from_str::<Vec<ContentObject>>(&body) {
             Ok(objects) => {

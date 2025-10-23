@@ -8,7 +8,6 @@ use axum::{Extension, extract::ConnectInfo};
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
-use flexbuffers::VectorReader;
 use hashbrown::HashMap;
 use hyper::HeaderMap;
 use hyper::body::Incoming;
@@ -74,17 +73,37 @@ use std::error::Error;
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
+use configinator::{
+    AccessTokenConfig, AuthConfig, MfaConfig, PasswordConfig, RefreshTokenConfig, TokenAlgorithm,
+    TotpConfig,
+};
+
+/// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
 pub fn check_ordinary_auth<'a>(
     state: &crate::server::ServerState,
     headers: &HeaderMap,
     slice: &'a mut [u8],
-) -> Result<VectorReader<&'a [u8]>, StatusCode> {
+    permission: u8,
+) -> Result<Option<String>, StatusCode> {
     if let Some(auth_header) = headers.get("authorization") {
         if let Ok(str_val) = auth_header.to_str() {
             if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
                 if let Ok(_) = b64.decode_slice(b64_token, slice) {
                     match state.auth.verify_access_token(slice) {
-                        Ok((_account, claims)) => return Ok(claims),
+                        Ok((account, claims)) => {
+                            if account == "root" {
+                                return Ok(None);
+                            }
+
+                            let domain = claims.idx(0).as_str();
+                            let permissions = claims.idx(1).as_vector();
+
+                            for claim_permission in permissions.iter() {
+                                if claim_permission.as_u8() == permission {
+                                    return Ok(Some(domain.to_string()));
+                                }
+                            }
+                        }
                         Err(err) => tracing::error!("{err}"),
                     }
                 }
@@ -293,7 +312,95 @@ impl Admin {
             auth_key
         };
 
-        let auth = Arc::new(Auth::new(domain.into(), None, auth_key, env.clone())?);
+        let auth = Arc::new(Auth::new(
+            domain.into(),
+            Some(AuthConfig {
+                password: PasswordConfig {
+                    protocol: configinator::PasswordProtocol::Opaque,
+                },
+                mfa: MfaConfig {
+                    totp: TotpConfig {
+                        template: None,
+                        algorithm: configinator::TotpAlgorithm::Sha1,
+                    },
+                },
+                refresh_token: RefreshTokenConfig {
+                    algorithm: TokenAlgorithm::DsaEd25519,
+                    lifetime: 60 * 60 * 24 * 7,
+                    rotation: 60 * 60 * 24 * 30,
+                },
+                access_token: AccessTokenConfig {
+                    algorithm: TokenAlgorithm::HmacBlake2b256,
+                    lifetime: 60 * 60 * 24,
+                    rotation: 60 * 60 * 24 * 7,
+                    claims: vec![
+                        notatype::Field {
+                            idx: 0,
+                            name: "domain".into(),
+                            kind: notatype::Kind::String,
+                            ..Default::default()
+                        },
+                        notatype::Field {
+                            idx: 1,
+                            name: "permissions".into(),
+                            kind: notatype::Kind::List {
+                                kind: Box::new(notatype::Kind::Enum {
+                                    name: "permissions".into(),
+                                    opts: vec![
+                                        notatype::EnumOpt {
+                                            idx: 0,
+                                            name: "admin".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 1,
+                                            name: "read".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 2,
+                                            name: "write".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 3,
+                                            name: "update".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 4,
+                                            name: "upload".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 5,
+                                            name: "install".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 6,
+                                            name: "deploy".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 7,
+                                            name: "bridge".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 8,
+                                            name: "kill".into(),
+                                        },
+                                        notatype::EnumOpt {
+                                            idx: 9,
+                                            name: "erase".into(),
+                                        },
+                                    ],
+                                }),
+                            },
+                            ..Default::default()
+                        },
+                    ],
+                },
+                client_hash: configinator::ClientPasswordHash::Sha256,
+                cookies_enabled: true,
+                invite: None,
+            }),
+            auth_key,
+            env.clone(),
+        )?);
 
         Ok(Admin {
             config,

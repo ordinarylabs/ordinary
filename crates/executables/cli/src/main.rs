@@ -271,13 +271,25 @@ pub enum AddCommands {
 /// permission for app operations on the Ordinary Server
 #[derive(Clone)]
 pub enum Permission {
+    /// all
     Admin,
+    /// logs, list items, list accounts, list apps
+    Read,
+    /// write assets
     Write,
+    /// update content
+    Update,
+    /// upload templates
     Upload,
+    /// install actions
     Install,
+    /// deploy, patch and migrate applications
     Deploy,
+    /// bridge applications on two separate instances
     Bridge,
+    /// kill application
     Kill,
+    /// erase the application
     Erase,
 }
 
@@ -285,7 +297,9 @@ impl clap::ValueEnum for Permission {
     fn value_variants<'a>() -> &'a [Self] {
         &[
             Self::Admin,
+            Self::Read,
             Self::Write,
+            Self::Update,
             Self::Upload,
             Self::Install,
             Self::Deploy,
@@ -298,7 +312,9 @@ impl clap::ValueEnum for Permission {
     fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
         match self {
             Self::Admin => Some(clap::builder::PossibleValue::new("admin")),
+            Self::Read => Some(clap::builder::PossibleValue::new("read")),
             Self::Write => Some(clap::builder::PossibleValue::new("write")),
+            Self::Update => Some(clap::builder::PossibleValue::new("update")),
             Self::Upload => Some(clap::builder::PossibleValue::new("upload")),
             Self::Install => Some(clap::builder::PossibleValue::new("install")),
             Self::Deploy => Some(clap::builder::PossibleValue::new("deploy")),

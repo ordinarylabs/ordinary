@@ -1,3 +1,4 @@
+use axum::Json;
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
 use notatype::ContentObject;
@@ -36,29 +37,30 @@ use crate::server::WrappedApp;
 pub async fn deploy(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
-    body: String,
+    Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!(
         "deploy",
-        domain = tracing::field::Empty,
-        version = tracing::field::Empty
+        domain = config.domain,
+        version = config.version
     );
 
     span.in_scope(|| {
         tracing::info!("deploying");
 
-        // todo: validate claims
+        let domain = config.domain.clone();
+
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 6) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
 
-        let config: AppConfig = serde_json::from_str(&body).unwrap();
-        let domain = config.domain.clone();
-
-        span.record("domain", &domain);
-        span.record("version", &config.version);
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         if state.log_index {
             if let Err(err) = state.log_manager.add(domain.clone()) {
@@ -231,29 +233,30 @@ pub async fn deploy(
 pub async fn patch(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
-    body: String,
+    Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!(
         "patch",
-        domain = tracing::field::Empty,
-        version = tracing::field::Empty
+        domain = config.domain,
+        version = config.version,
     );
 
     span.in_scope(|| {
         tracing::info!("patching");
 
-        // todo: validate claims
+        let domain = config.domain.clone();
+
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 6) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
 
-        let config: AppConfig = serde_json::from_str(&body).unwrap();
-        let domain = config.domain.clone();
-
-        span.record("domain", &domain);
-        span.record("version", &config.version);
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         let mut apps = state.apps.write();
         let dbs = state.dbs.lock();
@@ -314,7 +317,7 @@ pub async fn patch(
 }
 
 #[derive(Deserialize)]
-struct MigrateBody {
+pub struct MigrateBody {
     config: AppConfig,
     _content: Vec<ContentObject>,
 }
@@ -323,29 +326,30 @@ struct MigrateBody {
 pub async fn migrate(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
-    body: String,
+    Json(MigrateBody { config, _content }): Json<MigrateBody>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!(
         "migrate",
-        domain = tracing::field::Empty,
-        version = tracing::field::Empty
+        domain = config.domain,
+        version = config.version,
     );
 
     span.in_scope(|| {
         tracing::info!("migrating");
 
-        // todo: verify user has perms to migrate apps
+        let domain = config.domain.clone();
+
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 6) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
 
-        let MigrateBody { config, _content }: MigrateBody = serde_json::from_str(&body).unwrap();
-        let domain = config.domain.clone();
-
-        span.record("domain", &domain);
-        span.record("version", &config.version);
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         let apps = state.apps.read();
 
@@ -364,10 +368,9 @@ pub async fn list(
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to list apps
     let mut tmp = BytesMut::new();
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-        Ok(claims) => claims,
+    let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+        Ok(domain) => domain,
         Err(code) => return (code, Bytes::new()),
     };
 
@@ -380,10 +383,9 @@ pub async fn bridge(
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    // todo: verify user has perms to bridge apps
     let mut tmp = BytesMut::new();
-    let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-        Ok(claims) => claims,
+    let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 7) {
+        Ok(domain) => domain,
         Err(code) => return (code, Bytes::new()),
     };
 
@@ -401,12 +403,17 @@ pub async fn kill(
     span.in_scope(|| {
         tracing::info!("killing");
 
-        // todo: verify user has perms to kill app
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 8) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
+
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         let apps = state.apps.read();
 
@@ -436,12 +443,17 @@ pub async fn erase(
     span.in_scope(|| {
         tracing::info!("erasing");
 
-        // todo: verify user has perms to erase app
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 9) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
+
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         let apps = state.apps.read();
 
@@ -473,12 +485,17 @@ pub async fn accounts_list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        // todo: verify user has perms to list the accounts in the app
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
+
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         let apps = state.apps.read();
 
@@ -504,12 +521,17 @@ pub async fn items_list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        // todo: verify user has perms to list the items in the app
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
+
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         let apps = state.apps.read();
 

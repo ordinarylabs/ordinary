@@ -20,12 +20,17 @@ pub async fn install(
     span.in_scope(|| {
         tracing::info!("installing");
 
-        // todo: check claims
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 5) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
+
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (StatusCode::UNAUTHORIZED, Bytes::new());
+            }
+        }
 
         let apps = state.apps.read();
 

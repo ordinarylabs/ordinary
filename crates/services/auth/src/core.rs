@@ -108,8 +108,8 @@ impl Auth {
                 },
                 refresh_token: RefreshTokenConfig {
                     algorithm: TokenAlgorithm::DsaEd25519,
-                    lifetime: 60 * 60 * 24,
-                    rotation: 60 * 60 * 24 * 7,
+                    lifetime: 60 * 60 * 24 * 7,
+                    rotation: 60 * 60 * 24 * 30,
                 },
                 access_token: AccessTokenConfig {
                     algorithm: TokenAlgorithm::HmacBlake2b256,

@@ -20,10 +20,9 @@ pub async fn upload(
     span.in_scope(|| {
         tracing::info!("uploading");
 
-        // todo: validate claims
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 4) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
 

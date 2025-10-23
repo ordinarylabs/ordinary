@@ -18,10 +18,9 @@ pub async fn list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        // todo: validate that this token can list users
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
 
@@ -39,10 +38,10 @@ pub async fn create(
 
     span.in_scope(|| {
         tracing::info!("creating");
-        // todo: validate that this token can create users
+
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 0) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
 
@@ -61,10 +60,9 @@ pub async fn delete(
     span.in_scope(|| {
         tracing::info!("deleting");
 
-        // todo: validate that this token can delete users
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 0) {
+            Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
 

@@ -136,6 +136,23 @@ pub struct Field {
     pub encrypted: Option<bool>,
 }
 
+impl Default for Field {
+    fn default() -> Field {
+        Field {
+            idx: 0,
+            name: "field".into(),
+            kind: Kind::Void,
+            indexed: None,
+            queryable: None,
+            searchable: None,
+            doc: None,
+            mapping: None,
+            compressed: None,
+            encrypted: None,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum TimeUnit {
     Seconds,
@@ -143,8 +160,8 @@ pub enum TimeUnit {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct EnumOpt {
-    idx: u8,
-    name: String,
+    pub idx: u8,
+    pub name: String,
 }
 
 /// Defines the types recognized by this framework.

@@ -28,12 +28,21 @@ pub async fn get(
     let span = tracing::info_span!("logs", domain);
 
     span.in_scope(move || {
-        // todo: validate claims
         let mut tmp = BytesMut::new();
-        let _claims = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp) {
-            Ok(claims) => claims,
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+            Ok(domain) => domain,
             Err(code) => return (code, [("content-type", "plain/text")], String::new()),
         };
+
+        if let Some(cd) = check_domain {
+            if cd != domain {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    [("content-type", "plain/text")],
+                    String::new(),
+                );
+            }
+        }
 
         match state.log_manager.search(domain, query, format, limit) {
             Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json),
