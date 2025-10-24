@@ -413,14 +413,14 @@ impl Auth {
         if let Some(account_len) = payload.get(0) {
             let account_len = *account_len as usize;
 
-            if account_len > payload.len() - 2 {
+            if account_len > payload.len() - 1 - 96 {
                 return Err("invalid format".into());
             }
 
             let account = &payload[1..account_len + 1];
             tracing::info!(account = std::str::from_utf8(account)?);
 
-            let client_start = payload[account_len + 1..].to_vec();
+            let client_start = &payload[account_len + 1..];
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -448,7 +448,7 @@ impl Auth {
                     &opaque,
                     &account,
                     &user_record[228..420],
-                    &client_start,
+                    client_start,
                 )?;
 
                 access.put(&self.auth_db, account, &state[..], put::Flags::empty())?;
@@ -593,28 +593,40 @@ impl Auth {
         // ?? registration finish
     }
 
-    pub fn reset_mfa_start() {
+    pub fn reset_totp_mfa_start() {
         // todo
 
         // ?? login start
     }
 
-    pub fn reset_mfa_finish() {
+    pub fn reset_totp_mfa_finish() {
         // todo
 
-        // ?? login finish + reset key
+        // ?? login finish + new key
     }
 
-    pub fn delete_account_start() {
-        // todo
-
-        // ?? login start
+    #[instrument(skip(self, payload), err)]
+    pub fn delete_account_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        self.login_start(payload)
     }
 
-    pub fn delete_account_finish() {
-        // todo
+    #[instrument(skip(self, payload), err)]
+    pub fn delete_account_finish(&self, payload: Bytes) -> Result<(), Box<dyn Error>> {
+        self.login_finish(payload.clone())?;
 
-        // ?? login finish - delete account
+        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account = &payload[1..account_len + 1];
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.del_key(&self.user_db.clone(), account)?;
+        }
+
+        txn.commit()?;
+
+        Ok(())
     }
 
     /// returns flexbuffer that is a vector of account.claim_field.claim_field...

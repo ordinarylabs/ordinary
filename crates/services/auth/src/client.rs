@@ -14,6 +14,8 @@ pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
+use std::error::Error;
+
 pub struct AuthClient {}
 
 impl AuthClient {
@@ -23,7 +25,7 @@ impl AuthClient {
         account: &[u8],
         password: &[u8],
         invite_token: Option<Bytes>,
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
         let account_len = account.len();
@@ -51,7 +53,7 @@ impl AuthClient {
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-    ) -> Result<([u8; 32], Bytes), Box<dyn std::error::Error>> {
+    ) -> Result<([u8; 32], Bytes), Box<dyn Error>> {
         let client_finish =
             crate::registration::client_finish(password, client_state, server_message)?;
 
@@ -80,7 +82,7 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<TOTP, Box<dyn std::error::Error>> {
+    ) -> Result<TOTP, Box<dyn Error>> {
         let static_secret = StaticSecret::from(private_key);
         let public_key_bytes: [u8; 32] = response[60..92].try_into()?;
         let public_key = PublicKey::from(public_key_bytes);
@@ -113,7 +115,7 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn std::error::Error>> {
+    ) -> Result<String, Box<dyn Error>> {
         let totp = Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let code = totp.generate_current()?;
         Ok(code)
@@ -124,7 +126,7 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn std::error::Error>> {
+    ) -> Result<String, Box<dyn Error>> {
         let totp = Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
 
@@ -137,7 +139,7 @@ impl AuthClient {
     pub fn login_start_req(
         account: &[u8],
         password: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn std::error::Error>> {
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
         let (client_state, client_start) = crate::login::client_start(password)?;
 
         let account_len = account.len();
@@ -163,7 +165,7 @@ impl AuthClient {
         client_state: &[u8],
         server_message: &[u8],
         client_verifier: Option<&[u8]>,
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn std::error::Error>> {
+    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
         let (client_finish, session_key) =
             crate::login::client_finish(password, client_state, server_message)?;
 
@@ -202,19 +204,40 @@ impl AuthClient {
         Ok((buf.into(), session_key))
     }
 
-    pub fn decrypt_token(
-        response: Bytes,
-        session_key: &[u8],
-    ) -> Result<Bytes, Box<dyn std::error::Error>> {
+    pub fn decrypt_token(response: Bytes, session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
         crate::login::decrypt_token(&response, session_key)
     }
 
     /// refresh_token
     pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
-        // ?? might be worth having some kind of hash ratcheting
-        // ?? session key, to add a layer of obfuscation. short
-        // ?? TTLs and TLS should be fine for now.
         Bytes::copy_from_slice(refresh_token)
+    }
+
+    pub fn delete_account_start_req(
+        account: &[u8],
+        password: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+        Self::login_start_req(account, password)
+    }
+
+    pub fn delete_account_finish_req(
+        account: &[u8],
+        password: &[u8],
+        mfa_hash: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+        client_verifier: Option<&[u8]>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        let (req, _) = Self::login_finish_req(
+            account,
+            password,
+            mfa_hash,
+            client_state,
+            server_message,
+            client_verifier,
+        )?;
+
+        Ok(req)
     }
 }
 

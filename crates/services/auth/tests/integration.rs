@@ -1,5 +1,4 @@
 use std::{
-    fs::remove_dir_all,
     sync::Arc,
     time::{Duration, SystemTime},
 };
@@ -12,7 +11,6 @@ use sha2::{Digest, Sha256};
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
-    remove_dir_all("./.ordinary")?;
     std::fs::create_dir_all("./.ordinary/store")?;
 
     let env = Arc::new(unsafe {
@@ -129,6 +127,21 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let (_account, claims) = auth.verify_access_token(&access_token[..])?;
 
     assert_eq!(claims.idx(0).as_vector().idx(0).as_vector().len(), 16);
+
+    // delete account start
+    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password")?;
+    let res = auth.delete_account_start(req)?;
+
+    // delete account finish
+    let req = AuthClient::delete_account_finish_req(
+        b"account",
+        b"password",
+        &mfa_hash,
+        &state,
+        &res,
+        None,
+    )?;
+    auth.delete_account_finish(req)?;
 
     Ok(())
 }
