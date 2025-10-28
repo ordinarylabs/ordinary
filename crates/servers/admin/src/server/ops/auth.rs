@@ -25,7 +25,7 @@ pub async fn login_finish(
     body: Bytes,
 ) -> impl IntoResponse {
     match state.auth.login_finish(body) {
-        Ok(v) => (StatusCode::OK, v),
+        Ok((v, _, _)) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())

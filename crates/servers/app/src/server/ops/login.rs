@@ -62,7 +62,7 @@ pub async fn finish(
     let span = tracing::info_span!("auth", flv = "wasm");
 
     span.in_scope(|| match state.auth.login_finish(body) {
-        Ok(token) => (StatusCode::OK, token),
+        Ok((token, _, _)) => (StatusCode::OK, token),
         Err(e) => {
             tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
@@ -134,7 +134,7 @@ pub async fn form(
                     None,
                 ) {
                     Ok((req, session_key)) => match state.auth.login_finish(req) {
-                        Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
+                        Ok((res, _, _)) => match AuthClient::decrypt_token(res, &session_key) {
                             Ok(token) => {
                                 return Ok((
                                     refresh_token_cookie(
@@ -199,7 +199,7 @@ pub async fn hash_only(
                         client_verifier,
                     ) {
                         Ok((req, session_key)) => match state.auth.login_finish(req) {
-                            Ok(res) => match AuthClient::decrypt_token(res, &session_key) {
+                            Ok((res, _, _)) => match AuthClient::decrypt_token(res, &session_key) {
                                 Ok(token) => {
                                     let cookie = if state.auth.config.cookies_enabled {
                                         Some(refresh_token_cookie(

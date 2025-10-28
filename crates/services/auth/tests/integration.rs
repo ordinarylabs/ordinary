@@ -32,12 +32,12 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     // registration start
     let (state, req) = AuthClient::registration_start_req(b"account", b"password", None)?;
-    let res = auth.registration_start(req)?;
+    let res = auth.registration_start(req, None)?;
 
     // registration finish
     let (private_key, req) =
         AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
-    let (res, _) = auth.registration_finish(req)?;
+    let (res, _) = auth.registration_finish(req, None)?;
 
     let mfa_code = AuthClient::decrypt_totp_mfa_code(
         res,
@@ -71,7 +71,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         &res,
         Some(verifying_key.as_bytes()),
     )?;
-    let res = auth.login_finish(req)?;
+    let (res, _, _) = auth.login_finish(req)?;
 
     let mut refresh_token: BytesMut = AuthClient::decrypt_token(res, &session_key)?.into();
 
@@ -117,7 +117,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // login finish
     let (req, session_key) =
         AuthClient::login_finish_req(b"account", b"password", &mfa_hash, &state, &res, None)?;
-    let res = auth.login_finish(req)?;
+    let (res, _, _) = auth.login_finish(req)?;
 
     let refresh_token = AuthClient::decrypt_token(res, &session_key)?;
 
@@ -128,14 +128,45 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     assert_eq!(claims.idx(0).as_vector().idx(0).as_vector().len(), 16);
 
-    // delete account start
-    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password")?;
+    // !! reset password
+
+    // login start
+    let (state, req) = AuthClient::reset_password_login_start_req(b"account", b"password")?;
+    let res = auth.reset_password_login_start(req)?;
+
+    // login finish
+    let (req, session_key) = AuthClient::reset_password_login_finish_req(
+        b"account",
+        b"password",
+        &mfa_hash,
+        &state,
+        &res,
+        None,
+    )?;
+    let res = auth.reset_password_login_finish(req)?;
+
+    let password_reset_token = AuthClient::decrypt_token(res, &session_key)?;
+
+    // re-register start
+    let (state, req) =
+        AuthClient::password_reset_registration_start_req(b"account", b"password2", None)?;
+    let res = auth.reset_password_registration_start(req, &password_reset_token)?;
+
+    // re-register finish
+    let req =
+        AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
+    auth.reset_password_registration_finish(req, &password_reset_token)?;
+
+    // !! delete account
+
+    // // delete account start
+    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password2")?;
     let res = auth.delete_account_start(req)?;
 
     // delete account finish
     let req = AuthClient::delete_account_finish_req(
         b"account",
-        b"password",
+        b"password2",
         &mfa_hash,
         &state,
         &res,

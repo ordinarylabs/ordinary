@@ -54,7 +54,7 @@ pub fn server_finish(
     mfa_hash_nonce: &[u8],
     client_finish: &[u8],
     server_start: &[u8],
-) -> Result<Bytes, Box<dyn Error>> {
+) -> Result<(Bytes, [u8; 32], Option<Bytes>), Box<dyn Error>> {
     let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start).unwrap();
 
     let finish_result = start_state
@@ -76,9 +76,13 @@ pub fn server_finish(
         return Err("MFA codes do not match".into());
     }
 
+    let verifier;
+
     let token = if mfa_hash_verifier_key_bytes.len() == 64 {
+        verifier = Some(Bytes::copy_from_slice(&mfa_hash_verifier_key_bytes[32..]));
         auth.generate_refresh_token(&account, Some(&mfa_hash_verifier_key_bytes[32..]))?
     } else {
+        verifier = None;
         auth.generate_refresh_token(&account, None)?
     };
 
@@ -87,7 +91,7 @@ pub fn server_finish(
 
     ciphertext.extend_from_slice(&nonce);
 
-    Ok(Bytes::copy_from_slice(&ciphertext))
+    Ok((Bytes::copy_from_slice(&ciphertext), key, verifier))
 }
 
 /// (state, message)

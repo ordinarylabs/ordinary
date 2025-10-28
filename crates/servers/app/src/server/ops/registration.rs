@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use aes_gcm::{
     Aes256Gcm, Key,
-    aead::{Aead, AeadCore, KeyInit, OsRng},
+    aead::{Aead, AeadCore, OsRng},
 };
 use axum::body::Bytes;
 use axum::extract::{Form, State};
@@ -24,7 +24,7 @@ pub async fn start(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = "wasm");
 
-    span.in_scope(|| match state.auth.registration_start(body) {
+    span.in_scope(|| match state.auth.registration_start(body, None) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
@@ -40,7 +40,7 @@ pub async fn finish(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = "wasm");
 
-    span.in_scope(|| match state.auth.registration_finish(body) {
+    span.in_scope(|| match state.auth.registration_finish(body, None) {
         Ok((v, account_bytes)) => {
             if let Ok(account) = std::str::from_utf8(&account_bytes) {
                 let mut builder =
@@ -141,14 +141,14 @@ pub async fn form(
         }
 
         match AuthClient::registration_start_req(account, &password[..], invite_token) {
-            Ok((client_state, req)) => match state.auth.registration_start(req) {
+            Ok((client_state, req)) => match state.auth.registration_start(req, None) {
                 Ok(server_message) => match AuthClient::registration_finish_req(
                     account,
                     &password[..],
                     &client_state,
                     &server_message[..],
                 ) {
-                    Ok((private_key, req)) => match state.auth.registration_finish(req) {
+                    Ok((private_key, req)) => match state.auth.registration_finish(req, None) {
                         Ok((res, account_bytes)) => {
                             if let Ok(account) = std::str::from_utf8(&account_bytes) {
                                 let mut builder = flexbuffers::Builder::new(
@@ -277,80 +277,87 @@ pub async fn hash_only(
             }
 
             match AuthClient::registration_start_req(account_bytes, password, invite_token) {
-                Ok((client_state, req)) => match state.auth.registration_start(req) {
+                Ok((client_state, req)) => match state.auth.registration_start(req, None) {
                     Ok(server_message) => match AuthClient::registration_finish_req(
                         account_bytes,
                         password,
                         &client_state,
                         &server_message[..],
                     ) {
-                        Ok((private_key, req)) => match state.auth.registration_finish(req) {
-                            Ok((res, account_bytes)) => {
-                                if let Ok(account) = std::str::from_utf8(&account_bytes) {
-                                    let mut builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
-                                    );
-                                    let mut vec_builder = builder.start_vector();
-                                    vec_builder.push(account);
+                        Ok((private_key, req)) => {
+                            match state.auth.registration_finish(req, None) {
+                                Ok((res, account_bytes)) => {
+                                    if let Ok(account) = std::str::from_utf8(&account_bytes) {
+                                        let mut builder = flexbuffers::Builder::new(
+                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                        );
+                                        let mut vec_builder = builder.start_vector();
+                                        vec_builder.push(account);
 
-                                    // empty claims
-                                    vec_builder.push(());
+                                        // empty claims
+                                        vec_builder.push(());
 
-                                    vec_builder.end_vector();
+                                        vec_builder.end_vector();
 
-                                    for action in &state.registration_actions {
-                                        if let Some(action) = state.actions.get(*action as usize) {
-                                            let span = tracing::info_span!("action");
+                                        for action in &state.registration_actions {
+                                            if let Some(action) =
+                                                state.actions.get(*action as usize)
+                                            {
+                                                let span = tracing::info_span!("action");
 
-                                            span.in_scope(|| {
-                                                if let Err(err) =
-                                                    action.call(builder.view(), &state.actions)
-                                                {
-                                                    tracing::error!("{err}");
-                                                }
-                                            })
+                                                span.in_scope(|| {
+                                                    if let Err(err) =
+                                                        action.call(builder.view(), &state.actions)
+                                                    {
+                                                        tracing::error!("{err}");
+                                                    }
+                                                })
+                                            }
                                         }
-                                    }
 
-                                    match AuthClient::decrypt_totp_mfa_to_qr_svg(
-                                        res,
-                                        private_key,
-                                        state.config.domain.clone(),
-                                        account.into(),
-                                    ) {
-                                        Ok(qr_code) => {
-                                            let public_key = PublicKey::from(public_key);
-                                            let ephemeral_secret =
-                                                EphemeralSecret::random_from_rng(OsRng);
-                                            let ephemeral_public_key =
-                                                PublicKey::from(&ephemeral_secret);
+                                        match AuthClient::decrypt_totp_mfa_to_qr_svg(
+                                            res,
+                                            private_key,
+                                            state.config.domain.clone(),
+                                            account.into(),
+                                        ) {
+                                            Ok(qr_code) => {
+                                                let public_key = PublicKey::from(public_key);
+                                                let ephemeral_secret =
+                                                    EphemeralSecret::random_from_rng(OsRng);
+                                                let ephemeral_public_key =
+                                                    PublicKey::from(&ephemeral_secret);
 
-                                            let shared_secret =
-                                                ephemeral_secret.diffie_hellman(&public_key);
+                                                let shared_secret =
+                                                    ephemeral_secret.diffie_hellman(&public_key);
 
-                                            let key = Key::<Aes256Gcm>::from_slice(
-                                                shared_secret.as_bytes(),
-                                            );
+                                                let key = Key::<Aes256Gcm>::from_slice(
+                                                    shared_secret.as_bytes(),
+                                                );
 
-                                            let cipher = Aes256Gcm::new(&key);
-                                            let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
-                                            let ciphertext =
-                                                cipher.encrypt(&nonce, qr_code.as_ref()).unwrap();
+                                                use aes_gcm::aead::KeyInit;
 
-                                            let mut res = BytesMut::new();
+                                                let cipher = Aes256Gcm::new(&key);
+                                                let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
+                                                let ciphertext = cipher
+                                                    .encrypt(&nonce, qr_code.as_ref())
+                                                    .unwrap();
 
-                                            res.put(&ephemeral_public_key.as_bytes()[..]);
-                                            res.put(&nonce[..]);
-                                            res.put(&ciphertext[..]);
+                                                let mut res = BytesMut::new();
 
-                                            return (StatusCode::OK, res.into());
+                                                res.put(&ephemeral_public_key.as_bytes()[..]);
+                                                res.put(&nonce[..]);
+                                                res.put(&ciphertext[..]);
+
+                                                return (StatusCode::OK, res.into());
+                                            }
+                                            Err(err) => tracing::error!("{err}"),
                                         }
-                                        Err(err) => tracing::error!("{err}"),
                                     }
                                 }
+                                Err(err) => tracing::error!("{err}"),
                             }
-                            Err(err) => tracing::error!("{err}"),
-                        },
+                        }
                         Err(err) => tracing::error!("{err}"),
                     },
                     Err(err) => tracing::error!("{err}"),

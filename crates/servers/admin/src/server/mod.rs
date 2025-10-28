@@ -240,11 +240,11 @@ impl Admin {
         let password = hasher.finalize().to_vec();
 
         let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password, None)?;
-        let reg_start_res = admin.auth.registration_start(reg_start_req)?;
+        let reg_start_res = admin.auth.registration_start(reg_start_req, None)?;
 
         let (private_key, reg_finish_req) =
             AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
-        let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req)?;
+        let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req, None)?;
 
         let totp = AuthClient::decrypt_totp_mfa(
             reg_finish_res,

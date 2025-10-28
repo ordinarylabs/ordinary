@@ -208,6 +208,51 @@ impl AuthClient {
         crate::login::decrypt_token(&response, session_key)
     }
 
+    pub fn reset_password_login_start_req(
+        account: &[u8],
+        password: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+        Self::login_start_req(account, password)
+    }
+
+    pub fn reset_password_login_finish_req(
+        account: &[u8],
+        password: &[u8],
+        mfa_hash: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+        client_verifier: Option<&[u8]>,
+    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+        Self::login_finish_req(
+            account,
+            password,
+            mfa_hash,
+            client_state,
+            server_message,
+            client_verifier,
+        )
+    }
+
+    pub fn password_reset_registration_start_req(
+        account: &[u8],
+        password: &[u8],
+        invite_token: Option<Bytes>,
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+        Self::registration_start_req(account, password, invite_token)
+    }
+
+    pub fn password_reset_registration_finish_req(
+        account: &[u8],
+        password: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+    ) -> Result<Bytes, Box<dyn Error>> {
+        let (_, req) =
+            Self::registration_finish_req(account, password, client_state, server_message)?;
+
+        Ok(req)
+    }
+
     /// refresh_token
     pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
         Bytes::copy_from_slice(refresh_token)
