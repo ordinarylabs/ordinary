@@ -258,6 +258,35 @@ impl AuthClient {
         Ok(req)
     }
 
+    pub fn forgot_password_start_req(
+        account: &[u8],
+        new_password: &[u8],
+        recovery_code: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+        let (state, payload) = Self::registration_start_req(account, new_password, None)?;
+
+        let mut payload: BytesMut = payload.into();
+        payload.extend_from_slice(recovery_code);
+
+        Ok((state, payload.into()))
+    }
+
+    pub fn forgot_password_finish_req(
+        account: &[u8],
+        new_password: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+        recovery_code: &[u8],
+    ) -> Result<Bytes, Box<dyn Error>> {
+        let (_, payload) =
+            Self::registration_finish_req(account, new_password, client_state, server_message)?;
+
+        let mut payload: BytesMut = payload.into();
+        payload.extend_from_slice(recovery_code);
+
+        Ok(payload.into())
+    }
+
     pub fn reset_totp_mfa_start_req(
         account: &[u8],
         password: &[u8],
@@ -339,8 +368,14 @@ impl AuthClient {
     pub fn lost_totp_mfa_start_req(
         account: &[u8],
         password: &[u8],
+        recovery_code: &[u8],
     ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
-        Self::login_start_req(account, password)
+        let (state, payload) = Self::login_start_req(account, password)?;
+
+        let mut payload: BytesMut = payload.into();
+        payload.extend_from_slice(recovery_code);
+
+        Ok((state, payload.into()))
     }
 
     pub fn lost_totp_mfa_finish_req(

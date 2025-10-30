@@ -49,11 +49,14 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         "account".into(),
     )?;
 
-    let mut recovery_code = String::new();
+    let mut recovery_code1 = String::new();
+    let mut recovery_code2 = String::new();
 
     for (i, c) in recovery_codes.chars().enumerate() {
         if i < 11 {
-            recovery_code = format!("{recovery_code}{c}");
+            recovery_code1 = format!("{recovery_code1}{c}");
+        } else if i < 22 {
+            recovery_code2 = format!("{recovery_code2}{c}");
         } else {
             break;
         }
@@ -174,17 +177,50 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
     auth.reset_password_registration_finish(req, &password_reset_token)?;
 
-    // todo: forgot password
+    // login start
+    let (state, req) = AuthClient::login_start_req(b"account", b"password2")?;
+    let res = auth.login_start(req)?;
+
+    // login finish
+    let (req, _) =
+        AuthClient::login_finish_req(b"account", b"password2", &mfa_hash, &state, &res, None)?;
+    auth.login_finish(req, true)?;
+
+    // !! forgot password
+
+    // forgot start
+    let (state, req) =
+        AuthClient::forgot_password_start_req(b"account", b"password3", recovery_code1.as_bytes())?;
+    let res = auth.forgot_password_start(req)?;
+
+    // forgot finish
+    let req = AuthClient::forgot_password_finish_req(
+        b"account",
+        b"password3",
+        &state,
+        &res,
+        recovery_code1.as_bytes(),
+    )?;
+    auth.forgot_password_finish(req)?;
+
+    // login start
+    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
+    let res = auth.login_start(req)?;
+
+    // login finish
+    let (req, _) =
+        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash, &state, &res, None)?;
+    auth.login_finish(req, true)?;
 
     // !! reset totp mfa
 
     // mfa reset start
-    let (state, req) = AuthClient::reset_totp_mfa_start_req(b"account", b"password2")?;
+    let (state, req) = AuthClient::reset_totp_mfa_start_req(b"account", b"password3")?;
     let res = auth.reset_totp_mfa_start(req)?;
 
     // mfa reset finish
     let (req, session_key) =
-        AuthClient::reset_totp_mfa_finish_req(b"account", b"password2", &mfa_hash, &state, &res)?;
+        AuthClient::reset_totp_mfa_finish_req(b"account", b"password3", &mfa_hash, &state, &res)?;
     let res = auth.reset_totp_mfa_finish(req)?;
 
     let mfa_code2 = AuthClient::decrypt_reset_totp_mfa_code(
@@ -203,27 +239,28 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mfa_hash2 = hasher2.finalize().to_vec();
 
     // login 2 start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password2")?;
+    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
     let res = auth.login_start(req)?;
 
     // login 2 finish
     let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password2", &mfa_hash2, &state, &res, None)?;
+        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash2, &state, &res, None)?;
     auth.login_finish(req, true)?;
 
     // !! lost totp mfa
 
     // mfa lost start
-    let (state, req) = AuthClient::lost_totp_mfa_start_req(b"account", b"password2")?;
+    let (state, req) =
+        AuthClient::lost_totp_mfa_start_req(b"account", b"password3", recovery_code2.as_bytes())?;
     let res = auth.lost_totp_mfa_start(req)?;
 
     // mfa lost finish
     let (req, session_key) = AuthClient::lost_totp_mfa_finish_req(
         b"account",
-        b"password2",
+        b"password3",
         &state,
         &res,
-        &recovery_code.as_bytes(),
+        recovery_code2.as_bytes(),
     )?;
     let res = auth.lost_totp_mfa_finish(req)?;
 
@@ -243,12 +280,12 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mfa_hash3 = hasher3.finalize().to_vec();
 
     // login 3 start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password2")?;
+    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
     let res = auth.login_start(req)?;
 
     // login 3 finish
     let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password2", &mfa_hash3, &state, &res, None)?;
+        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash3, &state, &res, None)?;
     auth.login_finish(req, true)?;
 
     // todo: reset recovery codes
@@ -256,13 +293,13 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // !! delete account
 
     // delete account start
-    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password2")?;
+    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password3")?;
     let res = auth.delete_account_start(req)?;
 
     // delete account finish
     let req = AuthClient::delete_account_finish_req(
         b"account",
-        b"password2",
+        b"password3",
         &mfa_hash3,
         &state,
         &res,

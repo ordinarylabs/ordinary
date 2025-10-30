@@ -297,7 +297,7 @@ impl Auth {
 
             tracing::info!(account = account_str);
 
-            if self.config.invite.is_some() {
+            if self.config.invite.is_some() && existing_account.is_none() {
                 let invite_token = &payload[account_len + 1 + 32..];
                 self.invite_check(invite_token)?;
             }
@@ -428,6 +428,22 @@ impl Auth {
                     let mut recovery_code_hashes_builder_vec =
                         recovery_code_hashes_builder.start_vector();
 
+                    // todo: have a second KDF'd hashed set of recovery codes
+                    // todo: so that user experiences one code entry, but the
+                    // todo: SHA256 of the code is checked on `start_` request.
+                    // todo: (both are cleaned up on finish).
+                    //
+                    // ?? this approach should prevent an active attacker from
+                    // ?? determining the actual recovery code, which is needed
+                    // ?? to complete any recovery step.
+                    //
+                    // !! stored as:
+                    // !! - start, Argon2(SHA256(recovery_code))[]
+                    // !! - finish, Argon2(recovery_code)[]
+                    //
+                    // * any time the plaintext recovery_code is sent, it should
+                    // * be deleted, even if the recovery operation fails.
+
                     let argon2 = Argon2::default();
 
                     for _ in 0..5 {
@@ -445,7 +461,7 @@ impl Auth {
                             if i < 11 {
                                 code1 = format!("{code1}{c}");
                             } else {
-                                code2 = format!("{code1}{c}");
+                                code2 = format!("{code2}{c}");
                             }
                         }
 
@@ -760,16 +776,114 @@ impl Auth {
         Ok(account)
     }
 
-    pub fn forgot_password_start() {
-        // todo
+    #[instrument(skip(self, payload), err)]
+    pub fn forgot_password_start(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        let payload_len = payload.len();
+        if payload_len < 12 {
+            return Err("invalid payload".into());
+        }
 
-        // ??  registration start + recv recovery code + argon2 code
+        let recovery_code = payload.split_off(payload_len - 11);
+
+        let account_len = (*payload.get(0).unwrap()) as usize;
+        if account_len > payload.len() - 1 {
+            return Err("invalid format".into());
+        }
+
+        let account = Bytes::copy_from_slice(&payload[1..account_len + 1]);
+        let account_str = std::str::from_utf8(&account[..])?;
+
+        let argon2 = Argon2::default();
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+
+        let access = txn.access();
+        let mut is_valid_recovery_code = false;
+
+        let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
+        let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
+
+        for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
+            if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
+                if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
+                    is_valid_recovery_code = true;
+                    break;
+                }
+            }
+        }
+
+        if !is_valid_recovery_code {
+            return Err("invalid recovery code".into());
+        }
+
+        self.registration_start(payload, Some(account_str))
     }
 
-    pub fn forgot_password_finish() {
-        // todo
+    #[instrument(skip(self, payload), err)]
+    pub fn forgot_password_finish(&self, mut payload: Bytes) -> Result<(), Box<dyn Error>> {
+        let payload_len = payload.len();
+        if payload_len < 12 {
+            return Err("invalid payload".into());
+        }
 
-        // ?? registration finish
+        let recovery_code = payload.split_off(payload_len - 11);
+
+        let account_len = (*payload.get(0).unwrap()) as usize;
+        if account_len > payload.len() - 1 {
+            return Err("invalid format".into());
+        }
+
+        let account = Bytes::copy_from_slice(&payload[1..account_len + 1]);
+        let account_str = std::str::from_utf8(&account[..])?;
+
+        let argon2 = Argon2::default();
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            let mut is_valid_recovery_code = false;
+
+            let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
+            let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
+
+            let mut write_recovery_codes =
+                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut write_recovery_codes_vec = write_recovery_codes.start_vector();
+
+            for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
+                if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
+                    if !is_valid_recovery_code {
+                        if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
+                            is_valid_recovery_code = true;
+                        } else {
+                            write_recovery_codes_vec.push(hashed_recovery_code.as_str());
+                        }
+                    } else {
+                        write_recovery_codes_vec.push(hashed_recovery_code.as_str());
+                    }
+                }
+            }
+
+            write_recovery_codes_vec.end_vector();
+
+            if is_valid_recovery_code {
+                access.put(
+                    &self.recovery_db,
+                    &account[..],
+                    write_recovery_codes.view(),
+                    put::Flags::empty(),
+                )?;
+            } else {
+                return Err("invalid recovery code".into());
+            }
+        }
+
+        txn.commit()?;
+
+        self.registration_finish(payload, Some(account_str))?;
+
+        Ok(())
     }
 
     #[instrument(skip(self, payload), err)]
@@ -777,8 +891,6 @@ impl Auth {
         self.login_start(payload)
     }
 
-    // ?? currently requires both a recovery code AND the current MFA code.
-    // ?? should probably be an OR. reset OR forgot/lost.
     #[instrument(skip(self, payload), err)]
     pub fn reset_totp_mfa_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         use chacha20poly1305::aead::KeyInit;
@@ -831,8 +943,43 @@ impl Auth {
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn lost_totp_mfa_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        self.login_start(payload)
+    pub fn lost_totp_mfa_start(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        let payload_len = payload.len();
+        if payload_len < 12 {
+            return Err("invalid payload".into());
+        }
+
+        let recovery_code = payload.split_off(payload_len - 11);
+
+        let server_message = self.login_start(payload.clone())?;
+
+        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account = &payload[1..account_len + 1];
+
+        let argon2 = Argon2::default();
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+
+        let access = txn.access();
+        let mut is_valid_recovery_code = false;
+
+        let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
+        let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
+
+        for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
+            if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
+                if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
+                    is_valid_recovery_code = true;
+                    break;
+                }
+            }
+        }
+
+        if !is_valid_recovery_code {
+            return Err("invalid recovery code".into());
+        }
+
+        Ok(server_message)
     }
 
     #[instrument(skip(self, payload), err)]
@@ -851,13 +998,13 @@ impl Auth {
         let account_len = (*payload.get(0).unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
-        let mut is_valid_recovery_code = false;
         let argon2 = Argon2::default();
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
         let mfa_secret = {
             let mut access = txn.access();
+            let mut is_valid_recovery_code = false;
 
             let read_recovery_codes = access.get(&self.recovery_db, account)?;
             let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
@@ -868,8 +1015,12 @@ impl Auth {
 
             for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
                 if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
-                    if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
-                        is_valid_recovery_code = true;
+                    if !is_valid_recovery_code {
+                        if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
+                            is_valid_recovery_code = true;
+                        } else {
+                            write_recovery_codes_vec.push(hashed_recovery_code.as_str());
+                        }
                     } else {
                         write_recovery_codes_vec.push(hashed_recovery_code.as_str());
                     }
@@ -1425,7 +1576,7 @@ impl Auth {
         Ok((claims_account, client_verifying_key))
     }
 
-    #[instrument(skip(self, token), fields(inviter) err)]
+    #[instrument(skip(self, token) err)]
     pub fn verify_password_reset_token<'a>(
         &self,
         token: &'a [u8],
