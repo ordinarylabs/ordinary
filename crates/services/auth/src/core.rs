@@ -722,11 +722,11 @@ impl Auth {
     #[instrument(skip(self, payload), err)]
     pub fn forgot_password_start(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let payload_len = payload.len();
-        if payload_len < 12 {
+        if payload_len < 33 {
             return Err("invalid payload".into());
         }
 
-        let recovery_code = payload.split_off(payload_len - 11);
+        let recovery_code = payload.split_off(payload_len - 32);
 
         let account_len = (*payload.get(0).unwrap()) as usize;
         if account_len > payload.len() - 1 {
@@ -856,11 +856,11 @@ impl Auth {
     #[instrument(skip(self, payload), err)]
     pub fn lost_totp_mfa_start(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let payload_len = payload.len();
-        if payload_len < 12 {
+        if payload_len < 33 {
             return Err("invalid payload".into());
         }
 
-        let recovery_code = payload.split_off(payload_len - 11);
+        let recovery_code = payload.split_off(payload_len - 32);
 
         let server_message = self.login_start(payload.clone())?;
 

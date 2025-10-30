@@ -189,8 +189,12 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // !! forgot password
 
     // forgot start
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code1.as_bytes());
+    let hashed_recovery_code1 = hasher.finalize().to_vec();
+
     let (state, req) =
-        AuthClient::forgot_password_start_req(b"account", b"password3", recovery_code1.as_bytes())?;
+        AuthClient::forgot_password_start_req(b"account", b"password3", &hashed_recovery_code1)?;
     let res = auth.forgot_password_start(req)?;
 
     // forgot finish
@@ -250,8 +254,12 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // !! lost totp mfa
 
     // mfa lost start
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code2.as_bytes());
+    let hashed_recovery_code2 = hasher.finalize().to_vec();
+
     let (state, req) =
-        AuthClient::lost_totp_mfa_start_req(b"account", b"password3", recovery_code2.as_bytes())?;
+        AuthClient::lost_totp_mfa_start_req(b"account", b"password3", &hashed_recovery_code2)?;
     let res = auth.lost_totp_mfa_start(req)?;
 
     // mfa lost finish
