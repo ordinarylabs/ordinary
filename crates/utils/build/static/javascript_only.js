@@ -105,7 +105,11 @@ export async function register(
     );
 
     const decoder = new TextDecoder();
-    return decoder.decode(decrypted);
+
+    const [recovery_codes_str, mfa_svg] = decoder.decode(decrypted).split('#');
+    const recovery_codes = recovery_codes_str.match(/.{1, 11}/g);
+
+    return [mfa_svg, recovery_codes];
 }
 
 export async function login(

@@ -1,5 +1,9 @@
 use std::{sync::Arc, time::SystemTime};
 
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+};
 use bytes::Bytes;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
@@ -58,6 +62,9 @@ pub struct Auth {
 
     /// token_id -> []
     invite_db: Arc<Database<'static>>,
+
+    /// account -> recovery_codes
+    recovery_db: Arc<Database<'static>>,
 }
 
 impl Auth {
@@ -84,6 +91,12 @@ impl Auth {
         let invite_db = Arc::new(Database::open(
             env.clone(),
             Some("invite"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
+        let recovery_db = Arc::new(Database::open(
+            env.clone(),
+            Some("recovery"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
@@ -255,6 +268,7 @@ impl Auth {
             auth_db,
             account_db,
             invite_db,
+            recovery_db,
         })
     }
 
@@ -368,14 +382,15 @@ impl Auth {
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
-            let totp_mfa_secret = {
+            let (mut totp_mfa_secret, recovery_codes) = {
                 let mut access = txn.access();
 
-                let totp_mfa_secret = if existing_account.is_none() {
+                let (totp_mfa_secret, recovery_codes) = if existing_account.is_none() {
                     if access.get::<[u8], [u8]>(&self.account_db, account).is_ok() {
                         return Err("account has already been registered".into());
                     }
 
+                    // len == 20
                     let totp_mfa_secret = Secret::generate_secret().to_bytes()?;
 
                     let mut encrypted_totp_mfa_secret =
@@ -405,10 +420,61 @@ impl Auth {
 
                     password_file.extend_from_slice(empty_claims_builder.view());
 
-                    totp_mfa_secret
+                    // total len == 110
+                    let mut recovery_codes = String::new();
+
+                    let mut recovery_code_hashes_builder =
+                        flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    let mut recovery_code_hashes_builder_vec =
+                        recovery_code_hashes_builder.start_vector();
+
+                    let argon2 = Argon2::default();
+
+                    for _ in 0..5 {
+                        // len == 22
+                        let random_code = SaltString::generate(&mut OsRng);
+                        recovery_codes = format!("{recovery_codes}{}", random_code.as_str());
+
+                        let salt = SaltString::generate(&mut OsRng);
+
+                        // len == 11
+                        let mut code1 = String::new();
+                        let mut code2 = String::new();
+
+                        for (i, c) in random_code.to_string().chars().enumerate() {
+                            if i < 11 {
+                                code1 = format!("{code1}{c}");
+                            } else {
+                                code2 = format!("{code1}{c}");
+                            }
+                        }
+
+                        let recovery_code1_hash = argon2
+                            .hash_password(code1.as_bytes(), &salt)
+                            .unwrap()
+                            .to_string();
+
+                        let recovery_code2_hash = argon2
+                            .hash_password(code2.as_bytes(), &salt)
+                            .unwrap()
+                            .to_string();
+
+                        recovery_code_hashes_builder_vec.push(recovery_code1_hash.as_str());
+                        recovery_code_hashes_builder_vec.push(recovery_code2_hash.as_str());
+                    }
+
+                    recovery_code_hashes_builder_vec.end_vector();
+
+                    access.put(
+                        &self.recovery_db,
+                        &account[..],
+                        recovery_code_hashes_builder.view(),
+                        put::Flags::empty(),
+                    )?;
+
+                    (totp_mfa_secret, recovery_codes)
                 } else {
-                    let account_record: &[u8] =
-                        access.get(&self.account_db.clone(), &account[..])?;
+                    let account_record: &[u8] = access.get(&self.account_db, &account[..])?;
 
                     password_file.splice(0..0, account_record[168..228].iter().cloned());
 
@@ -425,7 +491,7 @@ impl Auth {
 
                     password_file.extend_from_slice(&account_record[420..]);
 
-                    vec![]
+                    (vec![], String::new())
                 };
 
                 access.put(
@@ -437,7 +503,7 @@ impl Auth {
 
                 access.del_key(&self.auth_db, &account[..])?;
 
-                totp_mfa_secret
+                (totp_mfa_secret, recovery_codes)
             };
 
             txn.commit()?;
@@ -451,6 +517,8 @@ impl Auth {
 
                 let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
                 let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+
+                totp_mfa_secret.extend_from_slice(recovery_codes.as_bytes());
 
                 let mut encrypted_secret =
                     cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
@@ -486,7 +554,7 @@ impl Auth {
             let message = {
                 let mut access = txn.access();
 
-                let account_record: &[u8] = access.get(&self.account_db.clone(), account)?;
+                let account_record: &[u8] = access.get(&self.account_db, account)?;
 
                 use chacha20poly1305::aead::KeyInit;
                 let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
@@ -524,10 +592,11 @@ impl Auth {
     }
 
     /// (account, client_finish)
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip(self, payload, check_mfa), err)]
     pub fn login_finish(
         &self,
         payload: Bytes,
+        check_mfa: bool,
     ) -> Result<(Bytes, [u8; 32], Option<Bytes>), Box<dyn Error>> {
         if let Some(account_len) = payload.get(0) {
             let account_len = *account_len as usize;
@@ -556,7 +625,7 @@ impl Auth {
             let (encrypted_refresh_token, key, verifier) = {
                 let mut access = txn.access();
 
-                let account_record: &[u8] = access.get(&self.account_db.clone(), &account[..])?;
+                let account_record: &[u8] = access.get(&self.account_db, &account[..])?;
 
                 let cipher = {
                     use chacha20poly1305::aead::KeyInit;
@@ -569,32 +638,34 @@ impl Auth {
                     Err(err) => return Err(err.to_string().into()),
                 };
 
-                let mfa_code = TOTP::new(
-                    self.totp_alg,
-                    6,
-                    1,
-                    30,
-                    Secret::Raw(mfa_secret).to_bytes().unwrap(),
-                    Some(self.domain.clone()),
-                    std::str::from_utf8(&account)?.to_string(),
-                )?
-                .generate_current()?;
+                let mfa_hash = if check_mfa {
+                    let mfa_code = TOTP::new(
+                        self.totp_alg,
+                        6,
+                        1,
+                        30,
+                        Secret::Raw(mfa_secret).to_bytes().unwrap(),
+                        Some(self.domain.clone()),
+                        std::str::from_utf8(&account)?.to_string(),
+                    )?
+                    .generate_current()?;
 
-                let mut mfa_input = self.domain.as_bytes().to_vec();
-                mfa_input.extend_from_slice(&account);
-                mfa_input.extend_from_slice(mfa_code.as_bytes());
+                    let mut mfa_input = self.domain.as_bytes().to_vec();
+                    mfa_input.extend_from_slice(&account);
+                    mfa_input.extend_from_slice(mfa_code.as_bytes());
 
-                let mfa_hash;
-
-                match &self.config.client_hash {
-                    ClientPasswordHash::Sha256 => {
-                        let mut hasher = Sha256::new();
-                        hasher.update(&mfa_input);
-                        mfa_hash = hasher.finalize().to_vec();
+                    match &self.config.client_hash {
+                        ClientPasswordHash::Sha256 => {
+                            let mut hasher = Sha256::new();
+                            hasher.update(&mfa_input);
+                            hasher.finalize().to_vec()
+                        }
                     }
+                } else {
+                    vec![0u8; 32]
                 };
 
-                let server_start: &[u8] = access.get(&self.auth_db.clone(), &account[..])?;
+                let server_start: &[u8] = access.get(&self.auth_db, &account[..])?;
 
                 let (encrypted_refresh_token, key, verifier) = crate::login::server_finish(
                     &self,
@@ -625,7 +696,7 @@ impl Auth {
 
     #[instrument(skip(self, payload), err)]
     pub fn reset_password_login_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        let (_, key, verifier) = self.login_finish(payload.clone())?;
+        let (_, key, verifier) = self.login_finish(payload.clone(), true)?;
 
         let account_len = (*payload.get(0).unwrap()) as usize;
         let account_str = std::str::from_utf8(&payload[1..account_len + 1])?;
@@ -692,7 +763,7 @@ impl Auth {
     pub fn forgot_password_start() {
         // todo
 
-        // ?? recovery code + registration start
+        // ??  registration start + recv recovery code + argon2 code
     }
 
     pub fn forgot_password_finish() {
@@ -701,16 +772,174 @@ impl Auth {
         // ?? registration finish
     }
 
-    pub fn reset_totp_mfa_start() {
-        // todo
-
-        // ?? login start
+    #[instrument(skip(self, payload), err)]
+    pub fn reset_totp_mfa_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        self.login_start(payload)
     }
 
-    pub fn reset_totp_mfa_finish() {
+    // ?? currently requires both a recovery code AND the current MFA code.
+    // ?? should probably be an OR. reset OR forgot/lost.
+    #[instrument(skip(self, payload), err)]
+    pub fn reset_totp_mfa_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        use chacha20poly1305::aead::KeyInit;
+
+        let (_, key, _) = self.login_finish(payload.clone(), true)?;
+
+        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account = &payload[1..account_len + 1];
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        let mfa_secret = {
+            let mut access = txn.access();
+
+            let mfa_secret = Secret::generate_secret().to_bytes()?;
+
+            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+
+            let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
+                Ok(v) => v,
+                Err(err) => return Err(err.to_string().into()),
+            };
+            encrypted_mfa_secret.extend_from_slice(&nonce);
+
+            let account_record: &[u8] = access.get(&self.account_db, account)?;
+            let mut account_record = account_record.to_vec();
+
+            account_record.splice(168..228, encrypted_mfa_secret);
+
+            access.put(
+                &self.account_db,
+                account,
+                &account_record,
+                put::Flags::empty(),
+            )?;
+
+            mfa_secret
+        };
+
+        txn.commit()?;
+
+        let cipher = XChaCha20Poly1305::new(&key.into());
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let mut encrypted_mfa_secret = cipher.encrypt(&nonce, mfa_secret.as_ref()).unwrap();
+
+        encrypted_mfa_secret.extend_from_slice(&nonce);
+
+        Ok(Bytes::copy_from_slice(&encrypted_mfa_secret))
+    }
+
+    #[instrument(skip(self, payload), err)]
+    pub fn lost_totp_mfa_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        self.login_start(payload)
+    }
+
+    #[instrument(skip(self, payload), err)]
+    pub fn lost_totp_mfa_finish(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        use chacha20poly1305::aead::KeyInit;
+
+        let payload_len = payload.len();
+        if payload_len < 12 {
+            return Err("invalid payload".into());
+        }
+
+        let recovery_code = payload.split_off(payload_len - 11);
+
+        let (_, key, _) = self.login_finish(payload.clone(), false)?;
+
+        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account = &payload[1..account_len + 1];
+
+        let mut is_valid_recovery_code = false;
+        let argon2 = Argon2::default();
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        let mfa_secret = {
+            let mut access = txn.access();
+
+            let read_recovery_codes = access.get(&self.recovery_db, account)?;
+            let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
+
+            let mut write_recovery_codes =
+                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut write_recovery_codes_vec = write_recovery_codes.start_vector();
+
+            for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
+                if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
+                    if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
+                        is_valid_recovery_code = true;
+                    } else {
+                        write_recovery_codes_vec.push(hashed_recovery_code.as_str());
+                    }
+                }
+            }
+
+            write_recovery_codes_vec.end_vector();
+
+            if is_valid_recovery_code {
+                access.put(
+                    &self.recovery_db,
+                    account,
+                    write_recovery_codes.view(),
+                    put::Flags::empty(),
+                )?;
+
+                let mfa_secret = Secret::generate_secret().to_bytes()?;
+
+                let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+                let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+
+                let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
+                    Ok(v) => v,
+                    Err(err) => return Err(err.to_string().into()),
+                };
+                encrypted_mfa_secret.extend_from_slice(&nonce);
+
+                let account_record: &[u8] = access.get(&self.account_db, account)?;
+                let mut account_record = account_record.to_vec();
+
+                account_record.splice(168..228, encrypted_mfa_secret);
+
+                access.put(
+                    &self.account_db,
+                    account,
+                    &account_record,
+                    put::Flags::empty(),
+                )?;
+
+                mfa_secret
+            } else {
+                return Err("invalid recovery code".into());
+            }
+        };
+
+        txn.commit()?;
+
+        let cipher = XChaCha20Poly1305::new(&key.into());
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let mut encrypted_mfa_secret = cipher.encrypt(&nonce, mfa_secret.as_ref()).unwrap();
+
+        encrypted_mfa_secret.extend_from_slice(&nonce);
+
+        Ok(Bytes::copy_from_slice(&encrypted_mfa_secret))
+    }
+
+    #[instrument(skip(self, payload), err)]
+    pub fn reset_recovery_codes_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        self.login_start(payload)
+    }
+
+    #[instrument(skip(self, payload), err)]
+    pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        let (_, _key, _) = self.login_finish(payload.clone(), true)?;
+
         // todo
 
-        // ?? login finish + new key
+        // ?? generate new and replace existing recovery codes + encrypt send codes with `key`
+
+        Ok(Bytes::new())
     }
 
     #[instrument(skip(self, payload), err)]
@@ -720,7 +949,7 @@ impl Auth {
 
     #[instrument(skip(self, payload), err)]
     pub fn delete_account_finish(&self, payload: Bytes) -> Result<(), Box<dyn Error>> {
-        self.login_finish(payload.clone())?;
+        self.login_finish(payload.clone(), true)?;
 
         let account_len = (*payload.get(0).unwrap()) as usize;
         let account = &payload[1..account_len + 1];
@@ -729,7 +958,7 @@ impl Auth {
 
         {
             let mut access = txn.access();
-            access.del_key(&self.account_db.clone(), account)?;
+            access.del_key(&self.account_db, account)?;
         }
 
         txn.commit()?;
@@ -815,7 +1044,7 @@ impl Auth {
         let txn = WriteTransaction::new(self.env.clone())?;
         {
             let mut access = txn.access();
-            let account_record: &[u8] = access.get(&self.account_db.clone(), &account[..])?;
+            let account_record: &[u8] = access.get(&self.account_db, &account[..])?;
             let mut account_record = account_record.to_vec();
 
             if account_record.len() > 420 {
@@ -969,7 +1198,7 @@ impl Auth {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let account_record: &[u8] = access.get(&self.account_db.clone(), account.as_bytes())?;
+        let account_record: &[u8] = access.get(&self.account_db, account.as_bytes())?;
 
         let user_claims = flexbuffers::Reader::get_root(&account_record[420..])?.as_vector();
 

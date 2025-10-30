@@ -788,6 +788,7 @@ struct {}<'a> {{"#,
 
                 base_struct_def = format!("{}\nqr_code: &'a str,", base_struct_def);
                 base_struct_def = format!("{}\naccount: &'a str,", base_struct_def);
+                base_struct_def = format!("{}\nrecovery_codes: Vec<&'a str>,", base_struct_def);
 
                 ref_instantiations = format!(
                     "{}\nqr_code: {}.idx(0).as_str(),",
@@ -795,6 +796,10 @@ struct {}<'a> {{"#,
                 );
                 ref_instantiations = format!(
                     "{}\naccount: {}.idx(1).as_str(),",
+                    ref_instantiations, base_access
+                );
+                ref_instantiations = format!(
+                    "{}\nrecovery_codes: {}.idx(2).as_vector().iter().map(|v| v.as_str()).collect(),",
                     ref_instantiations, base_access
                 );
 

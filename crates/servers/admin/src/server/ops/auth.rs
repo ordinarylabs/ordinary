@@ -24,7 +24,7 @@ pub async fn login_finish(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    match state.auth.login_finish(body) {
+    match state.auth.login_finish(body, true) {
         Ok((v, _, _)) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");

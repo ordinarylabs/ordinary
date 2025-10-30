@@ -183,7 +183,7 @@ pub async fn form(
                                 state.config.domain.clone(),
                                 register_form.account,
                             ) {
-                                Ok(qr_code) => {
+                                Ok((qr_code, recovery_codes)) => {
                                     if let Some(idx) = state.mfa_totp_template_idx {
                                         if let Some(template) = state.templates.get(idx as usize) {
                                             match std::str::from_utf8(&account_bytes) {
@@ -195,6 +195,7 @@ pub async fn form(
                                                         Some((
                                                             qr_code.clone(),
                                                             account.to_string(),
+                                                            recovery_codes,
                                                         )),
                                                         &None,
                                                     ) {
@@ -321,7 +322,7 @@ pub async fn hash_only(
                                             state.config.domain.clone(),
                                             account.into(),
                                         ) {
-                                            Ok(qr_code) => {
+                                            Ok((qr_code, recovery_codes)) => {
                                                 let public_key = PublicKey::from(public_key);
                                                 let ephemeral_secret =
                                                     EphemeralSecret::random_from_rng(OsRng);
@@ -339,8 +340,13 @@ pub async fn hash_only(
 
                                                 let cipher = Aes256Gcm::new(&key);
                                                 let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
+
                                                 let ciphertext = cipher
-                                                    .encrypt(&nonce, qr_code.as_ref())
+                                                    .encrypt(
+                                                        &nonce,
+                                                        format!("{recovery_codes}#{qr_code}")
+                                                            .as_ref(),
+                                                    )
                                                     .unwrap();
 
                                                 let mut res = BytesMut::new();

@@ -82,18 +82,21 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<TOTP, Box<dyn Error>> {
+    ) -> Result<(TOTP, String), Box<dyn Error>> {
         let static_secret = StaticSecret::from(private_key);
-        let public_key_bytes: [u8; 32] = response[60..92].try_into()?;
+        let public_key_bytes: [u8; 32] = response[170..202].try_into()?;
         let public_key = PublicKey::from(public_key_bytes);
 
         let shared_secret = static_secret.diffie_hellman(&public_key);
 
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
 
-        let nonce = XNonce::from_slice(&response[36..60]);
-        let secret = match cipher.decrypt(nonce, &response[0..36]) {
-            Ok(secret) => secret,
+        let nonce = XNonce::from_slice(&response[146..170]);
+        let (secret, codes) = match cipher.decrypt(nonce, &response[0..146]) {
+            Ok(secret_and_codes) => (
+                secret_and_codes[0..20].to_vec(),
+                std::str::from_utf8(&secret_and_codes[20..])?.to_string(),
+            ),
             Err(err) => return Err(err.to_string().into()),
         };
 
@@ -102,12 +105,12 @@ impl AuthClient {
             6,
             1,
             30,
-            Secret::Raw(secret.clone()).to_bytes()?,
+            Secret::Raw(secret).to_bytes()?,
             Some(app_name),
             account,
         )?;
 
-        Ok(totp)
+        Ok((totp, codes))
     }
 
     pub fn decrypt_totp_mfa_code(
@@ -115,10 +118,11 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn Error>> {
-        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
-        let code = totp.generate_current()?;
-        Ok(code)
+    ) -> Result<(String, String), Box<dyn Error>> {
+        let (totp, recovery_codes) =
+            Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
+        let mfa_code = totp.generate_current()?;
+        Ok((mfa_code, recovery_codes))
     }
 
     pub fn decrypt_totp_mfa_to_qr_svg(
@@ -126,12 +130,13 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn Error>> {
-        let totp = Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
+    ) -> Result<(String, String), Box<dyn Error>> {
+        let (totp, recovery_codes) =
+            Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
 
         let svg = to_svg_string(&qr, 4);
-        Ok(svg)
+        Ok((svg, recovery_codes))
     }
 
     /// account_len.account.client_start
@@ -251,6 +256,138 @@ impl AuthClient {
             Self::registration_finish_req(account, password, client_state, server_message)?;
 
         Ok(req)
+    }
+
+    pub fn reset_totp_mfa_start_req(
+        account: &[u8],
+        password: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+        Self::login_start_req(account, password)
+    }
+
+    pub fn reset_totp_mfa_finish_req(
+        account: &[u8],
+        password: &[u8],
+        mfa_hash: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+        Self::login_finish_req(
+            account,
+            password,
+            mfa_hash,
+            client_state,
+            server_message,
+            None,
+        )
+    }
+
+    pub fn decrypt_reset_totp_mfa(
+        response: Bytes,
+        session_key: &[u8],
+    ) -> Result<Bytes, Box<dyn Error>> {
+        crate::login::decrypt_token(&response, session_key)
+    }
+
+    pub fn decrypt_reset_totp_mfa_code(
+        response: Bytes,
+        session_key: &[u8],
+        app_name: String,
+        account: String,
+    ) -> Result<String, Box<dyn Error>> {
+        let secret = Self::decrypt_reset_totp_mfa(response, session_key)?;
+
+        let totp = TOTP::new(
+            Algorithm::SHA1,
+            6,
+            1,
+            30,
+            Secret::Raw(secret.to_vec()).to_bytes()?,
+            Some(app_name),
+            account,
+        )?;
+
+        let mfa_code = totp.generate_current()?;
+
+        Ok(mfa_code)
+    }
+
+    pub fn decrypt_reset_totp_mfa_to_qr_svg(
+        response: Bytes,
+        session_key: &[u8],
+        app_name: String,
+        account: String,
+    ) -> Result<String, Box<dyn Error>> {
+        let secret = Self::decrypt_reset_totp_mfa(response, session_key)?;
+
+        let totp = TOTP::new(
+            Algorithm::SHA1,
+            6,
+            1,
+            30,
+            Secret::Raw(secret.to_vec()).to_bytes()?,
+            Some(app_name),
+            account,
+        )?;
+
+        let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
+        let svg = to_svg_string(&qr, 4);
+
+        Ok(svg)
+    }
+
+    pub fn lost_totp_mfa_start_req(
+        account: &[u8],
+        password: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+        Self::login_start_req(account, password)
+    }
+
+    pub fn lost_totp_mfa_finish_req(
+        account: &[u8],
+        password: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+        recovery_code: &[u8],
+    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+        let (payload, session_key) = Self::login_finish_req(
+            account,
+            password,
+            &[0u8; 32][..],
+            client_state,
+            server_message,
+            None,
+        )?;
+
+        let mut payload: BytesMut = payload.into();
+        payload.extend_from_slice(recovery_code);
+
+        Ok((payload.into(), session_key))
+    }
+
+    pub fn decrypt_lost_totp_mfa(
+        response: Bytes,
+        session_key: &[u8],
+    ) -> Result<Bytes, Box<dyn Error>> {
+        Self::decrypt_reset_totp_mfa(response, session_key)
+    }
+
+    pub fn decrypt_lost_totp_mfa_code(
+        response: Bytes,
+        session_key: &[u8],
+        app_name: String,
+        account: String,
+    ) -> Result<String, Box<dyn Error>> {
+        Self::decrypt_reset_totp_mfa_code(response, session_key, app_name, account)
+    }
+
+    pub fn decrypt_lost_totp_mfa_to_qr_svg(
+        response: Bytes,
+        session_key: &[u8],
+        app_name: String,
+        account: String,
+    ) -> Result<String, Box<dyn Error>> {
+        Self::decrypt_reset_totp_mfa_to_qr_svg(response, session_key, app_name, account)
     }
 
     /// refresh_token

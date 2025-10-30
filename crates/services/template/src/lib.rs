@@ -574,8 +574,8 @@ impl Template {
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
-        // svg qr_code and account
-        totp: Option<(String, String)>,
+        // svg qr_code, account and recovery_codes
+        totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
     ) -> Result<Bytes, Box<dyn Error>> {
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -760,6 +760,21 @@ impl Template {
             totp_builder.push(totp.0.as_str());
             totp_builder.push(totp.1.as_str());
 
+            let mut recovery_codes_vec = totp_builder.start_vector();
+
+            let mut chunk = String::new();
+
+            for (i, c) in totp.2.chars().enumerate() {
+                if i != 0 && i % 11 == 0 {
+                    recovery_codes_vec.push(chunk.as_str());
+                    chunk = String::new();
+                } else {
+                    chunk = format!("{chunk}{c}");
+                }
+            }
+
+            recovery_codes_vec.end_vector();
+
             totp_builder.end_vector();
         }
 
@@ -787,8 +802,8 @@ impl Template {
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
-        // svg qr_code and account
-        totp: Option<(String, String)>,
+        // svg qr_code, account and recovery_codes
+        totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
     ) -> Result<(String, Bytes), Box<dyn Error>> {
         let args = self.query(path, params, error, totp, claims)?;

@@ -246,7 +246,7 @@ impl Admin {
             AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
         let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req, None)?;
 
-        let totp = AuthClient::decrypt_totp_mfa(
+        let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
             reg_finish_res,
             private_key,
             env_name.to_string(),

@@ -61,7 +61,7 @@ pub async fn finish(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = "wasm");
 
-    span.in_scope(|| match state.auth.login_finish(body) {
+    span.in_scope(|| match state.auth.login_finish(body, true) {
         Ok((token, _, _)) => (StatusCode::OK, token),
         Err(e) => {
             tracing::error!("{e}");
@@ -133,7 +133,7 @@ pub async fn form(
                     &server_message[..],
                     None,
                 ) {
-                    Ok((req, session_key)) => match state.auth.login_finish(req) {
+                    Ok((req, session_key)) => match state.auth.login_finish(req, true) {
                         Ok((res, _, _)) => match AuthClient::decrypt_token(res, &session_key) {
                             Ok(token) => {
                                 return Ok((
@@ -198,7 +198,7 @@ pub async fn hash_only(
                         &server_message[..],
                         client_verifier,
                     ) {
-                        Ok((req, session_key)) => match state.auth.login_finish(req) {
+                        Ok((req, session_key)) => match state.auth.login_finish(req, true) {
                             Ok((res, _, _)) => match AuthClient::decrypt_token(res, &session_key) {
                                 Ok(token) => {
                                     let cookie = if state.auth.config.cookies_enabled {

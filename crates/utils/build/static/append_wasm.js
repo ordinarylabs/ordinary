@@ -214,9 +214,12 @@ export async function register(
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
-    const mfa_qr_code = decrypt_totp_mfa(encrypted_totp_mfa, finish_req.private_key, domain, account);
+    const decrypted = decrypt_totp_mfa(encrypted_totp_mfa, finish_req.private_key, domain, account);
 
-    return mfa_qr_code;
+    const [recovery_codes_str, mfa_svg] = decrypted.split('#');
+    const recovery_codes = recovery_codes_str.match(/.{1, 11}/g);
+
+    return [mfa_svg, recovery_codes];
 }
 
 export async function login(

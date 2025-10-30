@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::remove_dir_all("./.ordinary/store")?;
     std::fs::create_dir_all("./.ordinary/store")?;
 
     let env = Arc::new(unsafe {
@@ -30,6 +31,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         env.clone(),
     )?);
 
+    // !! register
+
     // registration start
     let (state, req) = AuthClient::registration_start_req(b"account", b"password", None)?;
     let res = auth.registration_start(req, None)?;
@@ -39,12 +42,24 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
     let (res, _) = auth.registration_finish(req, None)?;
 
-    let mfa_code = AuthClient::decrypt_totp_mfa_code(
+    let (mfa_code, recovery_codes) = AuthClient::decrypt_totp_mfa_code(
         res,
         private_key,
         "test.example.com".into(),
         "account".into(),
     )?;
+
+    let mut recovery_code = String::new();
+
+    for (i, c) in recovery_codes.chars().enumerate() {
+        if i < 11 {
+            recovery_code = format!("{recovery_code}{c}");
+        } else {
+            break;
+        }
+    }
+
+    // !! login
 
     // login start
     let (state, req) = AuthClient::login_start_req(b"account", b"password")?;
@@ -71,9 +86,11 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         &res,
         Some(verifying_key.as_bytes()),
     )?;
-    let (res, _, _) = auth.login_finish(req)?;
+    let (res, _, _) = auth.login_finish(req, true)?;
 
     let mut refresh_token: BytesMut = AuthClient::decrypt_token(res, &session_key)?.into();
+
+    // !! tokens with client signature
 
     // client exp
     let exp = SystemTime::now()
@@ -108,7 +125,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     assert_eq!(claims.idx(0).as_vector().idx(0).as_vector().len(), 16);
 
-    // !! without client signed tokens
+    // !! tokens without client signature
 
     // login start
     let (state, req) = AuthClient::login_start_req(b"account", b"password")?;
@@ -117,7 +134,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // login finish
     let (req, session_key) =
         AuthClient::login_finish_req(b"account", b"password", &mfa_hash, &state, &res, None)?;
-    let (res, _, _) = auth.login_finish(req)?;
+    let (res, _, _) = auth.login_finish(req, true)?;
 
     let refresh_token = AuthClient::decrypt_token(res, &session_key)?;
 
@@ -157,9 +174,88 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
     auth.reset_password_registration_finish(req, &password_reset_token)?;
 
+    // todo: forgot password
+
+    // !! reset totp mfa
+
+    // mfa reset start
+    let (state, req) = AuthClient::reset_totp_mfa_start_req(b"account", b"password2")?;
+    let res = auth.reset_totp_mfa_start(req)?;
+
+    // mfa reset finish
+    let (req, session_key) =
+        AuthClient::reset_totp_mfa_finish_req(b"account", b"password2", &mfa_hash, &state, &res)?;
+    let res = auth.reset_totp_mfa_finish(req)?;
+
+    let mfa_code2 = AuthClient::decrypt_reset_totp_mfa_code(
+        res,
+        &session_key,
+        "test.example.com".into(),
+        "account".into(),
+    )?;
+
+    let mut mfa_input2 = b"test.example.com".to_vec();
+    mfa_input2.extend_from_slice(b"account");
+    mfa_input2.extend_from_slice(mfa_code2.as_bytes());
+
+    let mut hasher2 = Sha256::new();
+    hasher2.update(&mfa_input2);
+    let mfa_hash2 = hasher2.finalize().to_vec();
+
+    // login 2 start
+    let (state, req) = AuthClient::login_start_req(b"account", b"password2")?;
+    let res = auth.login_start(req)?;
+
+    // login 2 finish
+    let (req, _) =
+        AuthClient::login_finish_req(b"account", b"password2", &mfa_hash2, &state, &res, None)?;
+    auth.login_finish(req, true)?;
+
+    // !! lost totp mfa
+
+    // mfa lost start
+    let (state, req) = AuthClient::lost_totp_mfa_start_req(b"account", b"password2")?;
+    let res = auth.lost_totp_mfa_start(req)?;
+
+    // mfa lost finish
+    let (req, session_key) = AuthClient::lost_totp_mfa_finish_req(
+        b"account",
+        b"password2",
+        &state,
+        &res,
+        &recovery_code.as_bytes(),
+    )?;
+    let res = auth.lost_totp_mfa_finish(req)?;
+
+    let mfa_code3 = AuthClient::decrypt_lost_totp_mfa_code(
+        res,
+        &session_key,
+        "test.example.com".into(),
+        "account".into(),
+    )?;
+
+    let mut mfa_input3 = b"test.example.com".to_vec();
+    mfa_input3.extend_from_slice(b"account");
+    mfa_input3.extend_from_slice(mfa_code3.as_bytes());
+
+    let mut hasher3 = Sha256::new();
+    hasher3.update(&mfa_input3);
+    let mfa_hash3 = hasher3.finalize().to_vec();
+
+    // login 3 start
+    let (state, req) = AuthClient::login_start_req(b"account", b"password2")?;
+    let res = auth.login_start(req)?;
+
+    // login 3 finish
+    let (req, _) =
+        AuthClient::login_finish_req(b"account", b"password2", &mfa_hash3, &state, &res, None)?;
+    auth.login_finish(req, true)?;
+
+    // todo: reset recovery codes
+
     // !! delete account
 
-    // // delete account start
+    // delete account start
     let (state, req) = AuthClient::delete_account_start_req(b"account", b"password2")?;
     let res = auth.delete_account_start(req)?;
 
@@ -167,7 +263,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let req = AuthClient::delete_account_finish_req(
         b"account",
         b"password2",
-        &mfa_hash,
+        &mfa_hash3,
         &state,
         &res,
         None,
