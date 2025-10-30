@@ -18,6 +18,9 @@ mod core;
 #[cfg(feature = "core")]
 pub use core::Auth;
 
+#[cfg(feature = "core")]
+pub mod recovery;
+
 #[cfg(feature = "client")]
 mod client;
 #[cfg(feature = "client")]

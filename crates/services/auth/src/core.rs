@@ -1,9 +1,5 @@
 use std::{sync::Arc, time::SystemTime};
 
-use argon2::{
-    Argon2,
-    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
-};
 use bytes::Bytes;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
@@ -28,7 +24,12 @@ pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
-use crate::{DefaultCipherSuite, keys::decrypt_256_bit_key, token::generate_hmac};
+use crate::{
+    DefaultCipherSuite,
+    keys::decrypt_256_bit_key,
+    recovery::{check_code, consume_code},
+    token::generate_hmac,
+};
 use crate::{
     keys::{KeyAlg, decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair},
     token::extract_signed_no_check,
@@ -420,71 +421,13 @@ impl Auth {
 
                     password_file.extend_from_slice(empty_claims_builder.view());
 
-                    // total len == 110
-                    let mut recovery_codes = String::new();
-
-                    let mut recovery_code_hashes_builder =
-                        flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-                    let mut recovery_code_hashes_builder_vec =
-                        recovery_code_hashes_builder.start_vector();
-
-                    // todo: have a second KDF'd hashed set of recovery codes
-                    // todo: so that user experiences one code entry, but the
-                    // todo: SHA256 of the code is checked on `start_` request.
-                    // todo: (both are cleaned up on finish).
-                    //
-                    // ?? this approach should prevent an active attacker from
-                    // ?? determining the actual recovery code, which is needed
-                    // ?? to complete any recovery step.
-                    //
-                    // !! stored as:
-                    // !! - start, Argon2(SHA256(recovery_code))[]
-                    // !! - finish, Argon2(recovery_code)[]
-                    //
-                    // * any time the plaintext recovery_code is sent, it should
-                    // * be deleted, even if the recovery operation fails.
-
-                    let argon2 = Argon2::default();
-
-                    for _ in 0..5 {
-                        // len == 22
-                        let random_code = SaltString::generate(&mut OsRng);
-                        recovery_codes = format!("{recovery_codes}{}", random_code.as_str());
-
-                        let salt = SaltString::generate(&mut OsRng);
-
-                        // len == 11
-                        let mut code1 = String::new();
-                        let mut code2 = String::new();
-
-                        for (i, c) in random_code.to_string().chars().enumerate() {
-                            if i < 11 {
-                                code1 = format!("{code1}{c}");
-                            } else {
-                                code2 = format!("{code2}{c}");
-                            }
-                        }
-
-                        let recovery_code1_hash = argon2
-                            .hash_password(code1.as_bytes(), &salt)
-                            .unwrap()
-                            .to_string();
-
-                        let recovery_code2_hash = argon2
-                            .hash_password(code2.as_bytes(), &salt)
-                            .unwrap()
-                            .to_string();
-
-                        recovery_code_hashes_builder_vec.push(recovery_code1_hash.as_str());
-                        recovery_code_hashes_builder_vec.push(recovery_code2_hash.as_str());
-                    }
-
-                    recovery_code_hashes_builder_vec.end_vector();
+                    let (stored_recovery_codes, recovery_codes) =
+                        crate::recovery::generate_codes()?;
 
                     access.put(
                         &self.recovery_db,
                         &account[..],
-                        recovery_code_hashes_builder.view(),
+                        &stored_recovery_codes[..],
                         put::Flags::empty(),
                     )?;
 
@@ -793,24 +736,13 @@ impl Auth {
         let account = Bytes::copy_from_slice(&payload[1..account_len + 1]);
         let account_str = std::str::from_utf8(&account[..])?;
 
-        let argon2 = Argon2::default();
-
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
-        let mut is_valid_recovery_code = false;
 
         let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
-        let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
 
-        for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
-            if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
-                if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
-                    is_valid_recovery_code = true;
-                    break;
-                }
-            }
-        }
+        let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
             return Err("invalid recovery code".into());
@@ -836,42 +768,21 @@ impl Auth {
         let account = Bytes::copy_from_slice(&payload[1..account_len + 1]);
         let account_str = std::str::from_utf8(&account[..])?;
 
-        let argon2 = Argon2::default();
-
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
-            let mut is_valid_recovery_code = false;
 
             let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
-            let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
 
-            let mut write_recovery_codes =
-                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-            let mut write_recovery_codes_vec = write_recovery_codes.start_vector();
-
-            for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
-                if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
-                    if !is_valid_recovery_code {
-                        if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
-                            is_valid_recovery_code = true;
-                        } else {
-                            write_recovery_codes_vec.push(hashed_recovery_code.as_str());
-                        }
-                    } else {
-                        write_recovery_codes_vec.push(hashed_recovery_code.as_str());
-                    }
-                }
-            }
-
-            write_recovery_codes_vec.end_vector();
+            let (is_valid_recovery_code, stored_codes) =
+                consume_code(&recovery_code[..], read_recovery_codes)?;
 
             if is_valid_recovery_code {
                 access.put(
                     &self.recovery_db,
                     &account[..],
-                    write_recovery_codes.view(),
+                    &stored_codes[..],
                     put::Flags::empty(),
                 )?;
             } else {
@@ -956,24 +867,13 @@ impl Auth {
         let account_len = (*payload.get(0).unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
-        let argon2 = Argon2::default();
-
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
-        let mut is_valid_recovery_code = false;
 
         let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
-        let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
 
-        for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
-            if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
-                if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
-                    is_valid_recovery_code = true;
-                    break;
-                }
-            }
-        }
+        let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
             return Err("invalid recovery code".into());
@@ -998,42 +898,21 @@ impl Auth {
         let account_len = (*payload.get(0).unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
-        let argon2 = Argon2::default();
-
         let txn = WriteTransaction::new(self.env.clone())?;
 
         let mfa_secret = {
             let mut access = txn.access();
-            let mut is_valid_recovery_code = false;
 
             let read_recovery_codes = access.get(&self.recovery_db, account)?;
-            let recovery_codes_root = flexbuffers::Reader::get_root(read_recovery_codes)?;
 
-            let mut write_recovery_codes =
-                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-            let mut write_recovery_codes_vec = write_recovery_codes.start_vector();
-
-            for hashed_recovery_code in recovery_codes_root.as_vector().iter() {
-                if let Ok(parsed_hash) = PasswordHash::new(hashed_recovery_code.as_str()) {
-                    if !is_valid_recovery_code {
-                        if let Ok(_) = argon2.verify_password(&recovery_code[..], &parsed_hash) {
-                            is_valid_recovery_code = true;
-                        } else {
-                            write_recovery_codes_vec.push(hashed_recovery_code.as_str());
-                        }
-                    } else {
-                        write_recovery_codes_vec.push(hashed_recovery_code.as_str());
-                    }
-                }
-            }
-
-            write_recovery_codes_vec.end_vector();
+            let (is_valid_recovery_code, stored_codes) =
+                consume_code(&recovery_code[..], read_recovery_codes)?;
 
             if is_valid_recovery_code {
                 access.put(
                     &self.recovery_db,
                     account,
-                    write_recovery_codes.view(),
+                    &stored_codes[..],
                     put::Flags::empty(),
                 )?;
 
@@ -1084,13 +963,38 @@ impl Auth {
 
     #[instrument(skip(self, payload), err)]
     pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        let (_, _key, _) = self.login_finish(payload.clone(), true)?;
+        let (_, key, _) = self.login_finish(payload.clone(), true)?;
 
-        // todo
+        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account = &payload[1..account_len + 1];
 
-        // ?? generate new and replace existing recovery codes + encrypt send codes with `key`
+        let (stored_recovery_codes, recovery_codes) = crate::recovery::generate_codes()?;
 
-        Ok(Bytes::new())
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+
+            access.put(
+                &self.recovery_db,
+                &account[..],
+                &stored_recovery_codes[..],
+                put::Flags::empty(),
+            )?;
+        }
+
+        txn.commit()?;
+
+        use chacha20poly1305::aead::KeyInit;
+
+        let cipher = XChaCha20Poly1305::new(&key.into());
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let mut encrypted_recovery_codes =
+            cipher.encrypt(&nonce, recovery_codes.as_bytes()).unwrap();
+
+        encrypted_recovery_codes.extend_from_slice(&nonce);
+
+        Ok(Bytes::copy_from_slice(&encrypted_recovery_codes))
     }
 
     #[instrument(skip(self, payload), err)]
