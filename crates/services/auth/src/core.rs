@@ -53,7 +53,7 @@ pub struct Auth {
     token_signing_key: [u8; 32],
     pub token_verifying_key: [u8; 32],
 
-    storage_encryption_key: [u8; 32],
+    auth_encryption_key: [u8; 32],
 
     /// DB env
     env: Arc<Environment>,
@@ -77,7 +77,7 @@ impl Auth {
         domain: String,
         config: Option<AuthConfig>,
 
-        storage_encryption_key: [u8; 32],
+        auth_encryption_key: [u8; 32],
 
         env: Arc<Environment>,
     ) -> Result<Self, Box<dyn Error>> {
@@ -150,18 +150,12 @@ impl Auth {
 
         let txn = WriteTransaction::new(env.clone())?;
 
-        let storage_encryption_key: [u8; 32] =
-            blake2::Blake2sMac256::new_from_slice(&storage_encryption_key[..])?
-                .chain_update(b"auth")
-                .finalize_fixed()
-                .try_into()?;
-
         let (token_hmac_key, token_signing_key, token_verifying_key) = {
             let mut access = txn.access();
             let mut rng = OsRng;
 
             use chacha20poly1305::aead::KeyInit;
-            let cipher = XChaCha20Poly1305::new(&storage_encryption_key.into());
+            let cipher = XChaCha20Poly1305::new(&auth_encryption_key.into());
 
             let hmac_key = match access
                 .get::<[u8], [u8]>(&key_db, &[KeyAlg::Blake2SMac256.as_byte()])
@@ -259,6 +253,8 @@ impl Auth {
         // todo: if invite config / run the cleanup on an interval.
         // todo: remove all uuid7s whose timestamp + config.lifetime
         // todo: is less than now.
+        // ??
+        // todo: set up an interval refresh for token keys.
 
         let access_token_key: [u8; 32] =
             blake2::Blake2sMac256::new_from_slice(&token_hmac_key[..])?
@@ -293,7 +289,7 @@ impl Auth {
             token_signing_key,
             token_verifying_key,
 
-            storage_encryption_key,
+            auth_encryption_key,
 
             env,
             auth_db,
@@ -304,7 +300,7 @@ impl Auth {
     }
 
     /// (account, client_start)
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip(self, payload, existing_account), err)]
     pub fn registration_start(
         &self,
         payload: Bytes,
@@ -376,7 +372,7 @@ impl Auth {
     }
 
     /// (account, public_key, client_finish)
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip(self, payload, existing_account), err)]
     pub fn registration_finish(
         &self,
         payload: Bytes,
@@ -407,7 +403,7 @@ impl Auth {
             let mut password_file = crate::registration::server_finish(&client_finish)?;
 
             use chacha20poly1305::aead::KeyInit;
-            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+            let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
             let totp_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
             let opaque_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
@@ -546,7 +542,7 @@ impl Auth {
                 let account_record: &[u8] = access.get(&self.account_db, account)?;
 
                 use chacha20poly1305::aead::KeyInit;
-                let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+                let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
 
                 let nonce = XNonce::from_slice(&account_record[144..168]);
                 let serialized_opaque = match cipher.decrypt(nonce, &account_record[0..144]) {
@@ -618,7 +614,7 @@ impl Auth {
 
                 let cipher = {
                     use chacha20poly1305::aead::KeyInit;
-                    XChaCha20Poly1305::new(&self.storage_encryption_key.into())
+                    XChaCha20Poly1305::new(&self.auth_encryption_key.into())
                 };
 
                 let nonce = XNonce::from_slice(&account_record[204..228]);
@@ -848,7 +844,7 @@ impl Auth {
             let mfa_secret = Secret::generate_secret().to_bytes()?;
 
             let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-            let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+            let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
 
             let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
                 Ok(v) => v,
@@ -948,7 +944,7 @@ impl Auth {
                 let mfa_secret = Secret::generate_secret().to_bytes()?;
 
                 let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-                let cipher = XChaCha20Poly1305::new(&self.storage_encryption_key.into());
+                let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
 
                 let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
                     Ok(v) => v,

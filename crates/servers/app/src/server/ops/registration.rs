@@ -344,7 +344,7 @@ pub async fn hash_only(
                                                 let ciphertext = cipher
                                                     .encrypt(
                                                         &nonce,
-                                                        format!("{recovery_codes}#{qr_code}")
+                                                        format!("{recovery_codes}__{qr_code}")
                                                             .as_ref(),
                                                     )
                                                     .unwrap();

@@ -504,6 +504,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             auth_key
         };
 
+        tracing::debug!("initializing auth...");
+
         let auth = Arc::new(Auth::new(
             config.domain.clone(),
             config.auth.clone(),

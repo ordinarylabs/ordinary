@@ -216,8 +216,8 @@ export async function register(
 
     const decrypted = decrypt_totp_mfa(encrypted_totp_mfa, finish_req.private_key, domain, account);
 
-    const [recovery_codes_str, mfa_svg] = decrypted.split('#');
-    const recovery_codes = recovery_codes_str.match(/.{1, 11}/g);
+    const [recovery_codes_str, mfa_svg] = decrypted.split('__');
+    const recovery_codes = recovery_codes_str.match(/.{1,11}/g);
 
     return [mfa_svg, recovery_codes];
 }
