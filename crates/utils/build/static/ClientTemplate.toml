@@ -7,9 +7,9 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-cbwaw = { version = "0.5.20", default-features = false, features = ["client"] }
-scramblr = "0.5.20"
-notatype = "0.5.20"
+cbwaw = { version = "0.5.21", default-features = false, features = ["client"] }
+scramblr = "0.5.21"
+notatype = "0.5.21"
 wasm-bindgen = "0.2.104"
 serde = { version = "1.0.215", features = ["derive"] }
 serde_json = "1.0.140"
