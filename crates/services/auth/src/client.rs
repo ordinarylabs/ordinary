@@ -425,6 +425,40 @@ impl AuthClient {
         Self::decrypt_reset_totp_mfa_to_qr_svg(response, session_key, app_name, account)
     }
 
+    pub fn reset_recovery_codes_start_req(
+        account: &[u8],
+        password: &[u8],
+    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+        Self::login_start_req(account, password)
+    }
+
+    pub fn reset_recovery_codes_finish_req(
+        account: &[u8],
+        password: &[u8],
+        mfa_hash: &[u8],
+        client_state: &[u8],
+        server_message: &[u8],
+    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+        Self::login_finish_req(
+            account,
+            password,
+            mfa_hash,
+            client_state,
+            server_message,
+            None,
+        )
+    }
+
+    pub fn decrypt_reset_recovery_codes(
+        response: Bytes,
+        session_key: &[u8],
+    ) -> Result<String, Box<dyn Error>> {
+        let codes = crate::login::decrypt_token(&response, session_key)?;
+        let codes_str = std::str::from_utf8(&codes)?.to_string();
+
+        Ok(codes_str)
+    }
+
     /// refresh_token
     pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
         Bytes::copy_from_slice(refresh_token)
@@ -443,7 +477,6 @@ impl AuthClient {
         mfa_hash: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-        client_verifier: Option<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
         let (req, _) = Self::login_finish_req(
             account,
@@ -451,7 +484,7 @@ impl AuthClient {
             mfa_hash,
             client_state,
             server_message,
-            client_verifier,
+            None,
         )?;
 
         Ok(req)

@@ -296,23 +296,63 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         AuthClient::login_finish_req(b"account", b"password3", &mfa_hash3, &state, &res, None)?;
     auth.login_finish(req, true)?;
 
-    // todo: reset recovery codes
+    // !! reset recovery codes
 
-    // !! delete account
+    // reset recovery codes start
+    let (state, req) = AuthClient::reset_recovery_codes_start_req(b"account", b"password3")?;
+    let res = auth.reset_recovery_codes_start(req)?;
 
-    // delete account start
-    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password3")?;
-    let res = auth.delete_account_start(req)?;
-
-    // delete account finish
-    let req = AuthClient::delete_account_finish_req(
+    // reset recovery codes finish
+    let (req, session_key) = AuthClient::reset_recovery_codes_finish_req(
         b"account",
         b"password3",
         &mfa_hash3,
         &state,
         &res,
-        None,
     )?;
+    let res = auth.reset_recovery_codes_finish(req)?;
+
+    // extract recovery code
+    let recovery_codes = AuthClient::decrypt_reset_recovery_codes(res, &session_key)?;
+
+    let mut recovery_code3 = String::new();
+
+    for (i, c) in recovery_codes.chars().enumerate() {
+        if i < 11 {
+            recovery_code3 = format!("{recovery_code3}{c}");
+        } else {
+            break;
+        }
+    }
+
+    // forgot start
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code3.as_bytes());
+    let hashed_recovery_code3 = hasher.finalize().to_vec();
+
+    let (state, req) =
+        AuthClient::forgot_password_start_req(b"account", b"password4", &hashed_recovery_code3)?;
+    let res = auth.forgot_password_start(req)?;
+
+    // forgot finish
+    let req = AuthClient::forgot_password_finish_req(
+        b"account",
+        b"password4",
+        &state,
+        &res,
+        recovery_code3.as_bytes(),
+    )?;
+    auth.forgot_password_finish(req)?;
+
+    // !! delete account
+
+    // delete account start
+    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password4")?;
+    let res = auth.delete_account_start(req)?;
+
+    // delete account finish
+    let req =
+        AuthClient::delete_account_finish_req(b"account", b"password4", &mfa_hash3, &state, &res)?;
     auth.delete_account_finish(req)?;
 
     Ok(())
