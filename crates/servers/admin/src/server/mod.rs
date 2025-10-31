@@ -262,6 +262,8 @@ impl Admin {
         base_dir_path: impl AsRef<Path>,
         log_manager: Arc<Manager>,
     ) -> Result<Admin, Box<dyn Error>> {
+        use configinator::{HmacTokenConfig, SignedTokenConfig};
+
         let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
 
         let config: AdminConfig = serde_json::from_str(&fs::read_to_string(
@@ -324,15 +326,19 @@ impl Admin {
                         algorithm: configinator::TotpAlgorithm::Sha1,
                     },
                 },
-                refresh_token: RefreshTokenConfig {
+                hmac_token: HmacTokenConfig {
+                    algorithm: TokenAlgorithm::HmacBlake2b256,
+                    rotation: 60 * 60 * 24 * 7,
+                },
+                signed_token: SignedTokenConfig {
                     algorithm: TokenAlgorithm::DsaEd25519,
-                    lifetime: 60 * 60 * 24 * 7,
                     rotation: 60 * 60 * 24 * 30,
                 },
+                refresh_token: RefreshTokenConfig {
+                    lifetime: 60 * 60 * 24 * 7,
+                },
                 access_token: AccessTokenConfig {
-                    algorithm: TokenAlgorithm::HmacBlake2b256,
                     lifetime: 60 * 60 * 24,
-                    rotation: 60 * 60 * 24 * 7,
                     claims: vec![
                         notatype::Field {
                             idx: 0,

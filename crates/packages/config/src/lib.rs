@@ -79,13 +79,27 @@ pub enum TokenAlgorithm {
     HmacBlake2b256,
 }
 
+/// Configuration for signed tokens.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct SignedTokenConfig {
+    /// Algorithm used for verifying the token.
+    pub algorithm: TokenAlgorithm,
+    /// How frequently the keys are rotated (seconds).
+    pub rotation: u32,
+}
+
 /// Configuration for refresh tokens.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RefreshTokenConfig {
-    /// Algorithm used for verifying the token.
-    pub algorithm: TokenAlgorithm,
     /// How long a token should be valid for (seconds).
     pub lifetime: u32,
+}
+
+/// Configuration for HMAC'd tokens.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct HmacTokenConfig {
+    /// Algorithm used for verifying the token.
+    pub algorithm: TokenAlgorithm,
     /// How frequently the key is rotated (seconds).
     pub rotation: u32,
 }
@@ -93,12 +107,8 @@ pub struct RefreshTokenConfig {
 /// Configuration for access tokens.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AccessTokenConfig {
-    /// Algorithm used for verifying the token.
-    pub algorithm: TokenAlgorithm,
     /// How long a token should be valid for (seconds).
     pub lifetime: u32,
-    /// How frequently the key is rotated (seconds).
-    pub rotation: u32,
     /// Token claims structuring.
     ///
     /// Note: `idx` starts at 1 to create space for system claims (id, domain, and account).
@@ -133,7 +143,7 @@ pub enum PasswordProtocol {
     /// If a user later decides to enable javascript or WASM, they'll be
     /// able to opt in to the no-plain-password-sent modes without interruption.
     Opaque,
-    // todo: SRP and Bcrypt?
+    // todo: SRP and Bcrypt/Argon2 hashing?
 }
 
 /// Configuration for passwords.
@@ -190,6 +200,10 @@ pub struct AuthConfig {
     pub password: PasswordConfig,
     /// MFA configuration for auth.
     pub mfa: MfaConfig,
+    /// Configures all hmac tokens
+    pub hmac_token: HmacTokenConfig,
+    /// Configures all signed tokens
+    pub signed_token: SignedTokenConfig,
     /// Configuration for refresh tokens.
     pub refresh_token: RefreshTokenConfig,
     /// Configuration for access tokens.
