@@ -338,15 +338,6 @@ impl App {
 
         router = router
             .route(
-                "/.well-known/openid-configuration",
-                get(ops::openid::configuration),
-            )
-            .route("/.well-known/jwks.json", get(ops::openid::jwks))
-            .route(
-                "/.well-known/oauth-authorization-server",
-                get(ops::openid::oauth_authorization),
-            )
-            .route(
                 "/favicon.ico",
                 get(|State(state): State<Arc<AppState>>| async {
                     get_asset_to_res(state, "favicon.ico".into())
@@ -366,6 +357,44 @@ impl App {
             // for javascript-only
             .route("/register", put(ops::registration::hash_only))
             .route("/login", put(ops::login::hash_only))
+            // reset password
+            .route(
+                "/reset_password_login_start",
+                put(ops::password::reset_login_start),
+            )
+            .route(
+                "/reset_password_login_finish",
+                put(ops::password::reset_login_finish),
+            )
+            .route(
+                "/reset_password_registration_start",
+                put(ops::password::reset_registration_start),
+            )
+            .route(
+                "/reset_password_registration_finish",
+                put(ops::password::reset_registration_finish),
+            )
+            // forgot password
+            .route("/forgot_password_start", put(ops::password::forgot_start))
+            .route("/forgot_password_finish", put(ops::password::forgot_finish))
+            // reset totp mfa
+            .route("/reset_totp_mfa_start", put(ops::mfa::reset_totp_start))
+            .route("/reset_totp_mfa_finish", put(ops::mfa::reset_totp_finish))
+            // lost totp mfa
+            .route("/lost_totp_mfa_start", put(ops::mfa::lost_totp_start))
+            .route("/lost_totp_mfa_finish", put(ops::mfa::lost_totp_finish))
+            // delete account
+            .route("/delete_account_start", put(ops::account::delete_start))
+            .route("/delete_account_finish", put(ops::account::delete_finish))
+            // reset recovery codes
+            .route(
+                "/reset_recovery_codes_start",
+                put(ops::recovery::reset_codes_start),
+            )
+            .route(
+                "/reset_recovery_codes_finish",
+                put(ops::recovery::reset_codes_finish),
+            )
             // display the config of the service
             .route(
                 "/events",

@@ -737,11 +737,11 @@ impl Auth {
         &self,
         payload: Bytes,
         token: &[u8],
-    ) -> Result<Vec<u8>, Box<dyn Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let account_str = self.verify_password_reset_token(token)?;
-        let (_, account) = self.registration_finish(payload, Some(account_str))?;
+        self.registration_finish(payload, Some(account_str))?;
 
-        Ok(account)
+        Ok(())
     }
 
     #[instrument(skip(self, payload), err)]

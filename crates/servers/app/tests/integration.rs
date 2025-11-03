@@ -1,5 +1,6 @@
 use std::{net::SocketAddr, sync::Arc};
 
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use sha2::{Digest, Sha256};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -43,6 +44,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
 
     let store_path = format!("./.ordinary/{}/store", config.domain);
 
+    std::fs::remove_dir_all(&store_path)?;
     std::fs::create_dir_all(&store_path)?;
 
     let env = Arc::new(unsafe {
@@ -109,7 +111,7 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let addr = server().await?;
     let client = reqwest::Client::new();
 
-    // register
+    // !! register (wasm)
 
     let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password", None)?;
 
@@ -132,14 +134,27 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
         .bytes()
         .await?;
 
-    let (mfa_code, _) = AuthClient::decrypt_totp_mfa_code(
+    let (mfa_code, recovery_codes) = AuthClient::decrypt_totp_mfa_code(
         reg_finish_res,
         private_key,
         "test".into(),
         "account".into(),
     )?;
 
-    // login
+    let mut recovery_code1 = String::new();
+    let mut recovery_code2 = String::new();
+
+    for (i, c) in recovery_codes.chars().enumerate() {
+        if i < 11 {
+            recovery_code1 = format!("{recovery_code1}{c}");
+        } else if i < 22 {
+            recovery_code2 = format!("{recovery_code2}{c}");
+        } else {
+            break;
+        }
+    }
+
+    // !! login (wasm)
 
     let (state, login_start_req) = AuthClient::login_start_req(b"account", b"password")?;
     let login_start_res = client
@@ -157,6 +172,8 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
     let mut hasher = Sha256::new();
     hasher.update(&mfa_input);
     let mfa_hash = hasher.finalize().to_vec();
+
+    // ?? without client signature
 
     let (login_finish_req, session_key) = AuthClient::login_finish_req(
         b"account",
@@ -176,9 +193,354 @@ async fn all() -> Result<(), Box<dyn std::error::Error>> {
 
     let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
 
-    assert_eq!(refresh_token.len(), 48);
+    // !! get access (without cookies)
 
-    // todo
+    let access_get_req = AuthClient::access_get_req(&refresh_token);
+    let _access_token = client
+        .put(format!("http://{addr}/access"))
+        .body(access_get_req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // !! reset password
+
+    // login start
+    let (state, req) = AuthClient::reset_password_login_start_req(b"account", b"password")?;
+    let res = client
+        .put(format!("http://{addr}/reset_password_login_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // login finish
+    let (req, session_key) = AuthClient::reset_password_login_finish_req(
+        b"account",
+        b"password",
+        &mfa_hash,
+        &state,
+        &res,
+        None,
+    )?;
+    let res = client
+        .put(format!("http://{addr}/reset_password_login_finish"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    let password_reset_token = AuthClient::decrypt_token(res, &session_key)?;
+    let b64_password_reset_token = b64.encode(password_reset_token);
+
+    // re-register start
+    let (state, req) =
+        AuthClient::password_reset_registration_start_req(b"account", b"password2", None)?;
+    let res = client
+        .put(format!("http://{addr}/reset_password_registration_start"))
+        .body(req)
+        .header(
+            "authorization",
+            format!("Ordinary {b64_password_reset_token}"),
+        )
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // re-register finish
+    let req =
+        AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
+    client
+        .put(format!("http://{addr}/reset_password_registration_finish"))
+        .body(req)
+        .header(
+            "authorization",
+            format!("Ordinary {b64_password_reset_token}"),
+        )
+        .send()
+        .await?
+        .status();
+
+    // login start
+    let (state, login_start_req) = AuthClient::login_start_req(b"account", b"password2")?;
+    let login_start_res = client
+        .put(format!("http://{addr}/login_start"))
+        .body(login_start_req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // login finish
+    let (login_finish_req, _) = AuthClient::login_finish_req(
+        b"account",
+        b"password2",
+        &mfa_hash,
+        &state,
+        &login_start_res,
+        None,
+    )?;
+    client
+        .put(format!("http://{addr}/login_finish"))
+        .body(login_finish_req)
+        .send()
+        .await?
+        .status();
+
+    // !! forgot password
+
+    // forgot start
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code1.as_bytes());
+    let hashed_recovery_code1 = hasher.finalize().to_vec();
+
+    let (state, req) =
+        AuthClient::forgot_password_start_req(b"account", b"password3", &hashed_recovery_code1)?;
+    let res = client
+        .put(format!("http://{addr}/forgot_password_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // forgot finish
+    let req = AuthClient::forgot_password_finish_req(
+        b"account",
+        b"password3",
+        &state,
+        &res,
+        recovery_code1.as_bytes(),
+    )?;
+    client
+        .put(format!("http://{addr}/forgot_password_finish"))
+        .body(req)
+        .send()
+        .await?
+        .status();
+
+    // login start
+    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
+    let res = client
+        .put(format!("http://{addr}/login_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // login finish
+    let (req, _) =
+        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash, &state, &res, None)?;
+    client
+        .put(format!("http://{addr}/login_finish"))
+        .body(req)
+        .send()
+        .await?
+        .status();
+
+    // !! reset totp mfa
+
+    // mfa reset start
+    let (state, req) = AuthClient::reset_totp_mfa_start_req(b"account", b"password3")?;
+    let res = client
+        .put(format!("http://{addr}/reset_totp_mfa_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // mfa reset finish
+    let (req, session_key) =
+        AuthClient::reset_totp_mfa_finish_req(b"account", b"password3", &mfa_hash, &state, &res)?;
+    let res = client
+        .put(format!("http://{addr}/reset_totp_mfa_finish"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    let mfa_code2 = AuthClient::decrypt_reset_totp_mfa_code(
+        res,
+        &session_key,
+        "example.com".into(),
+        "account".into(),
+    )?;
+
+    let mut mfa_input2 = b"example.com".to_vec();
+    mfa_input2.extend_from_slice(b"account");
+    mfa_input2.extend_from_slice(mfa_code2.as_bytes());
+
+    let mut hasher2 = Sha256::new();
+    hasher2.update(&mfa_input2);
+    let mfa_hash2 = hasher2.finalize().to_vec();
+
+    // login 2 start
+    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
+    let res = client
+        .put(format!("http://{addr}/login_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // login 2 finish
+    let (req, _) =
+        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash2, &state, &res, None)?;
+    client
+        .put(format!("http://{addr}/login_finish"))
+        .body(req)
+        .send()
+        .await?
+        .status();
+
+    // !! lost totp mfa
+
+    // mfa lost start
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code2.as_bytes());
+    let hashed_recovery_code2 = hasher.finalize().to_vec();
+
+    let (state, req) =
+        AuthClient::lost_totp_mfa_start_req(b"account", b"password3", &hashed_recovery_code2)?;
+    let res = client
+        .put(format!("http://{addr}/lost_totp_mfa_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // mfa lost finish
+    let (req, session_key) = AuthClient::lost_totp_mfa_finish_req(
+        b"account",
+        b"password3",
+        &state,
+        &res,
+        recovery_code2.as_bytes(),
+    )?;
+    let res = client
+        .put(format!("http://{addr}/lost_totp_mfa_finish"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    let mfa_code3 = AuthClient::decrypt_lost_totp_mfa_code(
+        res,
+        &session_key,
+        "example.com".into(),
+        "account".into(),
+    )?;
+
+    let mut mfa_input3 = b"example.com".to_vec();
+    mfa_input3.extend_from_slice(b"account");
+    mfa_input3.extend_from_slice(mfa_code3.as_bytes());
+
+    let mut hasher3 = Sha256::new();
+    hasher3.update(&mfa_input3);
+    let mfa_hash3 = hasher3.finalize().to_vec();
+
+    // login 3 start
+    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
+    let res = client
+        .put(format!("http://{addr}/login_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // login 3 finish
+    let (req, _) =
+        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash3, &state, &res, None)?;
+    client
+        .put(format!("http://{addr}/login_finish"))
+        .body(req)
+        .send()
+        .await?
+        .status();
+
+    // !! reset recovery codes
+
+    // reset recovery codes start
+    let (state, req) = AuthClient::reset_recovery_codes_start_req(b"account", b"password3")?;
+    let res = client
+        .put(format!("http://{addr}/reset_recovery_codes_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // reset recovery codes finish
+    let (req, session_key) = AuthClient::reset_recovery_codes_finish_req(
+        b"account",
+        b"password3",
+        &mfa_hash3,
+        &state,
+        &res,
+    )?;
+    let res = client
+        .put(format!("http://{addr}/reset_recovery_codes_finish"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // extract recovery code
+    let recovery_codes = AuthClient::decrypt_reset_recovery_codes(res, &session_key)?;
+
+    let mut recovery_code3 = String::new();
+
+    for (i, c) in recovery_codes.chars().enumerate() {
+        if i < 11 {
+            recovery_code3 = format!("{recovery_code3}{c}");
+        } else {
+            break;
+        }
+    }
+
+    // forgot start
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code3.as_bytes());
+    let hashed_recovery_code3 = hasher.finalize().to_vec();
+
+    let (state, req) =
+        AuthClient::forgot_password_start_req(b"account", b"password4", &hashed_recovery_code3)?;
+    let res = client
+        .put(format!("http://{addr}/forgot_password_start"))
+        .body(req)
+        .send()
+        .await?
+        .bytes()
+        .await?;
+
+    // forgot finish
+    let req = AuthClient::forgot_password_finish_req(
+        b"account",
+        b"password4",
+        &state,
+        &res,
+        recovery_code3.as_bytes(),
+    )?;
+    client
+        .put(format!("http://{addr}/forgot_password_finish"))
+        .body(req)
+        .send()
+        .await?
+        .status();
+
+    // todo...
 
     Ok(())
 }

@@ -25,7 +25,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let auth = Arc::new(Auth::new(
-        "test.example.com".into(),
+        "example.com".into(),
         None,
         [0u8; 32],
         env.clone(),
@@ -45,7 +45,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let (mfa_code, recovery_codes) = AuthClient::decrypt_totp_mfa_code(
         res,
         private_key,
-        "test.example.com".into(),
+        "example.com".into(),
         "account".into(),
     )?;
 
@@ -72,7 +72,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mut signing_key: SigningKey = SigningKey::generate(&mut OsRng);
     let verifying_key = signing_key.verifying_key();
 
-    let mut mfa_input = b"test.example.com".to_vec();
+    let mut mfa_input = b"example.com".to_vec();
     mfa_input.extend_from_slice(b"account");
     mfa_input.extend_from_slice(mfa_code.as_bytes());
 
@@ -230,11 +230,11 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mfa_code2 = AuthClient::decrypt_reset_totp_mfa_code(
         res,
         &session_key,
-        "test.example.com".into(),
+        "example.com".into(),
         "account".into(),
     )?;
 
-    let mut mfa_input2 = b"test.example.com".to_vec();
+    let mut mfa_input2 = b"example.com".to_vec();
     mfa_input2.extend_from_slice(b"account");
     mfa_input2.extend_from_slice(mfa_code2.as_bytes());
 
@@ -275,11 +275,11 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mfa_code3 = AuthClient::decrypt_lost_totp_mfa_code(
         res,
         &session_key,
-        "test.example.com".into(),
+        "example.com".into(),
         "account".into(),
     )?;
 
-    let mut mfa_input3 = b"test.example.com".to_vec();
+    let mut mfa_input3 = b"example.com".to_vec();
     mfa_input3.extend_from_slice(b"account");
     mfa_input3.extend_from_slice(mfa_code3.as_bytes());
 
