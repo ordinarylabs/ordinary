@@ -38,6 +38,8 @@ fn main() {
                 "debug",
                 "--log-index",
                 "--stdio-logs",
+                "--admin-domain",
+                "studio.ordinary.local",
             ])
             .stdout(Stdio::inherit())
             .output()

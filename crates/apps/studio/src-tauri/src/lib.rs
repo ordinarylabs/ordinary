@@ -113,6 +113,8 @@ async fn install_rust_toolchain() -> Result<(), ()> {
     Ok(())
 }
 
+// todo: install wasm components
+
 #[tauri::command]
 async fn install_ordinary_cli() -> Result<(), ()> {
     tracing::info!("installing ordinary CLI...");
@@ -216,6 +218,8 @@ async fn login() {
                             "root",
                             "password",
                             &mfa_code,
+                            "--admin-domain",
+                            "studio.ordinary.local",
                         ])
                         .output()
                     {
@@ -239,6 +243,8 @@ fn get_deployed(proj_path: &str) -> Result<u16, ()> {
             "http://localhost:8080",
             proj_path,
             "--clean-port-to-stdio",
+            "--admin-domain",
+            "studio.ordinary.local",
         ])
         .output()
     {
@@ -275,6 +281,8 @@ fn get_patched(proj_path: &str) -> Result<u16, ()> {
             "http://localhost:8080",
             proj_path,
             "--clean-port-to-stdio",
+            "--admin-domain",
+            "studio.ordinary.local",
         ])
         .output()
     {
@@ -306,7 +314,13 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["kill", "http://localhost:8080", proj_path])
+        .args([
+            "kill",
+            "http://localhost:8080",
+            proj_path,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -328,6 +342,8 @@ async fn accounts_list(proj_path: &str) -> Result<String, ()> {
             "http://localhost:8080",
             proj_path,
             "--clean-json-to-stdio",
+            "--admin-domain",
+            "studio.ordinary.local",
         ])
         .output()
     {
@@ -354,6 +370,8 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
             "--model",
             &model_idx.to_string(),
             "--clean-json-to-stdio",
+            "--admin-domain",
+            "studio.ordinary.local",
         ])
         .output()
     {
@@ -374,7 +392,14 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["write", "http://localhost:8080", proj_path, asset_path])
+        .args([
+            "write",
+            "http://localhost:8080",
+            proj_path,
+            asset_path,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -392,7 +417,13 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 #[tauri::command]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["write-all", "http://localhost:8080", proj_path])
+        .args([
+            "write-all",
+            "http://localhost:8080",
+            proj_path,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -410,7 +441,14 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 #[tauri::command]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["upload", "http://localhost:8080", proj_path, template_name])
+        .args([
+            "upload",
+            "http://localhost:8080",
+            proj_path,
+            template_name,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -428,7 +466,13 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 #[tauri::command]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["upload-all", "http://localhost:8080", proj_path])
+        .args([
+            "upload-all",
+            "http://localhost:8080",
+            proj_path,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -446,7 +490,14 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 #[tauri::command]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["install", "http://localhost:8080", proj_path, action_name])
+        .args([
+            "install",
+            "http://localhost:8080",
+            proj_path,
+            action_name,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -464,7 +515,13 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 #[tauri::command]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["install-all", "http://localhost:8080", proj_path])
+        .args([
+            "install-all",
+            "http://localhost:8080",
+            proj_path,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -480,7 +537,13 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 
 fn get_updated(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
-        .args(["update", "http://localhost:8080", proj_path])
+        .args([
+            "update",
+            "http://localhost:8080",
+            proj_path,
+            "--admin-domain",
+            "studio.ordinary.local",
+        ])
         .output()
     {
         Ok(_) => {
@@ -512,6 +575,8 @@ async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
             "--format",
             "all",
             "--clean-json-to-stdio",
+            "--admin-domain",
+            "studio.ordinary.local",
         ])
         .output()
     {
