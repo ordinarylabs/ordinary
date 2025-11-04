@@ -24,26 +24,27 @@ fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
     zstd::stream::encode_all(std::io::Cursor::new(val), 4)
 }
 
-fn strip_http<'a>(domain: &'a str) -> &'a str {
-    if let Some(stripped) = domain.strip_prefix("https://") {
+fn strip_http<'a>(addr: &'a str) -> &'a str {
+    if let Some(stripped) = addr.strip_prefix("https://") {
         return stripped;
     }
-    if let Some(stripped) = domain.strip_prefix("http://") {
+    if let Some(stripped) = addr.strip_prefix("http://") {
         return stripped;
     }
 
-    return domain;
+    return addr;
 }
 
 impl AdminClient {
     /// log in to deployment server
     #[instrument(skip(password, mfa_code), err)]
     pub async fn login(
-        domain: &str,
+        addr: &str,
         account: &str,
         password: &str,
         mfa_code: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -51,7 +52,10 @@ impl AdminClient {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
-        let mut input = strip_http(domain).as_bytes().to_vec();
+        let (mut input, domain) = match domain {
+            Some(domain) => (domain.as_bytes().to_vec(), domain),
+            None => (strip_http(addr).as_bytes().to_vec(), strip_http(addr)),
+        };
         input.extend_from_slice(account.as_bytes());
 
         let mut password_input = input.clone();
@@ -77,7 +81,7 @@ impl AdminClient {
 
         tracing::info!("login starting...");
         let login_start_res = client
-            .put(format!("{domain}/login_start"))
+            .put(format!("{addr}/login_start"))
             .body(compress_zstd(&login_start_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -96,7 +100,7 @@ impl AdminClient {
 
         tracing::info!("finishing login...");
         let login_finish_res = client
-            .put(format!("{domain}/login_finish"))
+            .put(format!("{addr}/login_finish"))
             .body(compress_zstd(&login_finish_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -108,13 +112,13 @@ impl AdminClient {
         let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
 
         tracing::info!("writing refresh token to ./.ordinary/clients...");
-        std::fs::create_dir_all(format!("./.ordinary/clients/{}", strip_http(domain)))?;
+        std::fs::create_dir_all(format!("./.ordinary/clients/{}", domain))?;
         std::fs::write(
-            format!("./.ordinary/clients/{}/refresh_token", strip_http(domain)),
+            format!("./.ordinary/clients/{}/refresh_token", domain),
             refresh_token,
         )?;
         std::fs::write(
-            format!("./.ordinary/clients/{}/signing_key", strip_http(domain)),
+            format!("./.ordinary/clients/{}/signing_key", domain),
             signing_key.as_bytes(),
         )?;
 
@@ -125,22 +129,23 @@ impl AdminClient {
 
     /// get access token for deployment server
     async fn get_access(
-        domain: &str,
+        addr: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<Vec<u8>, Box<dyn Error>> {
         tracing::info!("checking for access token...");
 
-        let access_token = std::fs::read(format!(
-            "./.ordinary/clients/{}/access_token",
-            strip_http(domain)
-        ));
+        let domain = match domain {
+            Some(domain) => domain,
+            None => strip_http(addr),
+        };
 
-        let signing_key_bytes: [u8; 32] = std::fs::read(format!(
-            "./.ordinary/clients/{}/signing_key",
-            strip_http(domain)
-        ))?
-        .try_into()
-        .unwrap();
+        let access_token = std::fs::read(format!("./.ordinary/clients/{}/access_token", domain));
+
+        let signing_key_bytes: [u8; 32] =
+            std::fs::read(format!("./.ordinary/clients/{}/signing_key", domain))?
+                .try_into()
+                .unwrap();
 
         let mut access_token: BytesMut = if if let Ok(access_token) = &access_token {
             if access_token.len() < 4 {
@@ -159,10 +164,7 @@ impl AdminClient {
             true
         } {
             let mut refresh_token: BytesMut = Bytes::copy_from_slice(
-                &std::fs::read(format!(
-                    "./.ordinary/clients/{}/refresh_token",
-                    strip_http(domain)
-                ))?[..],
+                &std::fs::read(format!("./.ordinary/clients/{}/refresh_token", domain))?[..],
             )
             .into();
 
@@ -195,7 +197,7 @@ impl AdminClient {
             let req = AuthClient::access_get_req(&refresh_token);
 
             let access_token = client
-                .put(format!("{domain}/access_get"))
+                .put(format!("{addr}/access_get"))
                 .body(compress_zstd(&req[..])?)
                 .header("Content-Encoding", "zstd")
                 .send()
@@ -205,7 +207,7 @@ impl AdminClient {
 
             tracing::info!("writing access token to ./.ordinary/clients...");
             std::fs::write(
-                format!("./.ordinary/clients/{}/access_token", strip_http(domain)),
+                format!("./.ordinary/clients/{}/access_token", domain),
                 &access_token,
             )?;
 
@@ -238,9 +240,10 @@ impl AdminClient {
     /// deploy app to a deployment server
     #[instrument(err)]
     pub async fn deploy(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<u16, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -253,11 +256,11 @@ impl AdminClient {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
-        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+        let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
         tracing::info!("deploying app...");
         let deploy_res = client
-            .put(format!("{domain}/app_deploy"))
+            .put(format!("{addr}/app_deploy"))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -282,9 +285,10 @@ impl AdminClient {
     /// patch app config on deployment server
     #[instrument(err)]
     pub async fn patch(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<u16, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -297,11 +301,11 @@ impl AdminClient {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
 
-        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+        let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
         tracing::info!("patching app...");
         let patch_res = client
-            .put(format!("{domain}/app_patch"))
+            .put(format!("{addr}/app_patch"))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -326,9 +330,10 @@ impl AdminClient {
     /// kill app on deployment server
     #[instrument(err)]
     pub async fn kill(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -343,11 +348,11 @@ impl AdminClient {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+        let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
         tracing::info!("killing app...");
         client
-            .put(format!("{domain}/app_kill/{}", config.domain))
+            .put(format!("{addr}/app_kill/{}", config.domain))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -367,9 +372,10 @@ impl AdminClient {
     /// list accounts for an app
     #[instrument(err)]
     pub async fn accounts_list(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<String, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -384,11 +390,11 @@ impl AdminClient {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+        let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!("{domain}/app_accounts_list/{}", config.domain))
+            .get(format!("{addr}/app_accounts_list/{}", config.domain))
             .header(
                 "Authorization",
                 format!("Ordinary {}", b64.encode(access_token)),
@@ -437,10 +443,11 @@ impl AdminClient {
     /// list items by their model index
     #[instrument(err)]
     pub async fn items_list(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         model_idx: u8,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<String, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -455,12 +462,12 @@ impl AdminClient {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+        let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
         tracing::info!("fetching...");
         let res = client
             .get(format!(
-                "{domain}/app_items_list/{}/{}",
+                "{addr}/app_items_list/{}/{}",
                 config.domain, model_idx
             ))
             .header(
@@ -507,10 +514,11 @@ impl AdminClient {
     /// write a single asset
     #[instrument(err)]
     pub async fn write(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         asset_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -522,7 +530,7 @@ impl AdminClient {
 
             let content = std::fs::read(path)?;
 
-            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
             if danger_accept_invalid_certs == true {
@@ -534,7 +542,7 @@ impl AdminClient {
             tracing::info!("writing {} to {}...", asset_path, config.domain);
             client
                 .put(format!(
-                    "{domain}/assets_write/{}/{}",
+                    "{addr}/assets_write/{}/{}",
                     config.domain, asset_path
                 ))
                 .body(compress_zstd(&content[..])?)
@@ -557,9 +565,10 @@ impl AdminClient {
     /// write all assets in assets dir_path
     #[instrument(err)]
     pub async fn write_all(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -587,7 +596,7 @@ impl AdminClient {
                 }
             })?;
 
-            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -605,7 +614,7 @@ impl AdminClient {
 
                 tracing::info!("writing {} to {}...", path, config.domain);
                 client
-                    .put(format!("{domain}/assets_write/{}/{}", config.domain, path))
+                    .put(format!("{addr}/assets_write/{}/{}", config.domain, path))
                     .body(compress_zstd(&content[..])?)
                     .header("Content-Encoding", "zstd")
                     .header(
@@ -625,7 +634,7 @@ impl AdminClient {
     }
 
     async fn write_frontend_assets(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         app_domain: &str,
         version: &str,
@@ -664,7 +673,7 @@ impl AdminClient {
         tracing::info!("writing {}/js/core.js to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/{}/js/core.js",
+                "{addr}/assets_write/{}/{}/js/core.js",
                 strip_http(app_domain),
                 version,
             ))
@@ -683,7 +692,7 @@ impl AdminClient {
         tracing::info!("writing {}/js/client.js to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/{}/js/client.js",
+                "{addr}/assets_write/{}/{}/js/client.js",
                 strip_http(app_domain),
                 version,
             ))
@@ -702,7 +711,7 @@ impl AdminClient {
         tracing::info!("writing {}/wasm/client.js to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/{}/wasm/client.js",
+                "{addr}/assets_write/{}/{}/wasm/client.js",
                 strip_http(app_domain),
                 version
             ))
@@ -721,7 +730,7 @@ impl AdminClient {
         tracing::info!("writing {}/wasm/client_bg.wasm to assets...", version);
         client
             .put(format!(
-                "{domain}/assets_write/{}/{}/wasm/client_bg.wasm",
+                "{addr}/assets_write/{}/{}/wasm/client_bg.wasm",
                 strip_http(app_domain),
                 version,
             ))
@@ -743,10 +752,11 @@ impl AdminClient {
     /// upload a single template
     #[instrument(err)]
     pub async fn upload(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         template_name: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -754,10 +764,10 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
-            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
             Self::write_frontend_assets(
-                domain,
+                addr,
                 proj_path,
                 &config.domain,
                 &config.version,
@@ -791,7 +801,7 @@ impl AdminClient {
                     );
                     client
                         .put(format!(
-                            "{domain}/template_upload/{}/{}",
+                            "{addr}/template_upload/{}/{}",
                             config.domain, template.idx
                         ))
                         .body(compress_zstd(&template_bytes[..])?)
@@ -815,9 +825,10 @@ impl AdminClient {
     /// upload all templates
     #[instrument(err)]
     pub async fn upload_all(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -825,10 +836,10 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(templates) = config.templates {
-            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
             Self::write_frontend_assets(
-                domain,
+                addr,
                 proj_path,
                 &config.domain,
                 &config.version,
@@ -861,7 +872,7 @@ impl AdminClient {
                 );
                 client
                     .put(format!(
-                        "{domain}/template_upload/{}/{}",
+                        "{addr}/template_upload/{}/{}",
                         config.domain, template.idx
                     ))
                     .body(compress_zstd(&template_bytes[..])?)
@@ -885,10 +896,11 @@ impl AdminClient {
     /// install single action
     #[instrument(err)]
     pub async fn install(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         action_name: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -896,10 +908,10 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
-            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
             Self::write_frontend_assets(
-                domain,
+                addr,
                 proj_path,
                 &config.domain,
                 &config.version,
@@ -935,7 +947,7 @@ impl AdminClient {
 
                     client
                         .put(format!(
-                            "{domain}/action_install/{}/{}",
+                            "{addr}/action_install/{}/{}",
                             config.domain, action.idx
                         ))
                         .body(compress_zstd(&action_bytes[..])?)
@@ -960,9 +972,10 @@ impl AdminClient {
     /// install all actions
     #[instrument(err)]
     pub async fn install_all(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -970,10 +983,10 @@ impl AdminClient {
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
         if let Some(actions) = config.actions {
-            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
             Self::write_frontend_assets(
-                domain,
+                addr,
                 proj_path,
                 &config.domain,
                 &config.version,
@@ -1005,7 +1018,7 @@ impl AdminClient {
                 );
                 client
                     .put(format!(
-                        "{domain}/action_install/{}/{}",
+                        "{addr}/action_install/{}/{}",
                         config.domain, action.idx
                     ))
                     .body(compress_zstd(&action_bytes[..])?)
@@ -1028,9 +1041,10 @@ impl AdminClient {
 
     #[instrument(err)]
     pub async fn update(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
@@ -1043,7 +1057,7 @@ impl AdminClient {
 
             // todo: do validations down here too, to limit the work the server has to do
 
-            let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+            let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
             if danger_accept_invalid_certs == true {
@@ -1054,7 +1068,7 @@ impl AdminClient {
 
             tracing::info!("updating content on deployment server...");
             client
-                .put(format!("{domain}/content_update/{}", config.domain))
+                .put(format!("{addr}/content_update/{}", config.domain))
                 .body(compress_zstd(content_json.as_bytes())?)
                 .header("Content-Encoding", "zstd")
                 .header(
@@ -1074,12 +1088,13 @@ impl AdminClient {
 
     #[instrument(err)]
     pub async fn get_logs(
-        domain: &str,
+        addr: &str,
         proj_path: &str,
         query: &str,
         format: &str,
         limit: &Option<usize>,
         danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
     ) -> Result<String, Box<dyn Error>> {
         tracing::info!("fetching logs...");
 
@@ -1088,7 +1103,7 @@ impl AdminClient {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        let access_token = Self::get_access(domain, danger_accept_invalid_certs).await?;
+        let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
         if danger_accept_invalid_certs == true {
@@ -1104,7 +1119,7 @@ impl AdminClient {
         }
 
         let logs_json = client
-            .get(format!("{domain}/logs/{}", config.domain))
+            .get(format!("{addr}/logs/{}", config.domain))
             .query(&params)
             .header(
                 "Authorization",

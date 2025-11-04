@@ -23,6 +23,10 @@ pub struct Cli {
     /// DANGER: only use when working with self-signed localhost certs
     #[arg(long, default_value_t = false)]
     danger_accept_invalid_certs: bool,
+
+    /// only necessary for localhost
+    #[arg(long, default_value_t = String::new())]
+    admin_domain: String,
 }
 
 #[derive(Subcommand)]
@@ -379,6 +383,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .init();
     }
 
+    let admin_domain = if cli.admin_domain.len() > 0 {
+        Some(cli.admin_domain.as_str())
+    } else {
+        None
+    };
+
     match &cli.command {
         // commands for creating and modifying projects, locally
         Commands::New { name, domain } => itsalive::create_project(name, domain)?,
@@ -444,6 +454,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 password,
                 mfa_code,
                 cli.danger_accept_invalid_certs,
+                admin_domain,
             )
             .await?;
         }
@@ -465,7 +476,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             app,
             clean_port_to_stdio,
         } => {
-            let port = AdminClient::deploy(domain, app, cli.danger_accept_invalid_certs).await?;
+            let port =
+                AdminClient::deploy(domain, app, cli.danger_accept_invalid_certs, admin_domain)
+                    .await?;
 
             if clean_port_to_stdio == &true {
                 print!("{port}");
@@ -478,7 +491,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             app,
             clean_port_to_stdio,
         } => {
-            let port = AdminClient::patch(domain, app, cli.danger_accept_invalid_certs).await?;
+            let port =
+                AdminClient::patch(domain, app, cli.danger_accept_invalid_certs, admin_domain)
+                    .await?;
 
             if clean_port_to_stdio == &true {
                 print!("{port}");
@@ -496,7 +511,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             tracing::info!("bridge {app} to {remote}");
         }
         Commands::Kill { domain, app } => {
-            AdminClient::kill(domain, app, cli.danger_accept_invalid_certs).await?;
+            AdminClient::kill(domain, app, cli.danger_accept_invalid_certs, admin_domain).await?;
         }
         Commands::Erase { domain: _, app } => {
             tracing::info!("erase {app}");
@@ -506,29 +521,53 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             app,
             action,
         } => {
-            AdminClient::install(domain, app, action, cli.danger_accept_invalid_certs).await?;
+            AdminClient::install(
+                domain,
+                app,
+                action,
+                cli.danger_accept_invalid_certs,
+                admin_domain,
+            )
+            .await?;
         }
         Commands::InstallAll { domain, app } => {
-            AdminClient::install_all(domain, app, cli.danger_accept_invalid_certs).await?;
+            AdminClient::install_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
+                .await?;
         }
         Commands::Upload {
             domain,
             app,
             template,
         } => {
-            AdminClient::upload(domain, app, template, cli.danger_accept_invalid_certs).await?;
+            AdminClient::upload(
+                domain,
+                app,
+                template,
+                cli.danger_accept_invalid_certs,
+                admin_domain,
+            )
+            .await?;
         }
         Commands::UploadAll { domain, app } => {
-            AdminClient::upload_all(domain, app, cli.danger_accept_invalid_certs).await?;
+            AdminClient::upload_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
+                .await?;
         }
         Commands::Write { domain, app, asset } => {
-            AdminClient::write(domain, app, asset, cli.danger_accept_invalid_certs).await?;
+            AdminClient::write(
+                domain,
+                app,
+                asset,
+                cli.danger_accept_invalid_certs,
+                admin_domain,
+            )
+            .await?;
         }
         Commands::WriteAll { domain, app } => {
-            AdminClient::write_all(domain, app, cli.danger_accept_invalid_certs).await?;
+            AdminClient::write_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
+                .await?;
         }
         Commands::Update { domain, app } => {
-            AdminClient::update(domain, app, cli.danger_accept_invalid_certs).await?;
+            AdminClient::update(domain, app, cli.danger_accept_invalid_certs, admin_domain).await?;
         }
         Commands::Logs {
             domain,
@@ -545,6 +584,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 format,
                 limit,
                 cli.danger_accept_invalid_certs,
+                admin_domain,
             )
             .await?;
 
@@ -563,8 +603,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             app,
             clean_json_to_stdio,
         } => {
-            let json =
-                AdminClient::accounts_list(domain, app, cli.danger_accept_invalid_certs).await?;
+            let json = AdminClient::accounts_list(
+                domain,
+                app,
+                cli.danger_accept_invalid_certs,
+                admin_domain,
+            )
+            .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -582,9 +627,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             model,
             clean_json_to_stdio,
         } => {
-            let json =
-                AdminClient::items_list(domain, app, *model, cli.danger_accept_invalid_certs)
-                    .await?;
+            let json = AdminClient::items_list(
+                domain,
+                app,
+                *model,
+                cli.danger_accept_invalid_certs,
+                admin_domain,
+            )
+            .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");

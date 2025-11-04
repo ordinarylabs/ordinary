@@ -10,7 +10,9 @@ use cbwaw::{Auth, AuthClient};
 use configinator::{AdminCapabilities, AppConfig};
 use skyhook::{self, server::App};
 
-async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
+use std::error::Error;
+
+async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     let config = AppConfig {
         domain: "example.com".into(),
         version: "0.1.0".into(),
@@ -114,7 +116,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
 }
 
 #[tokio::test]
-async fn integration() -> Result<(), Box<dyn std::error::Error>> {
+async fn integration() -> Result<(), Box<dyn Error>> {
     let addr = server().await?;
     let client = reqwest::Client::new();
 

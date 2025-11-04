@@ -20,7 +20,6 @@ use sha2::{Digest, Sha256};
 use skyhook::server::App;
 use std::fs::File;
 use std::io::Write;
-use std::net::Ipv6Addr;
 use std::process;
 use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
@@ -189,7 +188,6 @@ pub struct Admin {
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AdminConfig {
     env_name: String,
-    port: u16,
     capabilities: AdminCapabilities,
     limits: AdminLimits,
 }
@@ -199,14 +197,12 @@ impl Admin {
     pub fn init(
         env_name: &str,
         domain: &str,
-        port: &str,
         password: &str,
         base_dir_path: impl AsRef<Path>,
         log_manager: Arc<Manager>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
         let config = AdminConfig {
             env_name: env_name.to_string(),
-            port: port.parse()?,
             capabilities: AdminCapabilities {
                 accounts: true,
                 templates: true,
@@ -421,6 +417,7 @@ impl Admin {
     pub async fn start<P>(
         &self,
         mode: SecurityMode<P>,
+        listener: TcpListener,
         secure_cookies: bool,
         log_headers: bool,
         log_ips: bool,
@@ -470,8 +467,6 @@ impl Admin {
             limits: serde_json::to_string(&self.config.limits)?,
             config: self.config.clone(),
         });
-
-        let port = self.config.port.clone();
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
@@ -717,7 +712,6 @@ impl Admin {
             });
         }
 
-        let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
         let local_addr = listener.local_addr()?;
 
         let span = server_span_clone2;

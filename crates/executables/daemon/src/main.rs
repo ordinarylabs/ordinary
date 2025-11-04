@@ -709,21 +709,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
             cli.log_cleanup_interval_s,
         ));
 
-        let admin_domain = cli.admin_domain.unwrap_or("localhost".into());
+        let admin_domain = match cli.admin_domain {
+            Some(ad) => ad,
+            None => {
+                return Err(
+                    "`--admin-domain` not supplied; must be included for multi-domain environments."
+                        .into(),
+                );
+            }
+        };
 
         if cli.init {
-            let port = if cli.insecure {
-                cli.port.unwrap_or(80)
-            } else {
-                cli.port.unwrap_or(443)
-            };
-
             tracing::debug!("initializing admin...");
 
             match Admin::init(
                 &cli.environment,
                 &admin_domain,
-                &port.to_string(),
                 &cli.password,
                 &cli.data_dir,
                 log_manager.clone(),
@@ -759,6 +760,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )?;
         let cert_dir_path = environment_path.join("certs");
 
+        let port = if cli.insecure {
+            cli.port.unwrap_or(80)
+        } else {
+            cli.port.unwrap_or(443)
+        };
+
+        let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
+
         let redirect_listener = if !cli.insecure {
             let redirect_port = cli.redirect_port.unwrap_or(80);
 
@@ -789,6 +798,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         },
                     )
                 },
+                listener,
                 !cli.insecure_cookies,
                 cli.log_headers,
                 cli.log_ips,
