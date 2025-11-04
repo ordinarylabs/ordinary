@@ -752,6 +752,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             };
         }
 
+        tracing::debug!("constructing admin...");
+
         let admin = Admin::new(
             &cli.environment,
             &admin_domain,
@@ -781,6 +783,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 tracing::error!(%err);
             }
         }
+
+        tracing::debug!("starting admin...");
 
         admin
             .start(

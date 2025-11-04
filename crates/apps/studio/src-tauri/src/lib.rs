@@ -1,7 +1,7 @@
 use std::fs;
 use std::fs::DirEntry;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
@@ -213,14 +213,17 @@ async fn login() {
                 if let Ok(mfa_code) = totp.generate_current() {
                     match Command::new("ordinary")
                         .args([
+                            "--verbose",
+                            "--admin-domain",
+                            "studio.ordinary.local",
                             "login",
                             "http://localhost:8080",
                             "root",
                             "password",
                             &mfa_code,
-                            "--admin-domain",
-                            "studio.ordinary.local",
                         ])
+                        .stdout(Stdio::inherit())
+                        .stderr(Stdio::inherit())
                         .output()
                     {
                         Ok(_) => {
@@ -239,12 +242,12 @@ async fn login() {
 fn get_deployed(proj_path: &str) -> Result<u16, ()> {
     match Command::new("ordinary")
         .args([
+            "--admin-domain",
+            "studio.ordinary.local",
             "deploy",
             "http://localhost:8080",
             proj_path,
             "--clean-port-to-stdio",
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
         .output()
     {
@@ -277,12 +280,12 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
 fn get_patched(proj_path: &str) -> Result<u16, ()> {
     match Command::new("ordinary")
         .args([
+            "--admin-domain",
+            "studio.ordinary.local",
             "patch",
             "http://localhost:8080",
             proj_path,
             "--clean-port-to-stdio",
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
         .output()
     {
@@ -315,12 +318,15 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 async fn kill(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "kill",
             "http://localhost:8080",
             proj_path,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -338,12 +344,12 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 async fn accounts_list(proj_path: &str) -> Result<String, ()> {
     match Command::new("ordinary")
         .args([
+            "--admin-domain",
+            "studio.ordinary.local",
             "list-accounts",
             "http://localhost:8080",
             proj_path,
             "--clean-json-to-stdio",
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
         .output()
     {
@@ -364,14 +370,14 @@ async fn accounts_list(proj_path: &str) -> Result<String, ()> {
 async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
     match Command::new("ordinary")
         .args([
+            "--admin-domain",
+            "studio.ordinary.local",
             "list-items",
             "http://localhost:8080",
             proj_path,
             "--model",
             &model_idx.to_string(),
             "--clean-json-to-stdio",
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
         .output()
     {
@@ -393,13 +399,16 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "write",
             "http://localhost:8080",
             proj_path,
             asset_path,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -418,12 +427,15 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 async fn write_all(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "write-all",
             "http://localhost:8080",
             proj_path,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -442,13 +454,16 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "upload",
             "http://localhost:8080",
             proj_path,
             template_name,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -467,12 +482,15 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "upload-all",
             "http://localhost:8080",
             proj_path,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -491,13 +509,16 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "install",
             "http://localhost:8080",
             proj_path,
             action_name,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -516,12 +537,15 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 async fn install_all(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "install-all",
             "http://localhost:8080",
             proj_path,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -538,12 +562,15 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 fn get_updated(proj_path: &str) -> Result<(), ()> {
     match Command::new("ordinary")
         .args([
+            "--verbose",
+            "--admin-domain",
+            "studio.ordinary.local",
             "update",
             "http://localhost:8080",
             proj_path,
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .output()
     {
         Ok(_) => {
@@ -567,6 +594,8 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     match Command::new("ordinary")
         .args([
+            "--admin-domain",
+            "studio.ordinary.local",
             "logs",
             "http://localhost:8080",
             proj_path,
@@ -575,8 +604,6 @@ async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
             "--format",
             "all",
             "--clean-json-to-stdio",
-            "--admin-domain",
-            "studio.ordinary.local",
         ])
         .output()
     {

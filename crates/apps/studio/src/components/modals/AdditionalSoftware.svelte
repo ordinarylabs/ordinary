@@ -28,11 +28,11 @@
         if (language) {
             switch (language) {
                 case "Rust": {
-                    installRustToolchain();
+                    await installRustToolchain();
                     break;
                 }
                 case "JavaScript": {
-                    installJsToolchain();
+                    await installJsToolchain();
                     break;
                 }
                 default:
@@ -42,10 +42,10 @@
 
         if (component) {
             if (component.includes("ordinary-")) {
-                installOrdinaryCli();
+                await installOrdinaryCli();
             }
             if (component.includes("ordinaryd-")) {
-                installOrdinaryd();
+                await installOrdinaryd();
             }
         }
 

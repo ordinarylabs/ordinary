@@ -40,8 +40,11 @@ fn main() {
                 "--stdio-logs",
                 "--admin-domain",
                 "studio.ordinary.local",
+                "--dedicated-ports",
+                "--with-timing",
             ])
             .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
             .output()
         {
             Ok(_) => tracing::info!("done"),

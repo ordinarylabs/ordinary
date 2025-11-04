@@ -267,6 +267,7 @@ impl AdminClient {
                 "Authorization",
                 format!("Ordinary {}", b64.encode(access_token)),
             )
+            .header("Content-Type", "application/json")
             .send()
             .await?
             .bytes()
@@ -312,6 +313,7 @@ impl AdminClient {
                 "Authorization",
                 format!("Ordinary {}", b64.encode(access_token)),
             )
+            .header("Content-Type", "application/json")
             .send()
             .await?
             .bytes()
@@ -359,6 +361,7 @@ impl AdminClient {
                 "Authorization",
                 format!("Ordinary {}", b64.encode(access_token)),
             )
+            .header("Content-Type", "application/json")
             .send()
             .await?
             .bytes()

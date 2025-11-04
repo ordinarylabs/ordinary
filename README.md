@@ -203,9 +203,9 @@ cargo publish -p configinator --allow-dirty
 cargo publish -p scramblr --allow-dirty
 cargo publish -p certifiably --allow-dirty
 cargo publish -p cbwaw --allow-dirty
-cargo publish -p gobetween --allow-dirty
 cargo publish -p hammertime --allow-dirty
 cargo publish -p stewball --allow-dirty
+cargo publish -p gobetween --allow-dirty
 cargo publish -p startmeup --allow-dirty
 cargo publish -p stencilr --allow-dirty
 cargo publish -p skyhook --allow-dirty
