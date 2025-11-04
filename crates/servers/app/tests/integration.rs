@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, path::Path, sync::Arc};
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use sha2::{Digest, Sha256};
@@ -42,10 +42,13 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
-    let store_path = format!("./.ordinary/{}/store", config.domain);
+    let store_dir = Path::new(".ordinary").join("store");
 
-    std::fs::remove_dir_all(&store_path)?;
-    std::fs::create_dir_all(&store_path)?;
+    if std::fs::read_dir(&store_dir).is_ok() {
+        std::fs::remove_dir_all(&store_dir)?;
+    }
+
+    std::fs::create_dir_all(&store_dir)?;
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new().unwrap();
@@ -53,7 +56,11 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         env_builder.set_mapsize(16384 * 2560).unwrap();
         env_builder.set_maxdbs(13).unwrap();
         env_builder
-            .open(&store_path, saferlmdb::open::Flags::empty(), 0o600)
+            .open(
+                store_dir.to_str().unwrap(),
+                saferlmdb::open::Flags::empty(),
+                0o600,
+            )
             .unwrap()
     });
 
@@ -77,7 +84,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
         },
         [0u8; 32],
         env.clone(),
-        std::path::Path::new(&store_path).join("search"),
+        &store_dir.join("search"),
         false,
     )?);
 
@@ -107,7 +114,7 @@ async fn server() -> Result<SocketAddr, Box<dyn std::error::Error>> {
 }
 
 #[tokio::test]
-async fn all() -> Result<(), Box<dyn std::error::Error>> {
+async fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let addr = server().await?;
     let client = reqwest::Client::new();
 

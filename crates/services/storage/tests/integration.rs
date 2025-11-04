@@ -7,7 +7,7 @@ use saferlmdb::EnvBuilder;
 use stewball::{RefDepth, Storage};
 
 #[test]
-fn all() -> Result<(), Box<dyn std::error::Error>> {
+fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {

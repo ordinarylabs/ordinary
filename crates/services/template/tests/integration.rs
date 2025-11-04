@@ -10,7 +10,7 @@ use stewball::{
 use wasmtime::Engine;
 
 #[test]
-fn all() -> Result<(), Box<dyn Error>> {
+fn integration() -> Result<(), Box<dyn Error>> {
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {

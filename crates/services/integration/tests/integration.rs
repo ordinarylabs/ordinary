@@ -9,7 +9,7 @@ use stewball::{
 };
 
 #[test]
-fn all() -> Result<(), Box<dyn std::error::Error>> {
+fn integration() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all("./store")?;
 
     let env = Arc::new(unsafe {
