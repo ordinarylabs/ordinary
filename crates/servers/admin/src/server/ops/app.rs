@@ -8,7 +8,6 @@ use rustls_acme::caches::DirCache;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
 use stewball::Storage;
-use stewball::bytes::BytesMut;
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
@@ -50,8 +49,7 @@ pub async fn deploy(
 
         let domain = config.domain.clone();
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 6) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 6) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
@@ -246,8 +244,7 @@ pub async fn patch(
 
         let domain = config.domain.clone();
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 6) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 6) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
@@ -339,8 +336,7 @@ pub async fn migrate(
 
         let domain = config.domain.clone();
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 6) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 6) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
@@ -368,8 +364,7 @@ pub async fn list(
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let mut tmp = BytesMut::new();
-    let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+    let _domain = match crate::server::check_ordinary_auth(&state, &headers, 1) {
         Ok(domain) => domain,
         Err(code) => return (code, Bytes::new()),
     };
@@ -383,8 +378,7 @@ pub async fn bridge(
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let mut tmp = BytesMut::new();
-    let _domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 7) {
+    let _domain = match crate::server::check_ordinary_auth(&state, &headers, 7) {
         Ok(domain) => domain,
         Err(code) => return (code, Bytes::new()),
     };
@@ -403,8 +397,7 @@ pub async fn kill(
     span.in_scope(|| {
         tracing::info!("killing");
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 8) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 8) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
@@ -443,8 +436,7 @@ pub async fn erase(
     span.in_scope(|| {
         tracing::info!("erasing");
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 9) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 9) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
@@ -485,8 +477,7 @@ pub async fn accounts_list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 1) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
@@ -521,8 +512,7 @@ pub async fn items_list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 1) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };

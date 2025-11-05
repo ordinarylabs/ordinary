@@ -27,13 +27,13 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 
     let (_, mfa_secret) = Admin::init(
         "test",
-        "example.com",
+        "admin.example.com",
         "password",
         ".ordinary",
         log_manager.clone(),
     )?;
 
-    let admin = Admin::new("test", "example.com", ".ordinary", log_manager)?;
+    let admin = Admin::new("test", "admin.example.com", ".ordinary", log_manager)?;
 
     tokio::spawn(async move {
         admin
@@ -44,8 +44,8 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
                 false,
                 false,
                 false,
-                "example.com".into(),
-                vec!["example@example.com".into()],
+                "admin.example.com".into(),
+                vec!["example@admin.example.com".into()],
                 None,
                 false,
                 false,
@@ -73,13 +73,30 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current()?;
 
+    // !! login
+
     AdminClient::login(
         &format!("http://{addr}"),
         "root",
         "password",
         &mfa_code,
         false,
-        Some("example.com"),
+        Some("admin.example.com"),
+    )
+    .await?;
+
+    // !! deploy
+
+    let project_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("project");
+    let project = project_path.to_str().unwrap();
+
+    AdminClient::deploy(
+        &format!("http://{addr}"),
+        project,
+        false,
+        Some("admin.example.com"),
     )
     .await?;
 

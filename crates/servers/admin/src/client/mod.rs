@@ -112,15 +112,18 @@ impl AdminClient {
         let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
 
         tracing::info!("writing refresh token to ./.ordinary/clients...");
-        std::fs::create_dir_all(format!("./.ordinary/clients/{}", domain))?;
-        std::fs::write(
-            format!("./.ordinary/clients/{}/refresh_token", domain),
-            refresh_token,
-        )?;
-        std::fs::write(
-            format!("./.ordinary/clients/{}/signing_key", domain),
-            signing_key.as_bytes(),
-        )?;
+
+        let client_dir = Path::new(".ordinary").join("clients").join(domain);
+        std::fs::create_dir_all(&client_dir)?;
+
+        std::fs::write(&client_dir.join("refresh_token"), refresh_token)?;
+        std::fs::write(&client_dir.join("signing_key"), signing_key.as_bytes())?;
+
+        let access_token_path = client_dir.join("access_token");
+
+        if std::fs::read(&access_token_path).is_ok() {
+            std::fs::remove_file(access_token_path)?;
+        }
 
         tracing::info!("logged in.");
 
@@ -140,14 +143,15 @@ impl AdminClient {
             None => strip_http(addr),
         };
 
-        let access_token = std::fs::read(format!("./.ordinary/clients/{}/access_token", domain));
+        let client_dir = Path::new(".ordinary").join("clients").join(domain);
 
-        let signing_key_bytes: [u8; 32] =
-            std::fs::read(format!("./.ordinary/clients/{}/signing_key", domain))?
-                .try_into()
-                .unwrap();
+        let access_token = std::fs::read(client_dir.join("access_token"));
 
-        let mut access_token: BytesMut = if if let Ok(access_token) = &access_token {
+        let signing_key_bytes: [u8; 32] = std::fs::read(client_dir.join("signing_key"))?
+            .try_into()
+            .unwrap();
+
+        let need_new_token = if let Ok(access_token) = &access_token {
             if access_token.len() < 4 {
                 tracing::warn!("access token doesn't have expiration; fetching...");
                 true
@@ -162,11 +166,16 @@ impl AdminClient {
         } else {
             tracing::warn!("access token not present; fetching...");
             true
-        } {
-            let mut refresh_token: BytesMut = Bytes::copy_from_slice(
-                &std::fs::read(format!("./.ordinary/clients/{}/refresh_token", domain))?[..],
-            )
-            .into();
+        };
+
+        let mut access_token: BytesMut = if need_new_token {
+            let mut refresh_token: BytesMut =
+                Bytes::copy_from_slice(&std::fs::read(client_dir.join("refresh_token"))?[..])
+                    .into();
+
+            if check_exp(&refresh_token[..])? == false {
+                return Err("expired refresh token. login again".into());
+            }
 
             let exp = SystemTime::now()
                 .checked_add(Duration::from_secs(3))
@@ -181,10 +190,6 @@ impl AdminClient {
             let signature = signing_key.sign(&refresh_token[..]);
 
             refresh_token.put(&signature.to_bytes()[..]);
-
-            if check_exp(&refresh_token[..])? == false {
-                return Err("expired refresh token. login again".into());
-            }
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -206,10 +211,7 @@ impl AdminClient {
                 .await?;
 
             tracing::info!("writing access token to ./.ordinary/clients...");
-            std::fs::write(
-                format!("./.ordinary/clients/{}/access_token", domain),
-                &access_token,
-            )?;
+            std::fs::write(client_dir.join("access_token"), &access_token)?;
 
             tracing::info!("access granted.");
             access_token
@@ -259,7 +261,8 @@ impl AdminClient {
         let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
 
         tracing::info!("deploying app...");
-        let deploy_res = client
+
+        let res = client
             .put(format!("{addr}/app_deploy"))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
@@ -269,9 +272,10 @@ impl AdminClient {
             )
             .header("Content-Type", "application/json")
             .send()
-            .await?
-            .bytes()
             .await?;
+
+        let deploy_status = res.status();
+        let deploy_res = res.bytes().await?;
 
         if deploy_res.len() == 2 {
             let port = u16::from_be_bytes([deploy_res[0], deploy_res[1]]);
@@ -279,7 +283,7 @@ impl AdminClient {
             tracing::info!("app deployed; running on port :{}.", port);
             Ok(port)
         } else {
-            Err("response is not a port number".into())
+            Err(format!("response is not a port number. status: {}", deploy_status).into())
         }
     }
 

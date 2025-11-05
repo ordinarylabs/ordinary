@@ -5,7 +5,6 @@ use hyper::HeaderMap;
 use insightful::QueryFormat;
 use serde::Deserialize;
 use std::sync::Arc;
-use stewball::bytes::BytesMut;
 
 #[derive(Deserialize)]
 pub struct Params {
@@ -28,8 +27,7 @@ pub async fn get(
     let span = tracing::info_span!("logs", domain);
 
     span.in_scope(move || {
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 1) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 1) {
             Ok(domain) => domain,
             Err(code) => return (code, [("content-type", "plain/text")], String::new()),
         };

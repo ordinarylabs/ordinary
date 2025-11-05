@@ -2,7 +2,6 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use stewball::bytes::BytesMut;
 
 use std::sync::Arc;
 
@@ -20,8 +19,7 @@ pub async fn write(
     span.in_scope(|| {
         tracing::info!("writing");
 
-        let mut tmp = BytesMut::new();
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 2) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 2) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };

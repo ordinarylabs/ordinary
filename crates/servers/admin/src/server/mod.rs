@@ -81,14 +81,13 @@ use configinator::{
 pub fn check_ordinary_auth<'a>(
     state: &crate::server::ServerState,
     headers: &HeaderMap,
-    slice: &'a mut [u8],
     permission: u8,
 ) -> Result<Option<String>, StatusCode> {
     if let Some(auth_header) = headers.get("authorization") {
         if let Ok(str_val) = auth_header.to_str() {
             if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
-                if let Ok(_) = b64.decode_slice(b64_token, slice) {
-                    match state.auth.verify_access_token(slice) {
+                if let Ok(token) = b64.decode(b64_token) {
+                    match state.auth.verify_access_token(&token) {
                         Ok((account, claims)) => {
                             if account == "root" {
                                 return Ok(None);
@@ -103,7 +102,9 @@ pub fn check_ordinary_auth<'a>(
                                 }
                             }
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => {
+                            tracing::error!("{err}")
+                        }
                     }
                 }
             }

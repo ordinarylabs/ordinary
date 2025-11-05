@@ -1,14 +1,10 @@
+use crate::server::WrappedApp;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-
 use notatype::ContentObject;
-use stewball::bytes::BytesMut;
-
 use std::sync::Arc;
-
-use crate::server::WrappedApp;
 
 #[axum::debug_handler]
 pub async fn update(
@@ -22,9 +18,7 @@ pub async fn update(
     span.in_scope(|| {
         tracing::info!("updating");
 
-        let mut tmp = BytesMut::new();
-
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, &mut tmp, 3) {
+        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 3) {
             Ok(domain) => domain,
             Err(code) => return (code, Bytes::new()),
         };
