@@ -238,12 +238,20 @@
     const toInstallSet = new Set<ActionLang>();
     const componentsToInstallSet = new Set<HostComponent>();
 
-    if (!installedComponents.components.has("ordinary-0.5.24")) {
-      componentsToInstallSet.add("ordinary-0.5.24");
+    if (!installedComponents.components.has("ordinary-0.5.26")) {
+      componentsToInstallSet.add("ordinary-0.5.26");
     }
 
-    if (!installedComponents.components.has("ordinaryd-0.5.24")) {
-      componentsToInstallSet.add("ordinaryd-0.5.24");
+    if (!installedComponents.components.has("ordinaryd-0.5.26")) {
+      componentsToInstallSet.add("ordinaryd-0.5.26");
+    }
+
+    if (!installedComponents.components.has("wasm-bindgen-0.2.105")) {
+      componentsToInstallSet.add("wasm-bindgen-0.2.105");
+    }
+
+    if (!installedComponents.components.has("wasm-opt-116")) {
+      componentsToInstallSet.add("wasm-opt-116");
     }
 
     project.config?.actions?.forEach((action) => {

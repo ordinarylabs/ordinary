@@ -22,14 +22,11 @@ clap.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true
 
-wasm-pack = "0.13.1"
-wasm-opt = "0.116.1"
-
-swc_html_minifier = "29.0.0"
-swc_html_parser = "14.0.0"
-swc_common = "14.0.2"
-swc_html_codegen = "14.0.0"
-swc_ecma_minifier = "29.0.0"
-swc = "34.0.0"
+swc_html_minifier = "36.0.0"
+swc_html_parser = "17.0.0"
+swc_common = "17.0.0"
+swc_html_codegen = "18.0.0"
+swc_ecma_minifier = "36.0.1"
+swc = "45.0.0"
 
 anyhow = "1.0.98"

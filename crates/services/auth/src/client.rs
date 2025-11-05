@@ -5,12 +5,10 @@ use blake2::{
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit},
+    aead::{Aead, AeadCore, KeyInit, OsRng},
 };
 use qrcodegen::QrCode;
 use x25519_dalek::{PublicKey, StaticSecret};
-
-pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 

@@ -1,14 +1,12 @@
 use std::{
     collections::BTreeMap,
-    env::{current_dir, set_current_dir, set_var},
+    env::{current_dir, set_current_dir},
     fs::{DirEntry, File, create_dir_all},
     io::Write,
     path::Path,
     process::Command,
     sync::Arc,
 };
-
-use clap::Parser;
 
 mod generate;
 mod js;
@@ -445,43 +443,50 @@ extensions = ["js", "json"]
 
     std::process::Command::new("cargo").args(["fmt"]).output()?;
 
-    let wasm_pack_args = wasm_pack::Cli::parse_from([
-        "wasm-pack",
-        "build",
-        "--target",
-        "web",
-        "--release",
-        "--out-dir",
-        "./wasm",
-        "--out-name",
-        "client",
-    ]);
+    let build_output = std::process::Command::new("cargo")
+        .args([
+            "build",
+            "--lib",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+        ])
+        .output()?;
 
-    wasm_pack::PBAR.set_quiet(true);
-
-    unsafe {
-        set_var(
-            "RUSTFLAGS",
-            r#"--cfg getrandom_backend="wasm_js" -Awarnings"#,
-        );
+    if !build_output.status.success() {
+        print!("{}", std::str::from_utf8(&build_output.stderr)?)
     }
 
-    wasm_pack::command::run_wasm_pack(wasm_pack_args.cmd)?;
+    let bindgen_output = std::process::Command::new("wasm-bindgen")
+        .args([
+            "target/wasm32-unknown-unknown/release/client.wasm",
+            "--out-dir",
+            "wasm",
+            "--typescript",
+            "--target",
+            "web",
+        ])
+        .output()?;
 
-    unsafe {
-        set_var("RUSTFLAGS", "");
+    if !bindgen_output.status.success() {
+        print!("{}", std::str::from_utf8(&bindgen_output.stderr)?)
+    }
+
+    let opt_output = std::process::Command::new("wasm-opt")
+        .args([
+            "--all-features",
+            "wasm/client_bg.wasm",
+            "-o",
+            "wasm/client_bg_opt.wasm",
+            "-O4",
+        ])
+        .output()?;
+
+    if !opt_output.status.success() {
+        print!("{}", std::str::from_utf8(&opt_output.stderr)?)
     }
 
     std::env::set_current_dir(&project_dir)?;
-
-    let client_wasm_path = "./.ordinary/gen/client/wasm/client_bg.wasm";
-    let client_wasm_opt_path = "./.ordinary/gen/client/wasm/client_bg_opt.wasm";
-
-    wasm_opt::OptimizationOptions::new_optimize_for_size_aggressively()
-        .all_features()
-        .add_pass(wasm_opt::Pass::MemoryPacking)
-        .optimize_level(wasm_opt::OptimizeLevel::Level4)
-        .run(client_wasm_path, client_wasm_opt_path)?;
 
     create_dir_all("./.ordinary/gen/client/js")?;
 

@@ -214,9 +214,9 @@ pub fn verify_client_signature(
 
 #[cfg(test)]
 mod test {
-    use rand::rngs::OsRng;
-
     use super::*;
+
+    use chacha20poly1305::aead::OsRng;
 
     const HMAC_KEY: [u8; 32] = [0u8; 32];
 

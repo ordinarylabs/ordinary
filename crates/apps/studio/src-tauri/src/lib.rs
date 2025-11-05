@@ -28,6 +28,32 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
         }
     }
 
+    if let Ok(output) = Command::new("wasm-bindgen").args(["--version"]).output() {
+        if output.status.success() {
+            list.push(format!(
+                "wasm-bindgen-{}",
+                std::str::from_utf8(&output.stdout)
+                    .unwrap()
+                    .split(" ")
+                    .nth(1)
+                    .unwrap(),
+            ));
+        }
+    }
+
+    if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output() {
+        if output.status.success() {
+            list.push(format!(
+                "wasm-opt-{}",
+                std::str::from_utf8(&output.stdout)
+                    .unwrap()
+                    .split(" ")
+                    .nth(2)
+                    .unwrap(),
+            ));
+        }
+    }
+
     if let Ok(output) = Command::new("ordinary").args(["--version"]).output() {
         let mut out = format!(
             "ordinary-{}",
@@ -113,7 +139,38 @@ async fn install_rust_toolchain() -> Result<(), ()> {
     Ok(())
 }
 
-// todo: install wasm components
+#[tauri::command]
+async fn install_wasm_bindgen() -> Result<(), ()> {
+    tracing::info!("installing wasm bindgen CLI...");
+
+    match Command::new("cargo")
+        .args(["install", "wasm-bindgen-cli"])
+        .output()
+    {
+        Ok(_) => {
+            tracing::info!("wasm bindgen CLI installed")
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install wasm bindgen CLI");
+        }
+    };
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_wasm_opt() -> Result<(), ()> {
+    tracing::info!("installing wasm opt CLI...");
+
+    match Command::new("cargo").args(["install", "wasm-opt"]).output() {
+        Ok(_) => {
+            tracing::info!("wasm opt CLI installed")
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install wasm opt CLI");
+        }
+    };
+    Ok(())
+}
 
 #[tauri::command]
 async fn install_ordinary_cli() -> Result<(), ()> {
@@ -798,6 +855,8 @@ pub fn run() {
             new_content_obj,
             check_for_installed_components,
             install_rust_toolchain,
+            install_wasm_bindgen,
+            install_wasm_opt,
             install_ordinary_cli,
             install_ordinaryd,
             install_js_toolchain,

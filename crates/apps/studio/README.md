@@ -1,6 +1,6 @@
 # Studio
 
-Ordinary project editor.
+Ordinary project editor/manager. Useful when working with/deploying individual projects.
 
 ## Develop
 

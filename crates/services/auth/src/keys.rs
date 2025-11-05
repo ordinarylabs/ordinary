@@ -1,9 +1,8 @@
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit},
+    aead::{Aead, AeadCore, KeyInit, OsRng},
 };
 
-pub use rand::rngs::OsRng;
 use uuid::Uuid;
 
 use std::error::Error;
@@ -111,8 +110,6 @@ pub fn decrypt_256_bit_key(
 
 #[cfg(test)]
 mod test {
-    use rand::rngs::OsRng;
-
     use super::*;
 
     const ENCRYPTION_KEY: [u8; 32] = [0u8; 32];

@@ -4,7 +4,7 @@ use blake2::digest::{FixedOutput, Mac};
 use bytes::Bytes;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore},
+    aead::{Aead, AeadCore, OsRng},
 };
 use configinator::{
     AccessTokenConfig, AuthConfig, ClientPasswordHash, HmacTokenConfig, InviteMode, MfaConfig,
@@ -22,7 +22,6 @@ use saferlmdb::{
 };
 
 pub use opaque_ke::ServerSetup;
-pub use rand::rngs::OsRng;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 

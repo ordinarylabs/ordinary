@@ -5,7 +5,8 @@ use opaque_ke::{
     ClientRegistration, ClientRegistrationFinishParameters, RegistrationRequest,
     RegistrationResponse, RegistrationUpload, ServerRegistration, ServerSetup,
 };
-use rand::rngs::OsRng;
+
+use chacha20poly1305::aead::OsRng;
 
 /// message
 #[cfg(feature = "core")]

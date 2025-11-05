@@ -1,8 +1,8 @@
 use argon2::Argon2;
 use opaque_ke::ciphersuite::CipherSuite;
 
+pub use chacha20poly1305::aead::OsRng;
 pub use opaque_ke::ServerSetup;
-pub use rand::rngs::OsRng;
 
 #[cfg(feature = "core")]
 pub mod keys;

@@ -4,6 +4,8 @@
         installOrdinaryCli,
         installOrdinaryd,
         installRustToolchain,
+        installWasmBindgenCli,
+        installWasmOpt,
     } from "../../bridge";
     import type { ActionLang, HostComponent } from "../../types";
     import JavaScript from "../icons/JavaScript.svelte";
@@ -41,6 +43,12 @@
         }
 
         if (component) {
+            if (component.includes("wasm-bindgen-")) {
+                await installWasmBindgenCli();
+            }
+            if (component.includes("wasm-opt-")) {
+                await installWasmOpt();
+            }
             if (component.includes("ordinary-")) {
                 await installOrdinaryCli();
             }

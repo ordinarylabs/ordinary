@@ -1,7 +1,7 @@
 [workspace]
 members = [
+    "crates/apps/console/src-tauri",
     "crates/apps/studio/src-tauri",
-    "crates/apps/dashboard/src-tauri",
     "crates/executables/*",
     "crates/packages/*",
     "crates/servers/*",
@@ -11,7 +11,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.5.24"
+version = "0.5.26"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -21,23 +21,23 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 ## internal
-notatype = { path = "./crates/packages/types", version = "0.5.24" }
-configinator = { path = "./crates/packages/config", version = "0.5.24" }
+notatype = { path = "./crates/packages/types", version = "0.5.26" }
+configinator = { path = "./crates/packages/config", version = "0.5.26" }
 
-skyhook = { path = "./crates/servers/app", version = "0.5.24" }
-godfather = { path = "./crates/servers/admin", version = "0.5.24" }
+skyhook = { path = "./crates/servers/app", version = "0.5.26" }
+godfather = { path = "./crates/servers/admin", version = "0.5.26" }
 
-cbwaw = { path = "./crates/services/auth", version = "0.5.24" }
-stewball = { path = "./crates/services/storage", version = "0.5.24" }
-startmeup = { path = "./crates/services/action", version = "0.5.24" }
-stencilr = { path = "./crates/services/template", version = "0.5.24" }
-gobetween = { path = "./crates/services/integration", version = "0.5.24" }
-insightful = { path = "./crates/services/monitor", version = "0.5.24" }
+cbwaw = { path = "./crates/services/auth", version = "0.5.26" }
+stewball = { path = "./crates/services/storage", version = "0.5.26" }
+startmeup = { path = "./crates/services/action", version = "0.5.26" }
+stencilr = { path = "./crates/services/template", version = "0.5.26" }
+gobetween = { path = "./crates/services/integration", version = "0.5.26" }
+insightful = { path = "./crates/services/monitor", version = "0.5.26" }
 
-hammertime = { path = "./crates/utils/build", version = "0.5.24" }
-moar = { path = "./crates/utils/download", version = "0.5.24" }
-itsalive = { path = "./crates/utils/modify", version = "0.5.24" }
-certifiably = { path = "./crates/utils/certs", version = "0.5.24" }
+hammertime = { path = "./crates/utils/build", version = "0.5.26" }
+moar = { path = "./crates/utils/download", version = "0.5.26" }
+itsalive = { path = "./crates/utils/modify", version = "0.5.26" }
+certifiably = { path = "./crates/utils/certs", version = "0.5.26" }
 
 ## external
 base64 = "0.22.1"
@@ -49,7 +49,6 @@ saferlmdb = "0.2.1"
 serde = { version = "1.0.215", features = ["derive"] }
 argon2 = "0.5.3"
 parking_lot = "0.12.3"
-rand = "0.8.5"
 uuid = { version = "1.10.0", features = ["v7", "v4"] }
 flume = { version = "0.11.1", features = ["async"] }
 oneshot = { version = "0.1.8", default-features = false, features = ["std"] }
@@ -82,8 +81,8 @@ tower-http = { version = "0.6.1", features = [
     "compression-full",
     "decompression-full",
 ] }
-wasi-common = "35.0.0"
-wasmtime = "35.0.0"
+wasi-common = "38.0.3"
+wasmtime = "38.0.3"
 rustls = { version = "0.23.29", features = ["aws-lc-rs"] }
 clap = { version = "4.5.35", features = ["derive"] }
 zstd = "0.13"

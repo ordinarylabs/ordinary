@@ -9,6 +9,8 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let addr = listener.local_addr()?;
 
+    // !! environment cleanup
+
     let environment_dir = Path::new(".ordinary").join("environments").join("test");
 
     if std::fs::read_dir(&environment_dir).is_ok() {
@@ -72,6 +74,18 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     )?;
 
     let mfa_code = totp.generate_current()?;
+
+    // !! client cleanup
+
+    let client_dir = Path::new(".ordinary")
+        .join("clients")
+        .join("admin.example.com");
+
+    if std::fs::read_dir(&client_dir).is_ok() {
+        std::fs::remove_dir_all(&client_dir)?;
+    }
+
+    std::fs::create_dir_all(&client_dir)?;
 
     // !! login
 

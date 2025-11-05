@@ -28,6 +28,7 @@ Next, install the `ordinary` CLI, `ordinaryd` (Ordinary Server) and `wasm-bindge
 cargo install ordinary
 cargo install ordinaryd
 cargo install wasm-bindgen-cli
+cargo install wasm-opt
 ```
 
 Build the example project.

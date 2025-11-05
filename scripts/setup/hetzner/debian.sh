@@ -12,6 +12,9 @@ sudo apt update && sudo apt install build-essential
 ## install wasm bindgen cli
 cargo install wasm-bindgen-cli
 
+## install wasm opt
+cargo install wasm-opt
+
 ## build examples/static
 cargo run --release -p ordinary build ./examples/static
 

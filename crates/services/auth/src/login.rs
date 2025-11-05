@@ -5,13 +5,12 @@ use blake2::{
 use bytes::Bytes;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit},
+    aead::{Aead, AeadCore, KeyInit, OsRng},
 };
 use opaque_ke::{
     ClientLogin, ClientLoginFinishParameters, CredentialFinalization, CredentialRequest,
     CredentialResponse, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup,
 };
-use rand::rngs::OsRng;
 use std::error::Error;
 use tracing::instrument;
 

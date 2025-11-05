@@ -50,4 +50,4 @@ export type OverviewChildren =
 
 type OptionalPre = '' | `-${string}`
 type SemVer = `${number}.${number}.${number}${OptionalPre}`;
-export type HostComponent = `ordinary-${SemVer}` | `ordinaryd-${SemVer}` | `cargo-${SemVer}` | `pnpm-${SemVer}`;
+export type HostComponent = `ordinary-${SemVer}` | `ordinaryd-${SemVer}` | `cargo-${SemVer}` | `wasm-bindgen-${SemVer}` | `wasm-opt-${number}` | `pnpm-${SemVer}`;
