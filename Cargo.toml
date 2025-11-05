@@ -90,9 +90,9 @@ zstd = "0.13"
 x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
 rustls-acme = "0.14.0"
 tokio-stream = "0.1.17"
-tantivy = "0.24.2"
+tantivy = "0.25.0"
 rand_chacha = { version = "0.9.0", features = ["os_rng"] }
-hashbrown = "0.15.5"
+hashbrown = "0.16.0"
 smallvec = "1.15.1"
 aes-gcm = "0.10.3"
 sha2 = "0.10.9"
