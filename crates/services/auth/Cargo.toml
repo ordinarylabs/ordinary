@@ -34,5 +34,5 @@ qrcodegen.workspace = true
 x25519-dalek.workspace = true
 
 totp-rs = { version = "5.7.0", features = ["otpauth", "gen_secret"] }
-opaque-ke = { version = "3.0.0", features = ["argon2"] }
+opaque-ke = { version = "4.0.1", features = ["argon2"] }
 tracing.workspace = true

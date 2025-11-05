@@ -9,7 +9,7 @@ use chacha20poly1305::{
 };
 use opaque_ke::{
     ClientLogin, ClientLoginFinishParameters, CredentialFinalization, CredentialRequest,
-    CredentialResponse, ServerLogin, ServerLoginStartParameters, ServerRegistration, ServerSetup,
+    CredentialResponse, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup,
 };
 use rand::rngs::OsRng;
 use std::error::Error;
@@ -34,7 +34,7 @@ pub fn server_start(
         Some(password_file),
         CredentialRequest::deserialize(client_start).unwrap(),
         account,
-        ServerLoginStartParameters::default(),
+        ServerLoginParameters::default(),
     )
     .unwrap();
 
@@ -58,7 +58,10 @@ pub fn server_finish(
     let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start).unwrap();
 
     let finish_result = start_state
-        .finish(CredentialFinalization::deserialize(client_finish).unwrap())
+        .finish(
+            CredentialFinalization::deserialize(client_finish).unwrap(),
+            ServerLoginParameters::default(),
+        )
         .unwrap();
 
     let mut key = [0u8; 32];
@@ -127,7 +130,10 @@ pub fn client_finish(
         Err(err) => return Err(err.to_string().into()),
     };
 
+    let mut rng = OsRng;
+
     match client_login.finish(
+        &mut rng,
         password,
         server_start,
         ClientLoginFinishParameters::default(),
