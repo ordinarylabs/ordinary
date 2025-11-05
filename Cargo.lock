@@ -1158,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "cbwaw"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "argon2",
  "blake2",
@@ -1198,7 +1198,7 @@ checksum = "4f4c707c6a209cbe82d10abd08e1ea8995e9ea937d2550646e02798948992be0"
 
 [[package]]
 name = "certifiably"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "rcgen 0.14.3",
  "tracing",
@@ -1429,7 +1429,7 @@ dependencies = [
 
 [[package]]
 name = "configinator"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "notatype",
  "serde",
@@ -3081,7 +3081,7 @@ dependencies = [
 
 [[package]]
 name = "gobetween"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "bytes",
  "configinator",
@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "godfather"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "axum",
  "axum-extra",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "hammertime"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "anyhow",
  "bytesize",
@@ -3758,7 +3758,7 @@ dependencies = [
 
 [[package]]
 name = "insightful"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "parking_lot",
  "serde",
@@ -3887,7 +3887,7 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 
 [[package]]
 name = "itsalive"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "configinator",
  "heck 0.5.0",
@@ -4035,7 +4035,7 @@ dependencies = [
 
 [[package]]
 name = "krystalship"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "base64 0.22.1",
  "configinator",
@@ -4516,7 +4516,7 @@ dependencies = [
 
 [[package]]
 name = "moar"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "configinator",
  "notatype",
@@ -4628,7 +4628,7 @@ dependencies = [
 
 [[package]]
 name = "notatype"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "fexbluffers",
  "heck 0.5.0",
@@ -5029,7 +5029,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "clap",
  "godfather",
@@ -5046,7 +5046,7 @@ dependencies = [
 
 [[package]]
 name = "ordinaryd"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "bytesize",
  "cbwaw",
@@ -6296,12 +6296,12 @@ checksum = "dd29631678d6fb0903b69223673e122c32e9ae559d0960a38d574695ebc0ea15"
 
 [[package]]
 name = "saferlmdb"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c173405c8115c7e7cceb7fe69d37f9bd26a5e19e9c0095131636c51ad26aa04"
+checksum = "3397674527be15f2f88da0d352b65114ed558067d3105f2770de7405f2811850"
 dependencies = [
  "bitflags 2.9.1",
- "hashbrown 0.15.5",
+ "hashbrown 0.16.0",
  "libc",
  "liblmdb",
  "parking_lot",
@@ -6358,7 +6358,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scramblr"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "rgp",
  "wasm-bindgen",
@@ -6698,7 +6698,7 @@ dependencies = [
 
 [[package]]
 name = "skyhook"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -6879,7 +6879,7 @@ dependencies = [
 
 [[package]]
 name = "startmeup"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "bytes",
  "cbwaw",
@@ -6915,7 +6915,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stencilr"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "bytes",
  "cbwaw",
@@ -6933,7 +6933,7 @@ dependencies = [
 
 [[package]]
 name = "stewball"
-version = "0.5.23"
+version = "0.5.24"
 dependencies = [
  "bytes",
  "bytesize",

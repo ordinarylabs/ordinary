@@ -238,12 +238,12 @@
     const toInstallSet = new Set<ActionLang>();
     const componentsToInstallSet = new Set<HostComponent>();
 
-    if (!installedComponents.components.has("ordinary-0.5.23")) {
-      componentsToInstallSet.add("ordinary-0.5.23");
+    if (!installedComponents.components.has("ordinary-0.5.24")) {
+      componentsToInstallSet.add("ordinary-0.5.24");
     }
 
-    if (!installedComponents.components.has("ordinaryd-0.5.23")) {
-      componentsToInstallSet.add("ordinaryd-0.5.23");
+    if (!installedComponents.components.has("ordinaryd-0.5.24")) {
+      componentsToInstallSet.add("ordinaryd-0.5.24");
     }
 
     project.config?.actions?.forEach((action) => {
