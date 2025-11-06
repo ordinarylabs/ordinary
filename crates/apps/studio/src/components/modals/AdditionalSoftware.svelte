@@ -82,12 +82,12 @@
     </span>
     <p>
         {#if language}
-            It looks like the toolchain for the {language} programming language is
-            not installed.
+            It looks like the toolchain for the {language} programming language needs
+            to be updated or installed.
         {/if}
 
         {#if component}
-            It looks like the component {component} has not been installed yet.
+            It looks like the component {component} needs to be updated or installed.
         {/if}
     </p>
     <span>

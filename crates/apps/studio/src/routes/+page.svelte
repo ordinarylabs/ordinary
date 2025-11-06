@@ -257,6 +257,7 @@
     project.config?.actions?.forEach((action) => {
       let component: HostComponent | null = null;
 
+      // todo: rust needs to be installed regardless
       if (action.lang == "Rust") {
         // todo: versions probably shouldn't be hard coded
         component = "cargo-1.90.0";
