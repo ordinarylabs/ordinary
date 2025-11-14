@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    "crates/apps/studio/src-tauri",
+    "crates/apps/console/src-tauri",
     "crates/executables/*",
     "crates/packages/*",
     "crates/servers/*",

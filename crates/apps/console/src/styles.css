@@ -1,0 +1,205 @@
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  overflow: hidden;
+}
+
+body,
+pre,
+html {
+  margin: 0;
+  padding: 0;
+}
+
+code,
+pre {
+  height: 100%;
+}
+
+main {
+  display: flex;
+}
+
+summary {
+  width: 100%;
+  font-size: 14px;
+  cursor: pointer;
+  margin: 2px 0;
+}
+
+label {
+  font-size: 14px;
+}
+
+summary>button {
+  float: right;
+  background-color: transparent;
+  font-size: 20px;
+  font-weight: 300;
+  border: none;
+  color: black;
+  margin: -5px 5px 0 0;
+  padding: 0;
+}
+
+button,
+input[type="submit"] {
+  background-color: black;
+  border: 1px solid black;
+  color: white;
+  padding: 6px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  margin: 0 2px;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+textarea {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid lightgrey;
+  margin: 10px 0;
+  resize: none;
+}
+
+
+#logo {
+  height: 30px;
+  margin-right: 5px;
+}
+
+pre {
+  background-color: red;
+}
+
+button.red {
+  background-color: red;
+  border: solid 1px red;
+}
+
+button.purple {
+  background-color: purple;
+  border: solid 1px purple;
+}
+
+button.yellow {
+  background-color: goldenrod;
+  border: solid 1px goldenrod;
+}
+
+button.blue {
+  background-color: blue;
+  border: solid 1px blue;
+}
+
+button.green {
+  background-color: green;
+  border: solid 1px green;
+}
+
+button.outline {
+  background-color: transparent;
+  color: black;
+  border: solid 1px black;
+  box-sizing: border-box;
+}
+
+button:hover,
+input[type="submit"]:hover {
+  opacity: 0.7;
+}
+
+button:disabled,
+input:disabled {
+  opacity: 0.7;
+}
+
+details {
+  margin: 10px 0;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+label {
+  margin: 0 0 20px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+input.name,
+input.value {
+  width: 100px;
+}
+
+div.name-value {
+  display: flex;
+}
+
+input,
+select {
+  margin-top: 10px;
+}
+
+.checkbox-label {
+  display: unset;
+  margin: 0 0 2px 0;
+}
+
+input[type="checkbox"] {
+  margin-right: 5px;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 2px 20px;
+}
+
+summary:hover {
+  cursor: pointer;
+}
+
+.hidden {
+  display: none !important;
+}
+
+#project-list {
+  display: flex;
+}
+
+#add-project {
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.project {
+  border: 2px solid black;
+  border-radius: 5px;
+  width: 100px;
+  height: 125px;
+}
+
+button.nostyle {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: black;
+}
+
+button.left-border {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: black;
+  border-radius: unset;
+  box-shadow: 3px 0px 0px black inset;
+}
+
+button.icon {
+  padding: 8px 10px;
+}

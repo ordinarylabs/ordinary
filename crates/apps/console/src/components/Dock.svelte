@@ -1,0 +1,111 @@
+<script lang="ts">
+    import { getContext, type Component } from "svelte";
+    import type { ParentView } from "../types";
+
+    import Terminal from "./icons/Terminal.svelte";
+    import Content from "./icons/Content.svelte";
+    import Identity from "./icons/Identity.svelte";
+    import Settings from "./icons/Settings.svelte";
+    import Stats from "./icons/Stats.svelte";
+    import StatsSolid from "./icons/StatsSolid.svelte";
+    import Models from "./icons/Models.svelte";
+    import Servers from "./icons/Servers.svelte";
+    import Browser from "./icons/Browser.svelte";
+    import Integrations from "./icons/Integrations.svelte";
+    import Assets from "./icons/Assets.svelte";
+    import Projects from "./icons/Projects.svelte";
+    import ContentSolid from "./icons/ContentSolid.svelte";
+    import AssetsSolid from "./icons/AssetsSolid.svelte";
+    import BrowserSolid from "./icons/BrowserSolid.svelte";
+    import ModelsSolid from "./icons/ModelsSolid.svelte";
+    import TerminalSolid from "./icons/TerminalSolid.svelte";
+    import IdentitySolid from "./icons/IdentitySolid.svelte";
+    import SettingsSolid from "./icons/SettingsSolid.svelte";
+    import ProjectsSolid from "./icons/ProjectsSolid.svelte";
+    import ServersSolid from "./icons/ServersSolid.svelte";
+
+    const view: {
+        view: { parent: ParentView };
+        setParent(params: ParentView): void;
+    } = getContext("view");
+
+    const PROJECT_TABS: [ParentView, string, Component, Component][] = [
+        ["content", "Content", Content, ContentSolid],
+        ["assets", "Assets", Assets, AssetsSolid],
+        ["dashboard", "Dashboard", Stats, StatsSolid],
+        ["presentation", "Presentation", Browser, BrowserSolid],
+        ["models", "Models", Models, ModelsSolid],
+        ["actions", "Actions", Terminal, TerminalSolid],
+        ["integrations", "Integrations", Integrations, Integrations],
+        ["identity", "Identity", Identity, IdentitySolid],
+        ["settings", "Settings", Settings, SettingsSolid],
+    ];
+
+    const CONSOLE_TABS: [ParentView, string, Component, Component][] = [
+        ["servers", "Servers", Servers, ServersSolid],
+        ["projects", "Projects", Projects, ProjectsSolid],
+    ];
+</script>
+
+<nav>
+    {#each PROJECT_TABS as [viewName, label, Icon, Selected]}
+        <button
+            onclick={() => view.setParent(viewName)}
+            class={[
+                view.view.parent == viewName ? "left-border" : "nostyle",
+                "icon",
+            ]}
+            aria-label={label}
+            title={label}
+        >
+            {#if view.view.parent == viewName}
+                <Selected />
+            {:else}
+                <Icon />
+            {/if}
+        </button>
+    {/each}
+
+    <hr />
+
+    {#each CONSOLE_TABS as [viewName, label, Icon, Selected]}
+        <button
+            onclick={() => view.setParent(viewName)}
+            class={[
+                view.view.parent == viewName ? "left-border" : "nostyle",
+                "icon",
+            ]}
+            aria-label={label}
+            title={label}
+        >
+            {#if view.view.parent == viewName}
+                <Selected />
+            {:else}
+                <Icon />
+            {/if}
+        </button>
+    {/each}
+</nav>
+
+<style>
+    nav {
+        background-color: white;
+        border-right: solid 1px lightgrey;
+
+        display: flex;
+        align-items: center;
+        flex-direction: column;
+        padding: 6px 0;
+        justify-content: flex-start;
+        height: calc(100vh - 41px);
+    }
+
+    button {
+        margin: 4px 0;
+    }
+
+    hr {
+        width: 75%;
+        color: whitesmoke;
+    }
+</style>
