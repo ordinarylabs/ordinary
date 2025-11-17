@@ -8,7 +8,7 @@
     import { getCurrentWindow } from "@tauri-apps/api/window";
     import Server from "./icons/Server.svelte";
     import Account from "./icons/Account.svelte";
-    import ApplicationIcon from "./icons/Project.svelte";
+    import ApplicationIcon from "./icons/Application.svelte";
     import Preview from "./icons/Preview.svelte";
     import Git from "./icons/Git.svelte";
 
