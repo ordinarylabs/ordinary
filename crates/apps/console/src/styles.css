@@ -112,7 +112,7 @@ input[type="submit"]:hover {
 
 button:disabled,
 input:disabled {
-  opacity: 0.7;
+  opacity: 0.6;
 }
 
 details {
@@ -166,24 +166,6 @@ summary:hover {
 
 .hidden {
   display: none !important;
-}
-
-#project-list {
-  display: flex;
-}
-
-#add-project {
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.project {
-  border: 2px solid black;
-  border-radius: 5px;
-  width: 100px;
-  height: 125px;
 }
 
 button.nostyle {

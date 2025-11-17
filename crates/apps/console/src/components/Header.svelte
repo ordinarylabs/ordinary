@@ -8,7 +8,7 @@
     import { getCurrentWindow } from "@tauri-apps/api/window";
     import Server from "./icons/Server.svelte";
     import Account from "./icons/Account.svelte";
-    import ProjectIcon from "./icons/Project.svelte";
+    import ApplicationIcon from "./icons/Project.svelte";
     import Preview from "./icons/Preview.svelte";
     import Git from "./icons/Git.svelte";
 
@@ -81,6 +81,34 @@
         // ?? should also be able to "publish as sample" to a sample catalog
     }
 
+    let showServerDropdown = $state(false);
+    let showAccountDropdown = $state(false);
+    let showApplicationDropdown = $state(false);
+
+    function toggleServerDropdown() {
+        showServerDropdown = !showServerDropdown;
+        showAccountDropdown = false;
+        showApplicationDropdown = false;
+    }
+
+    function toggleAccountDropdown() {
+        showAccountDropdown = !showAccountDropdown;
+        showServerDropdown = false;
+        showApplicationDropdown = false;
+    }
+
+    function toggleApplicationDropdown() {
+        showApplicationDropdown = !showApplicationDropdown;
+        showServerDropdown = false;
+        showAccountDropdown = false;
+    }
+
+    function hideDropdowns() {
+        showServerDropdown = false;
+        showAccountDropdown = false;
+        showApplicationDropdown = false;
+    }
+
     let headerElement: HTMLHeadElement;
 
     onMount(() => {
@@ -92,6 +120,10 @@
                     ? appWindow.toggleMaximize()
                     : appWindow.startDragging();
             }
+        });
+
+        document.addEventListener("keypress", (e) => {
+            if (e.key === "Escape") hideDropdowns();
         });
     });
 </script>
@@ -105,23 +137,58 @@
         <span></span><span></span><span></span>
     </div>
     <div class="left">
-        <div class="select">
-            <span class="select-icon"><Server /></span>
-            <select>
-                <option>localhost</option>
-            </select>
+        {#if showServerDropdown || showAccountDropdown || showApplicationDropdown}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div id="overlay" onclick={hideDropdowns}></div>
+        {/if}
+
+        <div>
+            <button class="select nostyle" onclick={toggleServerDropdown}>
+                <span><Server /></span>
+                <span>localhost:8080</span>
+                <span class="rotate">▲</span>
+            </button>
+            {#if showServerDropdown}
+                <div id="server-dropdown">
+                    <button class="nostyle">Add Server +</button>
+                    <hr />
+                    <p>Connected Servers</p>
+                    <button class="nostyle">localhost:8080</button>
+                </div>
+            {/if}
         </div>
-        <div class="select">
-            <span class="select-icon"><Account /></span>
-            <select>
-                <option>root</option>
-            </select>
+        <div>
+            <button class="select nostyle" onclick={toggleAccountDropdown}>
+                <span><Account /></span>
+                <span>root</span>
+                <span class="rotate">▲</span>
+            </button>
+            {#if showAccountDropdown}
+                <div id="account-dropdown">
+                    <button class="nostyle">Add Account +</button>
+                    <hr />
+                    <p>Current Accounts</p>
+                    <button class="nostyle">root</button>
+                </div>
+            {/if}
         </div>
-        <div class="select">
-            <span class="select-icon"><ProjectIcon /></span>
-            <select>
-                <option>{project.config?.domain}</option>
-            </select>
+        <div>
+            <button class="select nostyle" onclick={toggleApplicationDropdown}>
+                <span><ApplicationIcon /></span>
+                <span>{project.config?.domain}</span>
+                <!-- !! only include if logged into an admin account -->
+                <span class="rotate">▲</span>
+            </button>
+            {#if showApplicationDropdown}
+                <div id="project-dropdown">
+                    <!-- !! only include if logged into an admin account -->
+                    <button class="nostyle">Add Application +</button>
+                    <hr />
+                    <p>Account Applications</p>
+                    <button class="nostyle">ordinary.so</button>
+                </div>
+            {/if}
         </div>
     </div>
     <div class="center"></div>
@@ -131,27 +198,25 @@
             aria-label="Preview"
             title="Preview"
             class="outline"
-            ><Preview />
-        </button>
-        <!-- ?? disabled when project is not attached to a git repository -->
-        <button
-            disabled={true}
-            aria-label="Git"
-            title="Git"
-            id="git"
-            class="outline"><Git /></button
         >
+            <Preview />
+        </button>
+        <button aria-label="Git" title="Git" id="git" class="outline">
+            <Git />
+        </button>
         <!-- 
             ?? set to disabled when localhost is selected, or the account does
-            ?? not have deploy permissions.
+            ?? not have mutative permissions.
         -->
         <button
             disabled={true}
-            aria-label="Deploy"
-            title="Deploy"
-            id="deploy"
-            onclick={handlePublish}>Deploy</button
+            aria-label="Publish"
+            title="Publish"
+            id="publish"
+            onclick={handlePublish}
         >
+            Publish
+        </button>
     </div>
 </header>
 
@@ -191,45 +256,86 @@
         column-gap: 4px;
     }
 
-    select {
-        appearance: none;
-        margin: 0;
-        padding: 6px 14px 6px 22px;
-        border-radius: 5px;
-        background-color: transparent;
+    #server-dropdown {
+        width: 300px;
+        background-color: white;
+        border-radius: 8px;
+        height: 200px;
+        position: absolute;
+        top: 41px;
+        box-shadow:
+            0 2px 8px 0 rgba(0, 0, 0, 0.2),
+            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        padding: 10px 4px;
+    }
+
+    #account-dropdown {
+        width: 300px;
+        background-color: white;
+        border-radius: 8px;
+        height: 200px;
+        position: absolute;
+        top: 41px;
+        box-shadow:
+            0 2px 8px 0 rgba(0, 0, 0, 0.2),
+            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        padding: 10px 4px;
+    }
+
+    #project-dropdown {
+        width: 300px;
+        background-color: white;
+        border-radius: 8px;
+        height: 200px;
+        position: absolute;
+        top: 41px;
+        box-shadow:
+            0 2px 8px 0 rgba(0, 0, 0, 0.2),
+            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        padding: 10px 4px;
+    }
+
+    #overlay {
+        background-color: black;
+        opacity: 0.4;
+        position: fixed;
+        width: 100vw;
+        height: 100vh;
+        top: 0;
+        left: 0;
+    }
+
+    p {
+        font-size: 11px;
+        font-weight: bold;
+        color: grey;
+        padding-left: 12px;
+    }
+
+    hr {
+        height: 1px;
+        color: lightgrey;
+        background-color: lightgrey;
         border: none;
-        outline: none;
-        grid-area: select;
+    }
+
+    .rotate {
+        rotate: 180deg;
+        font-size: 10px !important;
     }
 
     .select {
         cursor: pointer;
-        display: grid;
-        grid-template-areas: "select";
+        display: flex;
         align-items: center;
         padding: 2px 6px;
         border-radius: 5px;
     }
 
-    .select-icon {
-        grid-area: select;
-        justify-self: start;
-        margin-top: 5px;
-    }
-
-    .select::after {
-        grid-area: select;
-        justify-self: end;
-        content: "▲";
-        color: black;
-        font-size: 9px;
-        rotate: 180deg;
-        padding-bottom: 2px;
-    }
-
-    option {
-        display: flex;
-        align-items: center;
+    .select > span {
+        font-size: 11px;
+        margin-right: 5px;
+        line-height: 0;
     }
 
     .center,
@@ -240,13 +346,15 @@
 
     .center {
         justify-content: center;
+        font-weight: 600;
+        font-size: 14px;
     }
     .right {
         justify-content: flex-end;
     }
 
     .right > button {
-        padding: 8px 5px;
+        padding: 8px 4px;
     }
 
     #git,
@@ -259,10 +367,12 @@
         align-items: center;
     }
 
-    #deploy {
+    #publish {
         font-weight: 600;
-        padding: 7px 13px;
-        margin-left: 6px;
-        font-size: 12px;
+        padding: 6px 10px;
+        margin-left: 5px;
+        font-size: 10px;
+        background-color: black;
+        border-color: black;
     }
 </style>

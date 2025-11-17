@@ -8,7 +8,7 @@
 
 <style>
     svg {
-        height: 19px;
-        width: 19px;
+        height: 18px;
+        width: 18px;
     }
 </style>

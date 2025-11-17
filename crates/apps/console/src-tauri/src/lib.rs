@@ -831,7 +831,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Ordinary Console")
+                .title("")
                 .inner_size(1600.0, 1000.0);
 
             #[cfg(target_os = "macos")]

@@ -48,6 +48,7 @@
   import Performance from "../views/Performance.svelte";
   import Logs from "../views/Logs.svelte";
   import Servers from "../views/Servers.svelte";
+  import Preferences from "../views/Preferences.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
   let projectPaths = $state<{ paths: string[] }>({ paths: [] });
@@ -307,6 +308,8 @@
     <Projects />
   {:else if view.parent == "servers"}
     <Servers />
+  {:else if view.parent == "preferences"}
+    <Preferences />
   {/if}
 
   {#each languageToolchainsToInstall.langs as lang}

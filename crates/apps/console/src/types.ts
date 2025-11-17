@@ -27,7 +27,8 @@ export type ParentView =
     | "identity"
     | "settings"
     | "servers"
-    | "projects";
+    | "projects"
+    | "preferences";
 
 export type PresentationChildren =
     | "templates"

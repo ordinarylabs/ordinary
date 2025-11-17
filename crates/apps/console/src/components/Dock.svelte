@@ -23,16 +23,17 @@
     import SettingsSolid from "./icons/SettingsSolid.svelte";
     import ProjectsSolid from "./icons/ProjectsSolid.svelte";
     import ServersSolid from "./icons/ServersSolid.svelte";
+    import Preferences from "./icons/Preferences.svelte";
+    import PreferencesSolid from "./icons/PreferencesSolid.svelte";
 
     const view: {
         view: { parent: ParentView };
         setParent(params: ParentView): void;
     } = getContext("view");
 
-    const PROJECT_TABS: [ParentView, string, Component, Component][] = [
+    const APP_TABS: [ParentView, string, Component, Component][] = [
         ["content", "Content", Content, ContentSolid],
         ["assets", "Assets", Assets, AssetsSolid],
-        ["dashboard", "Dashboard", Stats, StatsSolid],
         ["presentation", "Presentation", Browser, BrowserSolid],
         ["models", "Models", Models, ModelsSolid],
         ["actions", "Actions", Terminal, TerminalSolid],
@@ -41,63 +42,98 @@
         ["settings", "Settings", Settings, SettingsSolid],
     ];
 
-    const CONSOLE_TABS: [ParentView, string, Component, Component][] = [
+    const ADMIN_TABS: [ParentView, string, Component, Component][] = [
+        ["dashboard", "Dashboard", Stats, StatsSolid],
         ["servers", "Servers", Servers, ServersSolid],
         ["projects", "Projects", Projects, ProjectsSolid],
+    ];
+
+    const CONSOLE_TABS: [ParentView, string, Component, Component][] = [
+        ["preferences", "Preferences", Preferences, PreferencesSolid],
     ];
 </script>
 
 <nav>
-    {#each PROJECT_TABS as [viewName, label, Icon, Selected]}
-        <button
-            onclick={() => view.setParent(viewName)}
-            class={[
-                view.view.parent == viewName ? "left-border" : "nostyle",
-                "icon",
-            ]}
-            aria-label={label}
-            title={label}
-        >
-            {#if view.view.parent == viewName}
-                <Selected />
-            {:else}
-                <Icon />
-            {/if}
-        </button>
-    {/each}
+    <div>
+        {#each APP_TABS as [viewName, label, Icon, Selected]}
+            <button
+                onclick={() => view.setParent(viewName)}
+                class={[
+                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    "icon",
+                ]}
+                aria-label={label}
+                title={label}
+            >
+                {#if view.view.parent == viewName}
+                    <Selected />
+                {:else}
+                    <Icon />
+                {/if}
+            </button>
+        {/each}
 
-    <hr />
+        <hr />
 
-    {#each CONSOLE_TABS as [viewName, label, Icon, Selected]}
-        <button
-            onclick={() => view.setParent(viewName)}
-            class={[
-                view.view.parent == viewName ? "left-border" : "nostyle",
-                "icon",
-            ]}
-            aria-label={label}
-            title={label}
-        >
-            {#if view.view.parent == viewName}
-                <Selected />
-            {:else}
-                <Icon />
-            {/if}
-        </button>
-    {/each}
+        {#each ADMIN_TABS as [viewName, label, Icon, Selected]}
+            <button
+                onclick={() => view.setParent(viewName)}
+                class={[
+                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    "icon",
+                ]}
+                aria-label={label}
+                title={label}
+            >
+                {#if view.view.parent == viewName}
+                    <Selected />
+                {:else}
+                    <Icon />
+                {/if}
+            </button>
+        {/each}
+    </div>
+
+    <div class="console-tabs">
+        {#each CONSOLE_TABS as [viewName, label, Icon, Selected]}
+            <button
+                onclick={() => view.setParent(viewName)}
+                class={[
+                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    "icon",
+                ]}
+                aria-label={label}
+                title={label}
+            >
+                {#if view.view.parent == viewName}
+                    <Selected />
+                {:else}
+                    <Icon />
+                {/if}
+            </button>
+        {/each}
+    </div>
 </nav>
 
 <style>
-    nav {
+    nav,
+    nav > div {
         background-color: white;
-        border-right: solid 1px lightgrey;
 
         display: flex;
         align-items: center;
         flex-direction: column;
+    }
+
+    nav {
         padding: 6px 0;
-        justify-content: flex-start;
+        border-right: solid 1px lightgrey;
         height: calc(100vh - 41px);
+        justify-content: space-between;
+    }
+
+    nav > div {
+        justify-content: flex-start;
     }
 
     button {
@@ -107,5 +143,10 @@
     hr {
         width: 75%;
         color: whitesmoke;
+    }
+
+    .console-tabs {
+        justify-content: flex-end;
+        padding: 11px 0;
     }
 </style>
