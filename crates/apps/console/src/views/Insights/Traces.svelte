@@ -17,17 +17,17 @@
         ModelConfig,
         Project,
         TemplateConfig,
-    } from "../types";
+    } from "../../types";
 
     import dagre from "@dagrejs/dagre";
 
-    import ActionNode from "../components/nodes/ActionNode.svelte";
-    import ModelNode from "../components/nodes/ModelNode.svelte";
-    import TemplateNode from "../components/nodes/TemplateNode.svelte";
-    import ContentNode from "../components/nodes/ContentNode.svelte";
-    import AuthNode from "../components/nodes/AuthNode.svelte";
-    import AgentNode from "../components/nodes/AgentNode.svelte";
-    import IntegrationNode from "../components/nodes/Integration.svelte";
+    import ActionNode from "../../components/nodes/ActionNode.svelte";
+    import ModelNode from "../../components/nodes/ModelNode.svelte";
+    import TemplateNode from "../../components/nodes/TemplateNode.svelte";
+    import ContentNode from "../../components/nodes/ContentNode.svelte";
+    import AuthNode from "../../components/nodes/AuthNode.svelte";
+    import AgentNode from "../../components/nodes/AgentNode.svelte";
+    import IntegrationNode from "../../components/nodes/Integration.svelte";
 
     let project: { project: Project } = getContext("project");
 
@@ -405,7 +405,7 @@
 
 <!-- ?? need a checklist in upper left, to select which components to display in the graph. -->
 
-<section>
+<section id="traces">
     <!-- !! this is where we integrate logging -->
     <!-- ** use logs to augment the graph display, and show logs for a given component when selected -->
     <div style:width="100%" style:height="100%">
@@ -416,9 +416,57 @@
     </div>
 </section>
 
+<section class="right">
+    <div class="right-header">
+        <h5>Details</h5>
+    </div>
+
+    <h6>Interactions</h6>
+    <ul>
+        <li>Latency <input type="checkbox" /></li>
+        <li>
+            Sizes <select>
+                <option>Median</option>
+                <option>Average</option>
+            </select>
+        </li>
+    </ul>
+    <h6>Models</h6>
+    <ul>
+        <li>References <input type="checkbox" /></li>
+    </ul>
+</section>
+
 <style>
-    section {
-        width: calc(100vw - 251px);
+    section#traces {
+        width: calc(100vw - 297px - 226px);
         height: calc(100vh - 41px);
+    }
+
+    .right {
+        width: 225px;
+        height: calc(100vh - 41px);
+        overflow-y: auto;
+        border-left: 1px solid lightgrey;
+    }
+
+    .right-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 4px 12px;
+    }
+
+    h6 {
+        padding: 0 12px;
+        margin: 0;
+    }
+
+    ul {
+        margin: 0 12px 16px 12px;
+    }
+
+    ul > li {
+        font-size: 12px;
     }
 </style>

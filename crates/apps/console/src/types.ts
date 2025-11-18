@@ -18,7 +18,7 @@ export interface Project {
 
 export type ParentView =
     | "content"
-    | "dashboard"
+    | "insights"
     | "assets"
     | "presentation"
     | "models"
@@ -40,10 +40,10 @@ export type IdentityChildren =
     | "security"
     | "flags";
 
-export type DashboardChildren =
-    | "system"
-    | "performance"
-    | "logs";
+export type InsightsChildren =
+    | "metrics"
+    | "logs"
+    | "traces";
 
 type OptionalPre = '' | `-${string}`
 type SemVer = `${number}.${number}.${number}${OptionalPre}`;

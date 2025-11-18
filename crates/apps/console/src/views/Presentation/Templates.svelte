@@ -2,22 +2,22 @@
     import ace from "ace-builds";
     import "ace-builds/esm-resolver";
     import { getContext, onMount } from "svelte";
-    import type { ContentObject, Project, TemplateConfig } from "../types";
+    import type { ContentObject, Project, TemplateConfig } from "../../types";
     import {
         build,
         getFileAsString,
         upload,
         writeStringToFile,
-    } from "../bridge";
-    import Edit from "../components/icons/Edit.svelte";
-    import Mobile from "../components/icons/Mobile.svelte";
-    import Tablet from "../components/icons/Tablet.svelte";
-    import Desktop from "../components/icons/Desktop.svelte";
+    } from "../../bridge";
+    import Edit from "../../components/icons/Edit.svelte";
+    import Mobile from "../../components/icons/Mobile.svelte";
+    import Tablet from "../../components/icons/Tablet.svelte";
+    import Desktop from "../../components/icons/Desktop.svelte";
 
     import iframeResize from "@iframe-resizer/parent";
-    import Close from "../components/icons/Close.svelte";
-    import Brackets from "../components/icons/Brackets.svelte";
-    import Play from "../components/icons/Play.svelte";
+    import Close from "../../components/icons/Close.svelte";
+    import Brackets from "../../components/icons/Brackets.svelte";
+    import Play from "../../components/icons/Play.svelte";
 
     let editorElement: HTMLElement;
     let editor: ace.Editor;

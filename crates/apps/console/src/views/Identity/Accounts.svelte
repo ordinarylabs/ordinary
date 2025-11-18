@@ -1,8 +1,8 @@
 <script lang="ts">
     import { getContext, onMount } from "svelte";
-    import type { Project } from "../types";
-    import { accountsList } from "../bridge";
-    import Edit from "../components/icons/Edit.svelte";
+    import type { Project } from "../../types";
+    import { accountsList } from "../../bridge";
+    import Edit from "../../components/icons/Edit.svelte";
 
     let project: { project: Project } = getContext("project");
 

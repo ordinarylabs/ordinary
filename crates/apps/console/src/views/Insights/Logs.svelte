@@ -1,7 +1,7 @@
 <script lang="ts">
     import { getContext, onMount } from "svelte";
-    import type { LogFields, Project } from "../types";
-    import { getLogs } from "../bridge";
+    import type { LogFields, Project } from "../../types";
+    import { getLogs } from "../../bridge";
 
     let project: { project: Project } = getContext("project");
     let logs = $state([] as any[]);
@@ -82,9 +82,20 @@
     {/each}
 </section>
 
+<section class="right">
+    <div class="right-header">
+        <h5>Queries</h5>
+        <button class="add">Add +</button>
+    </div>
+
+    <ul>
+        <li><button class="nostyle">Query 1</button></li>
+    </ul>
+</section>
+
 <style>
-    section {
-        width: calc(100vw - 251px);
+    section#logs {
+        width: calc(100vw - 297px - 226px);
         height: calc(100vh - 41px);
     }
 
@@ -119,5 +130,27 @@
 
     .error-lvl {
         color: red;
+    }
+
+    .right {
+        width: 225px;
+        height: calc(100vh - 41px);
+        overflow-y: auto;
+        border-left: 1px solid lightgrey;
+    }
+
+    .right-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 4px 12px;
+    }
+
+    ul {
+        margin: 0;
+    }
+
+    ul > li > button {
+        font-size: 12px;
     }
 </style>

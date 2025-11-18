@@ -153,7 +153,7 @@
                 <div id="server-dropdown">
                     <button class="nostyle">Add Server +</button>
                     <hr />
-                    <p>Connected Servers</p>
+                    <p>Servers</p>
                     <button class="nostyle">localhost:8080</button>
                 </div>
             {/if}
@@ -168,7 +168,7 @@
                 <div id="account-dropdown">
                     <button class="nostyle">Add Account +</button>
                     <hr />
-                    <p>Current Accounts</p>
+                    <p>Accounts</p>
                     <button class="nostyle">root</button>
                 </div>
             {/if}
@@ -185,7 +185,7 @@
                     <!-- !! only include if logged into an admin account -->
                     <button class="nostyle">Add Application +</button>
                     <hr />
-                    <p>Account Applications</p>
+                    <p>Applications</p>
                     <button class="nostyle">ordinary.so</button>
                 </div>
             {/if}

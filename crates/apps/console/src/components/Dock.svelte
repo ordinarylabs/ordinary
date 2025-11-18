@@ -31,6 +31,10 @@
         setParent(params: ParentView): void;
     } = getContext("view");
 
+    const AGGREGATE_TABS: [ParentView, string, Component, Component][] = [
+        ["insights", "Insights", Stats, StatsSolid],
+    ];
+
     const APP_TABS: [ParentView, string, Component, Component][] = [
         ["content", "Content", Content, ContentSolid],
         ["assets", "Assets", Assets, AssetsSolid],
@@ -43,7 +47,6 @@
     ];
 
     const ADMIN_TABS: [ParentView, string, Component, Component][] = [
-        ["dashboard", "Dashboard", Stats, StatsSolid],
         ["servers", "Servers", Servers, ServersSolid],
         ["projects", "Projects", Projects, ProjectsSolid],
     ];
@@ -55,6 +58,26 @@
 
 <nav>
     <div>
+        {#each AGGREGATE_TABS as [viewName, label, Icon, Selected]}
+            <button
+                onclick={() => view.setParent(viewName)}
+                class={[
+                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    "icon",
+                ]}
+                aria-label={label}
+                title={label}
+            >
+                {#if view.view.parent == viewName}
+                    <Selected />
+                {:else}
+                    <Icon />
+                {/if}
+            </button>
+        {/each}
+
+        <hr />
+
         {#each APP_TABS as [viewName, label, Icon, Selected]}
             <button
                 onclick={() => view.setParent(viewName)}

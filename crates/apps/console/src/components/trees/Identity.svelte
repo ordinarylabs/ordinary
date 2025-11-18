@@ -31,7 +31,7 @@
             onclick={() => view.setIdentityChild("flags")}
             class={view.view.identity == "flags" ? undefined : "nostyle"}
         >
-            Features
+            Flags
         </button>
     </nav>
 </section>

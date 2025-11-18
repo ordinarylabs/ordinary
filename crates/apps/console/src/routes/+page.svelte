@@ -6,7 +6,7 @@
   import { getSetProjPath } from "../state";
   import type {
     ActionLang,
-    DashboardChildren,
+    InsightsChildren,
     HostComponent,
     IdentityChildren,
     ParentView,
@@ -32,23 +32,23 @@
   import Content from "../views/Content.svelte";
   import Integrations from "../views/Integrations.svelte";
   import Models from "../views/Models.svelte";
-  import System from "../views/System.svelte";
-  import Templates from "../views/Templates.svelte";
-  import Themes from "../views/Themes.svelte";
+  import Traces from "../views/Insights/Traces.svelte";
+  import Templates from "../views/Presentation/Templates.svelte";
+  import Themes from "../views/Presentation/Themes.svelte";
   import Dock from "../components/Dock.svelte";
   import PresentationTree from "../components/trees/Presentation.svelte";
   import IdentityTree from "../components/trees/Identity.svelte";
-  import DashboardTree from "../components/trees/Dashboard.svelte";
+  import DashboardTree from "../components/trees/Insights.svelte";
   import Settings from "../views/Settings.svelte";
-  import Components from "../views/Components.svelte";
-  import Flags from "../views/Flags.svelte";
+  import Components from "../views/Presentation/Components.svelte";
+  import Flags from "../views/Identity/Flags.svelte";
   import AdditionalSoftware from "../components/modals/AdditionalSoftware.svelte";
-  import Security from "../views/Security.svelte";
-  import Accounts from "../views/Accounts.svelte";
-  import Performance from "../views/Performance.svelte";
-  import Logs from "../views/Logs.svelte";
+  import Security from "../views/Identity/Security.svelte";
+  import Accounts from "../views/Identity/Accounts.svelte";
+  import Logs from "../views/Insights/Logs.svelte";
   import Servers from "../views/Servers.svelte";
   import Preferences from "../views/Preferences.svelte";
+  import Metrics from "../views/Insights/Metrics.svelte";
 
   let project = $state<Project>({ path: null, config: null, port: null });
   let projectPaths = $state<{ paths: string[] }>({ paths: [] });
@@ -62,7 +62,7 @@
     component: string | null;
     content: string | null;
     asset: string | null;
-    dashboard: DashboardChildren;
+    insights: InsightsChildren;
     action: string | null;
     model: string | null;
     integration: string | null;
@@ -73,7 +73,7 @@
     template: null,
     theme: null,
     component: null,
-    dashboard: "logs",
+    insights: "metrics",
     content: null,
     asset: null,
     action: null,
@@ -113,8 +113,8 @@
     view.presentation = child;
   }
 
-  function setDashboardChild(child: DashboardChildren) {
-    view.dashboard = child;
+  function setDashboardChild(child: InsightsChildren) {
+    view.insights = child;
   }
 
   function setIdentityChild(child: IdentityChildren) {
@@ -295,13 +295,13 @@
     {/if}
   {:else if view.parent == "settings"}
     <Settings />
-  {:else if view.parent == "dashboard"}
+  {:else if view.parent == "insights"}
     <DashboardTree />
-    {#if view.dashboard == "system"}
-      <System />
-    {:else if view.dashboard == "performance"}
-      <Performance />
-    {:else if view.dashboard == "logs"}
+    {#if view.insights == "traces"}
+      <Traces />
+    {:else if view.insights == "metrics"}
+      <Metrics />
+    {:else if view.insights == "logs"}
       <Logs />
     {/if}
   {:else if view.parent == "projects"}
