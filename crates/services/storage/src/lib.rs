@@ -375,6 +375,7 @@ pub enum CacheKind {
 /// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
 /// ((field idx, limit, cursor), next depth)
 #[derive(Clone, Debug)]
+#[allow(clippy::type_complexity)]
 pub struct RefDepth(pub Vec<((u8, u8, Option<[u8; 16]>), RefDepth)>);
 
 /// used for queryable fields.
@@ -442,6 +443,7 @@ pub struct Storage {
     /// to another model can exist on a given model.
     ///
     /// (model, field) -> (model idx, field idx, fields, is_many)
+    #[allow(clippy::type_complexity)]
     cross_refs: HashMap<(u8, u8), (u8, u8, Vec<Field>, bool)>,
 
     model_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
@@ -986,18 +988,14 @@ impl Storage {
 
             let initial_field = k[1];
 
-            loop {
-                if let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
-                    if k[1] != initial_field {
-                        break;
-                    }
+            while let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
+                if k[1] != initial_field {
+                    break;
+                }
 
-                    if k[0] == def_idx {
-                        count += 1;
-                        objects_vec.push(v);
-                    } else {
-                        break;
-                    }
+                if k[0] == def_idx {
+                    count += 1;
+                    objects_vec.push(v);
                 } else {
                     break;
                 }
@@ -1028,6 +1026,8 @@ impl Storage {
                 content_def.fields.iter().find(|v| v.indexed == Some(true))
             {
                 if let Some(searchable) = self.content_search_indexes.get(def_idx as usize) {
+                    
+                    #[allow(clippy::collapsible_match)]
                     if let Some((schema, _index, reader)) = searchable {
                         if let Some(content_field) = content_def.fields.get(field_idx as usize) {
                             let field = schema.get_field(&field_idx.to_string())?;
@@ -2710,38 +2710,36 @@ impl Storage {
                 None => Transaction::Read(&ReadTransaction::new(self.env.clone())?),
             };
 
-            let count: usize;
-
-            match txn {
+            let count = match txn {
                 Transaction::Write(txn) => {
                     let access = txn.access();
 
                     let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
 
-                    count = self.build_item(
+                    self.build_item(
                         model_config,
                         &Accessor::Write(&access),
                         item_key,
                         &mut item_vec,
                         ref_depth,
                         0,
-                    )?;
+                    )?
                 }
                 Transaction::Read(txn) => {
                     let access = txn.access();
 
                     let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
 
-                    count = self.build_item(
+                    self.build_item(
                         model_config,
                         &Accessor::Const(&access),
                         item_key,
                         &mut item_vec,
                         ref_depth,
                         0,
-                    )?;
+                    )?
                 }
-            }
+            };
 
             tracing::info!(ct = count);
             item_vec.end_vector();
@@ -3463,26 +3461,22 @@ impl Storage {
                 first_item_vec.end_vector();
             }
 
-            loop {
-                if let Ok((k, v)) = cursor.next::<[u8], [u8]>(&access) {
-                    if k[1] != 0 {
-                        break;
-                    }
+            while let Ok((k, v)) = cursor.next::<[u8], [u8]>(&access) {
+                if k[1] != 0 {
+                    break;
+                }
 
-                    if k[0] == model_idx {
-                        let mut item_vec = result.start_vector();
-                        count = self.build_item(
-                            model_config,
-                            &Accessor::Const(&access),
-                            v,
-                            &mut item_vec,
-                            &RefDepth(vec![]),
-                            count,
-                        )?;
-                        item_vec.end_vector();
-                    } else {
-                        break;
-                    }
+                if k[0] == model_idx {
+                    let mut item_vec = result.start_vector();
+                    count = self.build_item(
+                        model_config,
+                        &Accessor::Const(&access),
+                        v,
+                        &mut item_vec,
+                        &RefDepth(vec![]),
+                        count,
+                    )?;
+                    item_vec.end_vector();
                 } else {
                     break;
                 }

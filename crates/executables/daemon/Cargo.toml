@@ -47,3 +47,7 @@ bytesize.workspace = true
 oneshot.workspace = true
 insightful.workspace = true
 rand_chacha.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"
+to_string_trait_impl = "allow"

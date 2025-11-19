@@ -73,3 +73,6 @@ axum-extra = "0.12.1"
 mime = "0.3.17"
 totp-rs = "5.7.0"
 certifiably.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"

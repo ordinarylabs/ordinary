@@ -16,41 +16,44 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     let mut list = Vec::new();
 
     if let Ok(output) = Command::new("cargo").args(["--version"]).output()
-        && output.status.success() {
-            list.push(format!(
-                "cargo-{}",
-                std::str::from_utf8(&output.stdout)
-                    .unwrap()
-                    .split(" ")
-                    .nth(1)
-                    .unwrap(),
-            ));
-        }
+        && output.status.success()
+    {
+        list.push(format!(
+            "cargo-{}",
+            std::str::from_utf8(&output.stdout)
+                .unwrap()
+                .split(" ")
+                .nth(1)
+                .unwrap(),
+        ));
+    }
 
     if let Ok(output) = Command::new("wasm-bindgen").args(["--version"]).output()
-        && output.status.success() {
-            list.push(format!(
-                "wasm-bindgen-{}",
-                std::str::from_utf8(&output.stdout)
-                    .unwrap()
-                    .split(" ")
-                    .nth(1)
-                    .unwrap()
-                    .trim(),
-            ));
-        }
+        && output.status.success()
+    {
+        list.push(format!(
+            "wasm-bindgen-{}",
+            std::str::from_utf8(&output.stdout)
+                .unwrap()
+                .split(" ")
+                .nth(1)
+                .unwrap()
+                .trim(),
+        ));
+    }
 
     if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
-        && output.status.success() {
-            list.push(format!(
-                "wasm-opt-{}",
-                std::str::from_utf8(&output.stdout)
-                    .unwrap()
-                    .split(" ")
-                    .nth(2)
-                    .unwrap(),
-            ));
-        }
+        && output.status.success()
+    {
+        list.push(format!(
+            "wasm-opt-{}",
+            std::str::from_utf8(&output.stdout)
+                .unwrap()
+                .split(" ")
+                .nth(2)
+                .unwrap(),
+        ));
+    }
 
     if let Ok(output) = Command::new("ordinary").args(["--version"]).output() {
         let mut out = format!(
@@ -85,12 +88,13 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     }
 
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
-        && output.status.success() {
-            let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
+        && output.status.success()
+    {
+        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
 
-            out.pop();
-            list.push(out)
-        }
+        out.pop();
+        list.push(out)
+    }
 
     for item in &list {
         tracing::info!("lang '{}' components installed!", item);
@@ -255,39 +259,40 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 async fn login() {
     if let Ok(secret) = std::fs::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
-            && let Ok(totp) = TOTP::new(
-                Algorithm::SHA1,
-                6,
-                1,
-                30,
-                secret_bytes,
-                Some("console".to_string()),
-                "root".to_string(),
-            )
-                && let Ok(mfa_code) = totp.generate_current() {
-                    match Command::new("ordinary")
-                        .args([
-                            "--verbose",
-                            "--admin-domain",
-                            "console.ordinary.local",
-                            "login",
-                            "http://localhost:8080",
-                            "root",
-                            "password",
-                            &mfa_code,
-                        ])
-                        .stdout(Stdio::inherit())
-                        .stderr(Stdio::inherit())
-                        .output()
-                    {
-                        Ok(_) => {
-                            tracing::info!("logged in");
-                        }
-                        Err(err) => {
-                            tracing::error!(%err, "failed to login");
-                        }
-                    }
-                }
+        && let Ok(totp) = TOTP::new(
+            Algorithm::SHA1,
+            6,
+            1,
+            30,
+            secret_bytes,
+            Some("console".to_string()),
+            "root".to_string(),
+        )
+        && let Ok(mfa_code) = totp.generate_current()
+    {
+        match Command::new("ordinary")
+            .args([
+                "--verbose",
+                "--admin-domain",
+                "console.ordinary.local",
+                "login",
+                "http://localhost:8080",
+                "root",
+                "password",
+                &mfa_code,
+            ])
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .output()
+        {
+            Ok(_) => {
+                tracing::info!("logged in");
+            }
+            Err(err) => {
+                tracing::error!(%err, "failed to login");
+            }
+        }
+    }
 }
 
 fn get_deployed(proj_path: &str) -> Result<u16, ()> {
@@ -780,10 +785,7 @@ fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
             let paths = Arc::clone(&paths);
             let paths = paths.lock().unwrap();
 
-            match serde_json::to_string(&paths.clone()) {
-                Ok(v) => v,
-                Err(_) => String::new(),
-            }
+            serde_json::to_string(&paths.clone()).unwrap_or_default()
         }
         Err(_) => String::new(),
     }

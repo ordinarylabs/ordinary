@@ -462,17 +462,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
         let env = Arc::new(unsafe {
-            let mut env_builder = EnvBuilder::new().unwrap();
-            env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(13).unwrap();
-            env_builder
-                .open(
-                    store_path.to_str().unwrap(),
-                    saferlmdb::open::Flags::empty(),
-                    0o600,
-                )
-                .unwrap()
+            let mut env_builder = EnvBuilder::new()?;
+            env_builder.set_maxreaders(126)?;
+            env_builder.set_mapsize(mapsize)?;
+            env_builder.set_maxdbs(13)?;
+            env_builder.open(
+                store_path.to_str().expect("store_path not a str"),
+                saferlmdb::open::Flags::empty(),
+                0o600,
+            )?
         });
 
         tracing::debug!("setting up auth...");

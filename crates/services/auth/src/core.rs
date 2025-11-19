@@ -259,19 +259,19 @@ impl Auth {
             blake2::Blake2sMac256::new_from_slice(&token_hmac_key[..])?
                 .chain_update(b"access")
                 .finalize_fixed()
-                .try_into()?;
+                .into();
 
         let reset_password_token_key: [u8; 32] =
             blake2::Blake2sMac256::new_from_slice(&token_hmac_key[..])?
                 .chain_update(b"reset_password")
                 .finalize_fixed()
-                .try_into()?;
+                .into();
 
         let invite_token_key: [u8; 32] =
             blake2::Blake2sMac256::new_from_slice(&token_hmac_key[..])?
                 .chain_update(b"invite")
                 .finalize_fixed()
-                .try_into()?;
+                .into();
 
         Ok(Self {
             domain,
@@ -316,9 +316,10 @@ impl Auth {
             let account_str = std::str::from_utf8(account)?;
 
             if let Some(existing_account) = existing_account
-                && existing_account != account_str {
-                    return Err("account mismatch".into());
-                }
+                && existing_account != account_str
+            {
+                return Err("account mismatch".into());
+            }
 
             tracing::info!(account = account_str);
 
@@ -387,9 +388,10 @@ impl Auth {
             let account_str = std::str::from_utf8(account)?;
 
             if let Some(existing_account) = existing_account
-                && existing_account != account_str {
-                    return Err("account mismatch".into());
-                }
+                && existing_account != account_str
+            {
+                return Err("account mismatch".into());
+            }
 
             tracing::info!(account = account_str);
 
@@ -426,8 +428,7 @@ impl Auth {
 
                     password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
 
-                    let serialized_opaque =
-                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
+                    let serialized_opaque = access.get::<[u8], [u8]>(&self.auth_db, account)?;
                     let mut encrypted_opaque =
                         match cipher.encrypt(&opaque_nonce, serialized_opaque) {
                             Ok(v) => v,
@@ -460,8 +461,7 @@ impl Auth {
 
                     password_file.splice(0..0, account_record[168..228].iter().cloned());
 
-                    let serialized_opaque =
-                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
+                    let serialized_opaque = access.get::<[u8], [u8]>(&self.auth_db, account)?;
                     let mut encrypted_opaque =
                         match cipher.encrypt(&opaque_nonce, serialized_opaque) {
                             Ok(v) => v,
@@ -502,8 +502,10 @@ impl Auth {
 
                 totp_mfa_secret.extend_from_slice(recovery_codes.as_bytes());
 
-                let mut encrypted_secret =
-                    cipher.encrypt(&nonce, totp_mfa_secret.as_ref()).unwrap();
+                let mut encrypted_secret = match cipher.encrypt(&nonce, totp_mfa_secret.as_ref()) {
+                    Ok(es) => es,
+                    Err(err) => return Err(err.to_string().into()),
+                };
                 encrypted_secret.extend_from_slice(&nonce);
                 encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
 
@@ -575,6 +577,7 @@ impl Auth {
 
     /// (account, client_finish)
     #[instrument(skip(self, payload, check_mfa), err)]
+    #[allow(clippy::type_complexity)]
     pub fn login_finish(
         &self,
         payload: Bytes,
@@ -626,7 +629,7 @@ impl Auth {
                         6,
                         1,
                         30,
-                        Secret::Raw(mfa_secret).to_bytes().unwrap(),
+                        Secret::Raw(mfa_secret).to_bytes()?,
                         Some(self.domain.clone()),
                         std::str::from_utf8(account)?.to_string(),
                     )?
@@ -680,7 +683,7 @@ impl Auth {
     pub fn reset_password_login_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let (_, key, verifier) = self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         let account_str = std::str::from_utf8(&payload[1..account_len + 1])?;
 
         let mut reset_password_claims =
@@ -710,9 +713,11 @@ impl Auth {
 
         let cipher = XChaCha20Poly1305::new(&key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let mut encrypted_password_reset_token = cipher
-            .encrypt(&nonce, password_reset_token.as_ref())
-            .unwrap();
+        let mut encrypted_password_reset_token =
+            match cipher.encrypt(&nonce, password_reset_token.as_ref()) {
+                Ok(et) => et,
+                Err(err) => return Err(err.to_string().into()),
+            };
 
         encrypted_password_reset_token.extend_from_slice(&nonce);
 
@@ -750,7 +755,7 @@ impl Auth {
 
         let recovery_code = payload.split_off(payload_len - 32);
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         if account_len > payload.len() - 1 {
             return Err("invalid format".into());
         }
@@ -782,7 +787,7 @@ impl Auth {
 
         let recovery_code = payload.split_off(payload_len - 11);
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         if account_len > payload.len() - 1 {
             return Err("invalid format".into());
         }
@@ -830,7 +835,7 @@ impl Auth {
 
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -868,7 +873,10 @@ impl Auth {
 
         let cipher = XChaCha20Poly1305::new(&key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let mut encrypted_mfa_secret = cipher.encrypt(&nonce, mfa_secret.as_ref()).unwrap();
+        let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
+            Ok(es) => es,
+            Err(err) => return Err(err.to_string().into()),
+        };
 
         encrypted_mfa_secret.extend_from_slice(&nonce);
 
@@ -886,7 +894,7 @@ impl Auth {
 
         let server_message = self.login_start(payload.clone())?;
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -917,7 +925,7 @@ impl Auth {
 
         let (_, key, _) = self.login_finish(payload.clone(), false)?;
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -971,7 +979,10 @@ impl Auth {
 
         let cipher = XChaCha20Poly1305::new(&key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let mut encrypted_mfa_secret = cipher.encrypt(&nonce, mfa_secret.as_ref()).unwrap();
+        let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
+            Ok(es) => es,
+            Err(err) => return Err(err.to_string().into()),
+        };
 
         encrypted_mfa_secret.extend_from_slice(&nonce);
 
@@ -987,7 +998,7 @@ impl Auth {
     pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         let account = &payload[1..account_len + 1];
 
         let (stored_recovery_codes, recovery_codes) = crate::recovery::generate_codes()?;
@@ -1011,8 +1022,10 @@ impl Auth {
 
         let cipher = XChaCha20Poly1305::new(&key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let mut encrypted_recovery_codes =
-            cipher.encrypt(&nonce, recovery_codes.as_bytes()).unwrap();
+        let mut encrypted_recovery_codes = match cipher.encrypt(&nonce, recovery_codes.as_bytes()) {
+            Ok(rc) => rc,
+            Err(err) => return Err(err.to_string().into()),
+        };
 
         encrypted_recovery_codes.extend_from_slice(&nonce);
 
@@ -1028,7 +1041,7 @@ impl Auth {
     pub fn delete_account_finish(&self, payload: Bytes) -> Result<(), Box<dyn Error>> {
         self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.first().unwrap()) as usize;
+        let account_len = (*payload.first().expect("payload already checked")) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -1307,6 +1320,7 @@ impl Auth {
 
     /// returns payload as bytes
     #[instrument(skip(self, token), err)]
+    #[allow(clippy::type_complexity)]
     pub fn verify_access_token<'a>(
         &self,
         token: &'a [u8],
@@ -1421,6 +1435,7 @@ impl Auth {
     /// returns account as bytes
     #[inline(always)]
     #[instrument(skip(self, token), err)]
+    #[allow(clippy::type_complexity)]
     fn verify_refresh_token<'a>(
         &self,
         token: &'a [u8],

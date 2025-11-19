@@ -43,14 +43,16 @@ pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
         hasher2.update(code2.as_bytes());
         let hash_code2 = hasher2.finalize().to_vec();
 
-        let recovery_code1_hash = argon2
-            .hash_password(code1.as_bytes(), &salt)
-            .unwrap()
-            .to_string();
-        let recovery_hash_code1_hash = argon2
-            .hash_password(&hash_code1, &salt)
-            .unwrap()
-            .to_string();
+        let recovery_code1_hash = match argon2.hash_password(code1.as_bytes(), &salt) {
+            Ok(v) => v,
+            Err(err) => return Err(err.to_string().into()),
+        }
+        .to_string();
+        let recovery_hash_code1_hash = match argon2.hash_password(&hash_code1, &salt) {
+            Ok(v) => v,
+            Err(err) => return Err(err.to_string().into()),
+        }
+        .to_string();
 
         let mut code_pair1 = recovery_code_hashes_builder_vec.start_vector();
 
@@ -59,14 +61,16 @@ pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
 
         code_pair1.end_vector();
 
-        let recovery_code2_hash = argon2
-            .hash_password(code2.as_bytes(), &salt)
-            .unwrap()
-            .to_string();
-        let recovery_hash_code2_hash = argon2
-            .hash_password(&hash_code2, &salt)
-            .unwrap()
-            .to_string();
+        let recovery_code2_hash = match argon2.hash_password(code2.as_bytes(), &salt) {
+            Ok(v) => v,
+            Err(err) => return Err(err.to_string().into()),
+        }
+        .to_string();
+        let recovery_hash_code2_hash = match argon2.hash_password(&hash_code2, &salt) {
+            Ok(v) => v,
+            Err(err) => return Err(err.to_string().into()),
+        }
+        .to_string();
 
         let mut code_pair2 = recovery_code_hashes_builder_vec.start_vector();
 
@@ -95,10 +99,11 @@ pub fn check_code(
 
     for code_pair in recovery_codes_root.as_vector().iter() {
         if let Ok(parsed_hash) = PasswordHash::new(code_pair.as_vector().idx(0).as_str())
-            && let Ok(_) = argon2.verify_password(hashed_recovery_code, &parsed_hash) {
-                is_valid_recovery_code = true;
-                break;
-            }
+            && let Ok(_) = argon2.verify_password(hashed_recovery_code, &parsed_hash)
+        {
+            is_valid_recovery_code = true;
+            break;
+        }
     }
 
     Ok(is_valid_recovery_code)

@@ -59,7 +59,7 @@ pub async fn finish(
 
                         span.in_scope(|| {
                             if let Err(err) = action.call(builder.view(), &state.actions) {
-                                tracing::error!("{err}");
+                                tracing::error!(%err);
                             }
                         })
                     }
@@ -123,21 +123,22 @@ pub async fn form(
         let mut invite_token = None;
 
         if state.auth.config.invite.is_some()
-            && let Some(token) = register_form.invite_token {
-                match b64.decode(token) {
-                    Ok(decoded) => {
-                        invite_token = Some(Bytes::copy_from_slice(&decoded[..]));
-                    }
-                    Err(err) => {
-                        tracing::error!(%err);
-                        return (
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            [(CONTENT_TYPE, "text/plain".to_string())],
-                            Bytes::copy_from_slice(b"error!"),
-                        );
-                    }
+            && let Some(token) = register_form.invite_token
+        {
+            match b64.decode(token) {
+                Ok(decoded) => {
+                    invite_token = Some(Bytes::copy_from_slice(&decoded[..]));
+                }
+                Err(err) => {
+                    tracing::error!(%err);
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        [(CONTENT_TYPE, "text/plain".to_string())],
+                        Bytes::copy_from_slice(b"error!"),
+                    );
                 }
             }
+        }
 
         match AuthClient::registration_start_req(account, &password[..], invite_token) {
             Ok((client_state, req)) => match state.auth.registration_start(req, None) {
@@ -169,7 +170,7 @@ pub async fn form(
                                             if let Err(err) =
                                                 action.call(builder.view(), &state.actions)
                                             {
-                                                tracing::error!("{err}");
+                                                tracing::error!(%err);
                                             }
                                         })
                                     }
@@ -184,33 +185,34 @@ pub async fn form(
                             ) {
                                 Ok((qr_code, recovery_codes)) => {
                                     if let Some(idx) = state.mfa_totp_template_idx
-                                        && let Some(template) = state.templates.get(idx as usize) {
-                                            match std::str::from_utf8(&account_bytes) {
-                                                Ok(account) => {
-                                                    match template.render(
-                                                        "/totp".into(),
-                                                        None,
-                                                        None,
-                                                        Some((
-                                                            qr_code.clone(),
-                                                            account.to_string(),
-                                                            recovery_codes,
-                                                        )),
-                                                        &None,
-                                                    ) {
-                                                        Ok((mime, res)) => {
-                                                            return (
-                                                                StatusCode::OK,
-                                                                [(CONTENT_TYPE, mime)],
-                                                                res,
-                                                            );
-                                                        }
-                                                        Err(err) => tracing::error!("{err}"),
+                                        && let Some(template) = state.templates.get(idx as usize)
+                                    {
+                                        match std::str::from_utf8(&account_bytes) {
+                                            Ok(account) => {
+                                                match template.render(
+                                                    "/totp".into(),
+                                                    None,
+                                                    None,
+                                                    Some((
+                                                        qr_code.clone(),
+                                                        account.to_string(),
+                                                        recovery_codes,
+                                                    )),
+                                                    &None,
+                                                ) {
+                                                    Ok((mime, res)) => {
+                                                        return (
+                                                            StatusCode::OK,
+                                                            [(CONTENT_TYPE, mime)],
+                                                            res,
+                                                        );
                                                     }
+                                                    Err(err) => tracing::error!(%err),
                                                 }
-                                                Err(err) => tracing::error!("{err}"),
                                             }
+                                            Err(err) => tracing::error!(%err),
                                         }
+                                    }
 
                                     return (
                                         StatusCode::OK,
@@ -218,16 +220,16 @@ pub async fn form(
                                         Bytes::copy_from_slice(qr_code.as_bytes()),
                                     );
                                 }
-                                Err(err) => tracing::error!("{err}"),
+                                Err(err) => tracing::error!(%err),
                             }
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => tracing::error!(%err),
                     },
-                    Err(err) => tracing::error!("{err}"),
+                    Err(err) => tracing::error!(%err),
                 },
-                Err(err) => tracing::error!("{err}"),
+                Err(err) => tracing::error!(%err),
             },
-            Err(err) => tracing::error!("{err}"),
+            Err(err) => tracing::error!(%err),
         }
 
         (
@@ -259,7 +261,7 @@ pub async fn hash_only(
                 match body[account_len + 1 + 32..account_len + 1 + 32 + 32].try_into() {
                     Ok(pk) => pk,
                     Err(err) => {
-                        tracing::error!("{err}");
+                        tracing::error!(%err);
                         return (StatusCode::EXPECTATION_FAILED, Bytes::new());
                     }
                 };
@@ -308,7 +310,7 @@ pub async fn hash_only(
                                                     if let Err(err) =
                                                         action.call(builder.view(), &state.actions)
                                                     {
-                                                        tracing::error!("{err}");
+                                                        tracing::error!(%err);
                                                     }
                                                 })
                                             }
@@ -339,13 +341,19 @@ pub async fn hash_only(
                                                 let cipher = Aes256Gcm::new(key);
                                                 let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
 
-                                                let ciphertext = cipher
-                                                    .encrypt(
-                                                        &nonce,
-                                                        format!("{recovery_codes}__{qr_code}")
-                                                            .as_ref(),
-                                                    )
-                                                    .unwrap();
+                                                let ciphertext = match cipher.encrypt(
+                                                    &nonce,
+                                                    format!("{recovery_codes}__{qr_code}").as_ref(),
+                                                ) {
+                                                    Ok(v) => v,
+                                                    Err(err) => {
+                                                        tracing::error!(%err);
+                                                        return (
+                                                            StatusCode::INTERNAL_SERVER_ERROR,
+                                                            Bytes::new(),
+                                                        );
+                                                    }
+                                                };
 
                                                 let mut res = BytesMut::new();
 
@@ -355,18 +363,18 @@ pub async fn hash_only(
 
                                                 return (StatusCode::OK, res.into());
                                             }
-                                            Err(err) => tracing::error!("{err}"),
+                                            Err(err) => tracing::error!(%err),
                                         }
                                     }
                                 }
-                                Err(err) => tracing::error!("{err}"),
+                                Err(err) => tracing::error!(%err),
                             }
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => tracing::error!(%err),
                     },
-                    Err(err) => tracing::error!("{err}"),
+                    Err(err) => tracing::error!(%err),
                 },
-                Err(err) => tracing::error!("{err}"),
+                Err(err) => tracing::error!(%err),
             }
         }
 

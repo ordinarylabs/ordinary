@@ -21,6 +21,7 @@ impl KeyAlg {
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn generate_ed25519_pair(
     cipher: &XChaCha20Poly1305,
     rng: &mut OsRng,
@@ -46,6 +47,7 @@ pub fn generate_ed25519_pair(
     Ok((kid_key, signing_key, verifying_key, kid))
 }
 
+#[allow(clippy::type_complexity)]
 pub fn decrypt_ed25519_pair(
     cipher: &XChaCha20Poly1305,
     payload: &[u8],
@@ -67,6 +69,7 @@ pub fn decrypt_ed25519_pair(
     Ok((kid, signing_key_fixed, verifying_key))
 }
 
+#[allow(clippy::type_complexity)]
 pub fn generate_256_bit_key(
     cipher: &XChaCha20Poly1305,
     rng: &mut OsRng,

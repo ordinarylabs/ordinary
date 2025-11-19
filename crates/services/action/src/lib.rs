@@ -102,6 +102,7 @@ pub struct Action {
     has_content_defs: bool,
     allowed_content_defs: Arc<HashSet<u8>>,
 
+    #[allow(clippy::type_complexity)]
     allowed_model_ops: Arc<HashMap<u8, (Vec<ActionAccessModelOps>, Vec<Field>)>>,
 
     can_auth_set_token_fields: bool,
@@ -131,6 +132,7 @@ impl Action {
         fields(i, nm),
         err
     )]
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         src: Option<Bytes>,
         engine: Engine,
@@ -197,36 +199,37 @@ impl Action {
                 }
                 ActionAccessPermission::Model { name, ops } => {
                     if let Some(model_config) = model_map.get(name)
-                        && model_config.name == *name {
-                            for op in ops {
-                                match op {
-                                    ActionAccessModelOps::Insert => can_model_insert = true,
-                                    ActionAccessModelOps::Update => can_model_update = true,
-                                    ActionAccessModelOps::Delete => can_model_delete = true,
+                        && model_config.name == *name
+                    {
+                        for op in ops {
+                            match op {
+                                ActionAccessModelOps::Insert => can_model_insert = true,
+                                ActionAccessModelOps::Update => can_model_update = true,
+                                ActionAccessModelOps::Delete => can_model_delete = true,
 
-                                    ActionAccessModelOps::Get => can_model_get = true,
-                                    ActionAccessModelOps::Query => can_model_query = true,
-                                    ActionAccessModelOps::Search => can_model_search = true,
-                                }
+                                ActionAccessModelOps::Get => can_model_get = true,
+                                ActionAccessModelOps::Query => can_model_query = true,
+                                ActionAccessModelOps::Search => can_model_search = true,
                             }
-
-                            let mut fields = model_config.fields.clone();
-                            fields.push(Field {
-                                idx: 0,
-                                name: "uuid".into(),
-                                kind: Kind::Uuid,
-                                indexed: Some(true),
-                                queryable: None,
-                                searchable: None,
-                                mapping: None,
-                                doc: None,
-                                encrypted: None,
-                                compressed: None,
-                            });
-                            fields.sort_by(|a, b| a.idx.cmp(&b.idx));
-
-                            allowed_model_ops.insert(model_config.idx, (ops.to_vec(), fields));
                         }
+
+                        let mut fields = model_config.fields.clone();
+                        fields.push(Field {
+                            idx: 0,
+                            name: "uuid".into(),
+                            kind: Kind::Uuid,
+                            indexed: Some(true),
+                            queryable: None,
+                            searchable: None,
+                            mapping: None,
+                            doc: None,
+                            encrypted: None,
+                            compressed: None,
+                        });
+                        fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+                        allowed_model_ops.insert(model_config.idx, (ops.to_vec(), fields));
+                    }
                 }
                 ActionAccessPermission::Content { name } => {
                     has_content_defs = true;
@@ -407,7 +410,7 @@ impl Action {
 
         if self.can_auth_set_token_fields {
             let auth = self.auth.clone();
-            let auth_span = auth_span.unwrap();
+            let auth_span = auth_span.expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -462,7 +465,7 @@ impl Action {
         if self.has_content_defs {
             let storage = self.storage.clone();
             let allowed_content_defs = self.allowed_content_defs.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -491,10 +494,10 @@ impl Action {
                                             def_idx,
                                             field_idx,
                                             &key_or_idx_value[..],
-                                        )
-                                            && let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                                return res;
-                                            }
+                                        ) && let Some(res) = write_wasm_mem(&mut caller, &val)
+                                        {
+                                            return res;
+                                        }
 
                                         0
                                     });
@@ -510,7 +513,7 @@ impl Action {
 
             let storage = self.storage.clone();
             let allowed_content_defs = self.allowed_content_defs.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -526,9 +529,10 @@ impl Action {
                                 if allowed_content_defs.contains(&def_idx) {
                                     return storage_span_clone.in_scope(|| {
                                         if let Ok(val) = storage.list_content(def_idx)
-                                            && let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                                return res;
-                                            }
+                                            && let Some(res) = write_wasm_mem(&mut caller, &val)
+                                        {
+                                            return res;
+                                        }
                                         0
                                     });
                                 }
@@ -543,7 +547,7 @@ impl Action {
 
             let storage = self.storage.clone();
             let allowed_content_defs = self.allowed_content_defs.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -569,9 +573,10 @@ impl Action {
                                     return storage_span_clone.in_scope(|| {
                                         if let Ok(val) =
                                             storage.search_content(def_idx, field_idx, &value[..])
-                                            && let Some(res) = write_wasm_mem(&mut caller, &val) {
-                                                return res;
-                                            }
+                                            && let Some(res) = write_wasm_mem(&mut caller, &val)
+                                        {
+                                            return res;
+                                        }
 
                                         0
                                     });
@@ -592,105 +597,98 @@ impl Action {
 
             let txn_span = storage_span
                 .clone()
-                .unwrap()
+                .expect("span not declared")
                 .in_scope(|| tracing::info_span!("txn"));
 
             std::thread::spawn(move || {
-                let mut txn = storage.write_txn().unwrap();
-
-                txn_span.in_scope(|| {
-                    while let Ok((call, send)) = rx.recv() {
-                        if let Ok(child_txn) = txn.child_tx() {
-                            match call {
-                                TxCall::Insert(idx, payload) => {
-                                    if let Ok(res) =
-                                        storage.insert_model(idx, &payload[..], Some(child_txn))
-                                    {
-                                        if let Err(err) =
-                                            send.send(Some(Bytes::copy_from_slice(&res[..])))
+                txn_span.in_scope(|| match storage.write_txn() {
+                    Ok(mut txn) => {
+                        while let Ok((call, send)) = rx.recv() {
+                            if let Ok(child_txn) = txn.child_tx() {
+                                let result = match call {
+                                    TxCall::Insert(idx, payload) => {
+                                        if let Ok(res) =
+                                            storage.insert_model(idx, &payload[..], Some(child_txn))
                                         {
-                                            tracing::error!(%err);
+                                            send.send(Some(Bytes::copy_from_slice(&res[..])))
+                                        } else {
+                                            send.send(None)
                                         }
-                                    } else {
-                                        send.send(None).unwrap();
                                     }
-                                }
-                                TxCall::Update(idx, uuid, payload) => {
-                                    if let Ok(()) = storage.update_model(
-                                        idx,
-                                        uuid,
-                                        &payload[..],
-                                        Some(child_txn),
-                                    ) {
-                                        if let Err(err) = send.send(Some(Bytes::new())) {
-                                            tracing::error!(%err);
+                                    TxCall::Update(idx, uuid, payload) => {
+                                        if let Ok(()) = storage.update_model(
+                                            idx,
+                                            uuid,
+                                            &payload[..],
+                                            Some(child_txn),
+                                        ) {
+                                            send.send(Some(Bytes::new()))
+                                        } else {
+                                            send.send(None)
                                         }
-                                    } else {
-                                        send.send(None).unwrap();
                                     }
-                                }
-                                TxCall::Delete(idx, payload) => {
-                                    if let Ok(()) =
-                                        storage.delete_model(idx, payload, Some(child_txn))
-                                    {
-                                        if let Err(err) = send.send(Some(Bytes::new())) {
-                                            tracing::error!(%err);
+                                    TxCall::Delete(idx, payload) => {
+                                        if let Ok(()) =
+                                            storage.delete_model(idx, payload, Some(child_txn))
+                                        {
+                                            send.send(Some(Bytes::new()))
+                                        } else {
+                                            send.send(None)
                                         }
-                                    } else {
-                                        send.send(None).unwrap();
                                     }
-                                }
-                                TxCall::Get(model, field, payload, ref_depth) => {
-                                    if let Ok(res) = storage.get_model(
-                                        model,
-                                        field,
-                                        &payload[..],
-                                        &ref_depth,
-                                        Some(child_txn),
-                                    ) {
-                                        if let Err(err) = send.send(Some(res)) {
-                                            tracing::error!(%err);
+                                    TxCall::Get(model, field, payload, ref_depth) => {
+                                        if let Ok(res) = storage.get_model(
+                                            model,
+                                            field,
+                                            &payload[..],
+                                            &ref_depth,
+                                            Some(child_txn),
+                                        ) {
+                                            send.send(Some(res))
+                                        } else {
+                                            send.send(None)
                                         }
-                                    } else {
-                                        send.send(None).unwrap();
                                     }
-                                }
-                                TxCall::Query(model, field, expression, payload, ref_depth) => {
-                                    if let Ok(res) = storage.query_model(
-                                        model,
-                                        field,
-                                        expression,
-                                        &payload[..],
-                                        &ref_depth,
-                                        Some(child_txn),
-                                    ) {
-                                        if let Err(err) = send.send(Some(res)) {
-                                            tracing::error!(%err);
+                                    TxCall::Query(model, field, expression, payload, ref_depth) => {
+                                        if let Ok(res) = storage.query_model(
+                                            model,
+                                            field,
+                                            expression,
+                                            &payload[..],
+                                            &ref_depth,
+                                            Some(child_txn),
+                                        ) {
+                                            send.send(Some(res))
+                                        } else {
+                                            send.send(None)
                                         }
-                                    } else {
-                                        send.send(None).unwrap();
                                     }
-                                }
-                                TxCall::Search(model, field, payload, ref_depth) => {
-                                    if let Ok(res) = storage.search_model(
-                                        model,
-                                        field,
-                                        &payload[..],
-                                        &ref_depth,
-                                        Some(child_txn),
-                                    ) {
-                                        if let Err(err) = send.send(Some(res)) {
-                                            tracing::error!(%err);
+                                    TxCall::Search(model, field, payload, ref_depth) => {
+                                        if let Ok(res) = storage.search_model(
+                                            model,
+                                            field,
+                                            &payload[..],
+                                            &ref_depth,
+                                            Some(child_txn),
+                                        ) {
+                                            send.send(Some(res))
+                                        } else {
+                                            send.send(None)
                                         }
-                                    } else {
-                                        send.send(None).unwrap();
                                     }
+                                };
+
+                                if let Err(err) = result {
+                                    tracing::error!(%err);
                                 }
                             }
                         }
-                    }
 
-                    if let Err(err) = txn.commit() {
+                        if let Err(err) = txn.commit() {
+                            tracing::error!(%err);
+                        }
+                    }
+                    Err(err) => {
                         tracing::error!(%err);
                     }
                 });
@@ -705,7 +703,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -735,10 +733,11 @@ impl Action {
                                                     && let Err(err) = field.kind.copy_to(
                                                         &payload.idx(field.idx as usize - 1),
                                                         &mut item,
-                                                    ) {
-                                                        tracing::error!(%err);
-                                                        return 0;
-                                                    }
+                                                    )
+                                                {
+                                                    tracing::error!(%err);
+                                                    return 0;
+                                                }
                                             }
 
                                             item.end_vector();
@@ -758,18 +757,19 @@ impl Action {
                                                     }
 
                                                     match rx.recv() {
-                                                        Ok(val) => {
-                                                            if val.is_none() {
+                                                        Ok(val) => match val {
+                                                            Some(val) => {
+                                                                if let Some(res) = write_wasm_mem(
+                                                                    &mut caller,
+                                                                    &val[0..16],
+                                                                ) {
+                                                                    return res;
+                                                                }
+                                                            }
+                                                            None => {
                                                                 return 0;
                                                             }
-
-                                                            if let Some(res) = write_wasm_mem(
-                                                                &mut caller,
-                                                                &val.unwrap()[0..16],
-                                                            ) {
-                                                                return res;
-                                                            }
-                                                        }
+                                                        },
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
@@ -808,7 +808,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -838,10 +838,11 @@ impl Action {
                                                     && let Err(err) = field.kind.copy_to(
                                                         &payload.idx(field.idx as usize - 1),
                                                         &mut item,
-                                                    ) {
-                                                        tracing::error!(%err);
-                                                        return 0;
-                                                    }
+                                                    )
+                                                {
+                                                    tracing::error!(%err);
+                                                    return 0;
+                                                }
                                             }
 
                                             item.end_vector();
@@ -915,7 +916,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -994,7 +995,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -1053,18 +1054,19 @@ impl Action {
                                                     }
 
                                                     match rx.recv() {
-                                                        Ok(val) => {
-                                                            if val.is_none() {
+                                                        Ok(val) => match val {
+                                                            Some(val) => {
+                                                                if let Some(res) = write_wasm_mem(
+                                                                    &mut caller,
+                                                                    &val,
+                                                                ) {
+                                                                    return res;
+                                                                }
+                                                            }
+                                                            None => {
                                                                 return 0;
                                                             }
-
-                                                            if let Some(res) = write_wasm_mem(
-                                                                &mut caller,
-                                                                &val.unwrap(),
-                                                            ) {
-                                                                return res;
-                                                            }
-                                                        }
+                                                        },
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
@@ -1104,7 +1106,7 @@ impl Action {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
             let call_tx = call_tx.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -1166,18 +1168,19 @@ impl Action {
                                                     }
 
                                                     match rx.recv() {
-                                                        Ok(val) => {
-                                                            if val.is_none() {
+                                                        Ok(val) => match val {
+                                                            Some(val) => {
+                                                                if let Some(res) = write_wasm_mem(
+                                                                    &mut caller,
+                                                                    &val,
+                                                                ) {
+                                                                    return res;
+                                                                }
+                                                            }
+                                                            None => {
                                                                 return 0;
                                                             }
-
-                                                            if let Some(res) = write_wasm_mem(
-                                                                &mut caller,
-                                                                &val.unwrap(),
-                                                            ) {
-                                                                return res;
-                                                            }
-                                                        }
+                                                        },
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
@@ -1217,7 +1220,7 @@ impl Action {
         if self.can_model_search {
             let storage = self.storage.clone();
             let allowed_model_ops = self.allowed_model_ops.clone();
-            let storage_span_clone = storage_span.clone().unwrap();
+            let storage_span_clone = storage_span.clone().expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -1276,18 +1279,19 @@ impl Action {
                                                     }
 
                                                     match rx.recv() {
-                                                        Ok(val) => {
-                                                            if val.is_none() {
+                                                        Ok(val) => match val {
+                                                            Some(val) => {
+                                                                if let Some(res) = write_wasm_mem(
+                                                                    &mut caller,
+                                                                    &val,
+                                                                ) {
+                                                                    return res;
+                                                                }
+                                                            }
+                                                            None => {
                                                                 return 0;
                                                             }
-
-                                                            if let Some(res) = write_wasm_mem(
-                                                                &mut caller,
-                                                                &val.unwrap(),
-                                                            ) {
-                                                                return res;
-                                                            }
-                                                        }
+                                                        },
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
@@ -1326,7 +1330,7 @@ impl Action {
         if self.has_integrations {
             let integrations = self.integrations.clone();
             let allowed_integrations = self.allowed_integrations.clone();
-            let integration_span = integration_span.unwrap();
+            let integration_span = integration_span.expect("span not declared");
 
             linker.func_wrap(
                 "env",
@@ -1392,7 +1396,7 @@ impl Action {
         if self.has_actions {
             let actions = actions.clone();
             let allowed_actions = self.allowed_actions.clone();
-            let action_span = action_span.unwrap();
+            let action_span = action_span.expect("span not declared");
 
             linker.func_wrap(
                 "env",

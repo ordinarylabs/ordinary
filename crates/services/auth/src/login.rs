@@ -24,18 +24,16 @@ pub fn server_start(
     password_file: &[u8],
     client_start: &[u8],
 ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
-    let password_file =
-        ServerRegistration::<DefaultCipherSuite>::deserialize(password_file).unwrap();
+    let password_file = ServerRegistration::<DefaultCipherSuite>::deserialize(password_file)?;
     let mut rng = OsRng;
     let login_start_result = ServerLogin::start(
         &mut rng,
         setup,
         Some(password_file),
-        CredentialRequest::deserialize(client_start).unwrap(),
+        CredentialRequest::deserialize(client_start)?,
         account,
         ServerLoginParameters::default(),
-    )
-    .unwrap();
+    )?;
 
     Ok((
         login_start_result.state.serialize().to_vec(),
@@ -45,6 +43,7 @@ pub fn server_start(
 
 /// encrypted token
 #[cfg(feature = "core")]
+#[allow(clippy::type_complexity)]
 pub fn server_finish(
     auth: &crate::Auth,
     account: &[u8],
@@ -54,25 +53,31 @@ pub fn server_finish(
     client_finish: &[u8],
     server_start: &[u8],
 ) -> Result<(Bytes, [u8; 32], Option<Bytes>), Box<dyn Error>> {
-    let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start).unwrap();
+    let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start)?;
 
-    let finish_result = start_state
-        .finish(
-            CredentialFinalization::deserialize(client_finish).unwrap(),
-            ServerLoginParameters::default(),
-        )
-        .unwrap();
+    let finish_result = start_state.finish(
+        CredentialFinalization::deserialize(client_finish)?,
+        ServerLoginParameters::default(),
+    )?;
 
     let mut key = [0u8; 32];
 
-    let mut hasher = Blake2bVar::new(32).unwrap();
+    let mut hasher = match Blake2bVar::new(32) {
+        Ok(v) => v,
+        Err(err) => return Err(err.to_string().into()),
+    };
     hasher.update(&finish_result.session_key);
-    hasher.finalize_variable(&mut key).unwrap();
+    if let Err(err) = hasher.finalize_variable(&mut key) {
+        return Err(err.to_string().into());
+    }
 
     let cipher = XChaCha20Poly1305::new(&key.into());
 
     let mfa_nonce = XNonce::from_slice(mfa_hash_nonce);
-    let mfa_hash_verifier_key_bytes = cipher.decrypt(mfa_nonce, encrypted_mfa_hash).unwrap();
+    let mfa_hash_verifier_key_bytes = match cipher.decrypt(mfa_nonce, encrypted_mfa_hash) {
+        Ok(v) => v,
+        Err(err) => return Err(err.to_string().into()),
+    };
 
     if mfa_hash != &mfa_hash_verifier_key_bytes[0..32] {
         return Err("MFA codes do not match".into());
@@ -89,7 +94,10 @@ pub fn server_finish(
     };
 
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-    let mut ciphertext = cipher.encrypt(&nonce, token.as_ref()).unwrap();
+    let mut ciphertext = match cipher.encrypt(&nonce, token.as_ref()) {
+        Ok(v) => v,
+        Err(err) => return Err(err.to_string().into()),
+    };
 
     ciphertext.extend_from_slice(&nonce);
 
@@ -150,9 +158,14 @@ pub fn client_finish(
 pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
     let mut key = [0u8; 32];
 
-    let mut hasher = Blake2bVar::new(32).unwrap();
+    let mut hasher = match Blake2bVar::new(32) {
+        Ok(v) => v,
+        Err(err) => return Err(err.to_string().into()),
+    };
     hasher.update(session_key);
-    hasher.finalize_variable(&mut key).unwrap();
+    if let Err(err) = hasher.finalize_variable(&mut key) {
+        return Err(err.to_string().into());
+    };
 
     if encrypted_token.len() > 24 {
         let nonce_start = encrypted_token.len() - 24;

@@ -3,11 +3,12 @@ use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
 use notatype::flexbuffer_reader_to_json;
+use parking_lot::Mutex;
 use serde_json::Value;
 use std::error::Error;
 use std::fs::DirEntry;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use std::{fs::read_to_string, path::Path};
 use tracing::instrument;
@@ -147,9 +148,11 @@ impl AdminClient {
 
         let access_token = std::fs::read(client_dir.join("access_token"));
 
-        let signing_key_bytes: [u8; 32] = std::fs::read(client_dir.join("signing_key"))?
-            .try_into()
-            .unwrap();
+        let signing_key_bytes: [u8; 32] =
+            match std::fs::read(client_dir.join("signing_key"))?.try_into() {
+                Ok(v) => v,
+                Err(_) => return Err("failed to convert".into()),
+            };
 
         let need_new_token = if let Ok(access_token) = &access_token {
             if access_token.len() < 4 {
@@ -175,11 +178,12 @@ impl AdminClient {
                 return Err("expired refresh token. login again".into());
             }
 
-            let exp = SystemTime::now()
-                .checked_add(Duration::from_secs(3))
-                .unwrap()
-                .duration_since(SystemTime::UNIX_EPOCH)?
-                .as_secs() as u32;
+            let exp = match SystemTime::now().checked_add(Duration::from_secs(3)) {
+                Some(v) => v,
+                None => return Err("failed to add".into()),
+            }
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs() as u32;
 
             refresh_token.put_u32(exp);
 
@@ -220,11 +224,12 @@ impl AdminClient {
         }
         .into();
 
-        let exp = SystemTime::now()
-            .checked_add(Duration::from_secs(3))
-            .unwrap()
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs() as u32;
+        let exp = match SystemTime::now().checked_add(Duration::from_secs(3)) {
+            Some(v) => v,
+            None => return Err("failed to add".into()),
+        }
+        .duration_since(SystemTime::UNIX_EPOCH)?
+        .as_secs() as u32;
 
         access_token.put_u32(exp);
 
@@ -490,21 +495,22 @@ impl AdminClient {
             let mut out = vec![];
 
             if let Some(models) = &config.models
-                && let Some(model) = models.iter().find(|m| m.idx == model_idx) {
-                    for item in root.as_vector().iter() {
-                        let mut item_out = vec![];
+                && let Some(model) = models.iter().find(|m| m.idx == model_idx)
+            {
+                for item in root.as_vector().iter() {
+                    let mut item_out = vec![];
 
-                        for field in &model.fields {
-                            let json_val = flexbuffer_reader_to_json(
-                                &field.kind,
-                                item.as_vector().idx(field.idx as usize),
-                            )?;
-                            item_out.push(json_val);
-                        }
-
-                        out.push(item_out);
+                    for field in &model.fields {
+                        let json_val = flexbuffer_reader_to_json(
+                            &field.kind,
+                            item.as_vector().idx(field.idx as usize),
+                        )?;
+                        item_out.push(json_val);
                     }
+
+                    out.push(item_out);
                 }
+            }
 
             tracing::info!("done.");
 
@@ -590,12 +596,13 @@ impl AdminClient {
                 if let Ok(path) = entry.path().strip_prefix(&parent_path) {
                     // todo: check against all valid asset extensions
                     if path.extension().is_some()
-                        && let Some(path) = path.to_str() {
-                            let paths = Arc::clone(&paths);
-                            let mut paths = paths.lock().unwrap();
+                        && let Some(path) = path.to_str()
+                    {
+                        let paths = Arc::clone(&paths);
+                        let mut paths = paths.lock();
 
-                            paths.push((path.to_string(), entry.path().clone()))
-                        }
+                        paths.push((path.to_string(), entry.path().clone()))
+                    }
                 }
             })?;
 
@@ -610,7 +617,7 @@ impl AdminClient {
             let client = client_builder.build()?;
 
             let paths = Arc::clone(&paths);
-            let paths = paths.lock().unwrap().clone();
+            let paths = paths.lock().clone();
 
             for (path, file_path) in paths {
                 let content = std::fs::read(file_path)?;

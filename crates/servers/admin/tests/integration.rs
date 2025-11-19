@@ -6,7 +6,7 @@ use tokio::net::TcpListener;
 use totp_rs::{Secret, TOTP};
 
 async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
-    let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
+    let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
 
     // !! environment cleanup
@@ -53,7 +53,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
                 false,
             )
             .await
-            .unwrap();
+            .expect("server crashed");
     });
 
     Ok((addr, mfa_secret))
@@ -104,7 +104,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let project_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("project");
-    let project = project_path.to_str().unwrap();
+    let project = project_path.to_str().expect("project path not a string");
 
     AdminClient::deploy(
         &format!("http://{addr}"),

@@ -77,10 +77,10 @@ fn rustls_server_config(
     key: impl AsRef<Path>,
     cert: impl AsRef<Path>,
 ) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
-    let key = PrivateKeyDer::from_pem_file(key).unwrap();
+    let key = PrivateKeyDer::from_pem_file(key)?;
 
     let certs = CertificateDer::pem_file_iter(cert)?
-        .map(|cert| cert.unwrap())
+        .map(|cert| cert.expect("bad cert"))
         .collect();
 
     let mut config = ServerConfig::builder()
@@ -148,6 +148,7 @@ struct AppState {
 }
 
 impl App {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         config: AppConfig,
         _capabilities: AdminCapabilities,
@@ -296,14 +297,16 @@ impl App {
                     Ok(template) => {
                         if let Some(auth) = &config.auth
                             && let Some(totp_template) = &auth.mfa.totp.template
-                                && &template.config.name == totp_template {
-                                    mfa_totp_template_idx = Some(template.idx);
-                                }
+                            && &template.config.name == totp_template
+                        {
+                            mfa_totp_template_idx = Some(template.idx);
+                        }
 
                         if let Some(error) = &config.error
-                            && template.config.name == error.template {
-                                error_template_idx = Some(template.idx);
-                            }
+                            && template.config.name == error.template
+                        {
+                            error_template_idx = Some(template.idx);
+                        }
 
                         templates.push(template);
                     }
@@ -569,22 +572,23 @@ impl App {
             .route("/assets/{*path}", get(ops::assets::get))
             .fallback(|State(state): State<Arc<AppState>>| async move {
                 if let Some(idx) = state.error_template_idx
-                    && let Some(err_template) = &state.templates.get(idx as usize) {
-                        // todo: base this on accept header
+                    && let Some(err_template) = &state.templates.get(idx as usize)
+                {
+                    // todo: base this on accept header
 
-                        match err_template.render(
-                            "/404".into(),
-                            None,
-                            Some(("Not found".into(), 404)),
-                            None,
-                            &None,
-                        ) {
-                            Ok((mime, res)) => {
-                                return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res);
-                            }
-                            Err(err) => tracing::warn!("{err}"),
+                    match err_template.render(
+                        "/404".into(),
+                        None,
+                        Some(("Not found".into(), 404)),
+                        None,
+                        &None,
+                    ) {
+                        Ok((mime, res)) => {
+                            return (StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res);
                         }
+                        Err(err) => tracing::warn!("{err}"),
                     }
+                }
 
                 (
                     StatusCode::NOT_FOUND,
@@ -899,7 +903,7 @@ impl App {
 
             tokio::spawn(async move {
                 let span = tracing::info_span!("redirect", domain = domain);
-                let local_addr = listener.local_addr().unwrap();
+                let local_addr = listener.local_addr().expect("no local addr for listener");
 
                 span.in_scope(|| tracing::info!("listening on {}", local_addr));
 
@@ -939,7 +943,7 @@ impl App {
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
                 .await
-                .unwrap();
+                .expect("server stopped");
             });
         }
 
@@ -1072,7 +1076,10 @@ impl App {
                     if let Some(mut state) = state {
                         tokio::spawn(async move {
                             loop {
-                                match state.next().await.unwrap() {
+                                match match state.next().await {
+                                    Some(v) => v,
+                                    None => break,
+                                } {
                                     Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
                                     Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
                                 }

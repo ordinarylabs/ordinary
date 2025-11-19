@@ -7,8 +7,8 @@ use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::Storage;
-use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::{Storage};
+use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -74,20 +74,30 @@ pub async fn deploy(
 
         std::fs::create_dir_all(&data_dir).expect("couldn't create dir for LMDB");
 
-        let data_dir_str = data_dir.to_str().unwrap().to_string();
 
         let mapsize: usize = 16384 * 64 * 100;
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
-        let env = Arc::new(unsafe {
-            let mut env_builder = EnvBuilder::new().unwrap();
-            env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(13).unwrap();
+        let env = || -> Result<Arc<Environment>, Box<dyn Error>> { Ok(Arc::new(unsafe {
+            let mut env_builder = EnvBuilder::new()?;
+            env_builder.set_maxreaders(126)?;
+            env_builder.set_mapsize(mapsize)?;
+            env_builder.set_maxdbs(13)?;
             env_builder
-                .open(&data_dir_str, saferlmdb::open::Flags::empty(), 0o600)
-                .unwrap()
-        });
+                .open(match data_dir.to_str() {
+                    Some(v) => v,
+                    None => return Err("data_dir not a str".into())
+                }, saferlmdb::open::Flags::empty(), 0o600)
+                ?
+        }))};
+
+        let env = match env() {
+            Ok(v) => v,
+            Err(err) => {
+                tracing::error!(%err);
+                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            } 
+        };
 
         let keys_dir = app_path.join("keys");
         std::fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
@@ -532,6 +542,7 @@ pub async fn items_list(
     ),
     err
 )]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn start(
     secure: bool,
     secure_cookies: bool,
@@ -642,7 +653,11 @@ fn start(
                     if let Some(mut state) = state {
                         tokio::spawn(async move {
                             loop {
-                                match state.next().await.unwrap() {
+                                match match state.next().await {
+                                    Some(v) => v,
+                                    None => break,
+                                }
+                                {
                                     Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
                                     Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err))
                                     
@@ -710,13 +725,15 @@ fn start(
                         return;
                     };
 
+                    let addr = listener.local_addr().expect("no local addr for listener");
+
                     tracing::info!(
                         "{} running at: {}",
                         app_clone.config.domain,
-                        listener.local_addr().unwrap()
+                        addr
                     );
 
-                    if let Err(err) = tx.send(listener.local_addr().unwrap().port()) {
+                    if let Err(err) = tx.send(addr.port()) {
                         tracing::error!(%err);
                     }
 

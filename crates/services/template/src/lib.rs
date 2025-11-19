@@ -243,7 +243,7 @@ enum QueryKind {
     Segment(usize),
     /// token field idx
     Token(u8),
-    ///
+    /// if there is no query
     None,
 }
 
@@ -331,67 +331,67 @@ impl Template {
 
                     for ref_field in &content_ref.fields {
                         if let Some(def_field) = def_fields_map.get(&ref_field.name)
-                            && let Some(binding) = &ref_field.bind {
-                                match binding {
-                                    TemplateRefFieldBind::Segment {
-                                        name,
-                                        expression: _,
-                                    } => {
-                                        let mut path_pos = None;
+                            && let Some(binding) = &ref_field.bind
+                        {
+                            match binding {
+                                TemplateRefFieldBind::Segment {
+                                    name,
+                                    expression: _,
+                                } => {
+                                    let mut path_pos = None;
 
-                                        for (i, segment) in config.route.split("/").enumerate() {
-                                            if segment == format!("{{{}}}", name) {
-                                                path_pos = Some(i);
-                                            }
-                                        }
-
-                                        if let Some(path_pos) = path_pos {
-                                            queries.push((
-                                                content_ref.idx,
-                                                Query::Content(
-                                                    content_def.idx,
-                                                    def_field.idx,
-                                                    def_field.kind.clone(),
-                                                ),
-                                                QueryKind::Segment(path_pos),
-                                                include_fields.clone(),
-                                            ));
-                                        } else {
-                                            return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                    for (i, segment) in config.route.split("/").enumerate() {
+                                        if segment == format!("{{{}}}", name) {
+                                            path_pos = Some(i);
                                         }
                                     }
-                                    TemplateRefFieldBind::Token {
-                                        field,
-                                        expression: _,
-                                    } => {
-                                        let mut auth_field_idx = None;
 
-                                        for auth_field in &auth.config.access_token.claims {
-                                            if &auth_field.name == field {
-                                                auth_field_idx = Some(auth_field.idx);
-                                            }
-                                        }
+                                    if let Some(path_pos) = path_pos {
+                                        queries.push((
+                                            content_ref.idx,
+                                            Query::Content(
+                                                content_def.idx,
+                                                def_field.idx,
+                                                def_field.kind.clone(),
+                                            ),
+                                            QueryKind::Segment(path_pos),
+                                            include_fields.clone(),
+                                        ));
+                                    } else {
+                                        return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                    }
+                                }
+                                TemplateRefFieldBind::Token {
+                                    field,
+                                    expression: _,
+                                } => {
+                                    let mut auth_field_idx = None;
 
-                                        if let Some(idx) = auth_field_idx {
-                                            queries.push((
-                                                content_ref.idx,
-                                                Query::Content(
-                                                    content_def.idx,
-                                                    def_field.idx,
-                                                    def_field.kind.clone(),
-                                                ),
-                                                QueryKind::Token(idx),
-                                                include_fields.clone(),
-                                            ));
-                                        } else {
-                                            return Err(format!(
-                                                "auth field {field} does not exist"
-                                            )
-                                            .into());
+                                    for auth_field in &auth.config.access_token.claims {
+                                        if &auth_field.name == field {
+                                            auth_field_idx = Some(auth_field.idx);
                                         }
+                                    }
+
+                                    if let Some(idx) = auth_field_idx {
+                                        queries.push((
+                                            content_ref.idx,
+                                            Query::Content(
+                                                content_def.idx,
+                                                def_field.idx,
+                                                def_field.kind.clone(),
+                                            ),
+                                            QueryKind::Token(idx),
+                                            include_fields.clone(),
+                                        ));
+                                    } else {
+                                        return Err(
+                                            format!("auth field {field} does not exist").into()
+                                        );
                                     }
                                 }
                             }
+                        }
                     }
                 }
             }
@@ -431,113 +431,113 @@ impl Template {
 
                     for ref_field in &model_ref.fields {
                         if let Some(config_field) = model_config_fields_map.get(&ref_field.name)
-                            && let Some(binding) = &ref_field.bind {
-                                match binding {
-                                    TemplateRefFieldBind::Segment { name, expression } => {
-                                        let mut path_pos = None;
+                            && let Some(binding) = &ref_field.bind
+                        {
+                            match binding {
+                                TemplateRefFieldBind::Segment { name, expression } => {
+                                    let mut path_pos = None;
 
-                                        for (i, segment) in config.route.split("/").enumerate() {
-                                            if segment == format!("{{{}}}", name) {
-                                                path_pos = Some(i);
-                                            }
-                                        }
-
-                                        let exp = match expression {
-                                            Some(exp) => match exp {
-                                                QueryExpression::Gte => {
-                                                    Some(stewball::QueryExpression::Gte)
-                                                }
-                                                QueryExpression::Lte => {
-                                                    Some(stewball::QueryExpression::Lte)
-                                                }
-                                                QueryExpression::Gt => {
-                                                    Some(stewball::QueryExpression::Gt)
-                                                }
-                                                QueryExpression::Lt => {
-                                                    Some(stewball::QueryExpression::Lt)
-                                                }
-                                                QueryExpression::Eq => {
-                                                    Some(stewball::QueryExpression::Eq)
-                                                }
-                                                QueryExpression::BeginsWith => {
-                                                    Some(stewball::QueryExpression::BeginsWith)
-                                                }
-                                            },
-                                            None => None,
-                                        };
-
-                                        if let Some(path_pos) = path_pos {
-                                            queries.push((
-                                                model_ref.idx,
-                                                Query::Model(
-                                                    model_config.idx,
-                                                    config_field.idx,
-                                                    config_field.kind.clone(),
-                                                    ref_depth.clone(),
-                                                    exp,
-                                                ),
-                                                QueryKind::Segment(path_pos),
-                                                include_fields.clone(),
-                                            ));
-                                        } else {
-                                            return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                    for (i, segment) in config.route.split("/").enumerate() {
+                                        if segment == format!("{{{}}}", name) {
+                                            path_pos = Some(i);
                                         }
                                     }
-                                    TemplateRefFieldBind::Token { field, expression } => {
-                                        let mut auth_field_idx = None;
 
-                                        for auth_field in &auth.config.access_token.claims {
-                                            if &auth_field.name == field {
-                                                auth_field_idx = Some(auth_field.idx);
+                                    let exp = match expression {
+                                        Some(exp) => match exp {
+                                            QueryExpression::Gte => {
+                                                Some(stewball::QueryExpression::Gte)
                                             }
-                                        }
+                                            QueryExpression::Lte => {
+                                                Some(stewball::QueryExpression::Lte)
+                                            }
+                                            QueryExpression::Gt => {
+                                                Some(stewball::QueryExpression::Gt)
+                                            }
+                                            QueryExpression::Lt => {
+                                                Some(stewball::QueryExpression::Lt)
+                                            }
+                                            QueryExpression::Eq => {
+                                                Some(stewball::QueryExpression::Eq)
+                                            }
+                                            QueryExpression::BeginsWith => {
+                                                Some(stewball::QueryExpression::BeginsWith)
+                                            }
+                                        },
+                                        None => None,
+                                    };
 
-                                        let exp = match expression {
-                                            Some(exp) => match exp {
-                                                QueryExpression::Gte => {
-                                                    Some(stewball::QueryExpression::Gte)
-                                                }
-                                                QueryExpression::Lte => {
-                                                    Some(stewball::QueryExpression::Lte)
-                                                }
-                                                QueryExpression::Gt => {
-                                                    Some(stewball::QueryExpression::Gt)
-                                                }
-                                                QueryExpression::Lt => {
-                                                    Some(stewball::QueryExpression::Lt)
-                                                }
-                                                QueryExpression::Eq => {
-                                                    Some(stewball::QueryExpression::Eq)
-                                                }
-                                                QueryExpression::BeginsWith => {
-                                                    Some(stewball::QueryExpression::BeginsWith)
-                                                }
-                                            },
-                                            None => None,
-                                        };
+                                    if let Some(path_pos) = path_pos {
+                                        queries.push((
+                                            model_ref.idx,
+                                            Query::Model(
+                                                model_config.idx,
+                                                config_field.idx,
+                                                config_field.kind.clone(),
+                                                ref_depth.clone(),
+                                                exp,
+                                            ),
+                                            QueryKind::Segment(path_pos),
+                                            include_fields.clone(),
+                                        ));
+                                    } else {
+                                        return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                    }
+                                }
+                                TemplateRefFieldBind::Token { field, expression } => {
+                                    let mut auth_field_idx = None;
 
-                                        if let Some(idx) = auth_field_idx {
-                                            queries.push((
-                                                model_ref.idx,
-                                                Query::Model(
-                                                    model_config.idx,
-                                                    config_field.idx,
-                                                    config_field.kind.clone(),
-                                                    ref_depth.clone(),
-                                                    exp,
-                                                ),
-                                                QueryKind::Token(idx),
-                                                include_fields.clone(),
-                                            ));
-                                        } else {
-                                            return Err(format!(
-                                                "auth field {field} does not exist"
-                                            )
-                                            .into());
+                                    for auth_field in &auth.config.access_token.claims {
+                                        if &auth_field.name == field {
+                                            auth_field_idx = Some(auth_field.idx);
                                         }
+                                    }
+
+                                    let exp = match expression {
+                                        Some(exp) => match exp {
+                                            QueryExpression::Gte => {
+                                                Some(stewball::QueryExpression::Gte)
+                                            }
+                                            QueryExpression::Lte => {
+                                                Some(stewball::QueryExpression::Lte)
+                                            }
+                                            QueryExpression::Gt => {
+                                                Some(stewball::QueryExpression::Gt)
+                                            }
+                                            QueryExpression::Lt => {
+                                                Some(stewball::QueryExpression::Lt)
+                                            }
+                                            QueryExpression::Eq => {
+                                                Some(stewball::QueryExpression::Eq)
+                                            }
+                                            QueryExpression::BeginsWith => {
+                                                Some(stewball::QueryExpression::BeginsWith)
+                                            }
+                                        },
+                                        None => None,
+                                    };
+
+                                    if let Some(idx) = auth_field_idx {
+                                        queries.push((
+                                            model_ref.idx,
+                                            Query::Model(
+                                                model_config.idx,
+                                                config_field.idx,
+                                                config_field.kind.clone(),
+                                                ref_depth.clone(),
+                                                exp,
+                                            ),
+                                            QueryKind::Token(idx),
+                                            include_fields.clone(),
+                                        ));
+                                    } else {
+                                        return Err(
+                                            format!("auth field {field} does not exist").into()
+                                        );
                                     }
                                 }
                             }
+                        }
                     }
                 }
             }

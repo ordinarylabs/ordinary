@@ -20,17 +20,15 @@ fn integration() -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(&store_dir)?;
 
     let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new().unwrap();
-        env_builder.set_maxreaders(126).unwrap();
-        env_builder.set_mapsize(16384 * 2560).unwrap();
-        env_builder.set_maxdbs(13).unwrap();
-        env_builder
-            .open(
-                store_dir.to_str().unwrap(),
-                saferlmdb::open::Flags::empty(),
-                0o600,
-            )
-            .unwrap()
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(16384 * 2560)?;
+        env_builder.set_maxdbs(13)?;
+        env_builder.open(
+            store_dir.to_str().expect("store dir to str"),
+            saferlmdb::open::Flags::empty(),
+            0o600,
+        )?
     });
 
     let auth = Arc::new(Auth::new(
@@ -48,7 +46,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         content_defs.clone(),
         [0u8; 32],
         env,
-        &store_dir.join("search"),
+        store_dir.join("search"),
         false,
     )?);
 

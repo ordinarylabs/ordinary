@@ -894,8 +894,14 @@ pub fn flexbuffer_reader_to_json(
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => Value::Number(val.as_i64().into()),
         },
-        Kind::F32 => Value::Number(serde_json::Number::from_f64(val.as_f32() as f64).unwrap()),
-        Kind::F64 => Value::Number(serde_json::Number::from_f64(val.as_f64()).unwrap()),
+        Kind::F32 => Value::Number(match serde_json::Number::from_f64(val.as_f32() as f64) {
+            Some(v) => v,
+            None => return Err("not a number".into()),
+        }),
+        Kind::F64 => Value::Number(match serde_json::Number::from_f64(val.as_f64()) {
+            Some(v) => v,
+            None => return Err("not a number".into()),
+        }),
         Kind::Uuid => Value::String(
             Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
                 let pos = acc[15];
@@ -973,8 +979,8 @@ pub fn flexbuffer_reader_to_json(
 pub fn flexbuffer_reader_to_path_component(
     kind: &Kind,
     val: &flexbuffers::Reader<&[u8]>,
-) -> String {
-    match kind {
+) -> Result<String, Box<dyn Error>> {
+    Ok(match kind {
         Kind::Ref {
             model: _,
             field: _,
@@ -998,9 +1004,18 @@ pub fn flexbuffer_reader_to_path_component(
         },
         Kind::F32 => format!(
             "{}",
-            serde_json::Number::from_f64(val.as_f32() as f64).unwrap()
+            match serde_json::Number::from_f64(val.as_f32() as f64) {
+                Some(v) => v,
+                None => return Err("not a number".into()),
+            }
         ),
-        Kind::F64 => format!("{}", serde_json::Number::from_f64(val.as_f64()).unwrap()),
+        Kind::F64 => format!(
+            "{}",
+            match serde_json::Number::from_f64(val.as_f64()) {
+                Some(v) => v,
+                None => return Err("not a number".into()),
+            }
+        ),
         Kind::Uuid => Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
             let pos = acc[15];
 
@@ -1026,7 +1041,7 @@ pub fn flexbuffer_reader_to_path_component(
 
             for opt in opts {
                 if opt.idx == opt_idx {
-                    return opt.name.clone();
+                    return Ok(opt.name.clone());
                 }
             }
 
@@ -1034,5 +1049,5 @@ pub fn flexbuffer_reader_to_path_component(
         }
         Kind::List { kind: _ } => "todo".to_string(),
         Kind::Object { name: _, fields: _ } => "todo".to_string(),
-    }
+    })
 }

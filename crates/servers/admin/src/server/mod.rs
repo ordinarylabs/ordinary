@@ -78,35 +78,36 @@ use configinator::{
 };
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
-pub fn check_ordinary_auth<'a>(
+pub fn check_ordinary_auth(
     state: &crate::server::ServerState,
     headers: &HeaderMap,
     permission: u8,
 ) -> Result<Option<String>, StatusCode> {
     if let Some(auth_header) = headers.get("authorization")
         && let Ok(str_val) = auth_header.to_str()
-            && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
-                && let Ok(token) = b64.decode(b64_token) {
-                    match state.auth.verify_access_token(&token) {
-                        Ok((account, claims)) => {
-                            if account == "root" {
-                                return Ok(None);
-                            }
+        && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+        && let Ok(token) = b64.decode(b64_token)
+    {
+        match state.auth.verify_access_token(&token) {
+            Ok((account, claims)) => {
+                if account == "root" {
+                    return Ok(None);
+                }
 
-                            let domain = claims.idx(0).as_str();
-                            let permissions = claims.idx(1).as_vector();
+                let domain = claims.idx(0).as_str();
+                let permissions = claims.idx(1).as_vector();
 
-                            for claim_permission in permissions.iter() {
-                                if claim_permission.as_u8() == permission {
-                                    return Ok(Some(domain.to_string()));
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            tracing::error!("{err}")
-                        }
+                for claim_permission in permissions.iter() {
+                    if claim_permission.as_u8() == permission {
+                        return Ok(Some(domain.to_string()));
                     }
                 }
+            }
+            Err(err) => {
+                tracing::error!("{err}")
+            }
+        }
+    }
 
     Err(StatusCode::UNAUTHORIZED)
 }
@@ -118,10 +119,10 @@ fn rustls_server_config(
     key: impl AsRef<Path>,
     cert: impl AsRef<Path>,
 ) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
-    let key = PrivateKeyDer::from_pem_file(key).unwrap();
+    let key = PrivateKeyDer::from_pem_file(key)?;
 
     let certs = CertificateDer::pem_file_iter(cert)?
-        .map(|cert| cert.unwrap())
+        .map(|cert| cert.expect("bad cert"))
         .collect();
 
     let mut config = ServerConfig::builder()
@@ -149,6 +150,7 @@ pub struct ServerState {
     pub auth: Arc<Auth>,
     pub apps: Arc<RwLock<HashMap<String, WrappedApp>>>,
     pub apps_dir: PathBuf,
+    #[allow(clippy::type_complexity)]
     pub dbs: Arc<Mutex<HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
     pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
@@ -265,21 +267,25 @@ impl Admin {
         )?)?;
 
         let data_path = environment_dir_path.join("data");
-        let data_path_str = data_path.to_str().unwrap().to_string();
 
-        fs::create_dir_all(data_path)?;
+        fs::create_dir_all(&data_path)?;
 
         let mapsize: usize = 16384 * 64 * 100;
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
         let env = Arc::new(unsafe {
-            let mut env_builder = EnvBuilder::new().unwrap();
-            env_builder.set_maxreaders(126).unwrap();
-            env_builder.set_mapsize(mapsize).unwrap();
-            env_builder.set_maxdbs(13).unwrap();
-            env_builder
-                .open(&data_path_str, saferlmdb::open::Flags::empty(), 0o600)
-                .unwrap()
+            let mut env_builder = EnvBuilder::new()?;
+            env_builder.set_maxreaders(126)?;
+            env_builder.set_mapsize(mapsize)?;
+            env_builder.set_maxdbs(13)?;
+            env_builder.open(
+                match data_path.to_str() {
+                    Some(v) => v,
+                    None => return Err("data_path not a str".into()),
+                },
+                saferlmdb::open::Flags::empty(),
+                0o600,
+            )?
         });
 
         let keys_dir = environment_dir_path.join("keys");
@@ -412,6 +418,7 @@ impl Admin {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn start<P>(
         &self,
         mode: SecurityMode<P>,
@@ -439,11 +446,7 @@ impl Admin {
         let admin_domain_clone = admin_domain.clone();
 
         let state = Arc::new(ServerState {
-            secure: if let SecurityMode::Insecure = mode {
-                false
-            } else {
-                true
-            },
+            secure: !matches!(mode, SecurityMode::Insecure),
             secure_cookies,
             log_headers,
             log_ips,
@@ -648,7 +651,7 @@ impl Admin {
                 use axum_extra::extract::Host;
 
                 let span = tracing::info_span!("redirect", env = &env_name_clone);
-                let local_addr = listener.local_addr().unwrap();
+                let local_addr = listener.local_addr().expect("no local addr for listener");
 
                 span.in_scope(|| tracing::info!("listening on {}", local_addr));
 
@@ -706,7 +709,7 @@ impl Admin {
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
                 .await
-                .unwrap();
+                .expect("server closed");
             });
         }
 
@@ -828,7 +831,10 @@ impl Admin {
                     let acme_span_clone = acme_span.clone();
                     tokio::spawn(async move {
                         loop {
-                            match state.next().await.unwrap() {
+                            match match state.next().await {
+                                Some(v) => v,
+                                None => break,
+                            } {
                                 Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
                                 Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
                             }

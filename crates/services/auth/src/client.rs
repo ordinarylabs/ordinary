@@ -184,9 +184,14 @@ impl AuthClient {
 
         let mut key = [0u8; 32];
 
-        let mut hasher = Blake2bVar::new(32).unwrap();
+        let mut hasher = match Blake2bVar::new(32) {
+            Ok(h) => h,
+            Err(err) => return Err(err.to_string().into()),
+        };
         hasher.update(&session_key[..]);
-        hasher.finalize_variable(&mut key).unwrap();
+        if let Err(err) = hasher.finalize_variable(&mut key) {
+            return Err(err.to_string().into());
+        }
 
         let cipher = XChaCha20Poly1305::new(&key.into());
 
@@ -198,7 +203,10 @@ impl AuthClient {
         }
 
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let mut encrypted_mfa_hash = cipher.encrypt(&nonce, &mfa_hash_verifier_key[..]).unwrap();
+        let mut encrypted_mfa_hash = match cipher.encrypt(&nonce, &mfa_hash_verifier_key[..]) {
+            Ok(e) => e,
+            Err(err) => return Err(err.to_string().into()),
+        };
         encrypted_mfa_hash.extend_from_slice(&nonce);
 
         buf.put(&encrypted_mfa_hash[..]);
@@ -490,32 +498,34 @@ impl AuthClient {
 }
 
 // copied from qrcodegen examples https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L169
-fn to_svg_string(qr: &QrCode, border: i32) -> String {
-    assert!(border >= 0, "Border must be non-negative");
+fn to_svg_string(qr: &QrCode, border: u8) -> String {
+    let border: i32 = border.into();
     let mut result = String::new();
     // result += "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     // result += "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n";
-    let dimension = qr
-        .size()
-        .checked_add(border.checked_mul(2).unwrap())
-        .unwrap();
-    result += &format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {0} {0}\" stroke=\"none\">\n",
-        dimension
-    );
-    result += "\t<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
-    result += "\t<path d=\"";
-    for y in 0..qr.size() {
-        for x in 0..qr.size() {
-            if qr.get_module(x, y) {
-                if x != 0 || y != 0 {
-                    result += " ";
+
+    if let Some(border) = border.checked_mul(2)
+        && let Some(dimension) = qr.size().checked_add(border)
+    {
+        result += &format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {0} {0}\" stroke=\"none\">\n",
+            dimension
+        );
+        result += "\t<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
+        result += "\t<path d=\"";
+        for y in 0..qr.size() {
+            for x in 0..qr.size() {
+                if qr.get_module(x, y) {
+                    if x != 0 || y != 0 {
+                        result += " ";
+                    }
+                    result += &format!("M{},{}h1v1h-1z", x + border, y + border);
                 }
-                result += &format!("M{},{}h1v1h-1z", x + border, y + border);
             }
         }
+        result += "\" fill=\"#000000\"/>\n";
+        result += "</svg>\n";
     }
-    result += "\" fill=\"#000000\"/>\n";
-    result += "</svg>\n";
+
     result
 }

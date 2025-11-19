@@ -26,3 +26,6 @@ flexbuffers.workspace = true
 cbwaw.workspace = true
 tracing.workspace = true
 oneshot.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"

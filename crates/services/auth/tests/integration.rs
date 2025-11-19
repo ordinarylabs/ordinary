@@ -1,4 +1,5 @@
 use std::{
+    error::Error,
     path::Path,
     sync::Arc,
     time::{Duration, SystemTime},
@@ -11,7 +12,7 @@ use saferlmdb::EnvBuilder;
 use sha2::{Digest, Sha256};
 
 #[test]
-fn integration() -> Result<(), Box<dyn std::error::Error>> {
+fn integration() -> Result<(), Box<dyn Error>> {
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {
@@ -21,17 +22,15 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&store_dir)?;
 
     let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new().unwrap();
-        env_builder.set_maxreaders(126).unwrap();
-        env_builder.set_mapsize(16384 * 2560).unwrap();
-        env_builder.set_maxdbs(13).unwrap();
-        env_builder
-            .open(
-                store_dir.to_str().unwrap(),
-                saferlmdb::open::Flags::empty(),
-                0o600,
-            )
-            .unwrap()
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(16384 * 2560)?;
+        env_builder.set_maxdbs(13)?;
+        env_builder.open(
+            store_dir.to_str().expect("store dir is not str"),
+            saferlmdb::open::Flags::empty(),
+            0o600,
+        )?
     });
 
     let auth = Arc::new(Auth::new(
@@ -108,7 +107,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // client exp
     let exp = SystemTime::now()
         .checked_add(Duration::from_secs(5))
-        .unwrap()
+        .expect("time to work")
         .duration_since(SystemTime::UNIX_EPOCH)?
         .as_secs() as u32;
 
@@ -124,7 +123,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     // client exp
     let exp = SystemTime::now()
         .checked_add(Duration::from_secs(3))
-        .unwrap()
+        .expect("time to work")
         .duration_since(SystemTime::UNIX_EPOCH)?
         .as_secs() as u32;
 

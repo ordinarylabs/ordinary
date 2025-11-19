@@ -10,16 +10,24 @@ use stewball::{
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
-    std::fs::create_dir_all("./store")?;
+    let store_dir = Path::new(".ordinary").join("store");
+
+    if std::fs::read_dir(&store_dir).is_ok() {
+        std::fs::remove_dir_all(&store_dir)?;
+    }
+
+    std::fs::create_dir_all(&store_dir)?;
 
     let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new().unwrap();
-        env_builder.set_maxreaders(126).unwrap();
-        env_builder.set_mapsize(16384 * 2560).unwrap();
-        env_builder.set_maxdbs(13).unwrap();
-        env_builder
-            .open("./store", saferlmdb::open::Flags::empty(), 0o600)
-            .unwrap()
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(16384 * 2560)?;
+        env_builder.set_maxdbs(13)?;
+        env_builder.open(
+            store_dir.to_str().expect("store dir is not str"),
+            saferlmdb::open::Flags::empty(),
+            0o600,
+        )?
     });
 
     let storage = Storage::new(
@@ -27,7 +35,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         vec![],
         [0u8; 32],
         env,
-        &Path::new("store").join("search"),
+        store_dir.join("search"),
         false,
     )?;
 

@@ -17,17 +17,15 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&store_dir)?;
 
     let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new().unwrap();
-        env_builder.set_maxreaders(126).unwrap();
-        env_builder.set_mapsize(16384 * 2560).unwrap();
-        env_builder.set_maxdbs(13).unwrap();
-        env_builder
-            .open(
-                store_dir.to_str().unwrap(),
-                saferlmdb::open::Flags::empty(),
-                0o600,
-            )
-            .unwrap()
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(16384 * 2560)?;
+        env_builder.set_maxdbs(13)?;
+        env_builder.open(
+            store_dir.to_str().expect("store dir to str"),
+            saferlmdb::open::Flags::empty(),
+            0o600,
+        )?
     });
 
     let model_configs = vec![
@@ -193,13 +191,13 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         content_defs,
         [0u8; 32],
         env,
-        &store_dir.join("search"),
+        store_dir.join("search"),
         false,
     )?;
 
     let mut user_uuids = vec![];
 
-    for username in vec!["first_user", "second_user", "third_user"] {
+    for username in ["first_user", "second_user", "third_user"] {
         let mut user_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut user_buffer_vec = user_buffer.start_vector();
 
@@ -219,7 +217,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut chat_uuids = vec![];
 
-    for chat in vec!["chat_1", "chat_2", "chat_3", "chat_4"] {
+    for chat in ["chat_1", "chat_2", "chat_3", "chat_4"] {
         let mut chat_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut chat_buffer_vec = chat_buffer.start_vector();
 
@@ -264,7 +262,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut message_uuids = vec![];
 
-    for message in vec!["hello", "hi", "sup"] {
+    for message in ["hello", "hi", "sup"] {
         for (i, user_uuid) in user_uuids.iter().enumerate() {
             let curr_chat_uuids = match i {
                 0 => vec![chat_uuids[0], chat_uuids[1], chat_uuids[3]],

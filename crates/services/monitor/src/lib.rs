@@ -105,6 +105,7 @@ pub struct Manager {
     max_lines: u32,
     cleanup_interval_s: u64,
 
+    #[allow(clippy::type_complexity)]
     domain_indexes: Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
 }
 
@@ -235,6 +236,7 @@ impl Manager {
     }
 
     #[instrument(skip(dir, domain_indexes), err)]
+    #[allow(clippy::type_complexity)]
     fn index(
         dir: &PathBuf,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
@@ -283,10 +285,9 @@ impl Manager {
             let reader = BufReader::new(file);
 
             for (i, line) in reader.lines().enumerate() {
-                if log_file == *file_cursor
-                    && i < line_cursor {
-                        continue;
-                    }
+                if log_file == *file_cursor && i < line_cursor {
+                    continue;
+                }
 
                 let line = line?;
                 let log = serde_json::from_str::<LogLine>(&line)?;
@@ -316,9 +317,9 @@ impl Manager {
         file_cursor.write_all(
             last_log_file
                 .file_name()
-                .unwrap()
+                .expect("log file to have name")
                 .to_str()
-                .unwrap()
+                .expect("log file name to str")
                 .as_bytes(),
         )?;
 
@@ -334,6 +335,7 @@ impl Manager {
     }
 
     #[instrument(skip(_dir, _domain_indexes, max_lines, max_ttl_days), err)]
+    #[allow(clippy::type_complexity)]
     fn cleanup(
         _dir: &PathBuf,
         _domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
