@@ -34,7 +34,7 @@ impl AuthClient {
         let mut buf = BytesMut::with_capacity(1 + account_len + 32);
 
         buf.put_u8(account_len as u8);
-        buf.put(&account[..]);
+        buf.put(account);
         buf.put(&client_start[..]);
 
         if let Some(token) = invite_token {
@@ -68,7 +68,7 @@ impl AuthClient {
         let mut buf = BytesMut::with_capacity(1 + account_len + client_finish.len());
 
         buf.put_u8(account_len as u8);
-        buf.put(&account[..]);
+        buf.put(account);
         buf.put(&public_key.as_bytes()[..]);
         buf.put(&client_finish[..]);
 
@@ -153,7 +153,7 @@ impl AuthClient {
         let mut buf = BytesMut::with_capacity(1 + account_len + client_start.len());
 
         buf.put_u8(account_len as u8);
-        buf.put(&account[..]);
+        buf.put(account);
         buf.put(&client_start[..]);
 
         Ok((client_state, buf.into()))

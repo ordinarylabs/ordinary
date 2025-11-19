@@ -35,7 +35,7 @@ pub async fn download(
         for object in objects {
             if let Some(def) = def_map.get(&object.instance_of) {
                 for def_field in &def.fields {
-                    if def_field.indexed.is_some() && def_field.indexed.unwrap() == true {
+                    if def_field.indexed.is_some() && def_field.indexed.unwrap() {
                         for obj_field in &object.fields {
                             if def_field.name == obj_field.name {
                                 if let Some(vec) = indexed_vals.get_mut(&def.name) {
@@ -83,15 +83,14 @@ pub async fn download(
 
                                     if let Some(vals) = indexed_vals.get(&content_ref.name) {
                                         for (field_name, val) in vals {
-                                            if field_name == &ref_field.name {
-                                                if let Some(val) = val.as_str() {
+                                            if field_name == &ref_field.name
+                                                && let Some(val) = val.as_str() {
                                                     request_routes.push(
                                                         template_config
                                                             .route
                                                             .replace(&format!("{{{}}}", name), val),
                                                     );
                                                 }
-                                            }
                                         }
                                     }
                                 }

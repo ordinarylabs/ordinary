@@ -114,8 +114,8 @@ pub async fn form(
     );
 
     span.in_scope(|| {
-        if let Some(idx) = state.action_route_map.get(path.as_str()) {
-            if let Some(action) = state.actions.get(*idx) {
+        if let Some(idx) = state.action_route_map.get(path.as_str())
+            && let Some(action) = state.actions.get(*idx) {
                 span.record("i", action.config.idx);
                 span.record("nm", &action.config.name);
 
@@ -201,8 +201,8 @@ pub async fn form(
                                             );
                                         }
 
-                                        if redirect.contains("{accepts.") {
-                                            if let Kind::Object { name: _, fields } =
+                                        if redirect.contains("{accepts.")
+                                            && let Kind::Object { name: _, fields } =
                                                 &action.config.accepts
                                             {
                                                 let accepts_vec =
@@ -218,7 +218,6 @@ pub async fn form(
                                                     )
                                                 }
                                             }
-                                        }
 
                                         // todo: handle `accepts` lists
                                     }
@@ -233,8 +232,8 @@ pub async fn form(
                                         );
                                     }
 
-                                    if redirect.contains("{returns.") {
-                                        if let Kind::Object { name: _, fields } =
+                                    if redirect.contains("{returns.")
+                                        && let Kind::Object { name: _, fields } =
                                             &action.config.returns
                                         {
                                             let root_vec = root.as_vector();
@@ -249,7 +248,6 @@ pub async fn form(
                                                 )
                                             }
                                         }
-                                    }
 
                                     // todo: handle `returns` lists
 
@@ -264,7 +262,6 @@ pub async fn form(
                     }
                 }
             }
-        }
 
         Err(StatusCode::INTERNAL_SERVER_ERROR)
     })
@@ -295,7 +292,7 @@ pub async fn rest(
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
-                let json_body = if body.len() > 0 {
+                let json_body = if !body.is_empty() {
                     match serde_json::from_slice(&body[..]) {
                         Ok(b) => b,
                         Err(err) => {

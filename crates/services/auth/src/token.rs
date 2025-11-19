@@ -22,7 +22,7 @@ pub fn check_exp(token: &[u8]) -> Result<bool, Box<dyn Error>> {
         .duration_since(SystemTime::UNIX_EPOCH)?
         .as_secs() as u32;
 
-    Ok(!(exp < now))
+    Ok(exp >= now)
 }
 
 pub fn generate_signed(
@@ -42,7 +42,7 @@ pub fn generate_signed(
             let mut buf = BytesMut::new();
 
             buf.put(&exp_as_bytes[..]);
-            buf.put(&claims[..]);
+            buf.put(claims);
 
             let signature = singing_key.sign(&buf[..]);
 
@@ -50,7 +50,7 @@ pub fn generate_signed(
 
             out.put(&exp_as_bytes[..]);
             out.put(&signature.to_bytes()[..]);
-            out.put(&claims[..]);
+            out.put(claims);
 
             Ok(out.into())
         }
@@ -64,7 +64,7 @@ pub fn extract_signed_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn 
 
         Ok(claims)
     } else {
-        return Err("no signature for token".into());
+        Err("no signature for token".into())
     }
 }
 
@@ -93,7 +93,7 @@ pub fn verify_signed<'a>(
         let mut buf = BytesMut::new();
 
         buf.put(&exp_as_bytes[..]);
-        buf.put(&claims[..]);
+        buf.put(claims);
 
         let signature_bytes: [u8; 64] = token[4..4 + 64].try_into()?;
         let signature = Signature::from_bytes(&signature_bytes);
@@ -103,7 +103,7 @@ pub fn verify_signed<'a>(
 
         Ok(claims)
     } else {
-        return Err("no signature for token".into());
+        Err("no signature for token".into())
     }
 }
 
@@ -121,8 +121,8 @@ pub fn generate_hmac(
                 .to_be_bytes();
 
             let hmac = blake2::Blake2sMac256::new_from_slice(&key[..])?
-                .chain_update(&exp_as_bytes)
-                .chain_update(&claims)
+                .chain_update(exp_as_bytes)
+                .chain_update(claims)
                 .finalize_fixed();
 
             let mut buf = BytesMut::new();
@@ -143,7 +143,7 @@ pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Er
 
         Ok(claims)
     } else {
-        return Err("no signature for token".into());
+        Err("no signature for token".into())
     }
 }
 
@@ -171,8 +171,8 @@ pub fn verify_hmac<'a>(
         let claims: &'a [u8] = &token[4 + 32..];
 
         let comp = blake2::Blake2sMac256::new_from_slice(&key)?
-            .chain_update(&exp_as_bytes)
-            .chain_update(&claims)
+            .chain_update(exp_as_bytes)
+            .chain_update(claims)
             .finalize_fixed();
 
         let hmac = GenericArray::<u8, typenum::U32>::from_slice(&token[4..4 + 32]);
@@ -180,10 +180,10 @@ pub fn verify_hmac<'a>(
         if &comp == hmac {
             Ok(claims)
         } else {
-            return Err("invalid token".into());
+            Err("invalid token".into())
         }
     } else {
-        return Err("no token hmac".into());
+        Err("no token hmac".into())
     }
 }
 

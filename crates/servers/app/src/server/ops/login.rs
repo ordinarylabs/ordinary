@@ -170,7 +170,7 @@ pub async fn hash_only(
     let span = tracing::info_span!("auth", flv = "js");
 
     span.in_scope(|| {
-        if let Some(account_len) = body.get(0) {
+        if let Some(account_len) = body.first() {
             let account_len = *account_len as usize;
 
             if body.len() < account_len + 1 + 32 + 32 {

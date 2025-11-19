@@ -305,7 +305,7 @@ impl Auth {
         payload: Bytes,
         existing_account: Option<&str>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(account_len) = payload.get(0) {
+        if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - (1 + 32) {
@@ -315,11 +315,10 @@ impl Auth {
             let account = &payload[1..account_len + 1];
             let account_str = std::str::from_utf8(account)?;
 
-            if let Some(existing_account) = existing_account {
-                if existing_account != account_str {
+            if let Some(existing_account) = existing_account
+                && existing_account != account_str {
                     return Err("account mismatch".into());
                 }
-            }
 
             tracing::info!(account = account_str);
 
@@ -334,11 +333,11 @@ impl Auth {
                 let mut access = txn.access();
 
                 if existing_account.is_none() {
-                    if let Ok(_) = access.get::<[u8], [u8]>(&self.account_db, account) {
+                    if access.get::<[u8], [u8]>(&self.account_db, account).is_ok() {
                         return Err("account has already been registered.".into());
                     }
 
-                    if let Ok(_) = access.get::<[u8], [u8]>(&self.auth_db, account) {
+                    if access.get::<[u8], [u8]>(&self.auth_db, account).is_ok() {
                         return Err("account has already been registered.".into());
                     }
                 }
@@ -354,7 +353,7 @@ impl Auth {
 
                 access.put(
                     &self.auth_db,
-                    &account[..],
+                    account,
                     &serialized_opaque[..],
                     put::Flags::empty(),
                 )?;
@@ -377,7 +376,7 @@ impl Auth {
         payload: Bytes,
         existing_account: Option<&str>,
     ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
-        if let Some(account_len) = payload.get(0) {
+        if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - 2 {
@@ -387,11 +386,10 @@ impl Auth {
             let account = &payload[1..account_len + 1];
             let account_str = std::str::from_utf8(account)?;
 
-            if let Some(existing_account) = existing_account {
-                if existing_account != account_str {
+            if let Some(existing_account) = existing_account
+                && existing_account != account_str {
                     return Err("account mismatch".into());
                 }
-            }
 
             tracing::info!(account = account_str);
 
@@ -399,7 +397,7 @@ impl Auth {
 
             let client_finish = &payload[account_len + 33..];
 
-            let mut password_file = crate::registration::server_finish(&client_finish)?;
+            let mut password_file = crate::registration::server_finish(client_finish)?;
 
             use chacha20poly1305::aead::KeyInit;
             let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
@@ -429,7 +427,7 @@ impl Auth {
                     password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
 
                     let serialized_opaque =
-                        access.get::<[u8], [u8]>(&self.auth_db, &account[..])?;
+                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
                     let mut encrypted_opaque =
                         match cipher.encrypt(&opaque_nonce, serialized_opaque) {
                             Ok(v) => v,
@@ -451,19 +449,19 @@ impl Auth {
 
                     access.put(
                         &self.recovery_db,
-                        &account[..],
+                        account,
                         &stored_recovery_codes[..],
                         put::Flags::empty(),
                     )?;
 
                     (totp_mfa_secret, recovery_codes)
                 } else {
-                    let account_record: &[u8] = access.get(&self.account_db, &account[..])?;
+                    let account_record: &[u8] = access.get(&self.account_db, account)?;
 
                     password_file.splice(0..0, account_record[168..228].iter().cloned());
 
                     let serialized_opaque =
-                        access.get::<[u8], [u8]>(&self.auth_db, &account[..])?;
+                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
                     let mut encrypted_opaque =
                         match cipher.encrypt(&opaque_nonce, serialized_opaque) {
                             Ok(v) => v,
@@ -480,12 +478,12 @@ impl Auth {
 
                 access.put(
                     &self.account_db,
-                    &account[..],
+                    account,
                     &password_file,
                     put::Flags::empty(),
                 )?;
 
-                access.del_key(&self.auth_db, &account[..])?;
+                access.del_key(&self.auth_db, account)?;
 
                 (totp_mfa_secret, recovery_codes)
             };
@@ -521,7 +519,7 @@ impl Auth {
     /// (account, client_start)
     #[instrument(skip(self, payload), err)]
     pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(account_len) = payload.get(0) {
+        if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - 1 - 96 {
@@ -557,7 +555,7 @@ impl Auth {
 
                 let (state, message) = crate::login::server_start(
                     &opaque,
-                    &account,
+                    account,
                     &account_record[228..420],
                     client_start,
                 )?;
@@ -582,7 +580,7 @@ impl Auth {
         payload: Bytes,
         check_mfa: bool,
     ) -> Result<(Bytes, [u8; 32], Option<Bytes>), Box<dyn Error>> {
-        if let Some(account_len) = payload.get(0) {
+        if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - 2 {
@@ -590,7 +588,7 @@ impl Auth {
             }
 
             let account = &payload[1..account_len + 1];
-            tracing::info!(account = std::str::from_utf8(&account)?);
+            tracing::info!(account = std::str::from_utf8(account)?);
 
             let payload_len = payload.len();
 
@@ -609,7 +607,7 @@ impl Auth {
             let (encrypted_refresh_token, key, verifier) = {
                 let mut access = txn.access();
 
-                let account_record: &[u8] = access.get(&self.account_db, &account[..])?;
+                let account_record: &[u8] = access.get(&self.account_db, account)?;
 
                 let cipher = {
                     use chacha20poly1305::aead::KeyInit;
@@ -630,12 +628,12 @@ impl Auth {
                         30,
                         Secret::Raw(mfa_secret).to_bytes().unwrap(),
                         Some(self.domain.clone()),
-                        std::str::from_utf8(&account)?.to_string(),
+                        std::str::from_utf8(account)?.to_string(),
                     )?
                     .generate_current()?;
 
                     let mut mfa_input = self.domain.as_bytes().to_vec();
-                    mfa_input.extend_from_slice(&account);
+                    mfa_input.extend_from_slice(account);
                     mfa_input.extend_from_slice(mfa_code.as_bytes());
 
                     match &self.config.client_hash {
@@ -649,19 +647,19 @@ impl Auth {
                     vec![0u8; 32]
                 };
 
-                let server_start: &[u8] = access.get(&self.auth_db, &account[..])?;
+                let server_start: &[u8] = access.get(&self.auth_db, account)?;
 
                 let (encrypted_refresh_token, key, verifier) = crate::login::server_finish(
-                    &self,
-                    &account[..],
+                    self,
+                    account,
                     &mfa_hash[..],
                     encrypted_mfa_code,
                     mfa_code_nonce,
-                    &client_finish,
-                    &server_start,
+                    client_finish,
+                    server_start,
                 )?;
 
-                access.del_key(&self.auth_db, &account[..])?;
+                access.del_key(&self.auth_db, account)?;
 
                 (encrypted_refresh_token, key, verifier)
             };
@@ -682,7 +680,7 @@ impl Auth {
     pub fn reset_password_login_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let (_, key, verifier) = self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         let account_str = std::str::from_utf8(&payload[1..account_len + 1])?;
 
         let mut reset_password_claims =
@@ -752,7 +750,7 @@ impl Auth {
 
         let recovery_code = payload.split_off(payload_len - 32);
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         if account_len > payload.len() - 1 {
             return Err("invalid format".into());
         }
@@ -784,7 +782,7 @@ impl Auth {
 
         let recovery_code = payload.split_off(payload_len - 11);
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         if account_len > payload.len() - 1 {
             return Err("invalid format".into());
         }
@@ -832,7 +830,7 @@ impl Auth {
 
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -888,14 +886,14 @@ impl Auth {
 
         let server_message = self.login_start(payload.clone())?;
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
 
-        let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
+        let read_recovery_codes = access.get(&self.recovery_db, account)?;
 
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
@@ -919,7 +917,7 @@ impl Auth {
 
         let (_, key, _) = self.login_finish(payload.clone(), false)?;
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -989,7 +987,7 @@ impl Auth {
     pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
         let (stored_recovery_codes, recovery_codes) = crate::recovery::generate_codes()?;
@@ -1001,7 +999,7 @@ impl Auth {
 
             access.put(
                 &self.recovery_db,
-                &account[..],
+                account,
                 &stored_recovery_codes[..],
                 put::Flags::empty(),
             )?;
@@ -1030,7 +1028,7 @@ impl Auth {
     pub fn delete_account_finish(&self, payload: Bytes) -> Result<(), Box<dyn Error>> {
         self.login_finish(payload.clone(), true)?;
 
-        let account_len = (*payload.get(0).unwrap()) as usize;
+        let account_len = (*payload.first().unwrap()) as usize;
         let account = &payload[1..account_len + 1];
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -1123,7 +1121,7 @@ impl Auth {
         let txn = WriteTransaction::new(self.env.clone())?;
         {
             let mut access = txn.access();
-            let account_record: &[u8] = access.get(&self.account_db, &account[..])?;
+            let account_record: &[u8] = access.get(&self.account_db, account)?;
             let mut account_record = account_record.to_vec();
 
             if account_record.len() > 420 {
@@ -1134,7 +1132,7 @@ impl Auth {
 
             access.put(
                 &self.account_db,
-                &account[..],
+                account,
                 &account_record[..],
                 put::Flags::empty(),
             )?;
@@ -1199,7 +1197,7 @@ impl Auth {
     #[instrument(skip(self, invite_token) err)]
     pub fn invite_check(&self, invite_token: &[u8]) -> Result<(), Box<dyn Error>> {
         if let Some(invite_config) = &self.config.invite {
-            let claims = crate::token::verify_hmac(&invite_token, self.invite_token_key)?;
+            let claims = crate::token::verify_hmac(invite_token, self.invite_token_key)?;
 
             let claims_root = flexbuffers::Reader::get_root(claims)?;
             let invite_claims = claims_root.as_vector();
@@ -1349,7 +1347,7 @@ impl Auth {
         if claims_domain == self.domain {
             let claims_verifier = system_claims.idx(3).as_vector();
 
-            if claims_verifier.len() > 0 {
+            if !claims_verifier.is_empty() {
                 let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
                     let pos = acc[31];
 
@@ -1363,7 +1361,7 @@ impl Auth {
                     acc
                 });
 
-                crate::token::verify_client_signature(&token, verifying_key_bytes)?;
+                crate::token::verify_client_signature(token, verifying_key_bytes)?;
                 crate::token::verify_hmac(&token[..token.len() - (4 + 64)], self.access_token_key)?;
             } else {
                 crate::token::verify_hmac(token, self.access_token_key)?;
@@ -1461,7 +1459,7 @@ impl Auth {
 
         let mut client_verifying_key = None;
 
-        if claims_verifier.len() > 0 {
+        if !claims_verifier.is_empty() {
             let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
                 let pos = acc[31];
 
@@ -1538,7 +1536,7 @@ impl Auth {
         if claims_domain == self.domain {
             let claims_verifier = claims_vec.idx(3).as_vector();
 
-            if claims_verifier.len() > 0 {
+            if !claims_verifier.is_empty() {
                 let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
                     let pos = acc[31];
 
@@ -1552,7 +1550,7 @@ impl Auth {
                     acc
                 });
 
-                crate::token::verify_client_signature(&token, verifying_key_bytes)?;
+                crate::token::verify_client_signature(token, verifying_key_bytes)?;
                 crate::token::verify_hmac(
                     &token[..token.len() - (4 + 64)],
                     self.reset_password_token_key,

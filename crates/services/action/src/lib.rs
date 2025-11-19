@@ -142,7 +142,7 @@ impl Action {
         content_map: &BTreeMap<String, &ContentDefinition>,
         action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
-        tracing::Span::current().record("i", &config.idx);
+        tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", &config.name);
 
         let module = if let Some(src) = src {
@@ -196,8 +196,8 @@ impl Action {
                     }
                 }
                 ActionAccessPermission::Model { name, ops } => {
-                    if let Some(model_config) = model_map.get(name) {
-                        if model_config.name == *name {
+                    if let Some(model_config) = model_map.get(name)
+                        && model_config.name == *name {
                             for op in ops {
                                 match op {
                                     ActionAccessModelOps::Insert => can_model_insert = true,
@@ -227,7 +227,6 @@ impl Action {
 
                             allowed_model_ops.insert(model_config.idx, (ops.to_vec(), fields));
                         }
-                    }
                 }
                 ActionAccessPermission::Content { name } => {
                     has_content_defs = true;
@@ -492,13 +491,12 @@ impl Action {
                                             def_idx,
                                             field_idx,
                                             &key_or_idx_value[..],
-                                        ) {
-                                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        )
+                                            && let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
                                             }
-                                        }
 
-                                        return 0;
+                                        0
                                     });
                                 }
                             }
@@ -527,12 +525,11 @@ impl Action {
 
                                 if allowed_content_defs.contains(&def_idx) {
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) = storage.list_content(def_idx) {
-                                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                        if let Ok(val) = storage.list_content(def_idx)
+                                            && let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
                                             }
-                                        }
-                                        return 0;
+                                        0
                                     });
                                 }
                             }
@@ -572,13 +569,11 @@ impl Action {
                                     return storage_span_clone.in_scope(|| {
                                         if let Ok(val) =
                                             storage.search_content(def_idx, field_idx, &value[..])
-                                        {
-                                            if let Some(res) = write_wasm_mem(&mut caller, &val) {
+                                            && let Some(res) = write_wasm_mem(&mut caller, &val) {
                                                 return res;
                                             }
-                                        }
 
-                                        return 0;
+                                        0
                                     });
                                 }
                             }
@@ -736,15 +731,14 @@ impl Action {
                                             let mut item = builder.start_vector();
 
                                             for field in fields {
-                                                if field.idx != 0 {
-                                                    if let Err(err) = field.kind.copy_to(
+                                                if field.idx != 0
+                                                    && let Err(err) = field.kind.copy_to(
                                                         &payload.idx(field.idx as usize - 1),
                                                         &mut item,
                                                     ) {
                                                         tracing::error!(%err);
                                                         return 0;
                                                     }
-                                                }
                                             }
 
                                             item.end_vector();
@@ -795,7 +789,7 @@ impl Action {
                                                     }
                                                 }
 
-                                                return 0;
+                                                0
                                             });
                                         }
                                     }
@@ -840,15 +834,14 @@ impl Action {
                                             let mut item = builder.start_vector();
 
                                             for field in fields {
-                                                if field.idx != 0 {
-                                                    if let Err(err) = field.kind.copy_to(
+                                                if field.idx != 0
+                                                    && let Err(err) = field.kind.copy_to(
                                                         &payload.idx(field.idx as usize - 1),
                                                         &mut item,
                                                     ) {
                                                         tracing::error!(%err);
                                                         return 0;
                                                     }
-                                                }
                                             }
 
                                             item.end_vector();
@@ -903,7 +896,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 }
-                                                return 0;
+                                                0
                                             });
                                         }
                                     }
@@ -982,7 +975,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 }
-                                                return 0;
+                                                0
                                             });
                                         }
                                     }
@@ -1092,7 +1085,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 }
-                                                return 0;
+                                                0
                                             });
                                         }
                                     }
@@ -1206,7 +1199,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 }
-                                                return 0;
+                                                0
                                             });
                                         }
                                     }
@@ -1315,7 +1308,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 }
-                                                return 0;
+                                                0
                                             });
                                         }
                                     }
@@ -1376,7 +1369,7 @@ impl Action {
                                                 Err(err) => tracing::error!(%err),
                                             }
 
-                                            return 0;
+                                            0
                                         });
                                     } else {
                                         tracing::error!("no integration at index {}", idx);
@@ -1443,7 +1436,7 @@ impl Action {
                                                 }
                                                 Err(err) => tracing::error!(%err),
                                             }
-                                            return 0;
+                                            0
                                         });
                                     } else {
                                         tracing::error!("action does not exist at index {}", &idx);
@@ -1465,7 +1458,7 @@ impl Action {
         }
 
         if let Some(module) = &*self.module.read() {
-            linker.module(&mut store, "", &module)?;
+            linker.module(&mut store, "", module)?;
         }
 
         if linker

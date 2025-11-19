@@ -70,8 +70,8 @@ use tokio_rustls::{
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
 
-const REQUEST_ID_HEADER: &'static str = "request-id";
-const REDACTED: &'static str = "REDACTED";
+const REQUEST_ID_HEADER: &str = "request-id";
+const REDACTED: &str = "REDACTED";
 
 fn rustls_server_config(
     key: impl AsRef<Path>,
@@ -294,19 +294,16 @@ impl App {
                     storage.clone(),
                 ) {
                     Ok(template) => {
-                        if let Some(auth) = &config.auth {
-                            if let Some(totp_template) = &auth.mfa.totp.template {
-                                if &template.config.name == totp_template {
+                        if let Some(auth) = &config.auth
+                            && let Some(totp_template) = &auth.mfa.totp.template
+                                && &template.config.name == totp_template {
                                     mfa_totp_template_idx = Some(template.idx);
                                 }
-                            }
-                        }
 
-                        if let Some(error) = &config.error {
-                            if template.config.name == error.template {
+                        if let Some(error) = &config.error
+                            && template.config.name == error.template {
                                 error_template_idx = Some(template.idx);
                             }
-                        }
 
                         templates.push(template);
                     }
@@ -432,15 +429,9 @@ impl App {
                                 msg,
                             } = event;
 
-                            let fields = match fields {
-                                Some(fields) => Some(tracing::field::debug(fields)),
-                                None => None,
-                            };
+                            let fields = fields.map(tracing::field::debug);
 
-                            let flags = match flags {
-                                Some(flags) => Some(tracing::field::debug(flags)),
-                                None => None,
-                            };
+                            let flags = flags.map(tracing::field::debug);
 
                             match lvl.as_ref() {
                                 "trace" => tracing::trace!(
@@ -502,7 +493,7 @@ impl App {
                         }
                     });
 
-                    return StatusCode::OK;
+                    StatusCode::OK
                 }),
             )
             .route(
@@ -534,30 +525,30 @@ impl App {
                             redirect: _,
                         } => match method {
                             HttpMethod::GET => {
-                                router = router.route(&route, get(ops::actions::form))
+                                router = router.route(route, get(ops::actions::form))
                             }
                             HttpMethod::PUT => {
-                                router = router.route(&route, put(ops::actions::form))
+                                router = router.route(route, put(ops::actions::form))
                             }
                             HttpMethod::POST => {
-                                router = router.route(&route, post(ops::actions::form))
+                                router = router.route(route, post(ops::actions::form))
                             }
                             HttpMethod::DELETE => {
-                                router = router.route(&route, delete(ops::actions::form))
+                                router = router.route(route, delete(ops::actions::form))
                             }
                         },
                         ActionTrigger::Rest { route, method } => match method {
                             HttpMethod::GET => {
-                                router = router.route(&route, get(ops::actions::rest))
+                                router = router.route(route, get(ops::actions::rest))
                             }
                             HttpMethod::PUT => {
-                                router = router.route(&route, put(ops::actions::rest))
+                                router = router.route(route, put(ops::actions::rest))
                             }
                             HttpMethod::POST => {
-                                router = router.route(&route, post(ops::actions::rest))
+                                router = router.route(route, post(ops::actions::rest))
                             }
                             HttpMethod::DELETE => {
-                                router = router.route(&route, delete(ops::actions::rest))
+                                router = router.route(route, delete(ops::actions::rest))
                             }
                         },
                         _ => {}
@@ -577,8 +568,8 @@ impl App {
         router = router
             .route("/assets/{*path}", get(ops::assets::get))
             .fallback(|State(state): State<Arc<AppState>>| async move {
-                if let Some(idx) = state.error_template_idx {
-                    if let Some(err_template) = &state.templates.get(idx as usize) {
+                if let Some(idx) = state.error_template_idx
+                    && let Some(err_template) = &state.templates.get(idx as usize) {
                         // todo: base this on accept header
 
                         match err_template.render(
@@ -594,7 +585,6 @@ impl App {
                             Err(err) => tracing::warn!("{err}"),
                         }
                     }
-                }
 
                 (
                     StatusCode::NOT_FOUND,
@@ -815,9 +805,9 @@ impl App {
 
                 template.set_wasm(bin)?;
 
-                return Ok(template.config.name.clone());
+                Ok(template.config.name.clone())
             } else {
-                return Err(format!("no template with idx: {}", pos).into());
+                Err(format!("no template with idx: {}", pos).into())
             }
         })
     }
@@ -836,9 +826,9 @@ impl App {
 
                 action.set_wasm(bin)?;
 
-                return Ok(action.config.name.clone());
+                Ok(action.config.name.clone())
             } else {
-                return Err(format!("no action with idx: {}", pos).into());
+                Err(format!("no action with idx: {}", pos).into())
             }
         })
     }

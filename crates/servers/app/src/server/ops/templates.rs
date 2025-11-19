@@ -23,10 +23,7 @@ pub async fn get(
     );
 
     span.in_scope(|| {
-        let params = match req.uri().query() {
-            Some(p) => Some(p.to_string()),
-            None => None,
-        };
+        let params = req.uri().query().map(|p| p.to_string());
 
         let token: Vec<u8>;
         let mut claims = None;
@@ -75,8 +72,8 @@ pub async fn get(
             tracing::warn!("no template for route '{:?}'", matched_path);
         }
 
-        if let Some(idx) = state.error_template_idx {
-            if let Some(err_template) = state.templates.get(idx as usize) {
+        if let Some(idx) = state.error_template_idx
+            && let Some(err_template) = state.templates.get(idx as usize) {
                 match err_template.render(
                     "/error".into(),
                     params,
@@ -90,7 +87,6 @@ pub async fn get(
                     Err(err) => tracing::error!("{err}"),
                 }
             }
-        }
 
         Ok((
             StatusCode::NOT_FOUND,
@@ -120,11 +116,11 @@ pub async fn query(
             span.record("i", template.config.idx);
             span.record("nm", &template.config.name);
 
-            if let Some(_check) = &template.config.protected {
-                if let Some(val) = req.headers().get("authorization") {
-                    if let Ok(str_val) = val.to_str() {
-                        if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
-                            if let Ok(t) = b64.decode(b64_token) {
+            if let Some(_check) = &template.config.protected
+                && let Some(val) = req.headers().get("authorization")
+                    && let Ok(str_val) = val.to_str()
+                        && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+                            && let Ok(t) = b64.decode(b64_token) {
                                 token = t;
                                 match state.auth.verify_access_token(&token) {
                                     Ok((_account, real_claims)) => {
@@ -139,16 +135,9 @@ pub async fn query(
                                         );
                                     }
                                 }
-                            }
-                        }
-                    }
-                };
-            }
+                            };
 
-            let params = match req.uri().query() {
-                Some(p) => Some(p.to_string()),
-                None => None,
-            };
+            let params = req.uri().query().map(|p| p.to_string());
 
             match template.query(path, params, None, None, &claims) {
                 Ok(res) => return (StatusCode::OK, res),

@@ -50,17 +50,15 @@ pub async fn deploy(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
-        if state.log_index {
-            if let Err(err) = state.log_manager.add(domain.clone()) {
+        if state.log_index
+            && let Err(err) = state.log_manager.add(domain.clone()) {
                 tracing::error!(%err, "failed to add domain to log manager");
             };
-        }
 
         let mut apps = state.apps.write();
 
@@ -216,7 +214,7 @@ pub async fn deploy(
                     },
                 );
 
-                return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
+                (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()))
             }
             Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new()),
         }
@@ -241,11 +239,10 @@ pub async fn patch(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         let mut apps = state.apps.write();
         let dbs = state.dbs.lock();
@@ -329,11 +326,10 @@ pub async fn migrate(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         let apps = state.apps.read();
 
@@ -390,11 +386,10 @@ pub async fn kill(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         let apps = state.apps.read();
 
@@ -429,11 +424,10 @@ pub async fn erase(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         let apps = state.apps.read();
 
@@ -470,11 +464,10 @@ pub async fn accounts_list(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         let apps = state.apps.read();
 
@@ -505,11 +498,10 @@ pub async fn items_list(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         let apps = state.apps.read();
 
@@ -762,5 +754,5 @@ fn start(
         }
     }
 
-    Err("failed at some point".into())
+    Err("failed at some point")
 }

@@ -83,10 +83,10 @@ pub fn check_ordinary_auth<'a>(
     headers: &HeaderMap,
     permission: u8,
 ) -> Result<Option<String>, StatusCode> {
-    if let Some(auth_header) = headers.get("authorization") {
-        if let Ok(str_val) = auth_header.to_str() {
-            if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
-                if let Ok(token) = b64.decode(b64_token) {
+    if let Some(auth_header) = headers.get("authorization")
+        && let Ok(str_val) = auth_header.to_str()
+            && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+                && let Ok(token) = b64.decode(b64_token) {
                     match state.auth.verify_access_token(&token) {
                         Ok((account, claims)) => {
                             if account == "root" {
@@ -107,15 +107,12 @@ pub fn check_ordinary_auth<'a>(
                         }
                     }
                 }
-            }
-        }
-    }
 
     Err(StatusCode::UNAUTHORIZED)
 }
 
-const REQUEST_ID_HEADER: &'static str = "request-id";
-const REDACTED: &'static str = "REDACTED";
+const REQUEST_ID_HEADER: &str = "request-id";
+const REDACTED: &str = "REDACTED";
 
 fn rustls_server_config(
     key: impl AsRef<Path>,
@@ -215,7 +212,7 @@ impl Admin {
         };
         let config_file = serde_json::to_string(&config)?;
 
-        let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
+        let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
         let data_path = environment_dir_path.join("data");
 
         if data_path.exists() {
@@ -224,7 +221,7 @@ impl Admin {
 
         fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-        let admin = Admin::new(&env_name, &domain, base_dir_path, log_manager)?;
+        let admin = Admin::new(env_name, domain, base_dir_path, log_manager)?;
 
         let mut input = domain.as_bytes().to_vec();
         input.extend_from_slice(b"root");
@@ -261,7 +258,7 @@ impl Admin {
     ) -> Result<Admin, Box<dyn Error>> {
         use configinator::{HmacTokenConfig, SignedTokenConfig};
 
-        let environment_dir_path = base_dir_path.as_ref().join("environments").join(&env_name);
+        let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
 
         let config: AdminConfig = serde_json::from_str(&fs::read_to_string(
             environment_dir_path.join("config.json"),
@@ -411,7 +408,7 @@ impl Admin {
             _env: env,
             apps: Arc::new(RwLock::new(HashMap::new())),
             apps_dir: environment_dir_path.join("apps"),
-            log_manager: log_manager,
+            log_manager,
         })
     }
 

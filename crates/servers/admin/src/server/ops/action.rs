@@ -24,11 +24,10 @@ pub async fn install(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         let apps = state.apps.read();
 

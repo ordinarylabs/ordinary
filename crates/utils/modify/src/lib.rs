@@ -74,10 +74,7 @@ pub fn add_action(
 
     let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
 
-    let mut actions = match app_config.actions {
-        Some(t) => t,
-        None => vec![],
-    };
+    let mut actions = app_config.actions.unwrap_or_default();
 
     if actions.len() <= 225 {
         let next_idx = actions.len();
@@ -216,10 +213,7 @@ pub fn add_template(
 
     let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
 
-    let mut templates = match app_config.templates {
-        Some(t) => t,
-        None => vec![],
-    };
+    let mut templates = app_config.templates.unwrap_or_default();
 
     if templates.len() <= 255 {
         let next_idx = templates.len();
@@ -282,7 +276,7 @@ pub fn add_template(
             route: route.clone(),
             // todo: check against valid mime types
             mime: mime.clone(),
-            cache: cache,
+            cache,
             path: Some(format!("./templates/{}", file_name)),
             protected: None,
             globals: None,
@@ -320,10 +314,7 @@ pub fn add_integration(
 
     let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
 
-    let mut integrations = match app_config.integrations {
-        Some(t) => t,
-        None => vec![],
-    };
+    let mut integrations = app_config.integrations.unwrap_or_default();
 
     if integrations.len() <= 255 {
         let next_idx = integrations.len();
@@ -418,7 +409,7 @@ pub fn add_content_obj(path: &String, object_json: &String) -> Result<(), Box<dy
 
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
-        let new_obj: ContentObject = serde_json::from_str(&object_json)?;
+        let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
         // todo: do more to verify the structure of the object is compatible with its instance_of
 
@@ -444,10 +435,7 @@ pub fn add_model(
 
     let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
 
-    let mut models = match app_config.models {
-        Some(t) => t,
-        None => vec![],
-    };
+    let mut models = app_config.models.unwrap_or_default();
 
     if models.len() <= 255 {
         let next_idx = models.len();

@@ -32,15 +32,14 @@ pub async fn get(
             Err(code) => return (code, [("content-type", "plain/text")], String::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (
                     StatusCode::UNAUTHORIZED,
                     [("content-type", "plain/text")],
                     String::new(),
                 );
             }
-        }
 
         match state.log_manager.search(domain, query, format, limit) {
             Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json),

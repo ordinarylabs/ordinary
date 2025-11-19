@@ -24,7 +24,7 @@ fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
     zstd::stream::encode_all(std::io::Cursor::new(val), 4)
 }
 
-fn strip_http<'a>(addr: &'a str) -> &'a str {
+fn strip_http(addr: &str) -> &str {
     if let Some(stripped) = addr.strip_prefix("https://") {
         return stripped;
     }
@@ -32,7 +32,7 @@ fn strip_http<'a>(addr: &'a str) -> &'a str {
         return stripped;
     }
 
-    return addr;
+    addr
 }
 
 impl AdminClient {
@@ -48,7 +48,7 @@ impl AdminClient {
     ) -> Result<(), Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -116,8 +116,8 @@ impl AdminClient {
         let client_dir = Path::new(".ordinary").join("clients").join(domain);
         std::fs::create_dir_all(&client_dir)?;
 
-        std::fs::write(&client_dir.join("refresh_token"), refresh_token)?;
-        std::fs::write(&client_dir.join("signing_key"), signing_key.as_bytes())?;
+        std::fs::write(client_dir.join("refresh_token"), refresh_token)?;
+        std::fs::write(client_dir.join("signing_key"), signing_key.as_bytes())?;
 
         let access_token_path = client_dir.join("access_token");
 
@@ -155,13 +155,11 @@ impl AdminClient {
             if access_token.len() < 4 {
                 tracing::warn!("access token doesn't have expiration; fetching...");
                 true
+            } else if !(check_exp(access_token)?) {
+                tracing::warn!("access token expired; refetching...");
+                true
             } else {
-                if check_exp(&access_token)? == false {
-                    tracing::warn!("access token expired; refetching...");
-                    true
-                } else {
-                    false
-                }
+                false
             }
         } else {
             tracing::warn!("access token not present; fetching...");
@@ -173,7 +171,7 @@ impl AdminClient {
                 Bytes::copy_from_slice(&std::fs::read(client_dir.join("refresh_token"))?[..])
                     .into();
 
-            if check_exp(&refresh_token[..])? == false {
+            if !(check_exp(&refresh_token[..])?) {
                 return Err("expired refresh token. login again".into());
             }
 
@@ -193,7 +191,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -249,7 +247,7 @@ impl AdminClient {
     ) -> Result<u16, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -297,7 +295,7 @@ impl AdminClient {
     ) -> Result<u16, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -343,7 +341,7 @@ impl AdminClient {
     ) -> Result<(), Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -386,7 +384,7 @@ impl AdminClient {
     ) -> Result<String, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -458,7 +456,7 @@ impl AdminClient {
     ) -> Result<String, Box<dyn Error>> {
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -486,13 +484,13 @@ impl AdminClient {
             .bytes()
             .await?;
 
-        if res.len() > 0 {
+        if !res.is_empty() {
             let root = flexbuffers::Reader::get_root(&res[..])?;
 
             let mut out = vec![];
 
-            if let Some(models) = &config.models {
-                if let Some(model) = models.iter().find(|m| m.idx == model_idx) {
+            if let Some(models) = &config.models
+                && let Some(model) = models.iter().find(|m| m.idx == model_idx) {
                     for item in root.as_vector().iter() {
                         let mut item_out = vec![];
 
@@ -507,7 +505,6 @@ impl AdminClient {
                         out.push(item_out);
                     }
                 }
-            }
 
             tracing::info!("done.");
 
@@ -540,7 +537,7 @@ impl AdminClient {
             let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -592,14 +589,13 @@ impl AdminClient {
             traverse(&parent_path, &|entry| {
                 if let Ok(path) = entry.path().strip_prefix(&parent_path) {
                     // todo: check against all valid asset extensions
-                    if path.extension().is_some() {
-                        if let Some(path) = path.to_str() {
+                    if path.extension().is_some()
+                        && let Some(path) = path.to_str() {
                             let paths = Arc::clone(&paths);
                             let mut paths = paths.lock().unwrap();
 
                             paths.push((path.to_string(), entry.path().clone()))
                         }
-                    }
                 }
             })?;
 
@@ -607,7 +603,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -671,7 +667,7 @@ impl AdminClient {
 
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 
@@ -785,7 +781,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -857,7 +853,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -929,7 +925,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -1004,7 +1000,7 @@ impl AdminClient {
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -1067,7 +1063,7 @@ impl AdminClient {
             let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-            if danger_accept_invalid_certs == true {
+            if danger_accept_invalid_certs {
                 client_builder = client_builder.danger_accept_invalid_certs(true)
             }
 
@@ -1113,7 +1109,7 @@ impl AdminClient {
         let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
         let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
-        if danger_accept_invalid_certs == true {
+        if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
 

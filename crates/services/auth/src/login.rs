@@ -72,7 +72,7 @@ pub fn server_finish(
     let cipher = XChaCha20Poly1305::new(&key.into());
 
     let mfa_nonce = XNonce::from_slice(mfa_hash_nonce);
-    let mfa_hash_verifier_key_bytes = cipher.decrypt(&mfa_nonce, encrypted_mfa_hash).unwrap();
+    let mfa_hash_verifier_key_bytes = cipher.decrypt(mfa_nonce, encrypted_mfa_hash).unwrap();
 
     if mfa_hash != &mfa_hash_verifier_key_bytes[0..32] {
         return Err("MFA codes do not match".into());
@@ -82,10 +82,10 @@ pub fn server_finish(
 
     let token = if mfa_hash_verifier_key_bytes.len() == 64 {
         verifier = Some(Bytes::copy_from_slice(&mfa_hash_verifier_key_bytes[32..]));
-        auth.generate_refresh_token(&account, Some(&mfa_hash_verifier_key_bytes[32..]))?
+        auth.generate_refresh_token(account, Some(&mfa_hash_verifier_key_bytes[32..]))?
     } else {
         verifier = None;
-        auth.generate_refresh_token(&account, None)?
+        auth.generate_refresh_token(account, None)?
     };
 
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -119,12 +119,12 @@ pub fn client_finish(
     client_start: &[u8],
     server_start: &[u8],
 ) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
-    let client_login = match ClientLogin::<DefaultCipherSuite>::deserialize(&client_start) {
+    let client_login = match ClientLogin::<DefaultCipherSuite>::deserialize(client_start) {
         Ok(l) => l,
         Err(err) => return Err(err.to_string().into()),
     };
 
-    let server_start = match CredentialResponse::deserialize(&server_start) {
+    let server_start = match CredentialResponse::deserialize(server_start) {
         Ok(s) => s,
         Err(err) => return Err(err.to_string().into()),
     };

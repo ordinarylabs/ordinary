@@ -74,10 +74,10 @@ pub enum QueryFormat {
 
 impl QueryFormat {
     fn format(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            &Self::All => write!(f, "all"),
-            &Self::Count => write!(f, "count"),
-            &Self::Top => write!(f, "top"),
+        match *self {
+            Self::All => write!(f, "all"),
+            Self::Count => write!(f, "count"),
+            Self::Top => write!(f, "top"),
         }
     }
 }
@@ -200,7 +200,7 @@ impl Manager {
 
                     for doc_addr in docs {
                         let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                        let line = doc.to_json(&schema);
+                        let line = doc.to_json(schema);
                         lines.push(line);
                     }
 
@@ -221,7 +221,7 @@ impl Manager {
 
                         for (_, doc_addr) in docs {
                             let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                            let line = doc.to_json(&schema);
+                            let line = doc.to_json(schema);
                             lines.push(line);
                         }
 
@@ -253,7 +253,7 @@ impl Manager {
             Err(_) => 0,
         };
 
-        let mut log_files = std::fs::read_dir(&dir)?
+        let mut log_files = std::fs::read_dir(dir)?
             .map(|res| res.map(|e| e.path()))
             .collect::<Result<Vec<_>, std::io::Error>>()?;
         log_files.sort();
@@ -283,11 +283,10 @@ impl Manager {
             let reader = BufReader::new(file);
 
             for (i, line) in reader.lines().enumerate() {
-                if log_file == *file_cursor {
-                    if i < line_cursor {
+                if log_file == *file_cursor
+                    && i < line_cursor {
                         continue;
                     }
-                }
 
                 let line = line?;
                 let log = serde_json::from_str::<LogLine>(&line)?;
@@ -304,7 +303,7 @@ impl Manager {
                 }
 
                 if let Some((schema, writer)) = writer_map.get(&log_domain) {
-                    let doc = TantivyDocument::parse_json(&schema, &line)?;
+                    let doc = TantivyDocument::parse_json(schema, &line)?;
 
                     writer.add_document(doc)?;
                 }

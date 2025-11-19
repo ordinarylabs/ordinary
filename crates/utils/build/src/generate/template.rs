@@ -7,7 +7,7 @@ use configinator::{
 use heck::{ToPascalCase, ToSnakeCase};
 use notatype::{Field, Kind};
 
-const BASE_SERVER: &'static str = include_str!(concat!(
+const BASE_SERVER: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/server_template.rs"
 ));
@@ -46,8 +46,8 @@ fn build_ref_fields(
                             let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
                                 build_ref_fields(
                                     &struct_name,
-                                    &sub_fields,
-                                    &fields,
+                                    sub_fields,
+                                    fields,
                                     vec![],
                                     &format!("{}.as_vector()", &name),
                                     model_map,
@@ -92,10 +92,10 @@ fn build_ref_fields(
                         let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
                             build_ref_fields(
                                 &struct_name,
-                                &sub_fields,
-                                &fields,
+                                sub_fields,
+                                fields,
                                 idx_chain,
-                                &base_access,
+                                base_access,
                                 model_map,
                             );
 
@@ -132,10 +132,10 @@ struct {}<'a> {{{}
                             let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
                                 build_ref_fields(
                                     &struct_name,
-                                    &sub_fields,
+                                    sub_fields,
                                     &ref_model.fields,
                                     idx_chain,
-                                    &base_access,
+                                    base_access,
                                     model_map,
                                 );
 
@@ -184,7 +184,7 @@ struct {}<'a> {{{}
                     _ => {
                         let (t, _) = field
                             .kind
-                            .to_stringified_type_w_lifetime(&base_name, "a", false);
+                            .to_stringified_type_w_lifetime(base_name, "a", false);
                         def_fields = format!("{}\n  {}: {},", def_fields, field.name, t);
 
                         let mut access = base_access.clone();
@@ -193,22 +193,20 @@ struct {}<'a> {{{}
                             if i == idx_chain.len() - 1 {
                                 if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
                                     access = format!("{}.idx({}){}", access, idx, accessor);
-                                } else {
-                                    if let Kind::List { kind } = &field.kind {
-                                        if let Some(accessor) = kind.to_flexbuffer_accessor() {
-                                            access = format!(
-                                                "{}.idx({}).as_vector().iter().map(|v| v{}).collect()",
-                                                access, idx, accessor
-                                            );
-                                        } else {
-                                            // ?? lists of lists not allowed for now, and list of objects
-                                            // ?? handled above.
-                                            // todo: error
-                                        }
+                                } else if let Kind::List { kind } = &field.kind {
+                                    if let Some(accessor) = kind.to_flexbuffer_accessor() {
+                                        access = format!(
+                                            "{}.idx({}).as_vector().iter().map(|v| v{}).collect()",
+                                            access, idx, accessor
+                                        );
                                     } else {
-                                        // ?? shouldn't be reachable
+                                        // ?? lists of lists not allowed for now, and list of objects
+                                        // ?? handled above.
                                         // todo: error
                                     }
+                                } else {
+                                    // ?? shouldn't be reachable
+                                    // todo: error
                                 }
                             } else {
                                 access = format!("{}.idx({}).as_vector()", access, idx);
@@ -523,7 +521,7 @@ struct {}<'a> {{"#,
                 let (struct_name, str_struct_defs, struct_instantiation) =
                     build_content_struct_for_ref(
                         &template_config.name,
-                        &content_ref,
+                        content_ref,
                         content_def,
                         idx_chain,
                         &base_access,
@@ -608,7 +606,7 @@ struct {}<'a> {{"#,
                 let (struct_name, str_struct_defs, struct_instantiation) =
                     build_model_struct_for_ref(
                         &template_config.name,
-                        &model_ref,
+                        model_ref,
                         model_def,
                         model_config_map,
                         idx_chain,
@@ -706,8 +704,8 @@ struct {}<'a> {{"#,
 
     let mut is_error_template = false;
 
-    if let Some(error_config) = error_config {
-        if error_config.template == template_config.name {
+    if let Some(error_config) = error_config
+        && error_config.template == template_config.name {
             let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
             let mut base_struct_def = format!(
                 r#"#[derive(Serialize)]
@@ -757,13 +755,12 @@ struct {}<'a> {{"#,
             // ?? error always comes first if it exists
             special_param_idx += 1;
         }
-    }
 
     let mut is_totp_template = false;
 
-    if let Some(auth_config) = auth_config {
-        if let Some(totp_template) = &auth_config.mfa.totp.template {
-            if totp_template == &template_config.name {
+    if let Some(auth_config) = auth_config
+        && let Some(totp_template) = &auth_config.mfa.totp.template
+            && totp_template == &template_config.name {
                 let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
                 let mut base_struct_def = format!(
                     r#"#[derive(Serialize)]
@@ -816,8 +813,6 @@ struct {}<'a> {{"#,
 
                 top_level_fields.push(("totp".into(), format!("{}<'a>", struct_name)));
             }
-        }
-    }
 
     let mut str_structs = String::new();
     let mut str_filled_structs = String::new();

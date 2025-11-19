@@ -39,11 +39,10 @@ fn build_schema_for_fields(
     let mut first_content_indexed = None;
 
     for field in fields {
-        if !is_model && first_content_indexed.is_none() {
-            if field.indexed == Some(true) {
+        if !is_model && first_content_indexed.is_none()
+            && field.indexed == Some(true) {
                 first_content_indexed = Some(field.idx);
             }
-        }
 
         if field.searchable == Some(true) {
             tracing::warn!(?field);
@@ -84,15 +83,13 @@ fn build_schema_for_fields(
         if is_model {
             // stores the auto-incrementing int
             builder.add_bytes_field("0", FAST | STORED);
-        } else {
-            if let Some(idx) = first_content_indexed {
-                // store first content index
-                builder.add_bytes_field(&idx.to_string(), FAST | STORED);
-            }
+        } else if let Some(idx) = first_content_indexed {
+            // store first content index
+            builder.add_bytes_field(&idx.to_string(), FAST | STORED);
         }
     }
 
-    return has_searchable;
+    has_searchable
 }
 
 fn add_field_to_doc_flexbuffer(
@@ -151,12 +148,11 @@ fn add_field_to_doc_json(
                     let mut uuid_bytes = [0u8; 16];
 
                     for (i, value) in v.iter().enumerate() {
-                        if i < 16 {
-                            if let Some(val) = value.as_u64() {
+                        if i < 16
+                            && let Some(val) = value.as_u64() {
                                 let byte = val as u8;
                                 uuid_bytes[i] = byte;
                             }
-                        }
                     }
                     uuid_bytes
                 }
@@ -204,7 +200,7 @@ fn get_term(
     value: &[u8],
 ) -> Result<Term, Box<dyn Error>> {
     match kind {
-        Kind::Uuid => Ok(Term::from_field_bytes(field, &value)),
+        Kind::Uuid => Ok(Term::from_field_bytes(field, value)),
         Kind::Bool => Ok(Term::from_field_bool(
             field,
             if value.len() == 1 {
@@ -608,40 +604,33 @@ impl Storage {
             };
 
             for field in &config.fields {
-                match &field.kind {
-                    Kind::Ref {
+                if let Kind::Ref {
                         model,
                         field: _ref_field,
                         many: _many,
-                    } => {
-                        for ref_config in &model_configs {
-                            if ref_config.name == *model {
-                                for ref_field in &ref_config.fields {
-                                    match &ref_field.kind {
-                                        Kind::Ref {
-                                            model: back_ref_model,
-                                            many: back_ref_many,
-                                            field: _back_ref_field,
-                                        } => {
-                                            if *back_ref_model == config.name {
-                                                cross_refs.insert(
-                                                    (config.idx, field.idx),
-                                                    (
-                                                        ref_config.idx,
-                                                        ref_field.idx,
-                                                        ref_config.fields.clone(),
-                                                        back_ref_many == &Some(true),
-                                                    ),
-                                                );
-                                            }
-                                        }
-                                        _ => {}
+                    } = &field.kind {
+                    for ref_config in &model_configs {
+                        if ref_config.name == *model {
+                            for ref_field in &ref_config.fields {
+                                if let Kind::Ref {
+                                        model: back_ref_model,
+                                        many: back_ref_many,
+                                        field: _back_ref_field,
+                                    } = &ref_field.kind
+                                    && *back_ref_model == config.name {
+                                        cross_refs.insert(
+                                            (config.idx, field.idx),
+                                            (
+                                                ref_config.idx,
+                                                ref_field.idx,
+                                                ref_config.fields.clone(),
+                                                back_ref_many == &Some(true),
+                                            ),
+                                        );
                                     }
-                                }
                             }
                         }
                     }
-                    _ => {}
                 }
             }
         }
@@ -716,7 +705,7 @@ impl Storage {
 
     pub fn stat(&self) -> Result<Stat, Box<dyn Error>> {
         let stat = self.env.stat()?;
-        return Ok(stat);
+        Ok(stat)
     }
 
     #[instrument(skip(self, objects), err)]
@@ -763,8 +752,7 @@ impl Storage {
                 if let Some(content_def) = self.content_def_map.get(&object.instance_of) {
                     if let Some(searchable) =
                         self.content_search_indexes.get(content_def.idx as usize)
-                    {
-                        if let Some((schema, index, _reader)) = searchable {
+                        && let Some((schema, index, _reader)) = searchable {
                             let writer: IndexWriter = index.writer(15_000_000)?;
 
                             if !seen_instances.contains(&object.instance_of) {
@@ -774,7 +762,6 @@ impl Storage {
 
                             search = Some((TantivyDocument::default(), schema, index, writer))
                         }
-                    }
 
                     let mut first_indexed = true;
 
@@ -784,8 +771,8 @@ impl Storage {
                             (field.idx, field.kind.clone(), field.searchable),
                         );
 
-                        if field.indexed == Some(true) {
-                            if let Some(real_field_value) = real_fields_map.get(&field.name) {
+                        if field.indexed == Some(true)
+                            && let Some(real_field_value) = real_fields_map.get(&field.name) {
                                 match field.kind {
                                     Kind::String | Kind::Url => {
                                         if let Some(value) = real_field_value.as_str() {
@@ -854,7 +841,6 @@ impl Storage {
                                     }
                                 }
                             }
-                        }
                     }
                 }
 
@@ -863,7 +849,7 @@ impl Storage {
                 sorted_fields.sort_by(|a, b| {
                     if let Some((idx1, _, _)) = field_name_map.get(&a.name) {
                         if let Some((idx2, _, _)) = field_name_map.get(&b.name) {
-                            idx1.cmp(&idx2)
+                            idx1.cmp(idx2)
                         } else {
                             0.cmp(&0)
                         }
@@ -880,12 +866,11 @@ impl Storage {
                     if let Some((field_idx, kind, searchable)) = field_name_map.get(&field.name) {
                         json_to_flexbuffer_vec(kind, &field.value, &mut object_vector)?;
 
-                        if searchable == &Some(true) {
-                            if let Some((doc, schema, _index, _writer)) = &mut search {
+                        if searchable == &Some(true)
+                            && let Some((doc, schema, _index, _writer)) = &mut search {
                                 let tantivy_field = schema.get_field(&field_idx.to_string())?;
                                 add_field_to_doc_json(doc, kind, tantivy_field, &field.value);
                             }
-                        }
                     }
                 }
 
@@ -1036,7 +1021,7 @@ impl Storage {
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &content_def.idx);
+            curr_span.record("i", content_def.idx);
             curr_span.record("nm", &content_def.name);
 
             if let Some(first_indexed_field) =
@@ -1066,14 +1051,13 @@ impl Storage {
                                 let doc: TantivyDocument = searcher.doc(doc_addr)?;
                                 if let Some(indexed_val) = doc.get_first(
                                     schema.get_field(&first_indexed_field.idx.to_string())?,
-                                ) {
-                                    if let Some(indexed_val) = indexed_val.as_bytes() {
+                                )
+                                    && let Some(indexed_val) = indexed_val.as_bytes() {
                                         let v = access
                                             .get::<[u8], [u8]>(&self.content_db, indexed_val)?;
 
                                         objects_vec.push(v);
                                     }
-                                }
                             }
 
                             objects_vec.end_vector();
@@ -1116,7 +1100,7 @@ impl Storage {
 
         {
             let mut access = txn.access();
-            access.put(&self.artifact_db, &key, &content[..], put::Flags::empty())?;
+            access.put(&self.artifact_db, &key, content, put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -1359,12 +1343,12 @@ impl Storage {
             let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
             let plaintext = if field.compressed == Some(true) {
-                let bytes = field_to_bytes(&field, &reader);
+                let bytes = field_to_bytes(field, reader);
                 Bytes::copy_from_slice(
                     &zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?[..],
                 )
             } else {
-                field_to_bytes(&field, &reader)
+                field_to_bytes(field, reader)
             };
 
             match cipher.encrypt(&nonce, &plaintext[..]) {
@@ -1376,15 +1360,13 @@ impl Storage {
                     tracing::error!(%err);
                 }
             };
-        } else {
-            if field.compressed == Some(true) {
-                let bytes = field_to_bytes(&field, &reader);
-                let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?;
+        } else if field.compressed == Some(true) {
+            let bytes = field_to_bytes(field, reader);
+            let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?;
 
-                item.push(&compressed);
-            } else {
-                field.kind.copy_to(&reader, item)?;
-            }
+            item.push(&compressed);
+        } else {
+            field.kind.copy_to(reader, item)?;
         }
 
         Ok(())
@@ -1399,7 +1381,7 @@ impl Storage {
     ) -> Result<[u8; 16], Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &model.idx);
+            curr_span.record("i", model.idx);
             curr_span.record("nm", &model.name);
 
             let mut size: isize = 0;
@@ -1472,15 +1454,14 @@ impl Storage {
 
             let mut search = None;
 
-            if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
-                if let Some((schema, index, _reader)) = searchable {
+            if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
+                && let Some((schema, index, _reader)) = searchable {
                     let mut doc = TantivyDocument::default();
                     let id_field = schema.get_field("0")?;
                     doc.add_bytes(id_field, &item_key[..]);
 
                     search = Some((doc, schema, index))
                 }
-            }
 
             let txn = match txn {
                 Some(txn) => txn,
@@ -1789,14 +1770,13 @@ impl Storage {
                             size += updated_list.len() as isize - list_len as isize;
                         }
 
-                        if field.searchable == Some(true) {
-                            if let Some((doc, schema, _index)) = &mut search {
+                        if field.searchable == Some(true)
+                            && let Some((doc, schema, _index)) = &mut search {
                                 let tantivy_field = schema.get_field(&field.idx.to_string())?;
                                 add_field_to_doc_flexbuffer(doc, field, tantivy_field, &reader);
                             }
-                        }
 
-                        self.encrypt_compress_copy_to(&field, &reader, &mut item)?;
+                        self.encrypt_compress_copy_to(field, &reader, &mut item)?;
                     }
                 }
 
@@ -1818,7 +1798,7 @@ impl Storage {
                 } else {
                     tracing::info!(
                         inserts,
-                        size = format!("-{}", bytesize::ByteSize((size * -1) as u64))
+                        size = format!("-{}", bytesize::ByteSize(-size as u64))
                     );
                 }
             } else {
@@ -1848,7 +1828,7 @@ impl Storage {
     ) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &model.idx);
+            curr_span.record("i", model.idx);
             curr_span.record("nm", &model.name);
 
             let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
@@ -1878,8 +1858,8 @@ impl Storage {
                 let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
                 let item_key = Bytes::copy_from_slice(item_key);
 
-                if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
-                    if let Some((schema, index, _reader)) = searchable {
+                if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
+                    && let Some((schema, index, _reader)) = searchable {
                         let mut doc = TantivyDocument::default();
                         let id_field = schema.get_field("0")?;
                         doc.add_bytes(id_field, &item_key[..]);
@@ -1891,7 +1871,6 @@ impl Storage {
                             Term::from_field_bytes(id_field, &item_key[..]),
                         ))
                     }
-                }
 
                 let existing_item = access.get::<[u8], [u8]>(&self.item_db, &item_key[..])?;
                 let existing_item = Bytes::copy_from_slice(existing_item);
@@ -2387,7 +2366,7 @@ impl Storage {
                                             .map(|v| v.as_u8())
                                             .collect::<smallvec::SmallVec<[u8; 9]>>();
 
-                                        if &key[..] != &item_key[..] {
+                                        if key[..] != item_key[..] {
                                             builder_vec.push(&key[..]);
                                         }
                                     }
@@ -2444,14 +2423,14 @@ impl Storage {
                                 add_field_to_doc_flexbuffer(doc, field, tantivy_field, &reader);
                             }
 
-                            if field_to_bytes(&field, &reader)
-                                != field_to_bytes(&field, &existing_reader)
+                            if field_to_bytes(field, &reader)
+                                != field_to_bytes(field, &existing_reader)
                             {
                                 has_search_field_changes = true;
                             }
                         }
 
-                        self.encrypt_compress_copy_to(&field, &reader, &mut item)?;
+                        self.encrypt_compress_copy_to(field, &reader, &mut item)?;
                     }
                 }
 
@@ -2467,8 +2446,8 @@ impl Storage {
 
             txn.commit()?;
 
-            if has_search_field_changes {
-                if let Some((doc, _schema, index, del_term)) = search {
+            if has_search_field_changes
+                && let Some((doc, _schema, index, del_term)) = search {
                     let mut index_writer: IndexWriter = index.writer(15_000_000)?;
 
                     index_writer.delete_term(del_term);
@@ -2476,7 +2455,6 @@ impl Storage {
 
                     index_writer.commit()?;
                 }
-            }
         }
 
         Ok(())
@@ -2580,31 +2558,29 @@ impl Storage {
                                 }
 
                                 ref_list_vec.end_vector();
-                            } else {
-                                if *limit > 0 {
-                                    let mut ref_id_bytes = BytesMut::new();
+                            } else if *limit > 0 {
+                                let mut ref_id_bytes = BytesMut::new();
 
-                                    for ref_id_byte in
-                                        root_vec.idx(*field_idx as usize).as_vector().iter()
-                                    {
-                                        ref_id_bytes.put_u8(ref_id_byte.as_u8());
-                                    }
-
-                                    let mut ref_vec = item_vec.start_vector();
-
-                                    count = self.build_item(
-                                        model_config,
-                                        access,
-                                        &ref_id_bytes[..],
-                                        &mut ref_vec,
-                                        ref_depth,
-                                        count,
-                                    )?;
-
-                                    ref_vec.end_vector();
-                                } else {
-                                    item_vec.push(());
+                                for ref_id_byte in
+                                    root_vec.idx(*field_idx as usize).as_vector().iter()
+                                {
+                                    ref_id_bytes.put_u8(ref_id_byte.as_u8());
                                 }
+
+                                let mut ref_vec = item_vec.start_vector();
+
+                                count = self.build_item(
+                                    model_config,
+                                    access,
+                                    &ref_id_bytes[..],
+                                    &mut ref_vec,
+                                    ref_depth,
+                                    count,
+                                )?;
+
+                                ref_vec.end_vector();
+                            } else {
+                                item_vec.push(());
                             }
                         }
                     } else {
@@ -2630,7 +2606,7 @@ impl Storage {
 
                         let nonce = XNonce::from_slice(&nonce[..]);
 
-                        match cipher.decrypt(&nonce, &ciphertext[..]) {
+                        match cipher.decrypt(nonce, &ciphertext[..]) {
                             Ok(plaintext) => {
                                 if field.compressed == Some(true) {
                                     let decompressed =
@@ -2642,23 +2618,21 @@ impl Storage {
                             }
                             Err(err) => tracing::error!(%err),
                         }
-                    } else {
-                        if field.compressed == Some(true) {
-                            let bytes = root_vec
-                                .idx(field.idx as usize)
-                                .as_vector()
-                                .iter()
-                                .map(|v| v.as_u8())
-                                .collect::<Vec<u8>>();
-                            let decompressed =
-                                zstd::stream::decode_all(std::io::Cursor::new(bytes))?;
+                    } else if field.compressed == Some(true) {
+                        let bytes = root_vec
+                            .idx(field.idx as usize)
+                            .as_vector()
+                            .iter()
+                            .map(|v| v.as_u8())
+                            .collect::<Vec<u8>>();
+                        let decompressed =
+                            zstd::stream::decode_all(std::io::Cursor::new(bytes))?;
 
-                            push_field_from_bytes(field, &decompressed, item_vec)?;
-                        } else {
-                            field
-                                .kind
-                                .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
-                        }
+                        push_field_from_bytes(field, &decompressed, item_vec)?;
+                    } else {
+                        field
+                            .kind
+                            .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
                     }
                 }
             }
@@ -2682,7 +2656,7 @@ impl Storage {
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &model_config.idx);
+            curr_span.record("i", model_config.idx);
             curr_span.record("nm", &model_config.name);
 
             if let Some(idx) = (field_idx as usize).checked_sub(1) {
@@ -2714,13 +2688,11 @@ impl Storage {
                         format!("no field for idx {} on model {}", field_idx, model_idx).into(),
                     );
                 }
+            } else if index_val.len() == 16 {
+                let uuid: [u8; 16] = index_val[0..16].try_into()?;
+                tracing::info!(f = 0, nm = "uuid", v = Uuid::from_bytes(uuid).to_string())
             } else {
-                if index_val.len() == 16 {
-                    let uuid: [u8; 16] = index_val[0..16].try_into()?;
-                    tracing::info!(f = 0, nm = "uuid", v = Uuid::from_bytes(uuid).to_string())
-                } else {
-                    return Err("uuid is not 16 bytes".into());
-                }
+                return Err("uuid is not 16 bytes".into());
             };
 
             let mut index_key = BytesMut::new();
@@ -2801,7 +2773,7 @@ impl Storage {
             let mut item_vec = result.start_vector();
             count = self.build_item(
                 model_config,
-                &access,
+                access,
                 &item_key[..],
                 &mut item_vec,
                 ref_depth,
@@ -2830,7 +2802,7 @@ impl Storage {
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &model_config.idx);
+            curr_span.record("i", model_config.idx);
             curr_span.record("nm", &model_config.name);
 
             let exp = match expression {
@@ -2950,18 +2922,16 @@ impl Storage {
                         format!("no field for idx {} on model {}", field_idx, model_idx).into(),
                     );
                 }
+            } else if value.len() == 16 {
+                let uuid: [u8; 16] = value[0..16].try_into()?;
+                tracing::info!(
+                    f = 0,
+                    nm = "uuid",
+                    exp,
+                    v = Uuid::from_bytes(uuid).to_string()
+                )
             } else {
-                if value.len() == 16 {
-                    let uuid: [u8; 16] = value[0..16].try_into()?;
-                    tracing::info!(
-                        f = 0,
-                        nm = "uuid",
-                        exp,
-                        v = Uuid::from_bytes(uuid).to_string()
-                    )
-                } else {
-                    return Err("uuid value is not 16 bytes".into());
-                }
+                return Err("uuid value is not 16 bytes".into());
             };
 
             let mut query_key = BytesMut::new();
@@ -2989,8 +2959,8 @@ impl Storage {
                         let mut cursor = txn.cursor(self.index_db.clone())?;
                         let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
 
-                        if expression == 0 || qk != &query_key[..] {
-                            if qk[0] == model_idx && qk[1] == field_idx {
+                        if (expression == 0 || qk != &query_key[..])
+                            && qk[0] == model_idx && qk[1] == field_idx {
                                 count = self.get_for_keys(
                                     model_config,
                                     &Accessor::Write(&access),
@@ -3000,11 +2970,10 @@ impl Storage {
                                     count,
                                 )?;
                             }
-                        }
 
                         loop {
-                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
-                                if qk[0] == model_idx && qk[1] == field_idx {
+                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
+                                && qk[0] == model_idx && qk[1] == field_idx {
                                     count = self.get_for_keys(
                                         model_config,
                                         &Accessor::Write(&access),
@@ -3014,7 +2983,6 @@ impl Storage {
                                         count,
                                     )?;
                                 }
-                            }
                         }
                     }
                     Transaction::Read(txn) => {
@@ -3023,8 +2991,8 @@ impl Storage {
                         let mut cursor = txn.cursor(self.index_db.clone())?;
                         let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
 
-                        if expression == 0 || qk != &query_key[..] {
-                            if qk[0] == model_idx && qk[1] == field_idx {
+                        if (expression == 0 || qk != &query_key[..])
+                            && qk[0] == model_idx && qk[1] == field_idx {
                                 count = self.get_for_keys(
                                     model_config,
                                     &Accessor::Const(&access),
@@ -3034,11 +3002,10 @@ impl Storage {
                                     count,
                                 )?;
                             }
-                        }
 
                         loop {
-                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
-                                if qk[0] == model_idx && qk[1] == field_idx {
+                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
+                                && qk[0] == model_idx && qk[1] == field_idx {
                                     count = self.get_for_keys(
                                         model_config,
                                         &Accessor::Const(&access),
@@ -3048,7 +3015,6 @@ impl Storage {
                                         count,
                                     )?;
                                 }
-                            }
                         }
                     }
                 },
@@ -3072,8 +3038,8 @@ impl Storage {
                         }
 
                         loop {
-                            if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access) {
-                                if qk[0] == model_idx && qk[1] == field_idx {
+                            if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access)
+                                && qk[0] == model_idx && qk[1] == field_idx {
                                     count = self.get_for_keys(
                                         model_config,
                                         &Accessor::Write(&access),
@@ -3083,7 +3049,6 @@ impl Storage {
                                         count,
                                     )?;
                                 }
-                            }
                         }
                     }
                     Transaction::Read(txn) => {
@@ -3104,8 +3069,8 @@ impl Storage {
                         }
 
                         loop {
-                            if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access) {
-                                if qk[0] == model_idx && qk[1] == field_idx {
+                            if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access)
+                                && qk[0] == model_idx && qk[1] == field_idx {
                                     count = self.get_for_keys(
                                         model_config,
                                         &Accessor::Const(&access),
@@ -3115,7 +3080,6 @@ impl Storage {
                                         count,
                                     )?;
                                 }
-                            }
                         }
                     }
                 },
@@ -3162,7 +3126,7 @@ impl Storage {
                             if qk[0] == model_idx
                                 && qk[1] == field_idx
                                 && qk.len() >= query_key_len
-                                && &qk[..query_key_len] == &query_key[..]
+                                && qk[..query_key_len] == query_key[..]
                             {
                                 count = self.get_for_keys(
                                     model_config,
@@ -3175,11 +3139,11 @@ impl Storage {
                             }
 
                             loop {
-                                if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
-                                    if qk[0] == model_idx
+                                if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
+                                    && qk[0] == model_idx
                                         && qk[1] == field_idx
                                         && qk.len() >= query_key_len
-                                        && &qk[..query_key_len] == &query_key[..]
+                                        && qk[..query_key_len] == query_key[..]
                                     {
                                         count = self.get_for_keys(
                                             model_config,
@@ -3190,7 +3154,6 @@ impl Storage {
                                             count,
                                         )?;
                                     }
-                                }
                             }
                         }
                         Transaction::Read(txn) => {
@@ -3202,7 +3165,7 @@ impl Storage {
                             if qk[0] == model_idx
                                 && qk[1] == field_idx
                                 && qk.len() >= query_key_len
-                                && &qk[..query_key_len] == &query_key[..]
+                                && qk[..query_key_len] == query_key[..]
                             {
                                 count = self.get_for_keys(
                                     model_config,
@@ -3215,11 +3178,11 @@ impl Storage {
                             }
 
                             loop {
-                                if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access) {
-                                    if qk[0] == model_idx
+                                if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
+                                    && qk[0] == model_idx
                                         && qk[1] == field_idx
                                         && qk.len() >= query_key_len
-                                        && &qk[..query_key_len] == &query_key[..]
+                                        && qk[..query_key_len] == query_key[..]
                                     {
                                         count = self.get_for_keys(
                                             model_config,
@@ -3230,7 +3193,6 @@ impl Storage {
                                             count,
                                         )?;
                                     }
-                                }
                             }
                         }
                     }
@@ -3262,13 +3224,13 @@ impl Storage {
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &model_config.idx);
+            curr_span.record("i", model_config.idx);
             curr_span.record("nm", &model_config.name);
 
             let mut count = 0;
 
-            if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
-                if let Some((schema, _index, reader)) = searchable {
+            if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
+                && let Some((schema, _index, reader)) = searchable {
                     let field_kind: Kind;
 
                     if let Some(idx) = (field_idx as usize).checked_sub(1) {
@@ -3406,8 +3368,8 @@ impl Storage {
 
                             for (_score, doc_addr) in docs {
                                 let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                                if let Some(item_key) = doc.get_first(schema.get_field("0")?) {
-                                    if let Some(item_key) = item_key.as_bytes() {
+                                if let Some(item_key) = doc.get_first(schema.get_field("0")?)
+                                    && let Some(item_key) = item_key.as_bytes() {
                                         let mut item_vec = results_vec.start_vector();
 
                                         count = self.build_item(
@@ -3420,7 +3382,6 @@ impl Storage {
                                         )?;
                                         item_vec.end_vector();
                                     }
-                                }
                             }
                         }
                         Transaction::Read(txn) => {
@@ -3428,8 +3389,8 @@ impl Storage {
 
                             for (_score, doc_addr) in docs {
                                 let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                                if let Some(item_key) = doc.get_first(schema.get_field("0")?) {
-                                    if let Some(item_key) = item_key.as_bytes() {
+                                if let Some(item_key) = doc.get_first(schema.get_field("0")?)
+                                    && let Some(item_key) = item_key.as_bytes() {
                                         let mut item_vec = results_vec.start_vector();
 
                                         count = self.build_item(
@@ -3442,7 +3403,6 @@ impl Storage {
                                         )?;
                                         item_vec.end_vector();
                                     }
-                                }
                             }
                         }
                     }
@@ -3452,7 +3412,6 @@ impl Storage {
 
                     return Ok(Bytes::copy_from_slice(results_builder.view()));
                 }
-            }
             return Err(format!("no searchable index for idx {}", model_idx).into());
         }
         return Err(format!("no model config for idx {}", model_idx).into());
@@ -3467,7 +3426,7 @@ impl Storage {
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &model_config.idx);
+            curr_span.record("i", model_config.idx);
             curr_span.record("nm", &model_config.name);
 
             let mut index_key = BytesMut::new();
@@ -3547,7 +3506,7 @@ impl Storage {
     ) -> Result<(), Box<dyn Error>> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
-            curr_span.record("i", &model.idx);
+            curr_span.record("i", model.idx);
             curr_span.record("nm", &model.name);
 
             let mut index_key = BytesMut::new();
@@ -3565,7 +3524,7 @@ impl Storage {
                 let mut access = txn.access();
 
                 let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key)?;
-                let item = access.get::<[u8], [u8]>(&self.item_db, &item_key)?;
+                let item = access.get::<[u8], [u8]>(&self.item_db, item_key)?;
 
                 let item_key = Bytes::copy_from_slice(item_key);
                 let item = Bytes::copy_from_slice(item);
@@ -3720,10 +3679,8 @@ impl Storage {
                                 )?;
 
                             // many-to-one
-                            } else {
-                                if !reader.as_vector().is_empty() {
-                                    return Err("item cannot be deleted as children still hold back reference".into());
-                                }
+                            } else if !reader.as_vector().is_empty() {
+                                return Err("item cannot be deleted as children still hold back reference".into());
                             }
                         }
                     } else {
@@ -3778,7 +3735,7 @@ impl Storage {
                                         .map(|v| v.as_u8())
                                         .collect::<smallvec::SmallVec<[u8; 9]>>();
 
-                                    if &key[..] != &item_key[..] {
+                                    if key[..] != item_key[..] {
                                         builder_vec.push(&key[..]);
                                     }
                                 }
@@ -3798,8 +3755,8 @@ impl Storage {
                     }
                 }
 
-                if let Some(searchable) = self.model_search_indexes.get(model_idx as usize) {
-                    if let Some((schema, index, _reader)) = searchable {
+                if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
+                    && let Some((schema, index, _reader)) = searchable {
                         let id_field = schema.get_field("0")?;
                         let del_term = Term::from_field_bytes(id_field, &item_key[..]);
 
@@ -3808,7 +3765,6 @@ impl Storage {
 
                         index_writer.commit()?;
                     }
-                }
 
                 access.del_key(&self.item_db, &item_key[..])?;
                 access.del_key(&self.index_db, &index_key[..])?;

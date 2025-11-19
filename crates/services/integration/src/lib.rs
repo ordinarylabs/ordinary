@@ -20,7 +20,7 @@ impl Integration {
         storage: Arc<Storage>,
         secrets: &BTreeMap<String, &Secret>,
     ) -> Result<Integration, Box<dyn Error>> {
-        tracing::Span::current().record("i", &config.idx);
+        tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", &config.name);
 
         let mut usable_config = config.clone();
@@ -55,7 +55,7 @@ impl Integration {
 
     #[instrument(skip(self, payload), fields(i, nm), err)]
     pub fn invoke(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
-        tracing::Span::current().record("i", &self.config.idx);
+        tracing::Span::current().record("i", self.config.idx);
         tracing::Span::current().record("nm", &self.config.name);
 
         match &self.config.protocol {

@@ -122,8 +122,8 @@ pub async fn form(
 
         let mut invite_token = None;
 
-        if state.auth.config.invite.is_some() {
-            if let Some(token) = register_form.invite_token {
+        if state.auth.config.invite.is_some()
+            && let Some(token) = register_form.invite_token {
                 match b64.decode(token) {
                     Ok(decoded) => {
                         invite_token = Some(Bytes::copy_from_slice(&decoded[..]));
@@ -138,7 +138,6 @@ pub async fn form(
                     }
                 }
             }
-        }
 
         match AuthClient::registration_start_req(account, &password[..], invite_token) {
             Ok((client_state, req)) => match state.auth.registration_start(req, None) {
@@ -184,8 +183,8 @@ pub async fn form(
                                 register_form.account,
                             ) {
                                 Ok((qr_code, recovery_codes)) => {
-                                    if let Some(idx) = state.mfa_totp_template_idx {
-                                        if let Some(template) = state.templates.get(idx as usize) {
+                                    if let Some(idx) = state.mfa_totp_template_idx
+                                        && let Some(template) = state.templates.get(idx as usize) {
                                             match std::str::from_utf8(&account_bytes) {
                                                 Ok(account) => {
                                                     match template.render(
@@ -212,7 +211,6 @@ pub async fn form(
                                                 Err(err) => tracing::error!("{err}"),
                                             }
                                         }
-                                    }
 
                                     return (
                                         StatusCode::OK,
@@ -248,7 +246,7 @@ pub async fn hash_only(
     let span = tracing::info_span!("auth", flv = "js");
 
     span.in_scope(|| {
-        if let Some(account_len) = body.get(0) {
+        if let Some(account_len) = body.first() {
             let account_len = *account_len as usize;
 
             if body.len() < account_len + 1 + 32 + 32 {
@@ -338,7 +336,7 @@ pub async fn hash_only(
 
                                                 use aes_gcm::aead::KeyInit;
 
-                                                let cipher = Aes256Gcm::new(&key);
+                                                let cipher = Aes256Gcm::new(key);
                                                 let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
 
                                                 let ciphertext = cipher

@@ -15,8 +15,8 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
 
     let mut list = Vec::new();
 
-    if let Ok(output) = Command::new("cargo").args(["--version"]).output() {
-        if output.status.success() {
+    if let Ok(output) = Command::new("cargo").args(["--version"]).output()
+        && output.status.success() {
             list.push(format!(
                 "cargo-{}",
                 std::str::from_utf8(&output.stdout)
@@ -26,10 +26,9 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
                     .unwrap(),
             ));
         }
-    }
 
-    if let Ok(output) = Command::new("wasm-bindgen").args(["--version"]).output() {
-        if output.status.success() {
+    if let Ok(output) = Command::new("wasm-bindgen").args(["--version"]).output()
+        && output.status.success() {
             list.push(format!(
                 "wasm-bindgen-{}",
                 std::str::from_utf8(&output.stdout)
@@ -40,10 +39,9 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
                     .trim(),
             ));
         }
-    }
 
-    if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output() {
-        if output.status.success() {
+    if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
+        && output.status.success() {
             list.push(format!(
                 "wasm-opt-{}",
                 std::str::from_utf8(&output.stdout)
@@ -53,7 +51,6 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
                     .unwrap(),
             ));
         }
-    }
 
     if let Ok(output) = Command::new("ordinary").args(["--version"]).output() {
         let mut out = format!(
@@ -87,14 +84,13 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
         }
     }
 
-    if let Ok(output) = Command::new("pnpm").args(["--version"]).output() {
-        if output.status.success() {
+    if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
+        && output.status.success() {
             let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
 
             out.pop();
             list.push(out)
         }
-    }
 
     for item in &list {
         tracing::info!("lang '{}' components installed!", item);
@@ -257,9 +253,9 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn login() {
-    if let Ok(secret) = std::fs::read("./.ordinary/environments/console/mfa_secret") {
-        if let Ok(secret_bytes) = Secret::Raw(secret).to_bytes() {
-            if let Ok(totp) = TOTP::new(
+    if let Ok(secret) = std::fs::read("./.ordinary/environments/console/mfa_secret")
+        && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
+            && let Ok(totp) = TOTP::new(
                 Algorithm::SHA1,
                 6,
                 1,
@@ -267,8 +263,8 @@ async fn login() {
                 secret_bytes,
                 Some("console".to_string()),
                 "root".to_string(),
-            ) {
-                if let Ok(mfa_code) = totp.generate_current() {
+            )
+                && let Ok(mfa_code) = totp.generate_current() {
                     match Command::new("ordinary")
                         .args([
                             "--verbose",
@@ -292,9 +288,6 @@ async fn login() {
                         }
                     }
                 }
-            }
-        }
-    }
 }
 
 fn get_deployed(proj_path: &str) -> Result<u16, ()> {

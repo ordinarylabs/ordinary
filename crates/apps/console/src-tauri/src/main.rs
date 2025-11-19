@@ -10,9 +10,7 @@ fn main() {
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                format!(
-                    "stewball=debug,cbwaw=debug,certifiably=debug,krystalship=debug,godfather=debug,stencilr=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace",
-                )
+                "stewball=debug,cbwaw=debug,certifiably=debug,krystalship=debug,godfather=debug,stencilr=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace".to_string()
                 .into()
             }),
         )
@@ -54,5 +52,5 @@ fn main() {
 
     let span = tracing::info_span!("console");
 
-    span.in_scope(|| krystalship_lib::run())
+    span.in_scope(krystalship_lib::run)
 }

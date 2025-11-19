@@ -23,11 +23,10 @@ pub async fn update(
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain {
-            if cd != domain {
+        if let Some(cd) = check_domain
+            && cd != domain {
                 return (StatusCode::UNAUTHORIZED, Bytes::new());
             }
-        }
 
         match serde_json::from_str::<Vec<ContentObject>>(&body) {
             Ok(objects) => {

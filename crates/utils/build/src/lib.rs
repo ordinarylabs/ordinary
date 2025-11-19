@@ -20,38 +20,38 @@ use swc_html_parser::parse_file_as_document;
 
 use crate::generate::action::generate_action_bindings;
 
-const BASE_CLIENT: &'static str = include_str!(concat!(
+const BASE_CLIENT: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/client_template.rs"
 ));
 
-const BASE_SERVER_TOML: &'static str = include_str!(concat!(
+const BASE_SERVER_TOML: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ServerTemplate.toml"
 ));
-const BASE_CLIENT_TOML: &'static str = include_str!(concat!(
+const BASE_CLIENT_TOML: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ClientTemplate.toml"
 ));
 
-const BASE_ACTION_TOML: &'static str = include_str!(concat!(
+const BASE_ACTION_TOML: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ServerAction.toml"
 ));
 
 // js
 
-const APPEND_WASM_JS: &'static str = include_str!(concat!(
+const APPEND_WASM_JS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/append_wasm.js"
 ));
 
-const JS_ONLY_JS: &'static str = include_str!(concat!(
+const JS_ONLY_JS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/javascript_only.js"
 ));
 
-const CORE_JS: &'static str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
+const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
 pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error>> {
     let start_dir = std::env::current_dir()?;
@@ -111,30 +111,29 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
             let should_build = Arc::new(Mutex::new(false));
 
-            traverse(&input_action_dir, &|entry| {
+            traverse(input_action_dir, &|entry| {
                 let path = entry.path();
 
-                if let Some(str_path) = path.to_str() {
-                    if str_path.contains(".vscode")
+                if let Some(str_path) = path.to_str()
+                    && (str_path.contains(".vscode")
                         || str_path.contains("target")
-                        || str_path.contains("node_modules")
+                        || str_path.contains("node_modules"))
                     {
-                        return ();
+                        return ;
                     }
-                }
 
                 let curr_content = match std::fs::read(&path) {
                     Ok(v) => v,
                     Err(_) => Vec::new(),
                 };
 
-                let child_path = path.strip_prefix(&input_action_dir).unwrap();
+                let child_path = path.strip_prefix(input_action_dir).unwrap();
 
                 if let Some(parent) = child_path.parent() {
-                    std::fs::create_dir_all(cache_dir.join(&parent)).unwrap();
+                    std::fs::create_dir_all(cache_dir.join(parent)).unwrap();
                 }
 
-                let cache_path = cache_dir.join(&child_path);
+                let cache_path = cache_dir.join(child_path);
 
                 let cached_content = match std::fs::read(&cache_path) {
                     Ok(v) => v,
@@ -322,17 +321,16 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 client_file = format!("{}\n{}", client_file, client);
 
-                let file_path = templates_dir_path.join(&file_name);
+                let file_path = templates_dir_path.join(file_name);
 
-                if !no_cache {
-                    if file_path.exists() && std::fs::read(&file_path)? == template_final {
+                if !no_cache
+                    && file_path.exists() && std::fs::read(&file_path)? == template_final {
                         tracing::info!(
                             "template '{}' has not changed; skipping.",
                             template_config.name
                         );
                         continue;
                     }
-                }
 
                 // server
                 let mut file = File::create(file_path)?;
@@ -439,7 +437,7 @@ extensions = ["js", "json"]
         .as_bytes(),
     )?;
 
-    std::env::set_current_dir(&"./.ordinary/gen/client")?;
+    std::env::set_current_dir("./.ordinary/gen/client")?;
 
     std::process::Command::new("cargo").args(["fmt"]).output()?;
 
@@ -495,7 +493,7 @@ extensions = ["js", "json"]
 
     let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
 
-    if !client_js.contains(&js::minify(&APPEND_WASM_JS)?) {
+    if !client_js.contains(&js::minify(APPEND_WASM_JS)?) {
         let final_js = format!("{}\n{}", client_js, APPEND_WASM_JS);
 
         let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;

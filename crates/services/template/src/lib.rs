@@ -126,7 +126,7 @@ impl Include {
                 }
 
                 let mut fields_clone = nested_ref_fields.clone();
-                fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
+                fields_clone.sort_by(|a, b| a.idx.cmp(&b.idx));
 
                 for nested_ref_field in fields_clone {
                     if let Some(nested_field) = nested_field_map.get(&nested_ref_field.name) {
@@ -152,7 +152,7 @@ impl Include {
         let mut include_fields = vec![];
 
         let mut fields_clone = template_ref.fields.clone();
-        fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
+        fields_clone.sort_by(|a, b| a.idx.cmp(&b.idx));
 
         let mut content_def_field_map = HashMap::new();
         for field in &content_def.fields {
@@ -182,7 +182,7 @@ impl Include {
         let mut include_fields = vec![];
 
         let mut fields_clone = template_ref.fields.clone();
-        fields_clone.sort_by(|a, b| (&a.idx).cmp(&b.idx));
+        fields_clone.sort_by(|a, b| a.idx.cmp(&b.idx));
 
         let mut model_config_field_map = HashMap::new();
         for field in &model_config.fields {
@@ -294,7 +294,7 @@ impl Template {
         engine: Engine,
         storage: Arc<Storage>,
     ) -> Result<Template, Box<dyn Error>> {
-        tracing::Span::current().record("i", &config.idx);
+        tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", &config.name);
 
         let module = if let Some(src) = src {
@@ -318,7 +318,7 @@ impl Template {
                         def_fields_map.insert(field.name.clone(), field);
                     }
 
-                    let include_fields = Include::build_for_content(&content_def, &content_ref)?;
+                    let include_fields = Include::build_for_content(content_def, content_ref)?;
 
                     if content_ref.all.is_some() {
                         queries.push((
@@ -330,8 +330,8 @@ impl Template {
                     }
 
                     for ref_field in &content_ref.fields {
-                        if let Some(def_field) = def_fields_map.get(&ref_field.name) {
-                            if let Some(binding) = &ref_field.bind {
+                        if let Some(def_field) = def_fields_map.get(&ref_field.name)
+                            && let Some(binding) = &ref_field.bind {
                                 match binding {
                                     TemplateRefFieldBind::Segment {
                                         name,
@@ -340,7 +340,7 @@ impl Template {
                                         let mut path_pos = None;
 
                                         for (i, segment) in config.route.split("/").enumerate() {
-                                            if segment == &format!("{{{}}}", name) {
+                                            if segment == format!("{{{}}}", name) {
                                                 path_pos = Some(i);
                                             }
                                         }
@@ -392,7 +392,6 @@ impl Template {
                                     }
                                 }
                             }
-                        }
                     }
                 }
             }
@@ -428,17 +427,17 @@ impl Template {
                     }
 
                     let (include_fields, ref_depth) =
-                        Include::build_for_model(&model_config, &model_ref, &model_map)?;
+                        Include::build_for_model(&model_config, model_ref, model_map)?;
 
                     for ref_field in &model_ref.fields {
-                        if let Some(config_field) = model_config_fields_map.get(&ref_field.name) {
-                            if let Some(binding) = &ref_field.bind {
+                        if let Some(config_field) = model_config_fields_map.get(&ref_field.name)
+                            && let Some(binding) = &ref_field.bind {
                                 match binding {
                                     TemplateRefFieldBind::Segment { name, expression } => {
                                         let mut path_pos = None;
 
                                         for (i, segment) in config.route.split("/").enumerate() {
-                                            if segment == &format!("{{{}}}", name) {
+                                            if segment == format!("{{{}}}", name) {
                                                 path_pos = Some(i);
                                             }
                                         }
@@ -539,7 +538,6 @@ impl Template {
                                     }
                                 }
                             }
-                        }
                     }
                 }
             }
@@ -552,8 +550,8 @@ impl Template {
             module,
             storage,
 
-            queries: if queries.len() > 0 {
-                queries.sort_by(|a, b| (&a.0).cmp(&b.0));
+            queries: if !queries.is_empty() {
+                queries.sort_by(|a, b| a.0.cmp(&b.0));
                 Some(
                     queries
                         .iter()
@@ -611,7 +609,7 @@ impl Template {
 
                             match kind {
                                 Kind::Uuid => {
-                                    let uuid = uuid::Uuid::from_str(&val)?;
+                                    let uuid = uuid::Uuid::from_str(val)?;
                                     Bytes::copy_from_slice(uuid.as_bytes())
                                 }
                                 Kind::String => Bytes::copy_from_slice(val.as_bytes()),
@@ -699,7 +697,7 @@ impl Template {
                                     *field_idx,
                                     exp.as_byte(),
                                     &indexed_val,
-                                    &ref_depth,
+                                    ref_depth,
                                     None,
                                 )
                             })?;
@@ -725,7 +723,7 @@ impl Template {
                                     *model_kind,
                                     *field_idx,
                                     &indexed_val,
-                                    &ref_depth,
+                                    ref_depth,
                                     None,
                                 )
                             })?;
@@ -853,7 +851,7 @@ impl Template {
         )?;
 
         if let Some(module) = &*self.module.read() {
-            linker.module(&mut store, "", &module)?;
+            linker.module(&mut store, "", module)?;
         }
 
         if linker
