@@ -5,6 +5,7 @@
 
     let project: { project: Project } = getContext("project");
     let logs = $state([] as any[]);
+    let currentLogLine: any | null = $state(null);
 
     function getHuman(obj: LogFields): string {
         const keys = Object.keys(obj);
@@ -44,13 +45,28 @@
                     }, "") +
                     "]";
 
+                let service = "";
+
+                if (spans[2]) {
+                    if (spans[2].i && spans[2].nm) {
+                        service = `${spans[2].name}-${spans[2].i}-${spans[2].nm}`;
+                    } else {
+                        service = `${spans[2].name}`;
+                    }
+                }
+
                 return {
-                    ...logLine,
+                    level: logLine.level,
+                    timestamp: logLine.timestamp,
                     human: `${humanFields} ${humanSpans}`,
+                    server: spans[0]?.env,
+                    app: spans[1]?.domain,
+                    service,
+                    message: fields[0]?.message,
+
+                    line: logLine,
                 };
             });
-
-            console.log(newLogs);
 
             newLogs.sort((a, b) => {
                 return b.timestamp < a.timestamp ? -1 : 1;
@@ -62,24 +78,53 @@
 </script>
 
 <section id="logs">
-    {#each logs as logLine}
-        <div>
-            {#if logLine.level == "TRACE"}
-                <span class="trace-lvl">{logLine.level}</span>
-            {:else if logLine.level == "DEBUG"}
-                <span class="debug-lvl">{logLine.level}</span>
-            {:else if logLine.level == "INFO"}
-                <span class="info-lvl">{logLine.level}</span>
-            {:else if logLine.level == "WARN"}
-                <span class="warn-lvl">{logLine.level}</span>
-            {:else if logLine.level == "ERROR"}
-                <span class="error-lvl">{logLine.level}</span>
-            {/if}
-            <span>{logLine.timestamp}</span>
-            <span>{logLine.message}</span>
-            <span>{logLine.human}</span>
-        </div>
-    {/each}
+    <section id="lines">
+        {#each logs as logLine}
+            <button onclick={() => (currentLogLine = logLine)}>
+                {#if logLine.level == "TRACE"}
+                    <span class="trace-lvl">{logLine.level}</span>
+                {:else if logLine.level == "DEBUG"}
+                    <span class="debug-lvl">{logLine.level}</span>
+                {:else if logLine.level == "INFO"}
+                    <span class="info-lvl">{logLine.level}</span>
+                {:else if logLine.level == "WARN"}
+                    <span class="warn-lvl">{logLine.level}</span>
+                {:else if logLine.level == "ERROR"}
+                    <span class="error-lvl">{logLine.level}</span>
+                {/if}
+                <span>{logLine.timestamp}</span>
+                <span>{logLine.server}</span>
+                <span>{logLine.app}</span>
+                <span>{logLine.service}</span>
+                <span>{logLine.message}</span>
+            </button>
+        {/each}
+    </section>
+    {#if currentLogLine}
+        <section
+            id="log-line-overview"
+            class={currentLogLine.level[0].toLowerCase()}
+        >
+            <div id="log-line-header">
+                <div>
+                    <span
+                        class={["badge", currentLogLine.level[0].toLowerCase()]}
+                        >{currentLogLine.level[0]}</span
+                    >
+                    <span>{currentLogLine.server}</span>
+                    <span>{currentLogLine.app}</span>
+                    <span>{currentLogLine.service}</span>
+                </div>
+                <div>
+                    <span>
+                        {`${new Date(currentLogLine.timestamp[0]).toLocaleTimeString()} ${new Date(currentLogLine.timestamp[0]).toLocaleDateString()}`}
+                    </span>
+                    <button onclick={() => (currentLogLine = null)}>X</button>
+                </div>
+            </div>
+            <pre>{JSON.stringify(currentLogLine.line, null, 2)}</pre>
+        </section>
+    {/if}
 </section>
 
 <section class="right">
@@ -99,37 +144,63 @@
         height: calc(100vh - 41px);
     }
 
-    #logs {
-        background-color: black;
-        color: white;
+    #lines {
         overflow-y: auto;
         overflow-x: auto;
+        height: 100%;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
     }
 
-    #logs > div {
+    #lines > button {
         white-space: nowrap;
         font-family: monospace;
-        padding: 2px 8px;
+        padding: 3px 0;
+        color: black;
+        background-color: white;
+        border: none;
+        border-bottom: solid 1px lightgrey;
+        min-width: calc(100% - 2px);
+        align-items: flex-start;
+        display: flex;
+        gap: 10px;
+        border-radius: none;
+    }
+
+    #lines > button:hover {
+        background-color: whitesmoke;
     }
 
     .trace-lvl {
         color: indigo;
+        border-left: 3px solid indigo;
+        padding-left: 4px;
     }
 
     .debug-lvl {
         color: blue;
+        border-left: 3px solid blue;
+        padding-left: 4px;
     }
 
     .info-lvl {
         color: green;
+        border-left: 3px solid green;
+        padding-left: 4px;
     }
 
     .warn-lvl {
         color: yellow;
+        border-left: 3px solid yellow;
+        padding-left: 4px;
     }
 
     .error-lvl {
         color: red;
+        border-left: 3px solid red;
+        padding-left: 4px;
     }
 
     .right {
@@ -144,6 +215,81 @@
         justify-content: space-between;
         align-items: center;
         padding: 4px 12px;
+    }
+
+    section#log-line-overview {
+        height: 42vh;
+        width: calc(100vw - 297px - 226px - 20px);
+        position: absolute;
+        bottom: 0;
+        overflow-y: auto;
+        background-color: white;
+        padding: 10px;
+        border-top-left-radius: 4px;
+        border-top-right-radius: 4px;
+    }
+
+    section.trace {
+        border-top: 9px solid indigo;
+    }
+
+    section.debug {
+        border-top: 9px solid blue;
+    }
+
+    section.info {
+        border-top: 9px solid green;
+    }
+
+    section.warn {
+        border-top: 9px solid yellow;
+    }
+
+    section.error {
+        border-top: 9px solid red;
+    }
+
+    #log-line-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 18px;
+    }
+
+    #log-line-header > div {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+    }
+
+    #log-line-header > div > .badge {
+        border-radius: 5px;
+        padding: 4px 8px;
+    }
+
+    #log-line-header > div > .badge.trace {
+        background-color: indigo;
+        color: white;
+    }
+
+    #log-line-header > div > .badge.debug {
+        background-color: blue;
+        color: white;
+    }
+
+    #log-line-header > div > .badge.info {
+        background-color: green;
+        color: white;
+    }
+
+    #log-line-header > div > .badge.warn {
+        background-color: yellow;
+        color: black;
+    }
+
+    #log-line-header > div > .badge.error {
+        background-color: red;
+        color: white;
     }
 
     ul {

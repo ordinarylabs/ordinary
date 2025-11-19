@@ -69,10 +69,6 @@ textarea {
   margin-right: 5px;
 }
 
-pre {
-  background-color: red;
-}
-
 button.red {
   background-color: red;
   border: solid 1px red;
