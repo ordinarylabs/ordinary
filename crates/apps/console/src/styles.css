@@ -168,6 +168,7 @@ button.nostyle {
   background-color: transparent;
   border: 1px solid transparent;
   color: black;
+  border-radius: unset;
 }
 
 button.left-border {

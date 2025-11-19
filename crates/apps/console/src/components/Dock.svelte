@@ -160,7 +160,7 @@
     }
 
     button {
-        margin: 4px 0;
+        margin: 3px 0;
     }
 
     hr {

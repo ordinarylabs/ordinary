@@ -68,7 +68,7 @@
     integration: string | null;
     identity: IdentityChildren;
   }>({
-    parent: "content",
+    parent: "insights",
     presentation: "templates",
     template: null,
     theme: null,

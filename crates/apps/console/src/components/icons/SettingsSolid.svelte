@@ -14,7 +14,7 @@
 
 <style>
     svg {
-        height: 20px;
-        width: 20px;
+        height: 21px;
+        width: 21px;
     }
 </style>
