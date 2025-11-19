@@ -309,17 +309,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
 
     let logs_dir = match &cli.project_dir {
-        Some(project_dir) => {
-            let path = Path::new(&cli.data_dir).join(project_dir).join("logs");
-            path
-        }
-        None => {
-            let path = Path::new(&cli.data_dir)
-                .join("environments")
-                .join(&cli.environment)
-                .join("logs");
-            path
-        }
+        Some(project_dir) => Path::new(&cli.data_dir).join(project_dir).join("logs"),
+        None => Path::new(&cli.data_dir)
+            .join("environments")
+            .join(&cli.environment)
+            .join("logs"),
     };
 
     let json_log = if cli.json_logs {
@@ -442,7 +436,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let project_path = Path::new(&project_dir);
 
         tracing::debug!("reading config...");
-        let config_str = std::fs::read_to_string(&project_path.join("ordinary.json"))?;
+        let config_str = std::fs::read_to_string(project_path.join("ordinary.json"))?;
         let mut config: AppConfig = serde_json::from_str(&config_str)?;
 
         if let Some(domain_override) = cli.domain_override {
@@ -474,7 +468,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             env_builder.set_maxdbs(13).unwrap();
             env_builder
                 .open(
-                    &store_path.to_str().unwrap(),
+                    store_path.to_str().unwrap(),
                     saferlmdb::open::Flags::empty(),
                     0o600,
                 )
@@ -572,7 +566,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tracing::debug!("copying content...");
         if let Some(content) = config.content {
             let content_path = Path::new(&content.file_path);
-            let objects_json = std::fs::read_to_string(&project_path.join(content_path))?;
+            let objects_json = std::fs::read_to_string(project_path.join(content_path))?;
 
             let objects: Vec<notatype::ContentObject> = serde_json::from_str(&objects_json)?;
 
@@ -583,17 +577,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         if let Some(assets) = config.assets {
             let parent_path = &project_path.join(&assets.dir_path);
 
-            traverse(&parent_path, &|entry| {
+            traverse(parent_path, &|entry| {
                 let path = entry.path();
 
-                if let Ok(content) = std::fs::read(&path) {
-                    if let Ok(path) = path.strip_prefix(parent_path) {
-                        if let Some(path) = path.to_str() {
-                            if let Err(err) = app_clone.put_asset(path, &content) {
-                                tracing::error!(%err);
-                            }
-                        }
-                    }
+                if let Ok(content) = std::fs::read(&path)
+                    && let Ok(path) = path.strip_prefix(parent_path)
+                    && let Some(path) = path.to_str()
+                    && let Err(err) = app_clone.put_asset(path, &content)
+                {
+                    tracing::error!(%err);
                 }
             })?;
         }
@@ -609,17 +601,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         app.put_asset(
             &format!("{}/js/core.js", config.version),
-            &core_js.replace("{{ version }}", &config.version).as_bytes(),
+            core_js.replace("{{ version }}", &config.version).as_bytes(),
         )?;
         app.put_asset(
             &format!("{}/js/client.js", config.version),
-            &js_client_js
+            js_client_js
                 .replace("{{ version }}", &config.version)
                 .as_bytes(),
         )?;
         app.put_asset(
             &format!("{}/wasm/client.js", config.version),
-            &client_js
+            client_js
                 .replace("{{ version }}", &config.version)
                 .as_bytes(),
         )?;
@@ -778,10 +770,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             None
         };
 
-        if cli.log_index {
-            if let Err(err) = log_manager.start() {
-                tracing::error!(%err);
-            }
+        if cli.log_index
+            && let Err(err) = log_manager.start()
+        {
+            tracing::error!(%err);
         }
 
         tracing::debug!("starting admin...");

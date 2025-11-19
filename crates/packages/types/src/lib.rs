@@ -722,11 +722,11 @@ pub fn json_to_flexbuffer_vec(
                 let mut uuid_bytes = [0u8; 16];
 
                 for (i, value) in v.iter().enumerate() {
-                    if i < 16 {
-                        if let Some(val) = value.as_u64() {
-                            let byte = val as u8;
-                            uuid_bytes[i] = byte;
-                        }
+                    if i < 16
+                        && let Some(val) = value.as_u64()
+                    {
+                        let byte = val as u8;
+                        uuid_bytes[i] = byte;
                     }
                 }
 
@@ -1014,8 +1014,8 @@ pub fn flexbuffer_reader_to_path_component(
             acc
         }))
         .to_string(),
-        Kind::Blob => format!("TODO_BASE_64"),
-        Kind::Url => format!("URI_INVALID_PATH_COMPONENT"),
+        Kind::Blob => "TODO_BASE_64".to_string(),
+        Kind::Url => "URI_INVALID_PATH_COMPONENT".to_string(),
         Kind::String | Kind::Markdown => val.as_str().into(),
         Kind::Json => match serde_json::from_str(val.as_str()) {
             Ok(val) => val,
@@ -1030,11 +1030,9 @@ pub fn flexbuffer_reader_to_path_component(
                 }
             }
 
-            format!("")
+            String::new()
         }
-        Kind::List { kind: _ } => format!("todo"),
-        Kind::Object { name: _, fields: _ } => {
-            format!("todo")
-        }
+        Kind::List { kind: _ } => "todo".to_string(),
+        Kind::Object { name: _, fields: _ } => "todo".to_string(),
     }
 }

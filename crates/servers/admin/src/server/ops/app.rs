@@ -38,11 +38,7 @@ pub async fn deploy(
     headers: HeaderMap,
     Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!(
-        "deploy",
-        domain = config.domain,
-        version = config.version
-    );
+    let span = tracing::info_span!("deploy", domain = config.domain, version = config.version);
 
     span.in_scope(|| {
         tracing::info!("deploying");
@@ -233,11 +229,7 @@ pub async fn patch(
     headers: HeaderMap,
     Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!(
-        "patch",
-        domain = config.domain,
-        version = config.version,
-    );
+    let span = tracing::info_span!("patch", domain = config.domain, version = config.version,);
 
     span.in_scope(|| {
         tracing::info!("patching");
@@ -325,11 +317,7 @@ pub async fn migrate(
     headers: HeaderMap,
     Json(MigrateBody { config, _content }): Json<MigrateBody>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!(
-        "migrate",
-        domain = config.domain,
-        version = config.version,
-    );
+    let span = tracing::info_span!("migrate", domain = config.domain, version = config.version,);
 
     span.in_scope(|| {
         tracing::info!("migrating");
