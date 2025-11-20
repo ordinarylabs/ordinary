@@ -1,46 +1,50 @@
 {
-    "domain": "static.example.com",
-    "version": "0.1.0",
-    "contacts": [
-        "you@static.example.com"
-    ],
-    "port": 4433,
-    "redirect_port": 8080,
-    "logging": {
-        "client": {
-            "min_delay": 5,
-            "max_delay": 10,
-            "max_buffer": 20,
-            "max_batch": 15
-        }
+  "domain": "static.example.com",
+  "version": "0.1.0",
+  "contacts": [
+    "you@static.example.com"
+  ],
+  "port": 4433,
+  "redirect_port": 8080,
+  "logging": {
+    "client": {
+      "min_delay": 5,
+      "max_delay": 10,
+      "max_buffer": 20,
+      "max_batch": 15
+    }
+  },
+  "error": {
+    "template": "error"
+  },
+  "content": {
+    "file_path": "./content.json",
+    "definitions": []
+  },
+  "assets": {
+    "dir_path": "./assets"
+  },
+  "templates": [
+    {
+      "idx": 0,
+      "name": "index",
+      "mime": "text/html",
+      "minify": true,
+      "path": "./templates/index.html",
+      "route": "/",
+      "cache": {
+        "call": "Static"
+      }
     },
-    "error": {
-        "template": "error"
-    },
-    "content": {
-        "file_path": "./content.json",
-        "definitions": []
-    },
-    "assets": {
-        "dir_path": "./assets"
-    },
-    "templates": [
-        {
-            "idx": 0,
-            "name": "index",
-            "mime": "text/html",
-            "minify": true,
-            "path": "./templates/index.html",
-            "route": "/",
-            "cache": "Static"
-        },
-        {
-            "idx": 1,
-            "name": "error",
-            "mime": "text/html",
-            "path": "./templates/error.html",
-            "route": "/error",
-            "cache": "Never"
-        }
-    ]
+    {
+      "idx": 1,
+      "name": "error",
+      "mime": "text/html",
+      "path": "./templates/error.html",
+      "route": "/error",
+      "cache": {
+        "call": "Never"
+      }
+    }
+  ]
 }
