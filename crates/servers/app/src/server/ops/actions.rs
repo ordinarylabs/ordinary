@@ -311,7 +311,7 @@ pub async fn rest(
 
     span.in_scope(|| {
         if let Some(idx) = state.action_route_map.get(path.as_str()) {
-            if let Some(action) = state.actions.get(*idx) {
+            return if let Some(action) = state.actions.get(*idx) {
                 span.record("i", action.config.idx);
                 span.record("nm", &action.config.name);
 
@@ -402,30 +402,30 @@ pub async fn rest(
                                     }
                                 };
 
-                            return (StatusCode::OK, json_res.to_string());
+                            (StatusCode::OK, json_res.to_string())
                         }
                         Err(err) => {
                             tracing::error!("{err}");
-                            return (
+                            (
                                 StatusCode::INTERNAL_SERVER_ERROR,
                                 format!("error deserializing the result of action {}", idx),
-                            );
+                            )
                         }
                     },
                     Err(err) => {
                         tracing::error!("{err}");
-                        return (
+                        (
                             StatusCode::INTERNAL_SERVER_ERROR,
                             format!("error when calling action {}", idx),
-                        );
+                        )
                     }
                 }
             } else {
                 tracing::error!("no action at for idx {}", idx);
-                return (
+                (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     format!("no action at for idx {}", idx),
-                );
+                )
             }
         }
 

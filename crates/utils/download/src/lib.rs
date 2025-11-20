@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    fs::{File, read_to_string},
+    fs::{read_to_string, File},
     io::Write,
     path::{Path, PathBuf},
 };
@@ -9,13 +9,13 @@ use configinator::{AppConfig, TemplateRefFieldBind};
 use serde_json::Value;
 
 pub async fn download(
-    path: &String,
-    url: &String,
-    dest: &String,
+    path: &str,
+    url: &str,
+    dest: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
 
-    let config_str = std::fs::read_to_string(path.join("./ordinary.json"))?;
+    let config_str = read_to_string(path.join("./ordinary.json"))?;
     let config: AppConfig = serde_json::from_str(&config_str).unwrap();
 
     // def name, field name, field value
@@ -85,12 +85,12 @@ pub async fn download(
                                         for (field_name, val) in vals {
                                             if field_name == &ref_field.name
                                                 && let Some(val) = val.as_str() {
-                                                    request_routes.push(
-                                                        template_config
-                                                            .route
-                                                            .replace(&format!("{{{}}}", name), val),
-                                                    );
-                                                }
+                                                request_routes.push(
+                                                    template_config
+                                                        .route
+                                                        .replace(&format!("{{{}}}", name), val),
+                                                );
+                                            }
                                         }
                                     }
                                 }
@@ -122,7 +122,7 @@ pub async fn download(
                 tracing::info!("route: \"{}\"", request_route);
 
                 let res = client
-                    .get(format!("{}{}", url.clone(), request_route))
+                    .get(format!("{}{}", url, request_route))
                     .send()
                     .await?
                     .bytes()

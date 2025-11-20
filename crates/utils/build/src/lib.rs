@@ -54,11 +54,11 @@ const JS_ONLY_JS: &str = include_str!(concat!(
 const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
 pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error>> {
-    let start_dir = std::env::current_dir()?;
+    let start_dir = current_dir()?;
 
     let path = Path::new(path);
-    std::env::set_current_dir(path)?;
-    let project_dir = std::env::current_dir()?;
+    set_current_dir(path)?;
+    let project_dir = current_dir()?;
 
     let config_str = std::fs::read_to_string("./ordinary.json")?;
     let config: AppConfig = serde_json::from_str(&config_str).unwrap();
@@ -69,9 +69,9 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
     let server_dir_path = gen_dir_path.join("server");
     let templates_dir_path = gen_dir_path.join("templates");
 
-    std::fs::create_dir_all(&client_dir_path)?;
-    std::fs::create_dir_all(&server_dir_path)?;
-    std::fs::create_dir_all(&templates_dir_path)?;
+    create_dir_all(&client_dir_path)?;
+    create_dir_all(&server_dir_path)?;
+    create_dir_all(&templates_dir_path)?;
 
     let mut content_def_map = BTreeMap::new();
 
@@ -107,7 +107,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
             let input_action_dir = Path::new(&action_config.dir_path);
 
-            std::fs::create_dir_all(&cache_dir)?;
+            create_dir_all(&cache_dir)?;
 
             let should_build = Arc::new(Mutex::new(false));
 
@@ -122,23 +122,17 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                         return ;
                     }
 
-                let curr_content = match std::fs::read(&path) {
-                    Ok(v) => v,
-                    Err(_) => Vec::new(),
-                };
+                let curr_content = std::fs::read(&path).unwrap_or_else(|_| Vec::new());
 
                 let child_path = path.strip_prefix(input_action_dir).unwrap();
 
                 if let Some(parent) = child_path.parent() {
-                    std::fs::create_dir_all(cache_dir.join(parent)).unwrap();
+                    create_dir_all(cache_dir.join(parent)).unwrap();
                 }
 
                 let cache_path = cache_dir.join(child_path);
 
-                let cached_content = match std::fs::read(&cache_path) {
-                    Ok(v) => v,
-                    Err(_) => Vec::new(),
-                };
+                let cached_content = std::fs::read(&cache_path).unwrap_or_else(|_| Vec::new());
 
                 if curr_content != cached_content {
                     let mut content_file = File::create(&cache_path).unwrap();
@@ -163,7 +157,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 if let Some((main_rs, cargo_toml, type_defs)) = extras {
                     let path = project_dir.join(&action_config.dir_path);
-                    std::fs::create_dir_all(path.join("src"))?;
+                    create_dir_all(path.join("src"))?;
 
                     let mut cargo_file = File::create(path.join("Cargo.toml"))?;
                     cargo_file.write_all(cargo_toml.as_bytes())?;
@@ -190,7 +184,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 let action_dir_path = gen_dir_path.join("actions").join(&action_config.name);
 
-                std::fs::create_dir_all(action_dir_path.join("src"))?;
+                create_dir_all(action_dir_path.join("src"))?;
 
                 let cargo = action_dir_path.join("Cargo.toml");
                 let mut cargo_file = File::create(cargo)?;
@@ -201,9 +195,9 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                 lib_file.write_all(generated_code.as_bytes())?;
 
                 let path = project_dir.join(action_config.dir_path);
-                std::env::set_current_dir(path)?;
+                set_current_dir(path)?;
 
-                let output = std::process::Command::new("cargo")
+                let output = Command::new("cargo")
                     .args(["build", "--target", "wasm32-wasip1", "--release"])
                     .output()?;
 
@@ -226,7 +220,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                     );
                 }
 
-                std::env::set_current_dir(&project_dir)?;
+                set_current_dir(&project_dir)?;
             } else {
                 tracing::info!("action '{}' has not changed; skipping.", action_config.name);
             }
@@ -307,7 +301,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                     }
                 }
 
-                let (server, client) = crate::generate::template::generate_template_renderers(
+                let (server, client) = generate::template::generate_template_renderers(
                     &config.domain,
                     &config.version,
                     file_name,
@@ -337,7 +331,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 file.write_all(&template_final)?;
 
-                std::fs::create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
+                create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
 
                 let server_main_rs = server_dir_path
                     .join(&template_config.name)
@@ -369,11 +363,11 @@ extensions = ["js", "json"]
                 )?;
 
                 let path = server_dir_path.join(&template_config.name);
-                std::env::set_current_dir(path)?;
+                set_current_dir(path)?;
 
-                std::process::Command::new("cargo").args(["fmt"]).output()?;
+                Command::new("cargo").args(["fmt"]).output()?;
 
-                let output = std::process::Command::new("cargo")
+                let output = Command::new("cargo")
                     .args(["build", "--target", "wasm32-wasip1", "--release"])
                     .output()?;
 
@@ -409,11 +403,11 @@ extensions = ["js", "json"]
                 }
             }
 
-            std::env::set_current_dir(&project_dir)?;
+            set_current_dir(&project_dir)?;
         }
     }
 
-    std::fs::create_dir_all(client_dir_path.join("src"))?;
+    create_dir_all(client_dir_path.join("src"))?;
 
     let client_lib_rs = client_dir_path.join("src").join("lib.rs");
     let mut client_lib_file = File::create(client_lib_rs)?;
@@ -437,11 +431,11 @@ extensions = ["js", "json"]
         .as_bytes(),
     )?;
 
-    std::env::set_current_dir("./.ordinary/gen/client")?;
+    set_current_dir("./.ordinary/gen/client")?;
 
-    std::process::Command::new("cargo").args(["fmt"]).output()?;
+    Command::new("cargo").args(["fmt"]).output()?;
 
-    let build_output = std::process::Command::new("cargo")
+    let build_output = Command::new("cargo")
         .args([
             "build",
             "--lib",
@@ -455,7 +449,7 @@ extensions = ["js", "json"]
         print!("{}", std::str::from_utf8(&build_output.stderr)?)
     }
 
-    let bindgen_output = std::process::Command::new("wasm-bindgen")
+    let bindgen_output = Command::new("wasm-bindgen")
         .args([
             "target/wasm32-unknown-unknown/release/client.wasm",
             "--out-dir",
@@ -470,7 +464,7 @@ extensions = ["js", "json"]
         print!("{}", std::str::from_utf8(&bindgen_output.stderr)?)
     }
 
-    let opt_output = std::process::Command::new("wasm-opt")
+    let opt_output = Command::new("wasm-opt")
         .args([
             "--all-features",
             "wasm/client_bg.wasm",
@@ -484,7 +478,7 @@ extensions = ["js", "json"]
         print!("{}", std::str::from_utf8(&opt_output.stderr)?)
     }
 
-    std::env::set_current_dir(&project_dir)?;
+    set_current_dir(&project_dir)?;
 
     create_dir_all("./.ordinary/gen/client/js")?;
 

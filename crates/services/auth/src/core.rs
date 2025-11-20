@@ -111,39 +111,36 @@ impl Auth {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        let mut config = match config {
-            Some(config) => config,
-            None => AuthConfig {
-                password: PasswordConfig {
-                    protocol: PasswordProtocol::Opaque,
-                },
-                mfa: MfaConfig {
-                    totp: TotpConfig {
-                        template: None,
-                        algorithm: TotpAlgorithm::Sha1,
-                    },
-                },
-                hmac_token: HmacTokenConfig {
-                    algorithm: TokenAlgorithm::HmacBlake2b256,
-                    rotation: 60 * 60 * 24 * 7,
-                },
-                signed_token: SignedTokenConfig {
-                    algorithm: TokenAlgorithm::DsaEd25519,
-                    rotation: 60 * 60 * 24 * 30,
-                },
-                refresh_token: RefreshTokenConfig {
-                    lifetime: 60 * 60 * 24 * 7,
-                },
-                access_token: AccessTokenConfig {
-                    lifetime: 60 * 60 * 24,
-
-                    claims: vec![],
-                },
-                client_hash: ClientPasswordHash::Sha256,
-                cookies_enabled: true,
-                invite: None,
+        let mut config = config.unwrap_or_else(|| AuthConfig {
+            password: PasswordConfig {
+                protocol: PasswordProtocol::Opaque,
             },
-        };
+            mfa: MfaConfig {
+                totp: TotpConfig {
+                    template: None,
+                    algorithm: TotpAlgorithm::Sha1,
+                },
+            },
+            hmac_token: HmacTokenConfig {
+                algorithm: TokenAlgorithm::HmacBlake2b256,
+                rotation: 60 * 60 * 24 * 7,
+            },
+            signed_token: SignedTokenConfig {
+                algorithm: TokenAlgorithm::DsaEd25519,
+                rotation: 60 * 60 * 24 * 30,
+            },
+            refresh_token: RefreshTokenConfig {
+                lifetime: 60 * 60 * 24 * 7,
+            },
+            access_token: AccessTokenConfig {
+                lifetime: 60 * 60 * 24,
+
+                claims: vec![],
+            },
+            client_hash: ClientPasswordHash::Sha256,
+            cookies_enabled: true,
+            invite: None,
+        });
 
         config.access_token.claims.sort_by(|a, b| a.idx.cmp(&b.idx));
 
@@ -490,7 +487,7 @@ impl Auth {
 
             txn.commit()?;
 
-            if existing_account.is_none() {
+            return if existing_account.is_none() {
                 let public_key = PublicKey::from(public_key);
                 let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
                 let ephemeral_public_key = PublicKey::from(&ephemeral_secret);
@@ -509,9 +506,9 @@ impl Auth {
                 encrypted_secret.extend_from_slice(&nonce);
                 encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
 
-                return Ok((Bytes::from(encrypted_secret), account.to_vec()));
+                Ok((Bytes::from(encrypted_secret), account.to_vec()))
             } else {
-                return Ok((Bytes::new(), account.to_vec()));
+                Ok((Bytes::new(), account.to_vec()))
             }
         }
 
@@ -690,7 +687,7 @@ impl Auth {
             flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut reset_password_claims_vec = reset_password_claims.start_vector();
 
-        let token_uuid = uuid::Uuid::now_v7();
+        let token_uuid = Uuid::now_v7();
         let token_uuid_bytes = token_uuid.as_bytes();
 
         reset_password_claims_vec.push(&token_uuid_bytes[..]);
@@ -1167,7 +1164,7 @@ impl Auth {
                 flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut invite_claims_vec = invite_claims.start_vector();
 
-            let token_uuid = uuid::Uuid::now_v7();
+            let token_uuid = Uuid::now_v7();
             let token_uuid_bytes = token_uuid.as_bytes();
 
             tracing::info!(account = account, token = token_uuid.to_string());
@@ -1180,7 +1177,7 @@ impl Auth {
 
             match &invite_config.mode {
                 InviteMode::Viral => {
-                    let invite_token = crate::token::generate_hmac(
+                    let invite_token = generate_hmac(
                         invite_claims.view(),
                         invite_config.lifetime,
                         self.invite_token_key,
@@ -1308,7 +1305,7 @@ impl Auth {
 
         dest.end_vector();
 
-        let access_token = crate::token::generate_hmac(
+        let access_token = generate_hmac(
             claims_builder.view(),
             self.config.access_token.lifetime,
             self.access_token_key,
@@ -1389,11 +1386,11 @@ impl Auth {
 
             Ok((claims_account, claims_vec))
         } else {
-            return Err(format!(
+            Err(format!(
                 "domain {} does not match for user {} with token {}",
                 claims_domain, claims_account, claims_uuid_str
             )
-            .into());
+            .into())
         }
     }
 
@@ -1582,11 +1579,11 @@ impl Auth {
 
             Ok(claims_account)
         } else {
-            return Err(format!(
+            Err(format!(
                 "domain {} does not match for user {} with token {}",
                 claims_domain, claims_account, claims_uuid_str
             )
-            .into());
+            .into())
         }
     }
 }

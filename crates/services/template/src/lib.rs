@@ -203,7 +203,7 @@ impl Include {
     fn marry(
         &self,
         builder: &mut flexbuffers::VectorBuilder,
-        reader: &flexbuffers::VectorReader<&[u8]>,
+        reader: &VectorReader<&[u8]>,
     ) -> Result<(), Box<dyn Error>> {
         match self {
             Include::Field(idx, kind) => {
@@ -254,7 +254,7 @@ enum Query {
         u8,
         u8,
         Kind,
-        stewball::RefDepth,
+        RefDepth,
         Option<stewball::QueryExpression>,
     ),
     /// def idx, field idx, type

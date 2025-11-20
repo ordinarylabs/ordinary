@@ -37,7 +37,7 @@ pub fn generate_signed(
                 .as_secs() as u32)
                 .to_be_bytes();
 
-            let singing_key: SigningKey = ed25519_dalek::SigningKey::from_bytes(&secret_key);
+            let singing_key: SigningKey = SigningKey::from_bytes(&secret_key);
 
             let mut buf = BytesMut::new();
 
@@ -112,7 +112,7 @@ pub fn generate_hmac(
     claims: &[u8],
     from_now_secs: u32,
     key: [u8; 32],
-) -> Result<Bytes, Box<dyn std::error::Error>> {
+) -> Result<Bytes, Box<dyn Error>> {
     match SystemTime::now().checked_add(Duration::from_secs(from_now_secs as u64)) {
         Some(future_time) => {
             let exp_as_bytes = (future_time
@@ -151,7 +151,7 @@ pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Er
 pub fn verify_hmac<'a>(
     token: &'a [u8],
     key: [u8; 32],
-) -> Result<&'a [u8], Box<dyn std::error::Error>> {
+) -> Result<&'a [u8], Box<dyn Error>> {
     let (exp, exp_as_bytes) = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
         (u32::from_be_bytes(exp_as_bytes), exp_as_bytes)
@@ -221,7 +221,7 @@ mod test {
     const HMAC_KEY: [u8; 32] = [0u8; 32];
 
     #[test]
-    fn hmac() -> Result<(), Box<dyn std::error::Error>> {
+    fn hmac() -> Result<(), Box<dyn Error>> {
         let token = generate_hmac(b"test", 60 * 60 * 24, HMAC_KEY)?;
         let payload = verify_hmac(&token[..], HMAC_KEY)?;
 
@@ -231,10 +231,10 @@ mod test {
     }
 
     #[test]
-    fn signed() -> Result<(), Box<dyn std::error::Error>> {
+    fn signed() -> Result<(), Box<dyn Error>> {
         let mut rng = OsRng;
 
-        let signing_key = ed25519_dalek::SigningKey::generate(&mut rng);
+        let signing_key = SigningKey::generate(&mut rng);
         let verifying_key = signing_key.verifying_key();
 
         let token = generate_signed(b"test", 60 * 60 * 24, signing_key.to_bytes())?;

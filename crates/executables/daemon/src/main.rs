@@ -3,7 +3,7 @@ use std::io::Write;
 use std::net::Ipv6Addr;
 use std::path::Path;
 use std::{error::Error, sync::Arc};
-
+use std::fmt::Display;
 use clap::Parser;
 
 use godfather::server::Admin;
@@ -81,15 +81,16 @@ impl clap::ValueEnum for LogLevel {
     }
 }
 
-impl ToString for LogLevel {
-    fn to_string(&self) -> String {
-        match self {
+impl Display for LogLevel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let str = match self {
             Self::Error => String::from("error"),
             Self::Warn => String::from("warn"),
             Self::Info => String::from("info"),
             Self::Debug => String::from("debug"),
             Self::Trace => String::from("trace"),
-        }
+        };
+        write!(f, "{}", str)
     }
 }
 
@@ -116,14 +117,15 @@ impl clap::ValueEnum for LogFileRotation {
     }
 }
 
-impl ToString for LogFileRotation {
-    fn to_string(&self) -> String {
-        match self {
+impl Display for LogFileRotation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let str = match self {
             Self::Day => String::from("day"),
             Self::Hour => String::from("hour"),
             Self::Minute => String::from("minute"),
             Self::Never => String::from("never"),
-        }
+        };
+        write!(f, "{}", str)
     }
 }
 
@@ -148,13 +150,14 @@ impl clap::ValueEnum for ProvisionMode {
     }
 }
 
-impl ToString for ProvisionMode {
-    fn to_string(&self) -> String {
-        match self {
+impl Display for ProvisionMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let str = match self {
             Self::Localhost => String::from("localhost"),
             Self::Staging => String::from("staging"),
             Self::Production => String::from("production"),
-        }
+        };
+        write!(f, "{}", str)
     }
 }
 

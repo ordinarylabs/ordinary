@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 
 use configinator::AppConfig;
 use totp_rs::{Algorithm, Secret, TOTP};
@@ -90,7 +90,7 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
         && output.status.success()
     {
-        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
+        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(), );
 
         out.pop();
         list.push(out)
@@ -257,17 +257,17 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn login() {
-    if let Ok(secret) = std::fs::read("./.ordinary/environments/console/mfa_secret")
+    if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
         && let Ok(totp) = TOTP::new(
-            Algorithm::SHA1,
-            6,
-            1,
-            30,
-            secret_bytes,
-            Some("console".to_string()),
-            "root".to_string(),
-        )
+        Algorithm::SHA1,
+        6,
+        1,
+        30,
+        secret_bytes,
+        Some("console".to_string()),
+        "root".to_string(),
+    )
         && let Ok(mfa_code) = totp.generate_current()
     {
         match Command::new("ordinary")
@@ -681,11 +681,11 @@ async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
     // todo: replace with Command::new("ordinary")
     match moar::download(
-        &proj_path.to_string(),
+        proj_path,
         &format!("http://localhost:{port}"),
-        &destination.to_string(),
+        destination,
     )
-    .await
+        .await
     {
         Ok(_) => tracing::info!("downloaded!"),
         Err(err) => tracing::error!("{err}"),
@@ -884,7 +884,7 @@ pub fn run() {
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
     if dir.is_dir() {
-        for entry in std::fs::read_dir(dir)? {
+        for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {

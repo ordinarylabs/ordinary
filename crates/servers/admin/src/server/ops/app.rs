@@ -7,7 +7,7 @@ use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::{Storage};
+use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
 
@@ -161,7 +161,7 @@ pub async fn deploy(
         };
 
         let storage = Arc::new(
-            stewball::Storage::new(
+            Storage::new(
                 if let Some(models) = &config.models {
                     models.clone()
                 } else {

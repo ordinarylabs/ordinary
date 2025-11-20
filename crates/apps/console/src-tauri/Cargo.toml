@@ -31,10 +31,7 @@ itsalive.workspace = true
 
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["json"] }
-tracing-appender.workspace = true
 
-rustls.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true
 

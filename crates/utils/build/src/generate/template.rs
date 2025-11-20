@@ -8,17 +8,17 @@ use heck::{ToPascalCase, ToSnakeCase};
 use notatype::{Field, Kind};
 
 const BASE_SERVER: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/server_template.rs"
+env!("CARGO_MANIFEST_DIR"),
+"/static/server_template.rs"
 ));
 
 /// returns (struct_def_internals, instantiation/runtime parse, additional_structs)
 fn build_ref_fields(
-    base_name: &String,
+    base_name: &str,
     ref_fields: &Vec<TemplateRefField>,
     fields: &Vec<Field>,
     idx_chain: Vec<u8>,
-    base_access: &String,
+    base_access: &str,
     model_map: &BTreeMap<String, ModelConfig>,
 ) -> (String, String, Vec<String>) {
     let mut field_map = BTreeMap::new();
@@ -187,7 +187,7 @@ struct {}<'a> {{{}
                             .to_stringified_type_w_lifetime(base_name, "a", false);
                         def_fields = format!("{}\n  {}: {},", def_fields, field.name, t);
 
-                        let mut access = base_access.clone();
+                        let mut access = base_access.to_string();
 
                         for (i, idx) in idx_chain.iter().enumerate() {
                             if i == idx_chain.len() - 1 {
@@ -229,11 +229,11 @@ struct {}<'a> {{{}
 
 /// returns (struct_defs, instantiation/runtime parse)
 fn build_content_struct_for_ref(
-    template_name: &String,
+    template_name: &str,
     template_ref: &TemplateRef,
     content_def: &ContentDefinition,
     idx_chain: Vec<u8>,
-    base_access: &String,
+    base_access: &str,
 ) -> (String, String, String) {
     let mut str_struct_defs = String::new();
 
@@ -299,12 +299,12 @@ struct {}<'a> {{{}
 }
 
 fn build_model_struct_for_ref(
-    template_name: &String,
+    template_name: &str,
     template_ref: &TemplateRef,
     model_config: &ModelConfig,
     model_config_map: &BTreeMap<String, ModelConfig>,
     idx_chain: Vec<u8>,
-    base_access: &String,
+    base_access: &str,
     is_multi: bool,
 ) -> (String, String, String) {
     let mut str_struct_defs = String::new();
@@ -383,6 +383,7 @@ struct {}<'a> {{{}
     (struct_name, str_struct_defs, struct_instantiation)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn generate_template_renderers(
     domain: &String,
     version: &String,
@@ -706,113 +707,113 @@ struct {}<'a> {{"#,
 
     if let Some(error_config) = error_config
         && error_config.template == template_config.name {
-            let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
-            let mut base_struct_def = format!(
-                r#"#[derive(Serialize)]
+        let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
+        let mut base_struct_def = format!(
+            r#"#[derive(Serialize)]
 struct {}<'a> {{"#,
-                struct_name
-            );
+            struct_name
+        );
 
-            if idx_set.contains(&special_param_idx) {
-                tracing::warn!(
+        if idx_set.contains(&special_param_idx) {
+            tracing::warn!(
                     "duplicate index '{}'. will cause errors at runtime",
                     special_param_idx
                 );
-            }
-            idx_set.insert(special_param_idx);
+        }
+        idx_set.insert(special_param_idx);
 
-            is_error_template = true;
+        is_error_template = true;
 
-            let mut ref_instantiations = String::new();
+        let mut ref_instantiations = String::new();
 
-            let base_access = format!("root.as_vector().idx({}).as_vector()", special_param_idx);
+        let base_access = format!("root.as_vector().idx({}).as_vector()", special_param_idx);
 
-            base_struct_def = format!("{}\nmessage: &'a str,", base_struct_def);
-            base_struct_def = format!("{}\ncode: u16,", base_struct_def);
+        base_struct_def = format!("{}\nmessage: &'a str,", base_struct_def);
+        base_struct_def = format!("{}\ncode: u16,", base_struct_def);
 
-            ref_instantiations = format!(
-                "{}\nmessage: {}.idx(0).as_str(),",
-                ref_instantiations, base_access
-            );
-            ref_instantiations = format!(
-                "{}\ncode: {}.idx(1).as_u16(),",
-                ref_instantiations, base_access
-            );
+        ref_instantiations = format!(
+            "{}\nmessage: {}.idx(0).as_str(),",
+            ref_instantiations, base_access
+        );
+        ref_instantiations = format!(
+            "{}\ncode: {}.idx(1).as_u16(),",
+            ref_instantiations, base_access
+        );
 
-            base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{}\n}}", base_struct_def);
 
-            structs.push(base_struct_def);
+        structs.push(base_struct_def);
 
-            filled_structs.push(format!(
-                r#"let error = {} {{
+        filled_structs.push(format!(
+            r#"let error = {} {{
     {}
 }};"#,
-                struct_name, ref_instantiations
-            ));
+            struct_name, ref_instantiations
+        ));
 
-            top_level_fields.push(("error".into(), format!("{}<'a>", struct_name)));
+        top_level_fields.push(("error".into(), format!("{}<'a>", struct_name)));
 
-            // ?? error always comes first if it exists
-            special_param_idx += 1;
-        }
+        // ?? error always comes first if it exists
+        special_param_idx += 1;
+    }
 
     let mut is_totp_template = false;
 
     if let Some(auth_config) = auth_config
         && let Some(totp_template) = &auth_config.mfa.totp.template
-            && totp_template == &template_config.name {
-                let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
-                let mut base_struct_def = format!(
-                    r#"#[derive(Serialize)]
+        && totp_template == &template_config.name {
+        let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
+        let mut base_struct_def = format!(
+            r#"#[derive(Serialize)]
 struct {}<'a> {{"#,
-                    struct_name
-                );
+            struct_name
+        );
 
-                if idx_set.contains(&special_param_idx) {
-                    tracing::warn!(
+        if idx_set.contains(&special_param_idx) {
+            tracing::warn!(
                         "duplicate index '{}'. will cause errors at runtime",
                         special_param_idx
                     );
-                }
-                idx_set.insert(special_param_idx);
+        }
+        idx_set.insert(special_param_idx);
 
-                is_totp_template = true;
+        is_totp_template = true;
 
-                let mut ref_instantiations = String::new();
+        let mut ref_instantiations = String::new();
 
-                let base_access =
-                    format!("root.as_vector().idx({}).as_vector()", special_param_idx);
+        let base_access =
+            format!("root.as_vector().idx({}).as_vector()", special_param_idx);
 
-                base_struct_def = format!("{}\nqr_code: &'a str,", base_struct_def);
-                base_struct_def = format!("{}\naccount: &'a str,", base_struct_def);
-                base_struct_def = format!("{}\nrecovery_codes: Vec<&'a str>,", base_struct_def);
+        base_struct_def = format!("{}\nqr_code: &'a str,", base_struct_def);
+        base_struct_def = format!("{}\naccount: &'a str,", base_struct_def);
+        base_struct_def = format!("{}\nrecovery_codes: Vec<&'a str>,", base_struct_def);
 
-                ref_instantiations = format!(
-                    "{}\nqr_code: {}.idx(0).as_str(),",
-                    ref_instantiations, base_access
-                );
-                ref_instantiations = format!(
-                    "{}\naccount: {}.idx(1).as_str(),",
-                    ref_instantiations, base_access
-                );
-                ref_instantiations = format!(
-                    "{}\nrecovery_codes: {}.idx(2).as_vector().iter().map(|v| v.as_str()).collect(),",
-                    ref_instantiations, base_access
-                );
+        ref_instantiations = format!(
+            "{}\nqr_code: {}.idx(0).as_str(),",
+            ref_instantiations, base_access
+        );
+        ref_instantiations = format!(
+            "{}\naccount: {}.idx(1).as_str(),",
+            ref_instantiations, base_access
+        );
+        ref_instantiations = format!(
+            "{}\nrecovery_codes: {}.idx(2).as_vector().iter().map(|v| v.as_str()).collect(),",
+            ref_instantiations, base_access
+        );
 
-                base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{}\n}}", base_struct_def);
 
-                structs.push(base_struct_def);
+        structs.push(base_struct_def);
 
-                filled_structs.push(format!(
-                    r#"let totp = {} {{
+        filled_structs.push(format!(
+            r#"let totp = {} {{
     {}
 }};"#,
-                    struct_name, ref_instantiations
-                ));
+            struct_name, ref_instantiations
+        ));
 
-                top_level_fields.push(("totp".into(), format!("{}<'a>", struct_name)));
-            }
+        top_level_fields.push(("totp".into(), format!("{}<'a>", struct_name)));
+    }
 
     let mut str_structs = String::new();
     let mut str_filled_structs = String::new();

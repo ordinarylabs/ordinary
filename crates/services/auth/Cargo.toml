@@ -10,7 +10,7 @@ homepage.workspace = true
 description = "Auth library for Ordinary Framework."
 license = "AGPL-3.0-only"
 readme = "README.md"
-categories = ["authentication", "security"]
+categories = ["authentication"]
 
 [features]
 default = ["client", "core"]
@@ -26,7 +26,6 @@ argon2.workspace = true
 blake2.workspace = true
 bytes.workspace = true
 chacha20poly1305.workspace = true
-notatype.workspace = true
 configinator.workspace = true
 flexbuffers.workspace = true
 qrcodegen.workspace = true

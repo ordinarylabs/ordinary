@@ -172,7 +172,7 @@ impl Integration {
 
                 Ok(res)
             }
-            _ => return Err("invalid method".into()),
+            _ => Err("invalid method".into()),
         }
     }
 }

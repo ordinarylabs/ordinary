@@ -950,16 +950,16 @@ impl Storage {
                 let access = txn.access();
                 let result = access.get(&self.content_db, &key)?;
 
-                return Ok(Bytes::copy_from_slice(result));
+                Ok(Bytes::copy_from_slice(result))
             } else {
-                return Err(format!(
+                Err(format!(
                     "no field idx {} for content definition {}",
                     field_idx, def_idx
                 )
-                .into());
+                .into())
             }
         } else {
-            return Err(format!("no content definition for idx {}", def_idx).into());
+            Err(format!("no content definition for idx {}", def_idx).into())
         }
     }
 
@@ -1062,25 +1062,25 @@ impl Storage {
 
                             objects_vec.end_vector();
 
-                            return Ok(Bytes::copy_from_slice(objects_builder.view()));
+                            Ok(Bytes::copy_from_slice(objects_builder.view()))
                         } else {
-                            return Err(format!(
+                            Err(format!(
                                 "no field idx {} for content {}",
                                 field_idx, def_idx
                             )
-                            .into());
+                            .into())
                         }
                     } else {
-                        return Err(format!("content {} has no searchable fields", def_idx).into());
+                        Err(format!("content {} has no searchable fields", def_idx).into())
                     }
                 } else {
-                    return Err(format!("content {} has no searchable fields", def_idx).into());
+                    Err(format!("content {} has no searchable fields", def_idx).into())
                 }
             } else {
-                return Err(format!("content {} has no indexed fields", def_idx).into());
+                Err(format!("content {} has no indexed fields", def_idx).into())
             }
         } else {
-            return Err(format!("no content definition at idx {}", def_idx).into());
+            Err(format!("no content definition at idx {}", def_idx).into())
         }
     }
 
@@ -1320,7 +1320,7 @@ impl Storage {
         ) {
             Ok(plaintext) => Ok(String::from(std::str::from_utf8(&plaintext)?)),
             Err(err) => {
-                return Err(err.to_string().into());
+                Err(err.to_string().into())
             }
         }
     }
@@ -1328,7 +1328,7 @@ impl Storage {
     fn encrypt_compress_copy_to(
         &self,
         field: &Field,
-        reader: &flexbuffers::Reader<&[u8]>,
+        reader: &Reader<&[u8]>,
         item: &mut flexbuffers::VectorBuilder,
     ) -> Result<(), Box<dyn Error>> {
         if field.encrypted == Some(true) {
@@ -1387,7 +1387,7 @@ impl Storage {
             let mut size: isize = 0;
             let mut inserts = 0;
 
-            let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
+            let root_vec = Reader::get_root(payload)?.as_vector();
 
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
@@ -1524,7 +1524,7 @@ impl Storage {
                                         .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
 
                                     let root_vec =
-                                        flexbuffers::Reader::get_root(ref_item)?.as_vector();
+                                        Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
@@ -1602,7 +1602,7 @@ impl Storage {
                                 let ref_item =
                                     access.get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
 
-                                let root_vec = flexbuffers::Reader::get_root(ref_item)?.as_vector();
+                                let root_vec = Reader::get_root(ref_item)?.as_vector();
                                 let mut builder = flexbuffers::Builder::new(
                                     flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
@@ -1741,7 +1741,7 @@ impl Storage {
                             let list_len = if let Ok(list) =
                                 access.get::<[u8], [u8]>(&self.query_db, &key[..])
                             {
-                                let root = flexbuffers::Reader::get_root(list)?;
+                                let root = Reader::get_root(list)?;
                                 for val in root.as_vector().iter() {
                                     builder_vec.push(
                                         &val.as_vector()
@@ -1831,7 +1831,7 @@ impl Storage {
             curr_span.record("i", model.idx);
             curr_span.record("nm", &model.name);
 
-            let root_vec = flexbuffers::Reader::get_root(payload)?.as_vector();
+            let root_vec = Reader::get_root(payload)?.as_vector();
 
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
@@ -1876,7 +1876,7 @@ impl Storage {
                 let existing_item = Bytes::copy_from_slice(existing_item);
 
                 let existing_root_vec =
-                    flexbuffers::Reader::get_root(&existing_item[..])?.as_vector();
+                    Reader::get_root(&existing_item[..])?.as_vector();
 
                 for field in &model.fields {
                     let reader = root_vec.idx(field.idx as usize - 1);
@@ -1942,7 +1942,7 @@ impl Storage {
                                         .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
 
                                     let root_vec =
-                                        flexbuffers::Reader::get_root(ref_item)?.as_vector();
+                                        Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
@@ -2007,7 +2007,7 @@ impl Storage {
                                         access.get::<[u8], [u8]>(&self.item_db, &cleanup_id[..])?;
 
                                     let root_vec =
-                                        flexbuffers::Reader::get_root(ref_item)?.as_vector();
+                                        Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
@@ -2097,7 +2097,7 @@ impl Storage {
                                         .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
 
                                     let existing_root_vec =
-                                        flexbuffers::Reader::get_root(existing_ref_item)?
+                                        Reader::get_root(existing_ref_item)?
                                             .as_vector();
                                     let mut existing_builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,
@@ -2113,7 +2113,7 @@ impl Storage {
                                     );
 
                                     let root_vec =
-                                        flexbuffers::Reader::get_root(ref_item)?.as_vector();
+                                        Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
@@ -2357,7 +2357,7 @@ impl Storage {
                                 if let Ok(list) =
                                     access.get::<[u8], [u8]>(&self.query_db, &existing_key[..])
                                 {
-                                    let root = flexbuffers::Reader::get_root(list)?;
+                                    let root = Reader::get_root(list)?;
 
                                     for val in root.as_vector().iter() {
                                         let key = val
@@ -2393,7 +2393,7 @@ impl Storage {
 
                                 if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..])
                                 {
-                                    let root = flexbuffers::Reader::get_root(list)?;
+                                    let root = Reader::get_root(list)?;
                                     for val in root.as_vector().iter() {
                                         builder_vec.push(
                                             &val.as_vector()
@@ -2474,7 +2474,7 @@ impl Storage {
             Accessor::Const(access) => access.get::<[u8], [u8]>(&self.item_db, item_key)?,
         };
 
-        let root_vec = flexbuffers::Reader::get_root(item)?.as_vector();
+        let root_vec = Reader::get_root(item)?.as_vector();
 
         let mut item_uuid = BytesMut::new();
 
@@ -2746,7 +2746,7 @@ impl Storage {
 
             Ok(Bytes::copy_from_slice(result_builder.view()))
         } else {
-            return Err(format!("no model for idx {}", model_idx).into());
+            Err(format!("no model for idx {}", model_idx).into())
         }
     }
 
@@ -2759,7 +2759,7 @@ impl Storage {
         ref_depth: &RefDepth,
         mut count: usize,
     ) -> Result<usize, Box<dyn Error>> {
-        let root = flexbuffers::Reader::get_root(keys)?;
+        let root = Reader::get_root(keys)?;
 
         for key in root.as_vector().iter() {
             let mut item_key = BytesMut::new();
@@ -3203,7 +3203,7 @@ impl Storage {
 
             Ok(Bytes::copy_from_slice(builder.view()))
         } else {
-            return Err(format!("no model for idx {}", model_idx).into());
+            Err(format!("no model for idx {}", model_idx).into())
         }
     }
 
@@ -3412,7 +3412,7 @@ impl Storage {
                 }
             return Err(format!("no searchable index for idx {}", model_idx).into());
         }
-        return Err(format!("no model config for idx {}", model_idx).into());
+        Err(format!("no model config for idx {}", model_idx).into())
     }
 
     /// !! inefficient and only useful for admin purposes
@@ -3523,7 +3523,7 @@ impl Storage {
                 let item_key = Bytes::copy_from_slice(item_key);
                 let item = Bytes::copy_from_slice(item);
 
-                let root_vec = flexbuffers::Reader::get_root(&item[..])?.as_vector();
+                let root_vec = Reader::get_root(&item[..])?.as_vector();
 
                 for field in &model.fields {
                     let reader = root_vec.idx(field.idx as usize);
@@ -3555,7 +3555,7 @@ impl Storage {
                                         .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
 
                                     let root_vec =
-                                        flexbuffers::Reader::get_root(ref_item)?.as_vector();
+                                        Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
                                         flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
@@ -3621,7 +3621,7 @@ impl Storage {
                                 let ref_item =
                                     access.get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
 
-                                let root_vec = flexbuffers::Reader::get_root(ref_item)?.as_vector();
+                                let root_vec = Reader::get_root(ref_item)?.as_vector();
                                 let mut builder = flexbuffers::Builder::new(
                                     flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
@@ -3720,7 +3720,7 @@ impl Storage {
                             let mut builder_vec = builder.start_vector();
 
                             if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..]) {
-                                let root = flexbuffers::Reader::get_root(list)?;
+                                let root = Reader::get_root(list)?;
 
                                 for val in root.as_vector().iter() {
                                     let key = val

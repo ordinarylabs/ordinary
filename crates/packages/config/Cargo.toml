@@ -15,7 +15,6 @@ categories = ["config"]
 [dependencies]
 serde.workspace = true
 notatype.workspace = true
-serde_json.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

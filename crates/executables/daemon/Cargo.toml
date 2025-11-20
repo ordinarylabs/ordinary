@@ -41,13 +41,9 @@ configinator.workspace = true
 stewball.workspace = true
 cbwaw.workspace = true
 notatype.workspace = true
-certifiably.workspace = true
-parking_lot.workspace = true
 bytesize.workspace = true
-oneshot.workspace = true
 insightful.workspace = true
 rand_chacha.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
-to_string_trait_impl = "allow"

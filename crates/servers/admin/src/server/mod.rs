@@ -79,7 +79,7 @@ use configinator::{
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
 pub fn check_ordinary_auth(
-    state: &crate::server::ServerState,
+    state: &ServerState,
     headers: &HeaderMap,
     permission: u8,
 ) -> Result<Option<String>, StatusCode> {
@@ -289,12 +289,12 @@ impl Admin {
         });
 
         let keys_dir = environment_dir_path.join("keys");
-        std::fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
+        fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
 
         let auth_key_path = keys_dir.join("auth");
 
         let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
-            let auth_key = std::fs::read(&auth_key_path).expect("failed to read auth key");
+            let auth_key = fs::read(&auth_key_path).expect("failed to read auth key");
             let auth_key: [u8; 32] = auth_key[..]
                 .try_into()
                 .expect("failed to get fixed auth key");

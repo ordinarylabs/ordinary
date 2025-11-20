@@ -31,7 +31,7 @@ pub fn generate_ed25519_pair(
     let verifying_key = signing_key.verifying_key().to_bytes();
     let signing_key = signing_key.to_bytes();
 
-    let kid = uuid::Uuid::now_v7();
+    let kid = Uuid::now_v7();
     let mut kid_key = kid.as_bytes().to_vec();
 
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -64,7 +64,7 @@ pub fn decrypt_ed25519_pair(
 
     let signing_key_fixed: [u8; 32] = signing_key[0..32].try_into()?;
 
-    let kid = uuid::Uuid::from_bytes(kid);
+    let kid = Uuid::from_bytes(kid);
 
     Ok((kid, signing_key_fixed, verifying_key))
 }
@@ -76,7 +76,7 @@ pub fn generate_256_bit_key(
 ) -> Result<(Vec<u8>, [u8; 32], Uuid), Box<dyn Error>> {
     let hmac_key: [u8; 32] = XChaCha20Poly1305::generate_key(rng).into();
 
-    let kid = uuid::Uuid::now_v7();
+    let kid = Uuid::now_v7();
     let mut kid_key = kid.as_bytes().to_vec();
 
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -106,7 +106,7 @@ pub fn decrypt_256_bit_key(
 
     let key_fixed: [u8; 32] = key[0..32].try_into()?;
 
-    let kid = uuid::Uuid::from_bytes(kid);
+    let kid = Uuid::from_bytes(kid);
 
     Ok((kid, key_fixed))
 }

@@ -115,7 +115,7 @@ pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error
             login.state.serialize().to_vec(),
             login.message.serialize().to_vec(),
         )),
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => Err(err.to_string().into()),
     }
 }
 
@@ -149,7 +149,7 @@ pub fn client_finish(
             finish.message.serialize().to_vec(),
             finish.session_key.to_vec(),
         )),
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => Err(err.to_string().into()),
     }
 }
 

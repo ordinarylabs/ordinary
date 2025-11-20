@@ -158,7 +158,7 @@ impl AdminClient {
             if access_token.len() < 4 {
                 tracing::warn!("access token doesn't have expiration; fetching...");
                 true
-            } else if !(check_exp(access_token)?) {
+            } else if !check_exp(access_token)? {
                 tracing::warn!("access token expired; refetching...");
                 true
             } else {
@@ -174,7 +174,7 @@ impl AdminClient {
                 Bytes::copy_from_slice(&std::fs::read(client_dir.join("refresh_token"))?[..])
                     .into();
 
-            if !(check_exp(&refresh_token[..])?) {
+            if !check_exp(&refresh_token[..])? {
                 return Err("expired refresh token. login again".into());
             }
 
@@ -652,17 +652,17 @@ impl AdminClient {
         danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         let core_js =
-            std::fs::read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
+            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
                 .replace("{{ version }}", version)
                 .as_bytes()
                 .to_vec();
-        let js_client_js = std::fs::read_to_string(
+        let js_client_js = read_to_string(
             Path::new(proj_path).join(".ordinary/gen/client/js/client.js"),
         )?
         .replace("{{ version }}", version)
         .as_bytes()
         .to_vec();
-        let client_js = std::fs::read_to_string(
+        let client_js = read_to_string(
             Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"),
         )?
         .replace("{{ version }}", version)

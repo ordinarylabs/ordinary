@@ -10,8 +10,8 @@ use heck::{ToLowerCamelCase, ToPascalCase};
 use notatype::{Field, Kind};
 
 const BASE_JAVASCRIPT_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/JavaScriptAction.toml"
+env!("CARGO_MANIFEST_DIR"),
+"/static/JavaScriptAction.toml"
 ));
 
 const BINDINGS: &str = r#"
@@ -75,17 +75,17 @@ fn struct_to_vec_push(
 
     for field in fields {
         match field.kind {
-            notatype::Kind::Ref {
+            Kind::Ref {
                 model: ref_model,
                 field: _ref_field,
                 many,
             } => {
                 if include_refs
                     && let Some(_ref_model) = model_map.get(&ref_model) {
-                        // will always be IDs
-                        if many.is_some() {
-                            block = format!(
-                                "{}
+                    // will always be IDs
+                    if many.is_some() {
+                        block = format!(
+                            "{}
                             let mut {}_vec = {}_vec.start_vector();
     
                             for uuid in {}.{} {{
@@ -94,28 +94,28 @@ fn struct_to_vec_push(
                             
                             {}_vec.end_vector();
                             ",
-                                block, field.name, name, name, field.name, field.name, field.name
-                            );
-                        } else {
-                            block = format!(
-                                "{}\n   {}_vec.push(&{}.{}[..]);",
-                                block, name, name, field.name
-                            );
-                        }
+                            block, field.name, name, name, field.name, field.name, field.name
+                        );
+                    } else {
+                        block = format!(
+                            "{}\n   {}_vec.push(&{}.{}[..]);",
+                            block, name, name, field.name
+                        );
                     }
+                }
             }
-            notatype::Kind::Object { name: _, fields: _ } => {}
-            notatype::Kind::List { kind: _ } => {}
-            notatype::Kind::Enum { name: _, opts: _ } => {
+            Kind::Object { name: _, fields: _ } => {}
+            Kind::List { kind: _ } => {}
+            Kind::Enum { name: _, opts: _ } => {
                 block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
             }
-            notatype::Kind::Uuid => {
+            Kind::Uuid => {
                 block = format!(
                     "{}\n   {}_vec.push(&{}.{}[..]);",
                     block, name, name, field.name
                 );
             }
-            notatype::Kind::String => {
+            Kind::String => {
                 if cow_str {
                     block = format!(
                         "{}\n   {}_vec.push({}.{}.as_ref());",
@@ -157,23 +157,23 @@ fn flex_to_struct_fill(
             } => {
                 if include_refs
                     && let Some(ref_model) = model_map.get(&model) {
-                        let filled_struct = flex_to_struct_fill(
-                            true,
-                            format!(
-                                "{}{}",
-                                if is_read { "Read" } else { "" },
-                                ref_model.name.to_pascal_case(),
-                            ),
-                            ref_model.fields.clone(),
-                            model_map,
-                            false,
-                            is_read,
-                        )?;
+                    let filled_struct = flex_to_struct_fill(
+                        true,
+                        format!(
+                            "{}{}",
+                            if is_read { "Read" } else { "" },
+                            ref_model.name.to_pascal_case(),
+                        ),
+                        ref_model.fields.clone(),
+                        model_map,
+                        false,
+                        is_read,
+                    )?;
 
-                        // todo: handle lists with many
-                        struct_fill =
-                            format!("{}  {}: {},\n", struct_fill, field.name, filled_struct);
-                    }
+                    // todo: handle lists with many
+                    struct_fill =
+                        format!("{}  {}: {},\n", struct_fill, field.name, filled_struct);
+                }
             }
             _ => {
                 let (_, nested_struct) = field.kind.to_stringified_type(&name.to_pascal_case());
@@ -262,50 +262,50 @@ fn fields_to_struct(
             } => {
                 if include_refs
                     && let Some(ref_model) = model_map.get(&model) {
-                        let ref_struct_name = format!(
-                            "{}{}",
-                            if is_read { "Read" } else { "" },
-                            ref_model.name.to_pascal_case(),
+                    let ref_struct_name = format!(
+                        "{}{}",
+                        if is_read { "Read" } else { "" },
+                        ref_model.name.to_pascal_case(),
+                    );
+
+                    let (nested_struct_def, double_nested_defs, external_type_defs) =
+                        fields_to_struct(
+                            config,
+                            ref_struct_name.clone(),
+                            ref_model.fields.clone(),
+                            model_map,
+                            false,
+                            is_read,
                         );
 
-                        let (nested_struct_def, double_nested_defs, external_type_defs) =
-                            fields_to_struct(
-                                config,
-                                ref_struct_name.clone(),
-                                ref_model.fields.clone(),
-                                model_map,
-                                false,
-                                is_read,
+                    nested_structs.push(nested_struct_def);
+
+                    type_defs = format!("{}\n{}", type_defs, external_type_defs);
+
+                    for double_nest in double_nested_defs {
+                        nested_structs.push(double_nest);
+                    }
+
+                    // todo: handle lists (many)
+                    struct_def = format!(
+                        "{}  pub {}: {},\n",
+                        struct_def,
+                        field.name,
+                        ref_struct_name.clone()
+                    );
+
+                    match config.lang {
+                        ActionLang::Rust => {}
+                        ActionLang::JavaScript => {
+                            type_def = format!(
+                                "{}  {}: {},\n",
+                                type_def,
+                                field.name,
+                                ref_struct_name.clone()
                             );
-
-                        nested_structs.push(nested_struct_def);
-
-                        type_defs = format!("{}\n{}", type_defs, external_type_defs);
-
-                        for double_nest in double_nested_defs {
-                            nested_structs.push(double_nest);
-                        }
-
-                        // todo: handle lists (many)
-                        struct_def = format!(
-                            "{}  pub {}: {},\n",
-                            struct_def,
-                            field.name,
-                            ref_struct_name.clone()
-                        );
-
-                        match config.lang {
-                            ActionLang::Rust => {}
-                            ActionLang::JavaScript => {
-                                type_def = format!(
-                                    "{}  {}: {},\n",
-                                    type_def,
-                                    field.name,
-                                    ref_struct_name.clone()
-                                );
-                            }
                         }
                     }
+                }
             }
             _ => {
                 let (type_name, nested_struct) =
@@ -425,7 +425,7 @@ fn fields_to_struct_lifetime(
                         }
                     }
                 } else if include_refs
-                && let Some(ref_model) = model_map.get(&model) {
+                    && let Some(ref_model) = model_map.get(&model) {
                     let (nested_struct_def, double_nested_defs, external_type_defs) =
                         fields_to_struct_lifetime(
                             config,
@@ -576,6 +576,7 @@ pub struct {}{} {{\n{}}}\n",
     (struct_def, nested_structs, type_defs)
 }
 
+#[allow(clippy::type_complexity)]
 pub fn generate_action_bindings(
     action_config: ActionConfig,
     model_map: &BTreeMap<String, ModelConfig>,
@@ -655,7 +656,7 @@ globalThis.Ordinary = {
         MARKDOWN: 15,
         JSON: 16,
     },"#
-            .to_string();
+                .to_string();
 
             js_body = r#"use rquickjs::{Context, Ctx, Function, Result, Runtime, Value};
 
@@ -732,7 +733,7 @@ declare namespace Ordinary {
         JSON: 16,
     }
 "#
-            .to_string();
+                .to_string();
         }
     };
 
@@ -1194,7 +1195,7 @@ impl Search {
         }
     }
 }"#
-    .to_string();
+        .to_string();
 
     block_defs.push(block);
 
@@ -1268,13 +1269,13 @@ impl Search {
                                                 if let Some(kind) =
                                                     content_fields_map.get(&field.name)
                                                     && kind != &field.kind {
-                                                        return Err(format!(
-                                                            "field '{}' is not of kind '{}'",
-                                                            field.name,
-                                                            kind.to_stringified_type("").0
-                                                        )
+                                                    return Err(format!(
+                                                        "field '{}' is not of kind '{}'",
+                                                        field.name,
+                                                        kind.to_stringified_type("").0
+                                                    )
                                                         .into());
-                                                    }
+                                                }
                                             }
                                         }
                                         _ => {
@@ -1282,7 +1283,7 @@ impl Search {
                                                 "List '{}' is not of kind Object.",
                                                 field.name
                                             )
-                                            .into());
+                                                .into());
                                         }
                                     },
                                     _ => {
@@ -1290,7 +1291,7 @@ impl Search {
                                             "field '{}' is not of kind List.",
                                             field.name
                                         )
-                                        .into());
+                                            .into());
                                     }
                                 }
                             }
@@ -1299,10 +1300,10 @@ impl Search {
                     }
                 }
             } // todo
-              // ActionTrigger::Model { name: _, op: _ } => {
-              //     // verify that the accepts is consistent with the model definition's fields
-              //     // and whether a "before/after" is necessary based on op.
-              // }
+            // ActionTrigger::Model { name: _, op: _ } => {
+            //     // verify that the accepts is consistent with the model definition's fields
+            //     // and whether a "before/after" is necessary based on op.
+            // }
         }
     }
 
@@ -1328,10 +1329,10 @@ impl Search {
 
                             if let Some(auth_config) = auth_config
                                 && !auth_has_been_def {
-                                    auth_has_been_def = true;
+                                auth_has_been_def = true;
 
-                                    let block = format!(
-                                        r#"
+                                let block = format!(
+                                    r#"
     pub fn set_claims(account: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
         let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
         let mut req = builder.start_vector();
@@ -1354,31 +1355,31 @@ impl Search {
         Ok(())
     }}
     "#,
-                                        struct_to_vec_push(
-                                            "req".into(),
-                                            "claims".into(),
-                                            auth_config.access_token.claims.clone(),
-                                            model_map,
-                                            false,
-                                            use_cow_str,
-                                        )
-                                    );
+                                    struct_to_vec_push(
+                                        "req".into(),
+                                        "claims".into(),
+                                        auth_config.access_token.claims.clone(),
+                                        model_map,
+                                        false,
+                                        use_cow_str,
+                                    )
+                                );
 
-                                    block_defs.push(block);
+                                block_defs.push(block);
 
-                                    match &action_config.lang {
-                                        ActionLang::Rust => {}
-                                        ActionLang::JavaScript => {
-                                            js_base = format!(
-                                                r#"{}
+                                match &action_config.lang {
+                                    ActionLang::Rust => {}
+                                    ActionLang::JavaScript => {
+                                        js_base = format!(
+                                            r#"{}
                   setTokenClaims(account, claims) {{
                     globalThis.__setTokenClaims(account, JSON.stringify(claims));
                   }},"#,
-                                                js_base,
-                                            );
+                                            js_base,
+                                        );
 
-                                            js_body = format!(
-                                                r#"{}
+                                        js_body = format!(
+                                            r#"{}
                         global.set(
                             "__setTokenClaims",
                             Function::new(
@@ -1394,17 +1395,17 @@ impl Search {
                             )?
                             .with_name("__setTokenClaims"),
                         )?;"#,
-                                                js_body,
-                                            );
+                                            js_body,
+                                        );
 
-                                            js_types = format!(
-                                                "{}
+                                        js_types = format!(
+                                            "{}
         function setTokenClaims(account: string, claims: Claims): void;",
-                                                js_types,
-                                            );
-                                        }
-                                    };
-                                }
+                                            js_types,
+                                        );
+                                    }
+                                };
+                            }
                         }
                     }
                 }
@@ -1958,7 +1959,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
                                         "no queryable fields for model {} ({})",
                                         model_config.idx, model_config.name
                                     )
-                                    .into());
+                                        .into());
                                 }
 
                                 if !model_query_has_been_def {
@@ -2162,7 +2163,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                                         "no searchable fields for model {} ({})",
                                         model_config.idx, model_config.name
                                     )
-                                    .into());
+                                        .into());
                                 }
 
                                 if !model_search_has_been_def {
@@ -2819,11 +2820,13 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
     ffi_block = format!("{}\n}}", ffi_block);
 
+    let const_dec = format!(r#"pub const DOMAIN: &'static str = "{}";"#, domain);
+
     let mut generated_file = format!(
         "{}\n{}\n{}\n\n",
         ffi_block,
         BINDINGS,
-        format!(r#"pub const DOMAIN: &'static str = "{}";"#, domain)
+        const_dec
     );
 
     for block_def in block_defs {

@@ -249,7 +249,7 @@ impl Kind {
     pub fn copy_to(
         &self,
         src: &flexbuffers::Reader<&[u8]>,
-        dest: &mut flexbuffers::VectorBuilder,
+        dest: &mut VectorBuilder,
     ) -> Result<(), Box<dyn Error>> {
         match self {
             Self::Ref {
@@ -546,25 +546,25 @@ impl Kind {
 /// Validates, converts and pushes a JSON Value to a FlexBuffer vector.
 pub fn json_to_flexbuffer_vec(
     kind: &Kind,
-    value: &serde_json::Value,
+    value: &Value,
     vec: &mut VectorBuilder<'_>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn Error>> {
     match &value {
-        serde_json::Value::Null => {
+        Value::Null => {
             if let Kind::Void = kind {
                 vec.push(())
             } else {
                 return Err("should not be null".into());
             }
         }
-        serde_json::Value::Bool(v) => {
+        Value::Bool(v) => {
             if let Kind::Bool = kind {
                 vec.push(*v);
             } else {
                 return Err("got back invalid type for...".into());
             }
         }
-        serde_json::Value::Number(v) => match kind {
+        Value::Number(v) => match kind {
             Kind::I8 => {
                 if let Some(number) = v.as_i64() {
                     if number <= i8::MAX.into() && number >= i8::MIN.into() {
@@ -672,7 +672,7 @@ pub fn json_to_flexbuffer_vec(
             }
             _ => return Err("not supposed to be a number".into()),
         },
-        serde_json::Value::String(v) => match kind {
+        Value::String(v) => match kind {
             Kind::String | Kind::Json | Kind::Markdown => {
                 vec.push(v.as_str());
             }
@@ -695,7 +695,7 @@ pub fn json_to_flexbuffer_vec(
             }
             _ => return Err("not destined for `kind` String".into()),
         },
-        serde_json::Value::Array(v) => match kind {
+        Value::Array(v) => match kind {
             Kind::List { kind } => {
                 let mut vec = vec.start_vector();
 
@@ -740,7 +740,7 @@ pub fn json_to_flexbuffer_vec(
             }
             _ => return Err("not array type".into()),
         },
-        serde_json::Value::Object(v) => {
+        Value::Object(v) => {
             if let Kind::Object { name, fields } = &kind {
                 let mut sorted_fields = fields.clone();
                 sorted_fields.sort_by(|a, b| a.idx.cmp(&b.idx));
@@ -871,7 +871,7 @@ pub fn flexbuffer_reader_to_string(
 pub fn flexbuffer_reader_to_json(
     kind: &Kind,
     val: flexbuffers::Reader<&[u8]>,
-) -> Result<serde_json::Value, Box<dyn Error>> {
+) -> Result<Value, Box<dyn Error>> {
     let out = match kind {
         Kind::Ref {
             model: _,

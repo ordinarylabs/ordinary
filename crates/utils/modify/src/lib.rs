@@ -59,6 +59,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
 }
 
 #[instrument(err)]
+#[allow(clippy::too_many_arguments)]
 pub fn add_action(
     path: &String,
     name: &String,
