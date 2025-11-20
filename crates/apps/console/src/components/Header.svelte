@@ -1,24 +1,25 @@
 <script lang="ts">
-    import { open } from "@tauri-apps/plugin-dialog";
-    import { getContext, onMount } from "svelte";
-    import type { Project } from "../types";
-    import { deploy, download } from "../bridge";
+    import {open} from "@tauri-apps/plugin-dialog";
+    import {getContext, onMount} from "svelte";
+    import type {Project} from "../types";
+    import {deploy, download} from "../bridge";
     import NewProject from "./modals/NewProject.svelte";
-    import { setNewProject } from "../utils/setNewProject";
-    import { getCurrentWindow } from "@tauri-apps/api/window";
+    import {setNewProject} from "../utils/setNewProject";
+    import {getCurrentWindow} from "@tauri-apps/api/window";
     import Server from "./icons/Server.svelte";
     import Account from "./icons/Account.svelte";
     import ApplicationIcon from "./icons/Application.svelte";
     import Preview from "./icons/Preview.svelte";
     import Git from "./icons/Git.svelte";
 
-    const { setProject, project } = getContext("project") as {
+    const {setProject, project} = getContext("project") as {
         project: Project;
         setProject(params: Project): void;
     };
 
-    let showNewProjectModal = $state({ show: false });
+    let showNewProjectModal = $state({show: false});
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     async function openProject() {
         // todo: should also be able to open a project from a git repo by cloning it down
         const file = await open({
@@ -40,10 +41,12 @@
         }
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     function newProjectHandle() {
         showNewProjectModal.show = true;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     async function downloadProject() {
         if (project.path && project.port && project.config) {
             const directory = await open({
@@ -52,6 +55,7 @@
             });
 
             if (directory) {
+                // noinspection ES6MissingAwait
                 download(
                     project.path,
                     project.port,
@@ -116,9 +120,11 @@
 
         headerElement.addEventListener("mousedown", (e) => {
             if (e.buttons === 1) {
-                e.detail === 2
-                    ? appWindow.toggleMaximize()
-                    : appWindow.startDragging();
+                if (e.detail === 2) {
+                    appWindow.toggleMaximize();
+                } else {
+                    appWindow.startDragging();
+                }
             }
         });
 
@@ -145,14 +151,14 @@
 
         <div>
             <button class="select nostyle" onclick={toggleServerDropdown}>
-                <span><Server /></span>
+                <span><Server/></span>
                 <span>localhost:8080</span>
                 <span class="rotate">▲</span>
             </button>
             {#if showServerDropdown}
                 <div id="server-dropdown">
                     <button class="nostyle">Add Server +</button>
-                    <hr />
+                    <hr/>
                     <p>Servers</p>
                     <button class="nostyle">localhost:8080</button>
                 </div>
@@ -160,14 +166,14 @@
         </div>
         <div>
             <button class="select nostyle" onclick={toggleAccountDropdown}>
-                <span><Account /></span>
+                <span><Account/></span>
                 <span>root</span>
                 <span class="rotate">▲</span>
             </button>
             {#if showAccountDropdown}
                 <div id="account-dropdown">
                     <button class="nostyle">Add Account +</button>
-                    <hr />
+                    <hr/>
                     <p>Accounts</p>
                     <button class="nostyle">root</button>
                 </div>
@@ -175,7 +181,7 @@
         </div>
         <div>
             <button class="select nostyle" onclick={toggleApplicationDropdown}>
-                <span><ApplicationIcon /></span>
+                <span><ApplicationIcon/></span>
                 <span>{project.config?.domain}</span>
                 <!-- !! only include if logged into an admin account -->
                 <span class="rotate">▲</span>
@@ -184,7 +190,7 @@
                 <div id="project-dropdown">
                     <!-- !! only include if logged into an admin account -->
                     <button class="nostyle">Add Application +</button>
-                    <hr />
+                    <hr/>
                     <p>Applications</p>
                     <button class="nostyle">ordinary.so</button>
                 </div>
@@ -194,26 +200,26 @@
     <div class="center"></div>
     <div class="right">
         <button
-            id="preview"
-            aria-label="Preview"
-            title="Preview"
-            class="outline"
+                aria-label="Preview"
+                class="outline"
+                id="preview"
+                title="Preview"
         >
-            <Preview />
+            <Preview/>
         </button>
-        <button aria-label="Git" title="Git" id="git" class="outline">
-            <Git />
+        <button aria-label="Git" class="outline" id="git" title="Git">
+            <Git/>
         </button>
         <!-- 
             ?? set to disabled when localhost is selected, or the account does
             ?? not have mutative permissions.
         -->
         <button
-            disabled={true}
-            aria-label="Publish"
-            title="Publish"
-            id="publish"
-            onclick={handlePublish}
+                aria-label="Publish"
+                disabled={true}
+                id="publish"
+                onclick={handlePublish}
+                title="Publish"
         >
             Publish
         </button>
@@ -240,6 +246,7 @@
         top: 13px;
         left: 13px;
     }
+
     .mac-traffic-lights > span {
         width: 13px;
         height: 13px;
@@ -263,9 +270,8 @@
         height: 200px;
         position: absolute;
         top: 41px;
-        box-shadow:
-            0 2px 8px 0 rgba(0, 0, 0, 0.2),
-            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
+        0 4px 20px 0 rgba(0, 0, 0, 0.19);
         padding: 10px 4px;
     }
 
@@ -276,9 +282,8 @@
         height: 200px;
         position: absolute;
         top: 41px;
-        box-shadow:
-            0 2px 8px 0 rgba(0, 0, 0, 0.2),
-            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
+        0 4px 20px 0 rgba(0, 0, 0, 0.19);
         padding: 10px 4px;
     }
 
@@ -289,9 +294,8 @@
         height: 200px;
         position: absolute;
         top: 41px;
-        box-shadow:
-            0 2px 8px 0 rgba(0, 0, 0, 0.2),
-            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
+        0 4px 20px 0 rgba(0, 0, 0, 0.19);
         padding: 10px 4px;
     }
 
@@ -349,6 +353,7 @@
         font-weight: 600;
         font-size: 14px;
     }
+
     .right {
         justify-content: flex-end;
     }

@@ -2,15 +2,10 @@
     import ace from "ace-builds";
     import "ace-builds/esm-resolver";
 
-    import { getContext } from "svelte";
-    import type { ActionConfig, Project } from "../types";
+    import {getContext} from "svelte";
+    import type {ActionConfig, Project} from "../types";
     import Editor from "../components/Editor.svelte";
-    import {
-        build,
-        getFileAsString,
-        install,
-        writeStringToFile,
-    } from "../bridge";
+    import {build, getFileAsString, install, writeStringToFile,} from "../bridge";
     import Edit from "../components/icons/Edit.svelte";
     import ActionsTree from "../components/trees/Actions.svelte";
 
@@ -18,8 +13,8 @@
         val: "dependencies",
     });
 
-    let code: { editor: ace.Editor | null } = $state({ editor: null });
-    let dependencies: { editor: ace.Editor | null } = $state({ editor: null });
+    let code: { editor: ace.Editor | null } = $state({editor: null});
+    let dependencies: { editor: ace.Editor | null } = $state({editor: null});
 
     let view: { view: { action: string | null } } = getContext("view");
     let project: { project: Project } = getContext("project");
@@ -33,7 +28,7 @@
             }
         });
 
-        return { config: ac };
+        return {config: ac};
     });
 
     $effect(() => {
@@ -54,7 +49,7 @@
                 editor.addEventListener("change", () => {
                     if (debounce) clearTimeout(debounce);
 
-                    debounce = setTimeout(async () => {
+                    debounce = window.setTimeout(async () => {
                         if (action.config && project.project.path) {
                             const value = editor.getValue() ?? "";
                             await writeStringToFile(
@@ -151,71 +146,71 @@
 
 <!-- todo: need a "run" button that pops open a form with the "accepts" input form -->
 
-<ActionsTree />
+<ActionsTree/>
 
-<section id="actions-center" class="center">
+<section class="center" id="actions-center">
     <section id="action-editor">
         <span>
             <button>
-                {#if action.config?.lang == "Rust"}
+                {#if action.config?.lang === "Rust"}
                     main.rs
-                {:else if action.config?.lang == "JavaScript"}
+                {:else if action.config?.lang === "JavaScript"}
                     main.js
                 {/if}
             </button>
         </span>
-        <Editor bind:editor={code.editor} />
+        <Editor bind:editor={code.editor}/>
     </section>
 
-    {#if rightPane.val == "dependencies"}
+    {#if rightPane.val === "dependencies"}
         <section id="action-dependencies">
             <span>
                 <button>Dependencies</button>
                 <button
-                    class="nostyle"
-                    onclick={() => (rightPane.val = "build")}
+                        class="nostyle"
+                        onclick={() => (rightPane.val = "build")}
                 >
                     Build
                 </button>
                 <button
-                    class="nostyle"
-                    onclick={() => (rightPane.val = "test")}
+                        class="nostyle"
+                        onclick={() => (rightPane.val = "test")}
                 >
                     Test
                 </button>
             </span>
-            <Editor bind:editor={dependencies.editor} />
+            <Editor bind:editor={dependencies.editor}/>
         </section>
-    {:else if rightPane.val == "build"}
+    {:else if rightPane.val === "build"}
         <section id="action-build">
             <span>
                 <button
-                    class="nostyle"
-                    onclick={() => (rightPane.val = "dependencies")}
+                        class="nostyle"
+                        onclick={() => (rightPane.val = "dependencies")}
                 >
                     Dependencies
                 </button>
                 <button>Build</button>
                 <button
-                    class="nostyle"
-                    onclick={() => (rightPane.val = "test")}
+                        class="nostyle"
+                        onclick={() => (rightPane.val = "test")}
                 >
                     Test
                 </button>
             </span>
         </section>
-    {:else if rightPane.val == "test"}
+    {:else if rightPane.val === "test"}
         <section id="action-test">
             <span>
                 <button
-                    class="nostyle"
-                    onclick={() => (rightPane.val = "dependencies")}
+                        class="nostyle"
+                        onclick={() => (rightPane.val = "dependencies")}
                 >
                     Dependencies
                 </button>
                 <button
-                    class="nostyle"
-                    onclick={() => (rightPane.val = "build")}
+                        class="nostyle"
+                        onclick={() => (rightPane.val = "build")}
                 >
                     Build
                 </button>
@@ -225,10 +220,12 @@
     {/if}
 </section>
 
-<section id="action-config" class="right">
+<section class="right" id="action-config">
     <div class="right-header">
         <h5>Config</h5>
-        <button><Edit /></button>
+        <button>
+            <Edit/>
+        </button>
     </div>
     <div class="config-item">
         <strong>Language</strong>
@@ -241,7 +238,7 @@
     <div class="config-item">
         <strong>Access</strong>
     </div>
-    {#each action.config?.access ?? [] as access}
+    {#each action.config?.access ?? [] as access, i (i)}
         {#if access.Action}
             <div class="config-item">
                 <strong>Action</strong>
@@ -251,7 +248,7 @@
             <div class="config-item">
                 <strong>Auth</strong>
             </div>
-            {#each access.Auth.ops as op}
+            {#each access.Auth.ops as op, i (i)}
                 <div class="config-item">
                     <strong>operation</strong>
                     <span>{op}</span>
@@ -266,7 +263,7 @@
             <div class="config-item">
                 <strong>Model</strong>
             </div>
-            {#each access.Model.ops as op}
+            {#each access.Model.ops as op, i (i)}
                 <div class="config-item">
                     <strong>operation</strong>
                     <span>{op}</span>
@@ -282,7 +279,7 @@
 
     <div class="config-item">
         <strong>Protected</strong>
-        <span>{action.config?.protected ? true : false}</span>
+        <span>{action.config?.protected}</span>
     </div>
 </section>
 

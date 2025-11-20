@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { getContext, type Component } from "svelte";
-    import type { ParentView } from "../types";
+    import {type Component, getContext} from "svelte";
+    import type {ParentView} from "../types";
 
     import Terminal from "./icons/Terminal.svelte";
     import Content from "./icons/Content.svelte";
@@ -58,80 +58,80 @@
 
 <nav>
     <div>
-        {#each AGGREGATE_TABS as [viewName, label, Icon, Selected]}
+        {#each AGGREGATE_TABS as [viewName, label, Icon, Selected] (viewName)}
             <button
-                onclick={() => view.setParent(viewName)}
-                class={[
-                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    onclick={() => view.setParent(viewName)}
+                    class={[
+                    view.view.parent === viewName ? "left-border" : "nostyle",
                     "icon",
                 ]}
-                aria-label={label}
-                title={label}
+                    aria-label={label}
+                    title={label}
             >
-                {#if view.view.parent == viewName}
-                    <Selected />
+                {#if view.view.parent === viewName}
+                    <Selected/>
                 {:else}
-                    <Icon />
+                    <Icon/>
                 {/if}
             </button>
         {/each}
 
-        <hr />
+        <hr/>
 
-        {#each APP_TABS as [viewName, label, Icon, Selected]}
+        {#each APP_TABS as [viewName, label, Icon, Selected] (viewName)}
             <button
-                onclick={() => view.setParent(viewName)}
-                class={[
-                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    onclick={() => view.setParent(viewName)}
+                    class={[
+                    view.view.parent === viewName ? "left-border" : "nostyle",
                     "icon",
                 ]}
-                aria-label={label}
-                title={label}
+                    aria-label={label}
+                    title={label}
             >
-                {#if view.view.parent == viewName}
-                    <Selected />
+                {#if view.view.parent === viewName}
+                    <Selected/>
                 {:else}
-                    <Icon />
+                    <Icon/>
                 {/if}
             </button>
         {/each}
 
-        <hr />
+        <hr/>
 
-        {#each ADMIN_TABS as [viewName, label, Icon, Selected]}
+        {#each ADMIN_TABS as [viewName, label, Icon, Selected] (viewName)}
             <button
-                onclick={() => view.setParent(viewName)}
-                class={[
-                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    onclick={() => view.setParent(viewName)}
+                    class={[
+                    view.view.parent === viewName ? "left-border" : "nostyle",
                     "icon",
                 ]}
-                aria-label={label}
-                title={label}
+                    aria-label={label}
+                    title={label}
             >
-                {#if view.view.parent == viewName}
-                    <Selected />
+                {#if view.view.parent === viewName}
+                    <Selected/>
                 {:else}
-                    <Icon />
+                    <Icon/>
                 {/if}
             </button>
         {/each}
     </div>
 
     <div class="console-tabs">
-        {#each CONSOLE_TABS as [viewName, label, Icon, Selected]}
+        {#each CONSOLE_TABS as [viewName, label, Icon, Selected] (viewName)}
             <button
-                onclick={() => view.setParent(viewName)}
-                class={[
-                    view.view.parent == viewName ? "left-border" : "nostyle",
+                    onclick={() => view.setParent(viewName)}
+                    class={[
+                    view.view.parent === viewName ? "left-border" : "nostyle",
                     "icon",
                 ]}
-                aria-label={label}
-                title={label}
+                    aria-label={label}
+                    title={label}
             >
-                {#if view.view.parent == viewName}
-                    <Selected />
+                {#if view.view.parent === viewName}
+                    <Selected/>
                 {:else}
-                    <Icon />
+                    <Icon/>
                 {/if}
             </button>
         {/each}

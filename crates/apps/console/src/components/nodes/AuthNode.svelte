@@ -1,27 +1,22 @@
 <script lang="ts">
-    import {
-        Handle,
-        Position,
-        type NodeProps,
-        type Node,
-    } from "@xyflow/svelte";
-    import type { AuthConfig } from "../../types";
+    import {Handle, type Node, type NodeProps, Position,} from "@xyflow/svelte";
+    import type {AuthConfig} from "../../types";
     import Wrapper from "./Wrapper.svelte";
 
-    let { data }: NodeProps<Node<{ config: AuthConfig; action: string }>> =
+    let {data}: NodeProps<Node<{ config: AuthConfig; action: string }>> =
         $props();
 </script>
 
 <Wrapper
-    title="Identity"
-    primaryColor="blue"
-    secondaryColor="white"
-    name={data.action}
+        name={data.action}
+        primaryColor="blue"
+        secondaryColor="white"
+        title="Identity"
 >
     <div class="node">
-        <Handle type="target" position={Position.Left} />
-        {#if data.action == "register"}
-            <Handle type="source" position={Position.Right} />
+        <Handle position={Position.Left} type="target"/>
+        {#if data.action === "register"}
+            <Handle type="source" position={Position.Right}/>
         {/if}
     </div>
 </Wrapper>

@@ -1,15 +1,8 @@
 <script lang="ts">
-    import {
-        SvelteFlow,
-        type Edge,
-        type Node,
-        Controls,
-        MiniMap,
-        Position,
-    } from "@xyflow/svelte";
+    import {Controls, type Edge, MiniMap, type Node, Position, SvelteFlow,} from "@xyflow/svelte";
     import "@xyflow/svelte/dist/style.css";
 
-    import { getContext, onMount } from "svelte";
+    import {getContext} from "svelte";
     import type {
         ActionConfig,
         ContentDefinition,
@@ -46,7 +39,7 @@
         direction = "LR",
     ) {
         const isHorizontal = direction === "LR";
-        dagreGraph.setGraph({ rankdir: direction });
+        dagreGraph.setGraph({rankdir: direction});
 
         nodes.forEach((node) => {
             if (node.type == "model") {
@@ -97,7 +90,7 @@
             }
         });
 
-        return { nodes: layoutedNodes, edges };
+        return {nodes: layoutedNodes, edges};
     }
 
     let [nodes, edges] = $derived.by(() => {
@@ -106,9 +99,9 @@
 
         nodes.push({
             id: `agent-browser`,
-            position: { x: 0, y: 0 },
+            position: {x: 0, y: 0},
             type: "agent",
-            data: { label: "Browser" },
+            data: {label: "Browser"},
         });
 
         const contentByName: { [key: string]: ContentDefinition } = {};
@@ -120,9 +113,9 @@
         project.project.config?.content?.definitions.forEach((content) => {
             nodes.push({
                 id: `content-${content.idx}`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "content",
-                data: { definition: content },
+                data: {definition: content},
             });
 
             contentByName[content.name] = content;
@@ -131,9 +124,9 @@
         project.project.config?.models?.forEach((model) => {
             nodes.push({
                 id: `model-${model.idx}`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "model",
-                data: { config: model },
+                data: {config: model},
             });
 
             modelByName[model.name] = model;
@@ -142,9 +135,9 @@
         project.project.config?.integrations?.forEach((integration) => {
             nodes.push({
                 id: `integration-${integration.idx}`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "integration",
-                data: { config: integration },
+                data: {config: integration},
             });
 
             integrationByName[integration.name] = integration;
@@ -199,6 +192,7 @@
                 }
             });
 
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
             Object.entries(edgeMap).forEach(([_, edge]) => {
                 edges.push(edge);
             });
@@ -207,9 +201,9 @@
         project.project.config?.actions?.forEach((action) => {
             nodes.push({
                 id: `action-${action.idx}`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "action",
-                data: { config: action },
+                data: {config: action},
             });
 
             action.access.forEach((access) => {
@@ -284,9 +278,9 @@
         project.project.config?.templates?.forEach((template) => {
             nodes.push({
                 id: `template-${template.idx}`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "template",
-                data: { config: template },
+                data: {config: template},
             });
 
             edges.push({
@@ -346,7 +340,7 @@
         if (project.project.config?.auth) {
             nodes.push({
                 id: `auth-register`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "auth",
                 data: {
                     config: project.project.config.auth,
@@ -356,14 +350,14 @@
 
             nodes.push({
                 id: `auth-login`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "auth",
-                data: { config: project.project.config.auth, action: "login" },
+                data: {config: project.project.config.auth, action: "login"},
             });
 
             nodes.push({
                 id: `auth-set-token-fields`,
-                position: { x: 0, y: 0 },
+                position: {x: 0, y: 0},
                 type: "auth",
                 data: {
                     config: project.project.config.auth,
@@ -373,8 +367,8 @@
 
             const totpTemplate =
                 templateByName[
-                    project.project.config.auth.mfa.totp.template ?? ""
-                ];
+                project.project.config.auth.mfa.totp.template ?? ""
+                    ];
 
             if (totpTemplate) {
                 edges.push({
@@ -386,7 +380,7 @@
             }
         }
 
-        const { nodes: layoutedNodes, edges: layoutedEdges } =
+        const {nodes: layoutedNodes, edges: layoutedEdges} =
             getLayoutedElements(nodes, edges);
 
         return [layoutedNodes, layoutedEdges];
@@ -408,10 +402,10 @@
 <section id="traces">
     <!-- !! this is where we integrate logging -->
     <!-- ** use logs to augment the graph display, and show logs for a given component when selected -->
-    <div style:width="100%" style:height="100%">
-        <SvelteFlow bind:nodes {nodeTypes} bind:edges fitView>
-            <MiniMap nodeStrokeWidth={3} />
-            <Controls />
+    <div style:height="100%" style:width="100%">
+        <SvelteFlow bind:edges bind:nodes fitView {nodeTypes}>
+            <MiniMap nodeStrokeWidth={3}/>
+            <Controls/>
         </SvelteFlow>
     </div>
 </section>
@@ -423,17 +417,17 @@
 
     <h6>Interactions</h6>
     <ul>
-        <li>Latency <input type="checkbox" /></li>
+        <li>Latency <input type="checkbox"/></li>
         <li>
             Sizes <select>
-                <option>Median</option>
-                <option>Average</option>
-            </select>
+            <option>Median</option>
+            <option>Average</option>
+        </select>
         </li>
     </ul>
     <h6>Models</h6>
     <ul>
-        <li>References <input type="checkbox" /></li>
+        <li>References <input type="checkbox"/></li>
     </ul>
 </section>
 

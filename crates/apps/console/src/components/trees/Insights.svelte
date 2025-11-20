@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { InsightsChildren, Project } from "../../types";
+    import {getContext} from "svelte";
+    import type {InsightsChildren} from "../../types";
 
     const view: {
         view: {
@@ -8,28 +8,26 @@
         };
         setDashboardChild(params: InsightsChildren): void;
     } = getContext("view");
-
-    let project: { project: Project } = getContext("project");
 </script>
 
 <section id="left">
     <h4>Insights</h4>
     <nav>
         <button
-            onclick={() => view.setDashboardChild("metrics")}
-            class={view.view.insights == "metrics" ? undefined : "nostyle"}
+                class={view.view.insights === "metrics" ? undefined : "nostyle"}
+                onclick={() => view.setDashboardChild("metrics")}
         >
             Metrics
         </button>
         <button
-            onclick={() => view.setDashboardChild("logs")}
-            class={view.view.insights == "logs" ? undefined : "nostyle"}
+                class={view.view.insights === "logs" ? undefined : "nostyle"}
+                onclick={() => view.setDashboardChild("logs")}
         >
             Logs
         </button>
         <button
-            onclick={() => view.setDashboardChild("traces")}
-            class={view.view.insights == "traces" ? undefined : "nostyle"}
+                class={view.view.insights === "traces" ? undefined : "nostyle"}
+                onclick={() => view.setDashboardChild("traces")}
         >
             Traces
         </button>
@@ -59,7 +57,9 @@
         </details>
 
         <h6>Servers</h6>
-        <details><summary>localhost:8080</summary></details>
+        <details>
+            <summary>localhost:8080</summary>
+        </details>
     </div>
 </section>
 
@@ -70,6 +70,7 @@
         border-right: 1px solid lightgrey;
         overflow-y: auto;
     }
+
     nav {
         display: flex;
         padding: 8px 4px;

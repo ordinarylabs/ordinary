@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { Project } from "../../types";
+    import {getContext} from "svelte";
+    import type {Project} from "../../types";
     import Rest from "../icons/Rest.svelte";
     import Grpc from "../icons/Grpc.svelte";
 
@@ -21,27 +21,27 @@
         <li class="integrations-header">
             <strong>Integrations</strong>
             <button
-                aria-label="Add Integration"
-                title="Add Integration"
-                class="nostyle add"
+                    aria-label="Add Integration"
+                    class="nostyle add"
+                    title="Add Integration"
             >
                 +
             </button>
         </li>
-        {#each project.project.config?.integrations ?? [] as integration}
+        {#each project.project.config?.integrations ?? [] as integration (integration.idx)}
             <li
-                class={integration.name == view.view.integration
+                    class={integration.name === view.view.integration
                     ? "selected"
                     : undefined}
             >
                 <button
-                    onclick={() => view.setIntegration(integration.name)}
-                    class="nostyle"
+                        onclick={() => view.setIntegration(integration.name)}
+                        class="nostyle"
                 >
                     {#if integration.protocol.Rest}
-                        <Rest />
+                        <Rest/>
                     {:else if integration.protocol.Grpc}
-                        <Grpc />
+                        <Grpc/>
                     {/if}
                     {integration.name}
                 </button>

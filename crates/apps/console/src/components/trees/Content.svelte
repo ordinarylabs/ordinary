@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { Project } from "../../types";
+    import {getContext} from "svelte";
+    import type {Project} from "../../types";
     import NewContentDef from "../modals/NewContentDef.svelte";
 
     let view: {
@@ -12,29 +12,9 @@
         setAsset(asset: string): void;
     } = getContext("view");
 
-    let assetPaths: { paths: string[] } = getContext("assetPaths");
-
-    let filteredPaths = $derived.by(() => {
-        return assetPaths.paths.filter((path) => {
-            const ext = path.split(".").at(-1);
-
-            switch (ext) {
-                // todo: support more media types
-                case "gif":
-                case "svg":
-                case "jpg":
-                case "jpeg":
-                case "png":
-                case "webp": {
-                    return true;
-                }
-            }
-        });
-    });
-
     let project: { project: Project } = getContext("project");
 
-    let showNewContentDefModal = $state({ show: false });
+    let showNewContentDefModal = $state({show: false});
 
     function addContentDef() {
         showNewContentDefModal.show = true;
@@ -50,23 +30,23 @@
         <li class="content-header">
             <strong>Content</strong>
             <button
-                aria-label="Add Content"
-                title="Add Content"
-                class="nostyle add"
-                onclick={addContentDef}
+                    aria-label="Add Content"
+                    class="nostyle add"
+                    onclick={addContentDef}
+                    title="Add Content"
             >
                 +
             </button>
         </li>
-        {#each project.project.config?.content?.definitions ?? [] as content}
+        {#each project.project.config?.content?.definitions ?? [] as content (content.idx)}
             <li
-                class={content.name == view.view.content
+                    class={content.name === view.view.content
                     ? "selected"
                     : undefined}
             >
                 <button
-                    onclick={() => view.setContent(content.name)}
-                    class="nostyle"
+                        onclick={() => view.setContent(content.name)}
+                        class="nostyle"
                 >
                     {content.name}
                 </button>

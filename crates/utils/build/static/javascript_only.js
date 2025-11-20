@@ -1,4 +1,12 @@
-import { getSchema, getHeaders, setRefresh, tryCompress, ALG, setTokenSigningKey, base64decode } from '/assets/{{ version }}/js/core.js';
+import {
+    ALG,
+    base64decode,
+    getHeaders,
+    getSchema,
+    setRefresh,
+    setTokenSigningKey,
+    tryCompress
+} from '/assets/{{ version }}/js/core.js';
 
 async function hash(
     domain,
@@ -99,7 +107,7 @@ export async function register(
     );
 
     const decrypted = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: nonce },
+        {name: 'AES-GCM', iv: nonce},
         sharedSecret,
         ciphertext,
     );
@@ -154,7 +162,7 @@ export async function login(
         method: 'PUT',
         body,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: await getHeaders({ cookies: get_cookies }),
+        headers: await getHeaders({cookies: get_cookies}),
     });
 
     const refresh_token = await res.bytes();
@@ -170,8 +178,8 @@ export async function rest(
     authorization = false,
     object = null,
 ) {
-    if (object && method != 'GET') {
-        const { body, headers } = await tryCompress(
+    if (object && method !== 'GET') {
+        const {body, headers} = await tryCompress(
             JSON.stringify(object),
             'application/json'
         );
@@ -181,7 +189,7 @@ export async function rest(
             body,
             headers: {
                 ...headers,
-                ...(await getHeaders({ authorization })),
+                ...(await getHeaders({authorization})),
             },
             credentials: 'omit',
         })
@@ -189,7 +197,7 @@ export async function rest(
         return fetch(path, {
             method,
             headers: {
-                ...(await getHeaders({ authorization })),
+                ...(await getHeaders({authorization})),
             },
             credentials: 'omit',
         })

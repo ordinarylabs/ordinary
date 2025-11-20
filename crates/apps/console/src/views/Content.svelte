@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { getContext, onMount } from "svelte";
-    import type { ContentDefinition, ContentObject, Project } from "../types";
-    import { getFileAsString } from "../bridge";
+    import {getContext, onMount} from "svelte";
+    import type {ContentDefinition, ContentObject, Project} from "../types";
+    import {getFileAsString} from "../bridge";
     import NewContentObj from "../components/modals/NewContentObj.svelte";
     import EditContent from "../components/modals/EditContent.svelte";
     import Edit from "../components/icons/Edit.svelte";
@@ -52,6 +52,7 @@
                         {
                             templateName: curr.name,
                             fieldName: "all",
+                            // eslint-disable-next-line @typescript-eslint/no-unused-vars
                             cb: (_: string) => curr.route,
                         },
                     ];
@@ -77,10 +78,10 @@
                 return acc;
             }, []) ?? [];
 
-        return { routes };
+        return {routes};
     });
 
-    let objects: { list: ContentObject[] } = $state({ list: [] });
+    let objects: { list: ContentObject[] } = $state({list: []});
 
     onMount(() => {
         (async () => {
@@ -90,26 +91,25 @@
                     content.path,
                 );
 
-                const contentObjs: ContentObject[] = JSON.parse(contentJson);
-                objects.list = contentObjs;
+                objects.list = JSON.parse(contentJson);
             }
         })();
     });
 
-    let showNewContentObjModal = $state({ show: false });
+    let showNewContentObjModal = $state({show: false});
 
     function addContentObj() {
         showNewContentObjModal.show = true;
     }
 
-    let editContentIdx: { idx: number | null } = $state({ idx: null });
+    let editContentIdx: { idx: number | null } = $state({idx: null});
 
     function editContent(idx: number) {
         editContentIdx.idx = idx;
     }
 </script>
 
-<ContentTree />
+<ContentTree/>
 
 {#if showNewContentObjModal.show && content.def}
     <NewContentObj bind:showNewContentObjModal def={content.def}
@@ -118,9 +118,9 @@
 
 {#if editContentIdx.idx !== null && content.def}
     <EditContent
-        bind:editContentIdx
-        def={content.def}
-        objects={objects.list.filter((v) => v.instance_of == content.def?.name)}
+            bind:editContentIdx
+            def={content.def}
+            objects={objects.list.filter((v) => v.instance_of === content.def?.name)}
     />
 {/if}
 
@@ -131,36 +131,34 @@
             <button onclick={addContentObj}>Add +</button>
         {/if}
     </span>
-    {#each objects.list.filter((v) => v.instance_of == content.def?.name) as object, i}
+    {#each objects.list.filter((v) => v.instance_of === content.def?.name) as object, i (i)}
         <details class="content-object">
             <summary>
-                <div>
-                    <strong>{object.instance_of} {i + 1}</strong>
-                    <span class="content-object-actions">
-                        <button><Delete /></button>
-                        <button onclick={() => editContent(i)}><Edit /></button>
-                    </span>
-                </div>
+                <strong>{object.instance_of} {i + 1}</strong>
+                <span class="content-object-actions">
+                    <button><Delete/></button>
+                    <button onclick={() => editContent(i)}><Edit/></button>
+                </span>
             </summary>
 
             <!-- todo: should be OG previews instead of iframes -->
             <!-- ?? can click the OG preview to view the page in a browser -->
             <section class="previews">
-                {#each templates.routes as { templateName, fieldName, cb }}
+                {#each templates.routes as {templateName, fieldName, cb}, i (i)}
                     <span>
-                        {#if fieldName == "all"}
+                        {#if fieldName === "all"}
                             <h4>{templateName}</h4>
                             <iframe
-                                title="preview"
-                                src={`http://localhost:${project.project.port}${cb("")}`}
+                                    title="preview"
+                                    src={`http://localhost:${project.project.port}${cb("")}`}
                             ></iframe>
                         {:else}
-                            {#each object.fields as field}
-                                {#if fieldName == field.name}
+                            {#each object.fields as field (field.name)}
+                                {#if fieldName === field.name}
                                     <h4>{templateName}</h4>
                                     <iframe
-                                        title="preview"
-                                        src={`http://localhost:${project.project.port}${cb(field.value)}`}
+                                            title="preview"
+                                            src={`http://localhost:${project.project.port}${cb(field.value)}`}
                                     ></iframe>
                                 {/if}
                             {/each}
@@ -175,10 +173,12 @@
 <section class="right">
     <div class="right-header">
         <h5>Fields</h5>
-        <button><Edit /></button>
+        <button>
+            <Edit/>
+        </button>
     </div>
     <section>
-        {#each content.def?.fields ?? [] as field}
+        {#each content.def?.fields ?? [] as field (field.idx)}
             <div class="field">
                 <strong>{field.name}</strong>
                 {#if typeof field.kind == "string"}
@@ -236,7 +236,7 @@
         width: calc(100% - 40px);
     }
 
-    .content-object > summary > div {
+    .content-object > summary {
         display: flex;
         justify-content: space-between;
         align-items: center;

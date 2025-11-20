@@ -7,17 +7,18 @@
 <section id="servers">
     <div id="subheader">
         <h1>Servers</h1>
-        <button aria-label="Add Server" title="Add Server" class="nostyle add">
+        <button aria-label="Add Server" class="nostyle add" title="Add Server">
             +
         </button>
     </div>
 
     <ul class="servers">
-        {#each servers as _}
+        <!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->
+        {#each servers as _, i (i)}
             <li class="server">
                 <span class="header">
                     <h2>localhost:8080</h2>
-                    <More />
+                    <More/>
                 </span>
                 <ul>
                     <li><strong>accounts:</strong> 1</li>

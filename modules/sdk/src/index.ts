@@ -111,11 +111,11 @@ export interface ModelConfig {
 
 type IntegrationProtocol =
     | {
-        Rest: {
-            method: string,
-            headers: [string, string][],
-        }, Grpc: null
-    }
+    Rest: {
+        method: string,
+        headers: [string, string][],
+    }, Grpc: null
+}
     | { Grpc: {}, Rest: null }
 
 export interface IntegrationConfig {
@@ -195,7 +195,7 @@ export type TemplateRefFieldBind = {
 export interface TemplateRefField {
     name: string,
     bind?: TemplateRefFieldBind,
-}[]
+}
 
 export interface TemplateRef {
     idx: number,

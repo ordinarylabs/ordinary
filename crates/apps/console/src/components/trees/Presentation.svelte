@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { Component } from "svelte";
-    import type { PresentationChildren, Project } from "../../types";
+    import type {Component} from "svelte";
+    import {getContext} from "svelte";
+    import type {PresentationChildren, Project} from "../../types";
     import Brackets from "../icons/Brackets.svelte";
     import Html from "../icons/Html.svelte";
     import Braces from "../icons/Braces.svelte";
@@ -17,6 +17,7 @@
 
     let project: { project: Project } = getContext("project");
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const MIME_ICONS: Record<string, Component<any, any>> = {
         "text/html": Html,
         "text/html; charset=utf-8": Html,
@@ -27,7 +28,7 @@
         "application/jrd+json": Braces,
     };
 
-    let showNewTemplateModal = $state({ show: false });
+    let showNewTemplateModal = $state({show: false});
 
     let moreDropdown: { templateName: null | string } = $state({
         templateName: null,
@@ -35,78 +36,78 @@
 </script>
 
 {#if showNewTemplateModal.show}
-    <NewTemplate bind:showNewTemplateModal />
+    <NewTemplate bind:showNewTemplateModal/>
 {/if}
 
 <section id="left">
     <h4>Presentation</h4>
     <nav>
         <button
-            onclick={() => view.setPresentationChild("templates")}
-            class={view.view.presentation == "templates"
+                class={view.view.presentation === "templates"
                 ? undefined
                 : "nostyle"}
+                onclick={() => view.setPresentationChild("templates")}
         >
             Templates
         </button>
         <button
-            onclick={() => view.setPresentationChild("themes")}
-            class={view.view.presentation == "themes" ? undefined : "nostyle"}
+                class={view.view.presentation === "themes" ? undefined : "nostyle"}
+                onclick={() => view.setPresentationChild("themes")}
         >
             Themes
         </button>
         <button
-            onclick={() => view.setPresentationChild("components")}
-            class={view.view.presentation == "components"
+                class={view.view.presentation === "components"
                 ? undefined
                 : "nostyle"}
+                onclick={() => view.setPresentationChild("components")}
         >
             Components
         </button>
     </nav>
 
-    {#if view.view.presentation == "templates"}
+    {#if view.view.presentation === "templates"}
         <ul>
             <li class="templates-header">
                 <strong>Templates</strong>
                 <button
-                    aria-label="Add Template"
-                    title="Add Template"
-                    class="nostyle add"
-                    onclick={() => (showNewTemplateModal.show = true)}
+                        aria-label="Add Template"
+                        title="Add Template"
+                        class="nostyle add"
+                        onclick={() => (showNewTemplateModal.show = true)}
                 >
                     +
                 </button>
             </li>
-            {#each project.project.config?.templates ?? [] as template}
+            {#each project.project.config?.templates ?? [] as template (template.idx)}
                 <li
-                    class="{template.name == view.view.template
+                        class="{template.name === view.view.template
                         ? 'selected'
                         : undefined} template"
                 >
                     <button
-                        onclick={() => {
+                            onclick={() => {
                             view.setTemplate(template.name);
                         }}
-                        class="nostyle"
+                            class="nostyle"
                     >
                         {#if MIME_ICONS[template.mime]}
                             {@const Icon = MIME_ICONS[template.mime]}
-                            <Icon />
+                            <Icon/>
                         {:else}
-                            <Brackets />
+                            <Brackets/>
                         {/if}
                         <span>
                             {template.name}
                         </span>
                     </button>
                     <button
-                        class="nostyle more"
-                        onclick={() =>
+                            class="nostyle more"
+                            onclick={() =>
                             (moreDropdown.templateName = template.name)}
                     >
                         <!-- todo: handle right clicking and this -->
-                        <Ellipsis />
+                        <Ellipsis/>
                     </button>
                 </li>
             {/each}
@@ -122,9 +123,11 @@
         overflow-y: auto;
         overflow-x: hidden;
     }
+
     h4 {
         margin-left: 12px;
     }
+
     nav {
         display: flex;
         padding: 8px 4px;
@@ -132,6 +135,7 @@
         border-top: 1px solid lightgrey;
         justify-content: space-between;
     }
+
     nav > button {
         font-size: 11px;
     }
@@ -159,12 +163,10 @@
     }
 
     li.template > .more {
-        display: flex;
         align-items: center;
         padding: 0;
-        margin: 0;
         border: 0;
-        margin-right: 15px;
+        margin: 0 15px 0 0;
         display: none;
     }
 
@@ -177,9 +179,8 @@
         right: -10px;
         top: 33px;
         background-color: white;
-        box-shadow:
-            0 2px 8px 0 rgba(0, 0, 0, 0.2),
-            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
+        0 4px 20px 0 rgba(0, 0, 0, 0.19);
         border-radius: 20px;
         font-size: 12px;
         width: 300px;
@@ -188,8 +189,7 @@
 
     button.add {
         font-size: 16px;
-        padding: 0;
-        padding-bottom: 4px;
+        padding: 0 0 4px;
     }
 
     li.selected {

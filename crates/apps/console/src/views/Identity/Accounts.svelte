@@ -1,11 +1,12 @@
 <script lang="ts">
-    import { getContext, onMount } from "svelte";
-    import type { Project } from "../../types";
-    import { accountsList } from "../../bridge";
+    import {getContext, onMount} from "svelte";
+    import type {Project} from "../../types";
+    import {accountsList} from "../../bridge";
     import Edit from "../../components/icons/Edit.svelte";
 
     let project: { project: Project } = getContext("project");
 
+    /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
     let accounts = $state([] as any[]);
 
     onMount(async () => {
@@ -21,19 +22,19 @@
 
         <table>
             <tbody>
+            <tr>
+                <th>name</th>
+                {#each project.project.config?.auth?.access_token.claims ?? [] as claim (claim.idx)}
+                    <th>{claim.name}</th>
+                {/each}
+            </tr>
+            {#each accounts as account (account[0])}
                 <tr>
-                    <th>name</th>
-                    {#each project.project.config?.auth?.access_token.claims ?? [] as claim}
-                        <th>{claim.name}</th>
+                    {#each account as field, i (i)}
+                        <td>{field}</td>
                     {/each}
                 </tr>
-                {#each accounts as account}
-                    <tr>
-                        {#each account as field}
-                            <td>{field}</td>
-                        {/each}
-                    </tr>
-                {/each}
+            {/each}
             </tbody>
         </table>
     </div>
@@ -42,10 +43,12 @@
 <section class="right">
     <div class="right-header">
         <h5>Claims</h5>
-        <button><Edit /></button>
+        <button>
+            <Edit/>
+        </button>
     </div>
     <section>
-        {#each project.project?.config?.auth?.access_token.claims ?? [] as field}
+        {#each project.project?.config?.auth?.access_token.claims ?? [] as field (field.idx)}
             <div class="field">
                 <strong>{field.name}</strong>
                 {#if typeof field.kind == "string"}
@@ -54,8 +57,8 @@
                     Timestamp
                 {:else if field.kind.Enum}
                     {field.kind.Enum.name}:
-                    {#each field.kind.Enum.opts as opt, i}
-                        {i == 0 ? "" : " | "}{opt.name}
+                    {#each field.kind.Enum.opts as opt, i (opt.idx)}
+                        {i === 0 ? "" : " | "}{opt.name}
                     {/each}
                 {:else if field.kind.Object}
                     Object
@@ -78,7 +81,7 @@
     }
 
     table {
-        border-spacing: 0px;
+        border-spacing: 0;
         border: 1px solid lightgrey;
         width: 100%;
     }

@@ -1,11 +1,16 @@
 <script lang="ts">
-    import { getContext, onMount } from "svelte";
-    import type { LogFields, Project } from "../../types";
-    import { getLogs } from "../../bridge";
+    import {getContext, onMount} from "svelte";
+    import type {LogFields, Project} from "../../types";
+    import {getLogs} from "../../bridge";
+    import {SvelteDate} from "svelte/reactivity";
 
     let project: { project: Project } = getContext("project");
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+
     let logs = $state([] as any[]);
     let currentLogLine: any | null = $state(null);
+
+    /* eslint-enable @typescript-eslint/no-explicit-any */
 
     function getHuman(obj: LogFields): string {
         const keys = Object.keys(obj);
@@ -21,7 +26,7 @@
 
     onMount(async () => {
         if (project.project.path) {
-            const now = new Date();
+            const now = new SvelteDate();
 
             const to = now.toISOString();
             now.setHours(now.getHours() - 1);
@@ -33,7 +38,7 @@
                     `timestamp:[${from} TO ${to}}`,
                 )
             ).map((logLine) => {
-                const { fields, spans } = logLine;
+                const {fields, spans} = logLine;
 
                 const humanFields = "fields=" + getHuman(fields[0]);
                 const humanSpans =
@@ -79,17 +84,17 @@
 
 <section id="logs">
     <section id="lines">
-        {#each logs as logLine}
+        {#each logs as logLine (logLine.timestamp)}
             <button onclick={() => (currentLogLine = logLine)}>
-                {#if logLine.level == "TRACE"}
+                {#if logLine.level === "TRACE"}
                     <span class="trace-lvl">{logLine.level}</span>
-                {:else if logLine.level == "DEBUG"}
+                {:else if logLine.level === "DEBUG"}
                     <span class="debug-lvl">{logLine.level}</span>
-                {:else if logLine.level == "INFO"}
+                {:else if logLine.level === "INFO"}
                     <span class="info-lvl">{logLine.level}</span>
-                {:else if logLine.level == "WARN"}
+                {:else if logLine.level === "WARN"}
                     <span class="warn-lvl">{logLine.level}</span>
-                {:else if logLine.level == "ERROR"}
+                {:else if logLine.level === "ERROR"}
                     <span class="error-lvl">{logLine.level}</span>
                 {/if}
                 <span>{logLine.timestamp}</span>
@@ -102,14 +107,14 @@
     </section>
     {#if currentLogLine}
         <section
-            id="log-line-overview"
-            class={currentLogLine.level[0].toLowerCase()}
+                id="log-line-overview"
+                class={currentLogLine.level[0].toLowerCase()}
         >
             <div id="log-line-header">
                 <div>
                     <span
-                        class={["badge", currentLogLine.level[0].toLowerCase()]}
-                        >{currentLogLine.level[0]}</span
+                            class={["badge", currentLogLine.level[0].toLowerCase()]}
+                    >{currentLogLine.level[0]}</span
                     >
                     <span>{currentLogLine.server}</span>
                     <span>{currentLogLine.app}</span>
@@ -134,7 +139,9 @@
     </div>
 
     <ul>
-        <li><button class="nostyle">Query 1</button></li>
+        <li>
+            <button class="nostyle">Query 1</button>
+        </li>
     </ul>
 </section>
 
@@ -166,7 +173,7 @@
         align-items: flex-start;
         display: flex;
         gap: 10px;
-        border-radius: none;
+        border-radius: unset;
     }
 
     #lines > button:hover {

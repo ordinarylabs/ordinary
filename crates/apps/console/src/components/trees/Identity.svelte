@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { IdentityChildren, Project } from "../../types";
+    import {getContext} from "svelte";
+    import type {IdentityChildren} from "../../types";
 
     const view: {
         view: {
@@ -8,28 +8,26 @@
         };
         setIdentityChild(params: IdentityChildren): void;
     } = getContext("view");
-
-    let project: { project: Project } = getContext("project");
 </script>
 
 <section id="left">
     <h4>Identity</h4>
     <nav>
         <button
-            onclick={() => view.setIdentityChild("accounts")}
-            class={view.view.identity == "accounts" ? undefined : "nostyle"}
+                class={view.view.identity === "accounts" ? undefined : "nostyle"}
+                onclick={() => view.setIdentityChild("accounts")}
         >
             Accounts
         </button>
         <button
-            onclick={() => view.setIdentityChild("security")}
-            class={view.view.identity == "security" ? undefined : "nostyle"}
+                class={view.view.identity === "security" ? undefined : "nostyle"}
+                onclick={() => view.setIdentityChild("security")}
         >
             Security
         </button>
         <button
-            onclick={() => view.setIdentityChild("flags")}
-            class={view.view.identity == "flags" ? undefined : "nostyle"}
+                class={view.view.identity === "flags" ? undefined : "nostyle"}
+                onclick={() => view.setIdentityChild("flags")}
         >
             Flags
         </button>
@@ -43,6 +41,7 @@
         border-right: 1px solid lightgrey;
         overflow-y: auto;
     }
+
     nav {
         display: flex;
         padding: 8px 4px;

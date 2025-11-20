@@ -1,4 +1,13 @@
-import { getSchema, getAccess, setTokenSigningKey, setRefresh, getHeaders, tryCompress, ALG, base64decode } from '/assets/{{ version }}/js/core.js';
+import {
+    ALG,
+    base64decode,
+    getAccess,
+    getHeaders,
+    getSchema,
+    setRefresh,
+    setTokenSigningKey,
+    tryCompress
+} from '/assets/{{ version }}/js/core.js';
 
 // ?? key poll rate should also be configurable
 const MAX_KEY_SYNC_DELAY_S = 60 * 30;
@@ -19,9 +28,9 @@ async function registerKeysForAudience(audience, verifier, pub) {
             // uuid for device it was sent from
             deviceid: [
                 // verifier
-                new Uint8Array(),
+                new Uint8Array([]),
                 // pub 
-                new Uint8Array(),
+                new Uint8Array([]),
             ],
         },
     };
@@ -39,7 +48,7 @@ function extractFromMembers(pubKey, members) {
         for (let j = 0; j < deviceIds.length; j += 1) {
             keys = [...keys, ...deviceIds[i][1]];
 
-            if (deviceIds[i][1] == pubKey) {
+            if (deviceIds[i][1] === pubKey) {
                 ids = {
                     member: memberIds[i],
                     device: deviceIds[j],
@@ -48,7 +57,7 @@ function extractFromMembers(pubKey, members) {
         }
     }
 
-    return { ids, keys }
+    return {ids, keys}
 }
 
 function getAudienceSendKeys(audience) {
@@ -61,9 +70,9 @@ function getAudienceSendKeys(audience) {
 
         keysDB.onupgradeneeded = (evt) => {
             const db = evt.target.result;
-            db.createObjectStore("audiences", { keyPath: "id" });
+            db.createObjectStore("audiences", {keyPath: "id"});
 
-            eventsStore.createIndex("updated_at", "updated_at", { unique: false });
+            eventsStore.createIndex("updated_at", "updated_at", {unique: false});
         };
 
         keysDB.onsuccess = (evt) => {
@@ -78,8 +87,8 @@ function getAudienceSendKeys(audience) {
             audienceStore.onerror = async (evt) => {
                 console.error(evt);
 
-                const { fingerprint, verifier } = generate_fingerprint();
-                const { private: priv, public: pub } = generate_dh_keys();
+                const {fingerprint, verifier} = generate_fingerprint();
+                const {private: priv, public: pub} = generate_dh_keys();
 
                 const members = await registerKeysForAudience(audience, verifier, pub);
 
@@ -89,7 +98,7 @@ function getAudienceSendKeys(audience) {
                     updated_at: new Date().valueOf(),
                 });
 
-                const { ids, keys: pubKeys } = extractFromMembers(pub, members);
+                const {ids, keys: pubKeys} = extractFromMembers(pub, members);
 
                 res({
                     ids,
@@ -99,8 +108,8 @@ function getAudienceSendKeys(audience) {
             }
 
             audienceStore.onsuccess = (evt) => {
-                const { members, device } = evt.result.value;
-                const { ids, keys: pubKeys } = extractFromMembers(pub, members);
+                const {members, device} = evt.result.value;
+                const {ids, keys: pubKeys} = extractFromMembers(pub, members);
 
 
                 res({
@@ -126,7 +135,7 @@ export async function obfuscate(value) {
     }
 
     const {
-        ids: { member, device },
+        ids: {member, device},
         devicePrivKeys: [fingerprint, privKey],
         audiencePubKeys
     } = await getAudienceSendKeys();
@@ -199,7 +208,7 @@ export async function register(
     const start_res = await fetch('/registration_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: await getHeaders({ cookies: false }),
+        headers: await getHeaders({cookies: false}),
     });
     const server_message = await start_res.bytes();
 
@@ -210,7 +219,7 @@ export async function register(
     const finish_res = await fetch('/registration_finish', {
         method: 'PUT',
         body: finish_req.request,
-        headers: await getHeaders({ cookies: false }),
+        headers: await getHeaders({cookies: false}),
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
@@ -236,11 +245,11 @@ export async function login(
     const start_res = await fetch('/login_start', {
         method: 'PUT',
         body: start_req.request,
-        headers: await getHeaders({ cookies: false }),
+        headers: await getHeaders({cookies: false}),
     });
     const server_message = await start_res.bytes();
 
-    const keypair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const keypair = await crypto.subtle.generateKey({name: "Ed25519"}, true, ["sign", "verify"]);
 
     const pubKeyBytes = new Uint8Array(
         await crypto.subtle.exportKey("raw", keypair.publicKey),
@@ -260,7 +269,7 @@ export async function login(
         method: 'PUT',
         body: finish_req.request,
         credentials: 'omit',
-        headers: await getHeaders({ cookies: false }),
+        headers: await getHeaders({cookies: false}),
     });
     const encrypted_token = await finish_res.bytes();
 
@@ -277,12 +286,12 @@ export async function invoke(actionId, payload) {
     for (let i = 0; i < schema.actions.length; i += 1) {
         const action = schema.actions[i];
 
-        if ((action.name == actionId || action.idx == actionId) && action.triggered_by.includes("Ordinary")) {
+        if ((action.name === actionId || action.idx === actionId) && action.triggered_by.includes("Ordinary")) {
             const req = invoke_req(
                 action.idx,
                 JSON.stringify(payload),
                 JSON.stringify(action.accepts),
-                action.protected ? await getAccess(false) : new Uint8Array(),
+                action.protected ? await getAccess(false) : new Uint8Array([]),
             );
 
             const send = await tryCompress(req, 'application/octet-stream');
@@ -291,7 +300,7 @@ export async function invoke(actionId, payload) {
                 method: 'PUT',
                 body: send.body,
                 headers: {
-                    ...(await getHeaders({ cookies: false })),
+                    ...(await getHeaders({cookies: false})),
                     ...send.headers,
                 },
             });

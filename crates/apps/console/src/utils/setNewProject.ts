@@ -1,13 +1,7 @@
-import {
-    build,
-    deploy,
-    getConfig,
-    installAll,
-    update,
-    uploadAll,
-    writeAll,
-} from "../bridge";
-import type { Project } from "../types";
+// noinspection ES6MissingAwait
+
+import {build, getConfig, installAll, update, uploadAll, writeAll,} from "../bridge";
+import type {Project} from "../types";
 
 export async function setNewProject(newProjPath: string, port: number): Promise<Project> {
     const newConfig = await getConfig(newProjPath);
@@ -19,5 +13,5 @@ export async function setNewProject(newProjPath: string, port: number): Promise<
     uploadAll(newProjPath);
     installAll(newProjPath);
 
-    return { config: newConfig, port, path: newProjPath };
+    return {config: newConfig, port, path: newProjPath};
 }

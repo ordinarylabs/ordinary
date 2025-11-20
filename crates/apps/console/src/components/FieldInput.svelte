@@ -1,7 +1,9 @@
 <script lang="ts">
-    import { onMount } from "svelte";
-    import type { Field } from "../types";
+    import {onMount} from "svelte";
+    import type {Field} from "../types";
     import Self from "./FieldInput.svelte";
+
+    /* eslint-disable @typescript-eslint/no-explicit-any */
 
     let {
         field,
@@ -13,6 +15,8 @@
     let object: [Field, any][] = $state([]);
     let datetime: string = $state("");
 
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+
     onMount(() => {
         if (typeof field.kind != "string" && field.kind.Object) {
             field.kind.Object.fields.sort((a, b) => a.idx - b.idx);
@@ -22,6 +26,7 @@
         } else if (typeof field.kind != "string" && field.kind.List) {
             const kind = field.kind.List.kind;
 
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (value ?? []).forEach((val: any) => {
                 list.push([
                     {
@@ -32,8 +37,8 @@
                     val,
                 ]);
             });
-        } else if (typeof field.kind == "string" && field.kind == "Uuid") {
-            if (value == null) {
+        } else if (typeof field.kind === "string" && field.kind === "Uuid") {
+            if (value === null) {
                 value = crypto.randomUUID();
             }
         }
@@ -61,8 +66,10 @@
     $effect(() => {
         if (typeof field.kind != "string") {
             if (field.kind.List) {
+                // eslint-disable-next-line @typescript-eslint/no-unused-vars
                 value = list.map(([_, val]) => val);
             } else if (field.kind.Object) {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 value = object.reduce<Record<string, any>>(
                     (acc, [field, val]) => {
                         acc[field.name] = val;
@@ -83,59 +90,59 @@
     });
 </script>
 
-{#if typeof field.kind == "string"}
+{#if typeof field.kind === "string"}
     <label>
         {field.name}
-        {#if field.kind == "Void"}
+        {#if field.kind === "Void"}
             <!-- none -->
-        {:else if field.kind == "Bool"}
-            <input type="checkbox" bind:value />
-        {:else if field.kind == "I8"}
-            <input type="number" min="-128" max="127" bind:value />
-        {:else if field.kind == "U8"}
-            <input type="number" min="0" max="255" bind:value />
-        {:else if field.kind == "I16"}
-            <input type="number" min="-32768" max="32767" bind:value />
-        {:else if field.kind == "U16"}
-            <input type="number" min="0" max="65535" bind:value />
-        {:else if field.kind == "I32"}
+        {:else if field.kind === "Bool"}
+            <input type="checkbox" bind:value/>
+        {:else if field.kind === "I8"}
+            <input type="number" min="-128" max="127" bind:value/>
+        {:else if field.kind === "U8"}
+            <input type="number" min="0" max="255" bind:value/>
+        {:else if field.kind === "I16"}
+            <input type="number" min="-32768" max="32767" bind:value/>
+        {:else if field.kind === "U16"}
+            <input type="number" min="0" max="65535" bind:value/>
+        {:else if field.kind === "I32"}
             <input
-                type="number"
-                min="-2147483648"
-                max="2147483647"
-                bind:value
+                    type="number"
+                    min="-2147483648"
+                    max="2147483647"
+                    bind:value
             />
-        {:else if field.kind == "U32"}
-            <input type="number" min="0" max="4294967295" bind:value />
-        {:else if field.kind == "I64"}
+        {:else if field.kind === "U32"}
+            <input type="number" min="0" max="4294967295" bind:value/>
+        {:else if field.kind === "I64"}
             <input
-                type="number"
-                min="-9223372036854775808"
-                max="9223372036854775807"
-                bind:value
+                    type="number"
+                    min="-9223372036854775808"
+                    max="9223372036854775807"
+                    bind:value
             />
-        {:else if field.kind == "U64"}
-            <input type="number" min="0" max="18446744073709551615" />
-        {:else if field.kind == "F32"}
-            <input type="number" bind:value />
-        {:else if field.kind == "F64"}
-            <input type="number" bind:value />
-        {:else if field.kind == "Uuid"}
-            <input type="text" disabled bind:value />
-        {:else if field.kind == "String"}
-            <input type="text" bind:value />
-        {:else if field.kind == "Markdown"}
+        {:else if field.kind === "U64"}
+            <input type="number" min="0" max="18446744073709551615"/>
+        {:else if field.kind === "F32"}
+            <input type="number" bind:value/>
+        {:else if field.kind === "F64"}
+            <input type="number" bind:value/>
+        {:else if field.kind === "Uuid"}
+            <input type="text" disabled bind:value/>
+        {:else if field.kind === "String"}
+            <input type="text" bind:value/>
+        {:else if field.kind === "Markdown"}
             <textarea form={formId} bind:value></textarea>
         {/if}
     </label>
 {:else if field.kind.Timestamp}
     <label>
         {field.name}
-        <input type="datetime-local" bind:value={datetime} />
+        <input type="datetime-local" bind:value={datetime}/>
     </label>
 {:else if field.kind.Enum}
     <select bind:value>
-        {#each field.kind.Enum.opts as option}
+        {#each field.kind.Enum.opts as option (option.idx)}
             <option value={option}>{option}</option>
         {/each}
     </select>
@@ -145,14 +152,15 @@
         <button onclick={addListField}>+</button>
     </div>
     <section class="outline">
-        {#each list as [nestedField], i}
+        {#each list as [nestedField], i (nestedField.idx)}
             <div class="list-element">
-                <Self field={nestedField} {formId} bind:value={list[i][1]} />
+                <Self field={nestedField} {formId} bind:value={list[i][1]}/>
                 <button
-                    onclick={(e) => {
+                        onclick={(e) => {
                         e.preventDefault();
                         removeListByIndex(i);
-                    }}>x</button
+                    }}>x
+                </button
                 >
             </div>
         {/each}
@@ -160,8 +168,8 @@
 {:else if field.kind.Object}
     <h4>{field.name}</h4>
     <section class="outline">
-        {#each object as [nestedField], i}
-            <Self field={nestedField} {formId} bind:value={object[i][1]} />
+        {#each object as [nestedField], i (nestedField.idx)}
+            <Self field={nestedField} {formId} bind:value={object[i][1]}/>
         {/each}
     </section>
 {/if}
@@ -170,15 +178,18 @@
     button {
         height: fit-content;
     }
+
     .list-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
     }
+
     .list-element {
         display: flex;
         align-items: center;
     }
+
     .outline {
         border: 1px solid lightgrey;
         padding: 10px;

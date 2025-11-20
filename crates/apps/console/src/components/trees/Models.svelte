@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { Project } from "../../types";
+    import {getContext} from "svelte";
+    import type {Project} from "../../types";
 
     const view: {
         view: {
@@ -19,18 +19,18 @@
         <li class="models-header">
             <strong>Models</strong>
             <button
-                aria-label="Add Definition"
-                title="Add Definition"
-                class="nostyle add"
+                    aria-label="Add Definition"
+                    class="nostyle add"
+                    title="Add Definition"
             >
                 +
             </button>
         </li>
-        {#each project.project.config?.models ?? [] as model}
-            <li class={model.name == view.view.model ? "selected" : undefined}>
+        {#each project.project.config?.models ?? [] as model (model.idx)}
+            <li class={model.name === view.view.model ? "selected" : undefined}>
                 <button
-                    onclick={() => view.setModel(model.name)}
-                    class="nostyle"
+                        onclick={() => view.setModel(model.name)}
+                        class="nostyle"
                 >
                     {model.name}
                 </button>

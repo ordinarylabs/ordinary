@@ -7,7 +7,7 @@
         installWasmBindgenCli,
         installWasmOpt,
     } from "../../bridge";
-    import type { ActionLang, HostComponent } from "../../types";
+    import type {ActionLang, HostComponent} from "../../types";
     import JavaScript from "../icons/JavaScript.svelte";
     import Question from "../icons/Question.svelte";
     import Rust from "../icons/Rust.svelte";
@@ -22,7 +22,7 @@
         onclose: () => void;
     } = $props();
 
-    let isLoading = $state({ loading: false });
+    let isLoading = $state({loading: false});
 
     async function install() {
         isLoading.loading = true;
@@ -66,10 +66,10 @@
     <span>
         <h4>
             {#if language}
-                {#if language == "Rust"}
-                    <Rust />
-                {:else if language == "JavaScript"}
-                    <JavaScript />
+                {#if language === "Rust"}
+                    <Rust/>
+                {:else if language === "JavaScript"}
+                    <JavaScript/>
                 {/if}
                 {language}
             {/if}
@@ -94,12 +94,12 @@
         <span></span>
         <span class="buttons">
             <button onclick={() => install()}>Install</button>
-            <button onclick={onclose} class="outline">Dismiss</button>
+            <button class="outline" onclick={onclose}>Dismiss</button>
             <button
-                class="nostyle"
-                title="Without {language} installed, you will only be able to view this project and cannot build the necessary components."
+                    class="nostyle"
+                    title="Without {language} installed, you will only be able to view this project and cannot build the necessary components."
             >
-                <Question />
+                <Question/>
             </button>
         </span>
     </span>
@@ -108,9 +108,8 @@
 <style>
     section {
         width: 300px;
-        box-shadow:
-            0 2px 8px 0 rgba(0, 0, 0, 0.2),
-            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
+        0 4px 20px 0 rgba(0, 0, 0, 0.19);
         position: fixed;
         bottom: 50px;
         right: 50px;

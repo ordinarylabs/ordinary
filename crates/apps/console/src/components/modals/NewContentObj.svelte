@@ -1,14 +1,9 @@
 <script lang="ts">
-    import { getContext, onMount } from "svelte";
-    import type {
-        ContentDefinition,
-        ContentObject,
-        Field,
-        Project,
-    } from "../../types";
+    import {getContext, onMount} from "svelte";
+    import type {ContentDefinition, ContentObject, Field, Project,} from "../../types";
     import FieldInput from "../FieldInput.svelte";
     import Wrapper from "./Wrapper.svelte";
-    import { newContentObj } from "../../bridge";
+    import {newContentObj} from "../../bridge";
 
     let project = getContext("project") as {
         project: Project;
@@ -22,8 +17,9 @@
         def: ContentDefinition;
     } = $props();
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let fields: [Field, any][] = $state([]);
-    let isLoading = $state({ loading: false });
+    let isLoading = $state({loading: false});
 
     onMount(() => {
         def.fields.forEach((field) => {
@@ -58,16 +54,16 @@
 </script>
 
 <Wrapper
-    bind:isLoading
-    title={`New ${def.name}`}
-    onclose={() => (showNewContentObjModal.show = false)}
+        bind:isLoading
+        onclose={() => (showNewContentObjModal.show = false)}
+        title={`New ${def.name}`}
 >
     <form id={formId} onsubmit={handleSubmit}>
-        {#each fields as [field], i}
-            <FieldInput {field} {formId} bind:value={fields[i][1]} />
+        {#each fields as [field], i (field.idx)}
+            <FieldInput {field} {formId} bind:value={fields[i][1]}/>
         {/each}
 
-        <input type="submit" value="Create" />
+        <input type="submit" value="Create"/>
     </form>
 </Wrapper>
 

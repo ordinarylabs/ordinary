@@ -1,14 +1,9 @@
 <script lang="ts">
     import ace from "ace-builds";
     import "ace-builds/esm-resolver";
-    import { getContext, onMount } from "svelte";
-    import type { ContentObject, Project, TemplateConfig } from "../../types";
-    import {
-        build,
-        getFileAsString,
-        upload,
-        writeStringToFile,
-    } from "../../bridge";
+    import {getContext, onMount} from "svelte";
+    import type {ContentObject, Project, TemplateConfig} from "../../types";
+    import {build, getFileAsString, upload, writeStringToFile,} from "../../bridge";
     import Edit from "../../components/icons/Edit.svelte";
     import Mobile from "../../components/icons/Mobile.svelte";
     import Tablet from "../../components/icons/Tablet.svelte";
@@ -38,15 +33,16 @@
             }
         });
 
-        return { config: tc };
+        return {config: tc};
     });
 
-    let objects: { list: ContentObject[] } = $state({ list: [] });
+    let objects: { list: ContentObject[] } = $state({list: []});
 
     onMount(async () => {
         editor = ace.edit(editorElement);
         editor.setTheme("ace/theme/monokai");
 
+        /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
         const options: any = {
             license: "GPLv3",
             log: "collapsed",
@@ -168,122 +164,124 @@
         }
     });
 
-    let editorIsOpen = $state({ open: false });
+    let editorIsOpen = $state({open: false});
 </script>
 
-<section id="templates-center" class="center">
+<section class="center" id="templates-center">
     <section
-        id="template-editor"
-        style={editorIsOpen.open ? "width: 50%;" : "width: 0px;"}
-        bind:this={editorElement}
+            bind:this={editorElement}
+            id="template-editor"
+            style={editorIsOpen.open ? "width: 50%;" : "width: 0px;"}
     ></section>
     <section
-        id="template-preview"
-        style={editorIsOpen.open
+            id="template-preview"
+            style={editorIsOpen.open
             ? "width: calc(50% - 200px);"
             : "width: calc(100% - 200px);"}
     >
         <button
-            id="close-btn"
-            onclick={() => (editorIsOpen.open = !editorIsOpen.open)}
+                id="close-btn"
+                onclick={() => (editorIsOpen.open = !editorIsOpen.open)}
         >
             {#if editorIsOpen.open}
-                <Close />
+                <Close/>
             {:else}
-                <Brackets />
+                <Brackets/>
             {/if}
         </button>
         <div id="desktop-wrapper">
             <div>
                 <div>
-                    <Desktop />
+                    <Desktop/>
                     <span>
                         <strong>Desktop</strong><span>1200</span>
                     </span>
                 </div>
                 <div>
                     <a
-                        title="View in browser"
-                        style="height: 16px;"
-                        target="_blank"
-                        href="http://localhost:{project.project.port}{route}"
+                            href="http://localhost:{project.project.port}{route}"
+                            style="height: 16px;"
+                            target="_blank"
+                            title="View in browser"
                     >
-                        <Play />
+                        <Play/>
                     </a>
                 </div>
             </div>
             <iframe
-                id="desktop"
-                title="preview"
-                bind:this={desktopIframe}
-                frameborder="0"
-                style="border-style: none; border-width: 0px;"
+                    bind:this={desktopIframe}
+                    frameborder="0"
+                    id="desktop"
+                    style="border-style: none; border-width: 0px;"
+                    title="preview"
             >
             </iframe>
         </div>
         <div id="tablet-wrapper">
             <div>
                 <div>
-                    <Tablet />
+                    <Tablet/>
                     <span>
                         <strong>Tablet</strong><span>810</span>
                     </span>
                 </div>
                 <div>
                     <a
-                        title="View in browser"
-                        style="height: 16px;"
-                        target="_blank"
-                        href="http://localhost:{project.project.port}{route}"
+                            href="http://localhost:{project.project.port}{route}"
+                            style="height: 16px;"
+                            target="_blank"
+                            title="View in browser"
                     >
-                        <Play />
+                        <Play/>
                     </a>
                 </div>
             </div>
             <iframe
-                id="tablet"
-                title="preview"
-                bind:this={tabletIframe}
-                frameborder="0"
-                style="border-style: none; border-width: 0px;"
+                    bind:this={tabletIframe}
+                    frameborder="0"
+                    id="tablet"
+                    style="border-style: none; border-width: 0px;"
+                    title="preview"
             >
             </iframe>
         </div>
         <div id="mobile-wrapper">
             <div>
                 <div>
-                    <Mobile />
+                    <Mobile/>
                     <span>
                         <strong>Mobile</strong><span>375</span>
                     </span>
                 </div>
                 <div>
                     <a
-                        title="View in browser"
-                        style="height: 16px;"
-                        target="_blank"
-                        href="http://localhost:{project.project.port}{route}"
+                            href="http://localhost:{project.project.port}{route}"
+                            style="height: 16px;"
+                            target="_blank"
+                            title="View in browser"
                     >
-                        <Play />
+                        <Play/>
                     </a>
                 </div>
             </div>
             <iframe
-                id="mobile"
-                title="preview"
-                bind:this={mobileIframe}
-                frameborder="0"
-                style="border-style: none; border-width: 0px;"
+                    bind:this={mobileIframe}
+                    frameborder="0"
+                    id="mobile"
+                    style="border-style: none; border-width: 0px;"
+                    title="preview"
             >
             </iframe>
         </div>
     </section>
 </section>
 
-<section id="templates-right" class="right">
+<section class="right" id="templates-right">
     <div class="right-header">
         <h5>Configuration</h5>
-        <button><Edit /></button>
+        <button>
+            <Edit/>
+        </button>
     </div>
     <div class="config-item">
         <strong>Route</strong>
@@ -410,6 +408,7 @@
     iframe#tablet {
         width: 810px;
     }
+
     iframe#mobile {
         width: 375px;
     }

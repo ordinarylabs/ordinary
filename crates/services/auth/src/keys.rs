@@ -1,6 +1,6 @@
 use chacha20poly1305::{
-    XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit, OsRng},
+    aead::{Aead, AeadCore, KeyInit, OsRng}, XChaCha20Poly1305,
+    XNonce,
 };
 
 use uuid::Uuid;

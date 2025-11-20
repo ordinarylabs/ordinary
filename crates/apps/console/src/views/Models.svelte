@@ -1,8 +1,8 @@
 <script lang="ts">
-    import { getContext, onMount } from "svelte";
-    import type { ModelConfig, Project } from "../types";
+    import {getContext} from "svelte";
+    import type {ModelConfig, Project} from "../types";
     import Edit from "../components/icons/Edit.svelte";
-    import { itemsList } from "../bridge";
+    import {itemsList} from "../bridge";
     import ModelsTree from "../components/trees/Models.svelte";
 
     let view: { view: { model: string | null } } = getContext("view");
@@ -17,9 +17,10 @@
             }
         });
 
-        return { config: mc };
+        return {config: mc};
     });
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let items = $state([] as any[]);
 
     $effect(() => {
@@ -35,7 +36,7 @@
     });
 </script>
 
-<ModelsTree />
+<ModelsTree/>
 
 <section class="center">
     <div>
@@ -43,18 +44,18 @@
 
         <table>
             <tbody>
+            <tr>
+                {#each model?.config?.fields ?? [] as field (field.idx)}
+                    <th>{field.name}</th>
+                {/each}
+            </tr>
+            {#each items as item (item[0])}
                 <tr>
-                    {#each model?.config?.fields ?? [] as field}
-                        <th>{field.name}</th>
+                    {#each item as field, i (i)}
+                        <td>{field}</td>
                     {/each}
                 </tr>
-                {#each items as item}
-                    <tr>
-                        {#each item as field}
-                            <td>{field}</td>
-                        {/each}
-                    </tr>
-                {/each}
+            {/each}
             </tbody>
         </table>
     </div>
@@ -63,10 +64,12 @@
 <section class="right">
     <div class="right-header">
         <h5>Fields</h5>
-        <button><Edit /></button>
+        <button>
+            <Edit/>
+        </button>
     </div>
     <section>
-        {#each model?.config?.fields ?? [] as field}
+        {#each model?.config?.fields ?? [] as field (field.idx)}
             <div class="field">
                 <strong>{field.name}</strong>
                 {#if typeof field.kind == "string"}
@@ -75,8 +78,8 @@
                     Timestamp
                 {:else if field.kind.Enum}
                     {field.kind.Enum.name}:
-                    {#each field.kind.Enum.opts as opt, i}
-                        {i == 0 ? "" : " | "}{opt.name}
+                    {#each field.kind.Enum.opts as opt, i (opt.idx)}
+                        {i === 0 ? "" : " | "}{opt.name}
                     {/each}
                 {:else if field.kind.Object}
                     Object
@@ -84,7 +87,7 @@
                     {field.kind.List.kind} List
                 {:else if field.kind.Ref}
                     (Ref) {field.kind.Ref.model +
-                        (field.kind.Ref.many ? "[]" : "")}
+                (field.kind.Ref.many ? "[]" : "")}
                 {/if}
             </div>
         {/each}
@@ -102,7 +105,7 @@
     }
 
     table {
-        border-spacing: 0px;
+        border-spacing: 0;
         border: 1px solid lightgrey;
         width: 100%;
     }

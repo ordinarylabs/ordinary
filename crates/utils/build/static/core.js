@@ -32,17 +32,17 @@ function getCorrelationId() {
 }
 
 export async function getHeaders({
-    cookies = true,
-    requestId = true,
-    correlationId = true,
-    authorization = false,
-} = {}) {
-    const token = authorization ? await getAccess(cookies) : new Uint8Array();
+                                     cookies = true,
+                                     requestId = true,
+                                     correlationId = true,
+                                     authorization = false,
+                                 } = {}) {
+    const token = authorization ? await getAccess(cookies) : new Uint8Array([]);
 
     return {
-        ...(requestId ? { 'request-id': crypto.randomUUID() } : {}),
-        ...(correlationId ? { 'correlation-id': getCorrelationId() } : {}),
-        ...(authorization ? { 'authorization': `Ordinary ${await base64encode(token)}` } : {}),
+        ...(requestId ? {'request-id': crypto.randomUUID()} : {}),
+        ...(correlationId ? {'correlation-id': getCorrelationId()} : {}),
+        ...(authorization ? {'authorization': `Ordinary ${await base64encode(token)}`} : {}),
     }
 }
 
@@ -57,7 +57,7 @@ export async function getSchema() {
 
         const json = await decompressed.json();
 
-        if (json.version == '{{ version }}') {
+        if (json.version === '{{ version }}') {
             return json;
         }
     }
@@ -85,7 +85,7 @@ export async function getFlag(flagName) {
         for (let i = 0; i < schema.flags.length; i += 1) {
             const flag = schema.flags[i];
 
-            if (flag.name == flagName) {
+            if (flag.name === flagName) {
                 const select = Math.floor(Math.random() * 101);
 
                 let acc = 0;
@@ -101,7 +101,7 @@ export async function getFlag(flagName) {
                     }
                 }
             }
-        };
+        }
     }
 
     return flag;
@@ -122,14 +122,12 @@ async function getFlags() {
 }
 
 export async function base64encode(value) {
-    const string = (await new Promise((resolve) => {
+    return (await new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
 
-        reader.readAsDataURL(new Blob([value], { type: 'application/octet-stream' }));
+        reader.readAsDataURL(new Blob([value], {type: 'application/octet-stream'}));
     })).split('base64,')[1];
-
-    return string;
 }
 
 export function base64decode(value) {
@@ -144,7 +142,7 @@ export function base64decode(value) {
 }
 
 async function compress(value, mime) {
-    const blob = new Blob([value], { type: mime });
+    const blob = new Blob([value], {type: mime});
 
     const deflate = await (new Response(blob.stream().pipeThrough(
         new CompressionStream('deflate'),
@@ -154,13 +152,11 @@ async function compress(value, mime) {
 }
 
 function decompress(value, mime, compression) {
-    const blob = new Blob([value], { type: mime });
+    const blob = new Blob([value], {type: mime});
 
-    const decompressed = (new Response(blob.stream().pipeThrough(
+    return (new Response(blob.stream().pipeThrough(
         new DecompressionStream(compression),
     )));
-
-    return decompressed;
 }
 
 export async function tryCompress(value, mime, force) {
@@ -171,7 +167,7 @@ export async function tryCompress(value, mime, force) {
         body: useCompressed ? compressed : value,
         headers: {
             'content-type': mime,
-            ...(useCompressed ? { 'content-encoding': compression } : {}),
+            ...(useCompressed ? {'content-encoding': compression} : {}),
         },
     };
 }
@@ -284,8 +280,7 @@ export async function getAccess(withCookies) {
         }
     }
 
-    const signed_token = await trySigningToken(access_token);
-    return signed_token;
+    return await trySigningToken(access_token);
 }
 
 async function getActualDelayS() {
@@ -354,7 +349,7 @@ async function flushEvents(db, immediate) {
                 navigator.sendBeacon("/events", req.body);
             }
 
-            if (lastCount) flushEventsDelayed(db);
+            if (lastCount) await flushEventsDelayed(db);
         }
     };
 }
@@ -387,16 +382,16 @@ async function recordEvent(lvl, msg, fields) {
 
         const eventsStore = db.createObjectStore(
             "events",
-            { keyPath: "ts", autoIncrement: true }
+            {keyPath: "ts", autoIncrement: true}
         );
 
-        eventsStore.createIndex("lvl", "lvl", { unique: false });
+        eventsStore.createIndex("lvl", "lvl", {unique: false});
     };
 
     eventsDB.onsuccess = (evt) => {
         const db = evt.target.result;
 
-        if (lvl == 'error') {
+        if (lvl === 'error') {
             flushEvents(db, event);
         } else {
             const eventsStore = db

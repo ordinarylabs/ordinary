@@ -8,20 +8,21 @@
     <div id="subheader">
         <h1>Projects</h1>
         <button
-            aria-label="Add Project"
-            title="Add Project"
-            class="nostyle add"
+                aria-label="Add Project"
+                class="nostyle add"
+                title="Add Project"
         >
             +
         </button>
     </div>
 
     <ul class="projects">
-        {#each projects as _}
+        <!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->
+        {#each projects as _, i (i)}
             <li class="project">
                 <span class="header">
                     <h2>ordinary.so</h2>
-                    <More />
+                    <More/>
                 </span>
                 <ul>
                     <li><strong>templates:</strong> 1</li>

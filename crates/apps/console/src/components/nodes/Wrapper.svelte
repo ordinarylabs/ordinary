@@ -14,6 +14,7 @@
         title,
         name,
         primaryColor,
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         secondaryColor,
         children,
     }: {

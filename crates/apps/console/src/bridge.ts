@@ -1,24 +1,26 @@
-import { invoke } from '@tauri-apps/api/core';
-import type { AppConfig, ContentObject, HostComponent, LogLine } from './types';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+import {invoke} from '@tauri-apps/api/core';
+import type {AppConfig, ContentObject, HostComponent, LogLine} from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
-    return await invoke('new_project', { projPath, domain });
+    return await invoke('new_project', {projPath, domain});
 }
 
 export async function newTemplate(projPath: string, name: string, route: string, mime: string, callCache: string): Promise<number> {
-    return await invoke('new_template', { projPath, name, route, mime, callCache });
+    return await invoke('new_template', {projPath, name, route, mime, callCache});
 }
 
 export async function newContentDef(projPath: string, name: string): Promise<number> {
-    return await invoke('new_content_def', { projPath, name });
+    return await invoke('new_content_def', {projPath, name});
 }
 
 export async function newContentObj(projPath: string, objectJson: ContentObject) {
-    await invoke('new_content_obj', { projPath, objectJson: JSON.stringify(objectJson) });
+    await invoke('new_content_obj', {projPath, objectJson: JSON.stringify(objectJson)});
 }
 
 export async function getConfig(path: string): Promise<AppConfig> {
-    const value: string = await invoke('get_config', { path });
+    const value: string = await invoke('get_config', {path});
     return JSON.parse(value) as AppConfig;
 }
 
@@ -51,7 +53,7 @@ export async function installJsToolchain() {
 }
 
 export async function build(projPath: string): Promise<void> {
-    await invoke('build', { projPath });
+    await invoke('build', {projPath});
 }
 
 export async function login(): Promise<void> {
@@ -59,57 +61,57 @@ export async function login(): Promise<void> {
 }
 
 export async function deploy(projPath: string): Promise<number> {
-    return await invoke('deploy', { projPath });
+    return await invoke('deploy', {projPath});
 }
 
 export async function patch(projPath: string): Promise<number> {
-    return await invoke('patch', { projPath });
+    return await invoke('patch', {projPath});
 }
 
 export async function kill(projPath: string): Promise<void> {
-    return await invoke('kill', { projPath });
+    return await invoke('kill', {projPath});
 }
 
 export async function accountsList(projPath: string): Promise<any[]> {
-    const accountsJson: string = await invoke('accounts_list', { projPath });
+    const accountsJson: string = await invoke('accounts_list', {projPath});
     return JSON.parse(accountsJson) as any[];
 }
 
 export async function itemsList(projPath: string, modelIdx: number): Promise<any[]> {
-    const itemsJson: string = await invoke('items_list', { projPath, modelIdx });
+    const itemsJson: string = await invoke('items_list', {projPath, modelIdx});
     return JSON.parse(itemsJson) as any[];
 }
 
 export async function write(projPath: string, assetPath: string): Promise<void> {
-    await invoke('write', { projPath, assetPath });
+    await invoke('write', {projPath, assetPath});
 }
 
 export async function writeAll(projPath: string): Promise<void> {
-    await invoke('write_all', { projPath });
+    await invoke('write_all', {projPath});
 }
 
 export async function upload(projPath: string, templateName: string): Promise<void> {
-    await invoke('upload', { projPath, templateName });
+    await invoke('upload', {projPath, templateName});
 }
 
 export async function uploadAll(projPath: string): Promise<void> {
-    await invoke('upload_all', { projPath });
+    await invoke('upload_all', {projPath});
 }
 
 export async function install(projPath: string, actionName: string): Promise<void> {
-    await invoke('install', { projPath, actionName });
+    await invoke('install', {projPath, actionName});
 }
 
 export async function installAll(projPath: string): Promise<void> {
-    await invoke('install_all', { projPath });
+    await invoke('install_all', {projPath});
 }
 
 export async function update(projPath: string): Promise<void> {
-    await invoke('update', { projPath });
+    await invoke('update', {projPath});
 }
 
 export async function getLogs(projPath: string, query: string): Promise<LogLine[]> {
-    const jsonLogs: string = await invoke('get_logs', { projPath, query });
+    const jsonLogs: string = await invoke('get_logs', {projPath, query});
 
     try {
         return JSON.parse(jsonLogs) as any[];
@@ -121,21 +123,21 @@ export async function getLogs(projPath: string, query: string): Promise<LogLine[
 
 
 export async function download(projPath: string, port: number, destination: string) {
-    await invoke('download', { projPath, port, destination });
+    await invoke('download', {projPath, port, destination});
 }
 
 export async function getAssetPaths(projPath: string, assetsDirPath: string): Promise<string> {
-    return await invoke('get_assets_paths', { projPath, assetsDirPath });
+    return await invoke('get_assets_paths', {projPath, assetsDirPath});
 }
 
 export async function getFileAsString(projPath: string, filePath: string): Promise<string> {
-    return await invoke('get_file_as_string', { projPath, filePath });
+    return await invoke('get_file_as_string', {projPath, filePath});
 }
 
 export async function writeStringToFile(projPath: string, filePath: string, value: string): Promise<void> {
-    await invoke('write_string_to_file', { projPath, filePath, value });
+    await invoke('write_string_to_file', {projPath, filePath, value});
 }
 
 export async function getFileAsB64(projPath: string, filePath: string): Promise<string> {
-    return await invoke('get_file_as_b64', { projPath, filePath });
+    return await invoke('get_file_as_b64', {projPath, filePath});
 }

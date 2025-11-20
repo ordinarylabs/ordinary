@@ -1,6 +1,6 @@
 <script lang="ts">
     import * as echarts from "echarts";
-    import { onMount } from "svelte";
+    import {onMount} from "svelte";
 
     const charts = [
         {
@@ -22,11 +22,11 @@
                     type: "pie",
                     radius: "50%",
                     data: [
-                        { value: 1048, name: "Search Engine" },
-                        { value: 735, name: "Direct" },
-                        { value: 580, name: "Email" },
-                        { value: 484, name: "Union Ads" },
-                        { value: 300, name: "Video Ads" },
+                        {value: 1048, name: "Search Engine"},
+                        {value: 735, name: "Direct"},
+                        {value: 580, name: "Email"},
+                        {value: 484, name: "Union Ads"},
+                        {value: 300, name: "Video Ads"},
                     ],
                     emphasis: {
                         itemStyle: {
@@ -89,7 +89,8 @@
     <h1>Metrics</h1>
 
     <section id="charts">
-        {#each charts as _, i}
+        <!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->
+        {#each charts as _, i (i)}
             <div class="chart" id={`chart-${i}`}></div>
         {/each}
     </section>
@@ -102,7 +103,9 @@
     </div>
 
     <ul>
-        <li><button class="nostyle">Dashboard 1</button></li>
+        <li>
+            <button class="nostyle">Dashboard 1</button>
+        </li>
     </ul>
 </section>
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { onMount } from "svelte";
-    import type { ContentDefinition, ContentObject, Field } from "../../types";
+    import {onMount} from "svelte";
+    import type {ContentDefinition, ContentObject, Field} from "../../types";
     import FieldInput from "../FieldInput.svelte";
     import Wrapper from "./Wrapper.svelte";
 
@@ -14,11 +14,13 @@
         objects: ContentObject[];
     } = $props();
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let fields: [Field, any][] = $state([]);
 
     onMount(() => {
         const object = objects[editContentIdx.idx ?? 0];
 
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const fieldsMap: Record<string, any> = {};
 
         object.fields.forEach((field) => {
@@ -38,20 +40,20 @@
 
     const formId = "edit-content-obj";
 
-    let isLoading = $state({ loading: false });
+    let isLoading = $state({loading: false});
 </script>
 
 <Wrapper
-    bind:isLoading
-    title={`Edit ${def.name} ${(editContentIdx.idx ?? 0) + 1}`}
-    onclose={() => (editContentIdx.idx = null)}
+        bind:isLoading
+        onclose={() => (editContentIdx.idx = null)}
+        title={`Edit ${def.name} ${(editContentIdx.idx ?? 0) + 1}`}
 >
     <form id={formId} onsubmit={handleSubmit}>
-        {#each fields as [field], i}
-            <FieldInput {field} {formId} bind:value={fields[i][1]} />
+        {#each fields as [field], i (field.idx)}
+            <FieldInput {field} {formId} bind:value={fields[i][1]}/>
         {/each}
 
-        <input type="submit" value="Submit" />
+        <input type="submit" value="Submit"/>
     </form>
 </Wrapper>
 

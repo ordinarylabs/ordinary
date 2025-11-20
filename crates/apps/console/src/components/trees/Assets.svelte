@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getContext } from "svelte";
+    import {getContext} from "svelte";
     import Upload from "../icons/Upload.svelte";
 
     let view: {
@@ -37,15 +37,15 @@
         <li class="asset-header">
             <strong>Assets</strong>
             <button
-                aria-label="Upload Asset"
-                title="Upload Asset"
-                class="nostyle add"
+                    aria-label="Upload Asset"
+                    class="nostyle add"
+                    title="Upload Asset"
             >
-                <Upload />
+                <Upload/>
             </button>
         </li>
-        {#each filteredPaths as path}
-            <li class={path == view.view.asset ? "selected" : undefined}>
+        {#each filteredPaths as path (path)}
+            <li class={path === view.view.asset ? "selected" : undefined}>
                 <button onclick={() => view.setAsset(path)} class="nostyle">
                     {path}
                 </button>
