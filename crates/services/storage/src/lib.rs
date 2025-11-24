@@ -3,16 +3,16 @@ use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 use hashbrown::{HashMap, HashSet};
 
 use chacha20poly1305::{
-    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, OsRng},
+    aead::{Aead, OsRng}, AeadCore, KeyInit, XChaCha20Poly1305,
+    XNonce,
 };
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
-use notatype::{ContentObject, Field, Kind, TimeUnit, json_to_flexbuffer_vec};
+use notatype::{json_to_flexbuffer_vec, ContentObject, Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
-    WriteAccessor, WriteTransaction, put,
+    self as lmdb, put, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
+    Stat, WriteAccessor, WriteTransaction,
 };
 
 pub use bytes;
@@ -21,13 +21,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, Term,
-    collector::TopDocs,
-    directory::MmapDirectory,
-    query::FuzzyTermQuery,
-    schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
+    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT},
+    Index,
+    IndexWriter,
+    TantivyDocument,
+    Term,
 };
-use tracing::{Level, instrument};
+use tracing::{instrument, Level};
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -41,8 +41,8 @@ fn build_schema_for_fields(
     for field in fields {
         if !is_model && first_content_indexed.is_none()
             && field.indexed == Some(true) {
-                first_content_indexed = Some(field.idx);
-            }
+            first_content_indexed = Some(field.idx);
+        }
 
         if field.searchable == Some(true) {
             tracing::warn!(?field);
@@ -150,9 +150,9 @@ fn add_field_to_doc_json(
                     for (i, value) in v.iter().enumerate() {
                         if i < 16
                             && let Some(val) = value.as_u64() {
-                                let byte = val as u8;
-                                uuid_bytes[i] = byte;
-                            }
+                            let byte = val as u8;
+                            uuid_bytes[i] = byte;
+                        }
                     }
                     uuid_bytes
                 }
@@ -607,29 +607,29 @@ impl Storage {
 
             for field in &config.fields {
                 if let Kind::Ref {
-                        model,
-                        field: _ref_field,
-                        many: _many,
-                    } = &field.kind {
+                    model,
+                    field: _ref_field,
+                    many: _many,
+                } = &field.kind {
                     for ref_config in &model_configs {
                         if ref_config.name == *model {
                             for ref_field in &ref_config.fields {
                                 if let Kind::Ref {
-                                        model: back_ref_model,
-                                        many: back_ref_many,
-                                        field: _back_ref_field,
-                                    } = &ref_field.kind
+                                    model: back_ref_model,
+                                    many: back_ref_many,
+                                    field: _back_ref_field,
+                                } = &ref_field.kind
                                     && *back_ref_model == config.name {
-                                        cross_refs.insert(
-                                            (config.idx, field.idx),
-                                            (
-                                                ref_config.idx,
-                                                ref_field.idx,
-                                                ref_config.fields.clone(),
-                                                back_ref_many == &Some(true),
-                                            ),
-                                        );
-                                    }
+                                    cross_refs.insert(
+                                        (config.idx, field.idx),
+                                        (
+                                            ref_config.idx,
+                                            ref_field.idx,
+                                            ref_config.fields.clone(),
+                                            back_ref_many == &Some(true),
+                                        ),
+                                    );
+                                }
                             }
                         }
                     }
@@ -712,6 +712,8 @@ impl Storage {
 
     #[instrument(skip(self, objects), err)]
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+        // todo: write objects even if not indexed, queryable or searchable. "all" is still valid
+
         let mut size = 0;
         let mut inserts = 0;
 
@@ -755,15 +757,15 @@ impl Storage {
                     if let Some(searchable) =
                         self.content_search_indexes.get(content_def.idx as usize)
                         && let Some((schema, index, _reader)) = searchable {
-                            let writer: IndexWriter = index.writer(15_000_000)?;
+                        let writer: IndexWriter = index.writer(15_000_000)?;
 
-                            if !seen_instances.contains(&object.instance_of) {
-                                writer.delete_all_documents()?;
-                                seen_instances.insert(object.instance_of.clone());
-                            }
-
-                            search = Some((TantivyDocument::default(), schema, index, writer))
+                        if !seen_instances.contains(&object.instance_of) {
+                            writer.delete_all_documents()?;
+                            seen_instances.insert(object.instance_of.clone());
                         }
+
+                        search = Some((TantivyDocument::default(), schema, index, writer))
+                    }
 
                     let mut first_indexed = true;
 
@@ -775,74 +777,74 @@ impl Storage {
 
                         if field.indexed == Some(true)
                             && let Some(real_field_value) = real_fields_map.get(&field.name) {
-                                match field.kind {
-                                    Kind::String | Kind::Url => {
-                                        if let Some(value) = real_field_value.as_str() {
-                                            let mut key = vec![content_def.idx, field.idx];
-                                            key.extend_from_slice(value.as_bytes());
+                            match field.kind {
+                                Kind::String | Kind::Url => {
+                                    if let Some(value) = real_field_value.as_str() {
+                                        let mut key = vec![content_def.idx, field.idx];
+                                        key.extend_from_slice(value.as_bytes());
 
-                                            if keys.get(&key).is_some() {
-                                                return Err(format!(
-                                                    "duplicate index value '{}' for definition '{}' on field '{}'", 
-                                                    value, 
-                                                    content_def.name, 
-                                                    field.name
-                                                ).into());
-                                            }
-
-                                            if first_indexed {
-                                                if let Some((doc, schema, _index, _writer)) =
-                                                    &mut search
-                                                {
-                                                    let tantivy_field =
-                                                        schema.get_field(&field.idx.to_string())?;
-                                                    doc.add_bytes(tantivy_field, &key);
-                                                }
-
-                                                first_indexed = false;
-                                            }
-
-                                            keys.insert(key);
+                                        if keys.get(&key).is_some() {
+                                            return Err(format!(
+                                                "duplicate index value '{}' for definition '{}' on field '{}'",
+                                                value,
+                                                content_def.name,
+                                                field.name
+                                            ).into());
                                         }
-                                    }
-                                    Kind::Uuid => {
-                                        if let Some(value) = real_field_value.as_str() {
-                                            let uuid = uuid::Uuid::from_str(value)?;
 
-                                            let mut key = vec![content_def.idx, field.idx];
-                                            key.extend_from_slice(uuid.as_bytes());
-
-                                            if keys.get(&key).is_some() {
-                                                return Err(format!(
-                                                    "duplicate index value '{}' for definition '{}' on field '{}'", 
-                                                    value, 
-                                                    content_def.name, 
-                                                    field.name
-                                                ).into());
+                                        if first_indexed {
+                                            if let Some((doc, schema, _index, _writer)) =
+                                                &mut search
+                                            {
+                                                let tantivy_field =
+                                                    schema.get_field(&field.idx.to_string())?;
+                                                doc.add_bytes(tantivy_field, &key);
                                             }
 
-                                            if first_indexed {
-                                                if let Some((doc, schema, _index, _writer)) =
-                                                    &mut search
-                                                {
-                                                    let tantivy_field =
-                                                        schema.get_field(&field.idx.to_string())?;
-                                                    doc.add_bytes(tantivy_field, &key);
-                                                }
-
-                                                first_indexed = false;
-                                            }
-
-                                            keys.insert(key);
+                                            first_indexed = false;
                                         }
-                                    }
-                                    _ => {
-                                        return Err(
-                                            "cannot index on type non-uuid/string/url types".into(),
-                                        );
+
+                                        keys.insert(key);
                                     }
                                 }
+                                Kind::Uuid => {
+                                    if let Some(value) = real_field_value.as_str() {
+                                        let uuid = uuid::Uuid::from_str(value)?;
+
+                                        let mut key = vec![content_def.idx, field.idx];
+                                        key.extend_from_slice(uuid.as_bytes());
+
+                                        if keys.get(&key).is_some() {
+                                            return Err(format!(
+                                                "duplicate index value '{}' for definition '{}' on field '{}'",
+                                                value,
+                                                content_def.name,
+                                                field.name
+                                            ).into());
+                                        }
+
+                                        if first_indexed {
+                                            if let Some((doc, schema, _index, _writer)) =
+                                                &mut search
+                                            {
+                                                let tantivy_field =
+                                                    schema.get_field(&field.idx.to_string())?;
+                                                doc.add_bytes(tantivy_field, &key);
+                                            }
+
+                                            first_indexed = false;
+                                        }
+
+                                        keys.insert(key);
+                                    }
+                                }
+                                _ => {
+                                    return Err(
+                                        "cannot index on type non-uuid/string/url types".into(),
+                                    );
+                                }
                             }
+                        }
                     }
                 }
 
@@ -870,9 +872,9 @@ impl Storage {
 
                         if searchable == &Some(true)
                             && let Some((doc, schema, _index, _writer)) = &mut search {
-                                let tantivy_field = schema.get_field(&field_idx.to_string())?;
-                                add_field_to_doc_json(doc, kind, tantivy_field, &field.value);
-                            }
+                            let tantivy_field = schema.get_field(&field_idx.to_string())?;
+                            add_field_to_doc_json(doc, kind, tantivy_field, &field.value);
+                        }
                     }
                 }
 
@@ -956,7 +958,7 @@ impl Storage {
                     "no field idx {} for content definition {}",
                     field_idx, def_idx
                 )
-                .into())
+                    .into())
             }
         } else {
             Err(format!("no content definition for idx {}", def_idx).into())
@@ -1026,7 +1028,6 @@ impl Storage {
                 content_def.fields.iter().find(|v| v.indexed == Some(true))
             {
                 if let Some(searchable) = self.content_search_indexes.get(def_idx as usize) {
-                    
                     #[allow(clippy::collapsible_match)]
                     if let Some((schema, _index, reader)) = searchable {
                         if let Some(content_field) = content_def.fields.get(field_idx as usize) {
@@ -1053,11 +1054,11 @@ impl Storage {
                                     schema.get_field(&first_indexed_field.idx.to_string())?,
                                 )
                                     && let Some(indexed_val) = indexed_val.as_bytes() {
-                                        let v = access
-                                            .get::<[u8], [u8]>(&self.content_db, indexed_val)?;
+                                    let v = access
+                                        .get::<[u8], [u8]>(&self.content_db, indexed_val)?;
 
-                                        objects_vec.push(v);
-                                    }
+                                    objects_vec.push(v);
+                                }
                             }
 
                             objects_vec.end_vector();
@@ -1068,7 +1069,7 @@ impl Storage {
                                 "no field idx {} for content {}",
                                 field_idx, def_idx
                             )
-                            .into())
+                                .into())
                         }
                     } else {
                         Err(format!("content {} has no searchable fields", def_idx).into())
@@ -1456,12 +1457,12 @@ impl Storage {
 
             if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
                 && let Some((schema, index, _reader)) = searchable {
-                    let mut doc = TantivyDocument::default();
-                    let id_field = schema.get_field("0")?;
-                    doc.add_bytes(id_field, &item_key[..]);
+                let mut doc = TantivyDocument::default();
+                let id_field = schema.get_field("0")?;
+                doc.add_bytes(id_field, &item_key[..]);
 
-                    search = Some((doc, schema, index))
-                }
+                search = Some((doc, schema, index))
+            }
 
             let txn = match txn {
                 Some(txn) => txn,
@@ -1772,9 +1773,9 @@ impl Storage {
 
                         if field.searchable == Some(true)
                             && let Some((doc, schema, _index)) = &mut search {
-                                let tantivy_field = schema.get_field(&field.idx.to_string())?;
-                                add_field_to_doc_flexbuffer(doc, field, tantivy_field, &reader);
-                            }
+                            let tantivy_field = schema.get_field(&field.idx.to_string())?;
+                            add_field_to_doc_flexbuffer(doc, field, tantivy_field, &reader);
+                        }
 
                         self.encrypt_compress_copy_to(field, &reader, &mut item)?;
                     }
@@ -1818,7 +1819,8 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()), err)]
+    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()
+    ), err)]
     pub fn update_model(
         &self,
         model_idx: u8,
@@ -1860,17 +1862,17 @@ impl Storage {
 
                 if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
                     && let Some((schema, index, _reader)) = searchable {
-                        let mut doc = TantivyDocument::default();
-                        let id_field = schema.get_field("0")?;
-                        doc.add_bytes(id_field, &item_key[..]);
+                    let mut doc = TantivyDocument::default();
+                    let id_field = schema.get_field("0")?;
+                    doc.add_bytes(id_field, &item_key[..]);
 
-                        search = Some((
-                            doc,
-                            schema,
-                            index,
-                            Term::from_field_bytes(id_field, &item_key[..]),
-                        ))
-                    }
+                    search = Some((
+                        doc,
+                        schema,
+                        index,
+                        Term::from_field_bytes(id_field, &item_key[..]),
+                    ))
+                }
 
                 let existing_item = access.get::<[u8], [u8]>(&self.item_db, &item_key[..])?;
                 let existing_item = Bytes::copy_from_slice(existing_item);
@@ -2448,13 +2450,13 @@ impl Storage {
 
             if has_search_field_changes
                 && let Some((doc, _schema, index, del_term)) = search {
-                    let mut index_writer: IndexWriter = index.writer(15_000_000)?;
+                let mut index_writer: IndexWriter = index.writer(15_000_000)?;
 
-                    index_writer.delete_term(del_term);
-                    index_writer.add_document(doc)?;
+                index_writer.delete_term(del_term);
+                index_writer.add_document(doc)?;
 
-                    index_writer.commit()?;
-                }
+                index_writer.commit()?;
+            }
         }
 
         Ok(())
@@ -2959,6 +2961,19 @@ impl Storage {
 
                         if (expression == 0 || qk != &query_key[..])
                             && qk[0] == model_idx && qk[1] == field_idx {
+                            count = self.get_for_keys(
+                                model_config,
+                                &Accessor::Write(&access),
+                                keys,
+                                &mut result,
+                                ref_depth,
+                                count,
+                            )?;
+                        }
+
+                        loop {
+                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
+                                && qk[0] == model_idx && qk[1] == field_idx {
                                 count = self.get_for_keys(
                                     model_config,
                                     &Accessor::Write(&access),
@@ -2968,19 +2983,6 @@ impl Storage {
                                     count,
                                 )?;
                             }
-
-                        loop {
-                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
-                                && qk[0] == model_idx && qk[1] == field_idx {
-                                    count = self.get_for_keys(
-                                        model_config,
-                                        &Accessor::Write(&access),
-                                        keys,
-                                        &mut result,
-                                        ref_depth,
-                                        count,
-                                    )?;
-                                }
                         }
                     }
                     Transaction::Read(txn) => {
@@ -2991,6 +2993,19 @@ impl Storage {
 
                         if (expression == 0 || qk != &query_key[..])
                             && qk[0] == model_idx && qk[1] == field_idx {
+                            count = self.get_for_keys(
+                                model_config,
+                                &Accessor::Const(&access),
+                                keys,
+                                &mut result,
+                                ref_depth,
+                                count,
+                            )?;
+                        }
+
+                        loop {
+                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
+                                && qk[0] == model_idx && qk[1] == field_idx {
                                 count = self.get_for_keys(
                                     model_config,
                                     &Accessor::Const(&access),
@@ -3000,19 +3015,6 @@ impl Storage {
                                     count,
                                 )?;
                             }
-
-                        loop {
-                            if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
-                                && qk[0] == model_idx && qk[1] == field_idx {
-                                    count = self.get_for_keys(
-                                        model_config,
-                                        &Accessor::Const(&access),
-                                        keys,
-                                        &mut result,
-                                        ref_depth,
-                                        count,
-                                    )?;
-                                }
                         }
                     }
                 },
@@ -3038,15 +3040,15 @@ impl Storage {
                         loop {
                             if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access)
                                 && qk[0] == model_idx && qk[1] == field_idx {
-                                    count = self.get_for_keys(
-                                        model_config,
-                                        &Accessor::Write(&access),
-                                        keys,
-                                        &mut result,
-                                        ref_depth,
-                                        count,
-                                    )?;
-                                }
+                                count = self.get_for_keys(
+                                    model_config,
+                                    &Accessor::Write(&access),
+                                    keys,
+                                    &mut result,
+                                    ref_depth,
+                                    count,
+                                )?;
+                            }
                         }
                     }
                     Transaction::Read(txn) => {
@@ -3069,15 +3071,15 @@ impl Storage {
                         loop {
                             if let Ok((qk, keys)) = cursor.prev::<[u8], [u8]>(&access)
                                 && qk[0] == model_idx && qk[1] == field_idx {
-                                    count = self.get_for_keys(
-                                        model_config,
-                                        &Accessor::Const(&access),
-                                        keys,
-                                        &mut result,
-                                        ref_depth,
-                                        count,
-                                    )?;
-                                }
+                                count = self.get_for_keys(
+                                    model_config,
+                                    &Accessor::Const(&access),
+                                    keys,
+                                    &mut result,
+                                    ref_depth,
+                                    count,
+                                )?;
+                            }
                         }
                     }
                 },
@@ -3139,19 +3141,19 @@ impl Storage {
                             loop {
                                 if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
                                     && qk[0] == model_idx
-                                        && qk[1] == field_idx
-                                        && qk.len() >= query_key_len
-                                        && qk[..query_key_len] == query_key[..]
-                                    {
-                                        count = self.get_for_keys(
-                                            model_config,
-                                            &Accessor::Write(&access),
-                                            keys,
-                                            &mut result,
-                                            ref_depth,
-                                            count,
-                                        )?;
-                                    }
+                                    && qk[1] == field_idx
+                                    && qk.len() >= query_key_len
+                                    && qk[..query_key_len] == query_key[..]
+                                {
+                                    count = self.get_for_keys(
+                                        model_config,
+                                        &Accessor::Write(&access),
+                                        keys,
+                                        &mut result,
+                                        ref_depth,
+                                        count,
+                                    )?;
+                                }
                             }
                         }
                         Transaction::Read(txn) => {
@@ -3178,19 +3180,19 @@ impl Storage {
                             loop {
                                 if let Ok((qk, keys)) = cursor.next::<[u8], [u8]>(&access)
                                     && qk[0] == model_idx
-                                        && qk[1] == field_idx
-                                        && qk.len() >= query_key_len
-                                        && qk[..query_key_len] == query_key[..]
-                                    {
-                                        count = self.get_for_keys(
-                                            model_config,
-                                            &Accessor::Const(&access),
-                                            keys,
-                                            &mut result,
-                                            ref_depth,
-                                            count,
-                                        )?;
-                                    }
+                                    && qk[1] == field_idx
+                                    && qk.len() >= query_key_len
+                                    && qk[..query_key_len] == query_key[..]
+                                {
+                                    count = self.get_for_keys(
+                                        model_config,
+                                        &Accessor::Const(&access),
+                                        keys,
+                                        &mut result,
+                                        ref_depth,
+                                        count,
+                                    )?;
+                                }
                             }
                         }
                     }
@@ -3229,187 +3231,187 @@ impl Storage {
 
             if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
                 && let Some((schema, _index, reader)) = searchable {
-                    let field_kind: Kind;
+                let field_kind: Kind;
 
-                    if let Some(idx) = (field_idx as usize).checked_sub(1) {
-                        if let Some(field) = model_config.fields.get(idx) {
-                            match &field.kind {
-                                Kind::Bool => {
-                                    if value.len() != 1 {
-                                        return Err("invalid boolean".into());
-                                    }
-                                    tracing::info!(
+                if let Some(idx) = (field_idx as usize).checked_sub(1) {
+                    if let Some(field) = model_config.fields.get(idx) {
+                        match &field.kind {
+                            Kind::Bool => {
+                                if value.len() != 1 {
+                                    return Err("invalid boolean".into());
+                                }
+                                tracing::info!(
                                         f = field.idx,
                                         nm = field.name,
                                         v = value[0] == 1,
                                     );
-                                }
-                                Kind::String | Kind::Url | Kind::Json | Kind::Markdown => {
-                                    tracing::info!(
+                            }
+                            Kind::String | Kind::Url | Kind::Json | Kind::Markdown => {
+                                tracing::info!(
                                         f = field.idx,
                                         nm = field.name,
                                         v = std::str::from_utf8(value)?
                                     )
-                                }
-                                Kind::Uuid => {
-                                    if value.len() == 16 {
-                                        let uuid: [u8; 16] = value[0..16].try_into()?;
-                                        tracing::info!(
+                            }
+                            Kind::Uuid => {
+                                if value.len() == 16 {
+                                    let uuid: [u8; 16] = value[0..16].try_into()?;
+                                    tracing::info!(
                                             f = field.idx,
                                             nm = field.name,
                                             v = Uuid::from_bytes(uuid).to_string()
                                         )
-                                    } else {
-                                        return Err("uuid value is not 16 bytes".into());
-                                    }
+                                } else {
+                                    return Err("uuid value is not 16 bytes".into());
                                 }
-                                Kind::Timestamp { unit } => match &unit {
-                                    TimeUnit::Seconds => {
-                                        tracing::info!(
+                            }
+                            Kind::Timestamp { unit } => match &unit {
+                                TimeUnit::Seconds => {
+                                    tracing::info!(
                                             f = field.idx,
                                             nm = field.name,
                                             v = i64::from_be_bytes(value[..].try_into()?)
                                         )
-                                    }
-                                },
-                                Kind::I8 => tracing::info!(
+                                }
+                            },
+                            Kind::I8 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = i8::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::I16 => tracing::info!(
+                            Kind::I16 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = i16::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::I32 => tracing::info!(
+                            Kind::I32 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = i32::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::I64 => tracing::info!(
+                            Kind::I64 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = i64::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::U8 => tracing::info!(
+                            Kind::U8 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = u8::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::U16 => tracing::info!(
+                            Kind::U16 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = u16::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::U32 => tracing::info!(
+                            Kind::U32 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = u32::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::U64 => tracing::info!(
+                            Kind::U64 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = u64::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::F32 => tracing::info!(
+                            Kind::F32 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = f32::from_be_bytes(value[..].try_into()?)
                                 ),
-                                Kind::F64 => tracing::info!(
+                            Kind::F64 => tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
                                     v = f64::from_be_bytes(value[..].try_into()?)
                                 ),
-                                _ => {
-                                    tracing::error!(
+                            _ => {
+                                tracing::error!(
                                         "kind {:?} not yet supported as queryable",
                                         field.kind
                                     )
-                                }
                             }
-                            field_kind = field.kind.clone()
-                        } else {
-                            return Err(format!(
-                                "no field idx {} for model {}",
-                                field_idx, model_idx
-                            )
-                            .into());
                         }
+                        field_kind = field.kind.clone()
                     } else {
-                        field_kind = Kind::Uuid;
+                        return Err(format!(
+                            "no field idx {} for model {}",
+                            field_idx, model_idx
+                        )
+                            .into());
                     }
-
-                    let field = schema.get_field(&field_idx.to_string())?;
-
-                    let term = get_term(&field_kind, field, value)?;
-                    let query = FuzzyTermQuery::new(term, 2, true);
-
-                    let searcher = reader.searcher();
-                    let docs = searcher.search(&query, &TopDocs::with_limit(255))?;
-
-                    tracing::info!(docs = docs.len());
-
-                    let mut results_builder =
-                        flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-                    let mut results_vec = results_builder.start_vector();
-
-                    let txn = match &txn {
-                        Some(txn) => Transaction::Write(txn),
-                        None => Transaction::Read(&ReadTransaction::new(self.env.clone())?),
-                    };
-
-                    match txn {
-                        Transaction::Write(txn) => {
-                            let access = txn.access();
-
-                            for (_score, doc_addr) in docs {
-                                let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                                if let Some(item_key) = doc.get_first(schema.get_field("0")?)
-                                    && let Some(item_key) = item_key.as_bytes() {
-                                        let mut item_vec = results_vec.start_vector();
-
-                                        count = self.build_item(
-                                            model_config,
-                                            &Accessor::Write(&access),
-                                            item_key,
-                                            &mut item_vec,
-                                            ref_depth,
-                                            count,
-                                        )?;
-                                        item_vec.end_vector();
-                                    }
-                            }
-                        }
-                        Transaction::Read(txn) => {
-                            let access = txn.access();
-
-                            for (_score, doc_addr) in docs {
-                                let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                                if let Some(item_key) = doc.get_first(schema.get_field("0")?)
-                                    && let Some(item_key) = item_key.as_bytes() {
-                                        let mut item_vec = results_vec.start_vector();
-
-                                        count = self.build_item(
-                                            model_config,
-                                            &Accessor::Const(&access),
-                                            item_key,
-                                            &mut item_vec,
-                                            ref_depth,
-                                            count,
-                                        )?;
-                                        item_vec.end_vector();
-                                    }
-                            }
-                        }
-                    }
-
-                    results_vec.end_vector();
-                    tracing::info!(ct = count);
-
-                    return Ok(Bytes::copy_from_slice(results_builder.view()));
+                } else {
+                    field_kind = Kind::Uuid;
                 }
+
+                let field = schema.get_field(&field_idx.to_string())?;
+
+                let term = get_term(&field_kind, field, value)?;
+                let query = FuzzyTermQuery::new(term, 2, true);
+
+                let searcher = reader.searcher();
+                let docs = searcher.search(&query, &TopDocs::with_limit(255))?;
+
+                tracing::info!(docs = docs.len());
+
+                let mut results_builder =
+                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                let mut results_vec = results_builder.start_vector();
+
+                let txn = match &txn {
+                    Some(txn) => Transaction::Write(txn),
+                    None => Transaction::Read(&ReadTransaction::new(self.env.clone())?),
+                };
+
+                match txn {
+                    Transaction::Write(txn) => {
+                        let access = txn.access();
+
+                        for (_score, doc_addr) in docs {
+                            let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                            if let Some(item_key) = doc.get_first(schema.get_field("0")?)
+                                && let Some(item_key) = item_key.as_bytes() {
+                                let mut item_vec = results_vec.start_vector();
+
+                                count = self.build_item(
+                                    model_config,
+                                    &Accessor::Write(&access),
+                                    item_key,
+                                    &mut item_vec,
+                                    ref_depth,
+                                    count,
+                                )?;
+                                item_vec.end_vector();
+                            }
+                        }
+                    }
+                    Transaction::Read(txn) => {
+                        let access = txn.access();
+
+                        for (_score, doc_addr) in docs {
+                            let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                            if let Some(item_key) = doc.get_first(schema.get_field("0")?)
+                                && let Some(item_key) = item_key.as_bytes() {
+                                let mut item_vec = results_vec.start_vector();
+
+                                count = self.build_item(
+                                    model_config,
+                                    &Accessor::Const(&access),
+                                    item_key,
+                                    &mut item_vec,
+                                    ref_depth,
+                                    count,
+                                )?;
+                                item_vec.end_vector();
+                            }
+                        }
+                    }
+                }
+
+                results_vec.end_vector();
+                tracing::info!(ct = count);
+
+                return Ok(Bytes::copy_from_slice(results_builder.view()));
+            }
             return Err(format!("no searchable index for idx {}", model_idx).into());
         }
         Err(format!("no model config for idx {}", model_idx).into())
@@ -3491,7 +3493,8 @@ impl Storage {
         }
     }
 
-    #[instrument(skip(self, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()), err)]
+    #[instrument(skip(self, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()
+    ), err)]
     pub fn delete_model(
         &self,
         model_idx: u8,
@@ -3535,11 +3538,11 @@ impl Storage {
                     } = &field.kind
                     {
                         if let Some((
-                            _ref_model_idx,
-                            ref_field_idx,
-                            ref_model_fields,
-                            ref_is_many,
-                        )) = self.cross_refs.get(&(model_idx, field.idx))
+                                        _ref_model_idx,
+                                        ref_field_idx,
+                                        ref_model_fields,
+                                        ref_is_many,
+                                    )) = self.cross_refs.get(&(model_idx, field.idx))
                         {
                             // many-to-many
                             if many == &Some(true) && *ref_is_many {
@@ -3751,14 +3754,14 @@ impl Storage {
 
                 if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
                     && let Some((schema, index, _reader)) = searchable {
-                        let id_field = schema.get_field("0")?;
-                        let del_term = Term::from_field_bytes(id_field, &item_key[..]);
+                    let id_field = schema.get_field("0")?;
+                    let del_term = Term::from_field_bytes(id_field, &item_key[..]);
 
-                        let mut index_writer: IndexWriter = index.writer(15_000_000)?;
-                        index_writer.delete_term(del_term);
+                    let mut index_writer: IndexWriter = index.writer(15_000_000)?;
+                    index_writer.delete_term(del_term);
 
-                        index_writer.commit()?;
-                    }
+                    index_writer.commit()?;
+                }
 
                 access.del_key(&self.item_db, &item_key[..])?;
                 access.del_key(&self.index_db, &index_key[..])?;

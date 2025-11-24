@@ -16,8 +16,8 @@ use tracing::{info_span, instrument};
 use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -239,8 +239,8 @@ impl Include {
 
 #[derive(Clone, Debug)]
 enum QueryKind {
-    /// path position.
-    Segment(usize),
+    /// path position, whether it's a wildcard
+    Segment(usize, bool),
     /// token field idx
     Token(u8),
     /// if there is no query
@@ -342,11 +342,11 @@ impl Template {
 
                                     for (i, segment) in config.route.split("/").enumerate() {
                                         if segment == format!("{{{}}}", name) {
-                                            path_pos = Some(i);
+                                            path_pos = Some((i, name.starts_with("*")));
                                         }
                                     }
 
-                                    if let Some(path_pos) = path_pos {
+                                    if let Some((path_pos, is_wildcard)) = path_pos {
                                         queries.push((
                                             content_ref.idx,
                                             Query::Content(
@@ -354,7 +354,7 @@ impl Template {
                                                 def_field.idx,
                                                 def_field.kind.clone(),
                                             ),
-                                            QueryKind::Segment(path_pos),
+                                            QueryKind::Segment(path_pos, is_wildcard),
                                             include_fields.clone(),
                                         ));
                                     } else {
@@ -439,7 +439,7 @@ impl Template {
 
                                     for (i, segment) in config.route.split("/").enumerate() {
                                         if segment == format!("{{{}}}", name) {
-                                            path_pos = Some(i);
+                                            path_pos = Some((i, name.starts_with("*")));
                                         }
                                     }
 
@@ -467,7 +467,7 @@ impl Template {
                                         None => None,
                                     };
 
-                                    if let Some(path_pos) = path_pos {
+                                    if let Some((path_pos, is_wildcard)) = path_pos {
                                         queries.push((
                                             model_ref.idx,
                                             Query::Model(
@@ -477,7 +477,7 @@ impl Template {
                                                 ref_depth.clone(),
                                                 exp,
                                             ),
-                                            QueryKind::Segment(path_pos),
+                                            QueryKind::Segment(path_pos, is_wildcard),
                                             include_fields.clone(),
                                         ));
                                     } else {
@@ -603,13 +603,28 @@ impl Template {
                 };
 
                 let indexed_val: Bytes = match query_kind {
-                    QueryKind::Segment(pos) => {
+                    QueryKind::Segment(pos, is_wildcard) => {
                         if pos <= &segments.len() {
-                            let val = segments[*pos];
+                            let val = if *is_wildcard {
+                                let mut out = String::new();
+
+                                for (i, segment) in segments.iter().enumerate() {
+                                    if i == *pos {
+                                        out = segment.to_string();
+                                    } else if i > *pos {
+                                        out = format!("{out}/{segment}");
+                                    }
+                                }
+
+                                out
+                            } else {
+                                segments[*pos].to_string()
+                            };
+
 
                             match kind {
                                 Kind::Uuid => {
-                                    let uuid = uuid::Uuid::from_str(val)?;
+                                    let uuid = uuid::Uuid::from_str(&val)?;
                                     Bytes::copy_from_slice(uuid.as_bytes())
                                 }
                                 Kind::String => Bytes::copy_from_slice(val.as_bytes()),
