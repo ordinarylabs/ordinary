@@ -13,7 +13,7 @@
     "lint": "eslint ."
   },
   "license": "AGPL-3.0-only",
-  "packageManager": "pnpm@10.21.0",
+  "packageManager": "pnpm@10.23.0",
   "dependencies": {
     "@dagrejs/dagre": "^1.1.5",
     "@iframe-resizer/parent": "^5.5.6",

@@ -1,57 +1,57 @@
 <script lang="ts">
-  import Header from "../components/Header.svelte";
+    import Header from "../components/Header.svelte";
 
-  import {onMount, setContext} from "svelte";
+    import {onMount, setContext} from "svelte";
 
-  import {getSetProjPath} from "../state";
-  import type {
-    ActionLang,
-    HostComponent,
-    IdentityChildren,
-    InsightsChildren,
-    ParentView,
-    PresentationChildren,
-    Project,
-  } from "../types";
-  import {
-    build,
-    checkForInstalledComponents,
-    deploy,
-    getAssetPaths,
-    getConfig,
-    installAll,
-    login,
-    update,
-    uploadAll,
-    writeAll,
-  } from "../bridge";
+    import {getSetProjPath} from "../state";
+    import type {
+        ActionLang,
+        HostComponent,
+        IdentityChildren,
+        InsightsChildren,
+        ParentView,
+        PresentationChildren,
+        Project,
+    } from "../types";
+    import {
+        build,
+        checkForInstalledComponents,
+        deploy,
+        getAssetPaths,
+        getConfig,
+        installAll,
+        login,
+        update,
+        uploadAll,
+        writeAll,
+    } from "../bridge";
 
-  import Projects from "../views/Projects.svelte";
-  import Actions from "../views/Actions.svelte";
-  import Assets from "../views/Assets.svelte";
-  import Content from "../views/Content.svelte";
-  import Integrations from "../views/Integrations.svelte";
-  import Models from "../views/Models.svelte";
-  import Traces from "../views/Insights/Traces.svelte";
-  import Templates from "../views/Presentation/Templates.svelte";
-  import Themes from "../views/Presentation/Themes.svelte";
-  import Dock from "../components/Dock.svelte";
-  import PresentationTree from "../components/trees/Presentation.svelte";
-  import IdentityTree from "../components/trees/Identity.svelte";
-  import DashboardTree from "../components/trees/Insights.svelte";
-  import Settings from "../views/Settings.svelte";
-  import Components from "../views/Presentation/Components.svelte";
-  import Flags from "../views/Identity/Flags.svelte";
-  import AdditionalSoftware from "../components/modals/AdditionalSoftware.svelte";
-  import Security from "../views/Identity/Security.svelte";
-  import Accounts from "../views/Identity/Accounts.svelte";
-  import Logs from "../views/Insights/Logs.svelte";
-  import Servers from "../views/Servers.svelte";
-  import Preferences from "../views/Preferences.svelte";
-  import Metrics from "../views/Insights/Metrics.svelte";
-  import {SvelteSet} from "svelte/reactivity";
+    import Projects from "../views/Projects.svelte";
+    import Actions from "../views/Actions.svelte";
+    import Assets from "../views/Assets.svelte";
+    import Content from "../views/Content.svelte";
+    import Integrations from "../views/Integrations.svelte";
+    import Models from "../views/Models.svelte";
+    import Traces from "../views/Insights/Traces.svelte";
+    import Templates from "../views/Presentation/Templates.svelte";
+    import Themes from "../views/Presentation/Themes.svelte";
+    import Dock from "../components/Dock.svelte";
+    import PresentationTree from "../components/trees/Presentation.svelte";
+    import IdentityTree from "../components/trees/Identity.svelte";
+    import DashboardTree from "../components/trees/Insights.svelte";
+    import Settings from "../views/Settings.svelte";
+    import Components from "../views/Presentation/Components.svelte";
+    import Flags from "../views/Identity/Flags.svelte";
+    import AdditionalSoftware from "../components/modals/AdditionalSoftware.svelte";
+    import Security from "../views/Identity/Security.svelte";
+    import Accounts from "../views/Identity/Accounts.svelte";
+    import Logs from "../views/Insights/Logs.svelte";
+    import Servers from "../views/Servers.svelte";
+    import Preferences from "../views/Preferences.svelte";
+    import Metrics from "../views/Insights/Metrics.svelte";
+    import {SvelteSet} from "svelte/reactivity";
 
-  let project = $state<Project>({path: null, config: null, port: null});
+    let project = $state<Project>({path: null, config: null, port: null});
     let projectPaths = $state<{ paths: string[] }>({paths: []});
     let assetPaths = $state<{ paths: string[] }>({paths: []});
 
@@ -227,12 +227,12 @@
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("ordinary-0.5.26")) {
-            componentsToInstallSet.add("ordinary-0.5.26");
+        if (!installedComponents.components.has("ordinary-0.5.27")) {
+            componentsToInstallSet.add("ordinary-0.5.27");
         }
 
-        if (!installedComponents.components.has("ordinaryd-0.5.26")) {
-            componentsToInstallSet.add("ordinaryd-0.5.26");
+        if (!installedComponents.components.has("ordinaryd-0.5.27")) {
+            componentsToInstallSet.add("ordinaryd-0.5.27");
         }
 
         if (!installedComponents.components.has("wasm-bindgen-0.2.105")) {
@@ -249,10 +249,10 @@
             // todo: rust needs to be installed regardless
             if (action.lang == "Rust") {
                 // todo: versions probably shouldn't be hard coded
-                component = "cargo-1.90.0";
+                component = "cargo-1.91.1";
             } else if (action.lang == "JavaScript") {
                 // todo: versions probably shouldn't be hard coded
-                component = "pnpm-10.21.0";
+                component = "pnpm-10.23.0";
             }
 
             if (component && !installedComponents.components.has(component)) {
