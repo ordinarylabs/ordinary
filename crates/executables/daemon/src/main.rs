@@ -1,10 +1,10 @@
+use clap::Parser;
+use std::fmt::Display;
 use std::fs::{DirEntry, File};
 use std::io::Write;
 use std::net::Ipv6Addr;
 use std::path::Path;
 use std::{error::Error, sync::Arc};
-use std::fmt::Display;
-use clap::Parser;
 
 use godfather::server::Admin;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
@@ -17,8 +17,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -251,9 +251,9 @@ pub struct Cli {
     #[arg(long, default_value_t = LogLevel::Info)]
     log_level: LogLevel,
 
-    /// dictates whether or not timing information should be logged
-    #[arg(long, default_value_t = true)]
-    with_timing: bool,
+    /// dictates whether timing information should be logged
+    #[arg(long, default_value_t = false)]
+    with_span_timing: bool,
 
     /// rate at which new log files are generated
     #[arg(long, default_value_t = LogFileRotation::Minute)]
@@ -332,7 +332,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .with_writer(appender)
             .with_target(false)
             .with_current_span(false)
-            .with_span_events(if cli.with_timing {
+            .with_span_events(if cli.with_span_timing {
                 FmtSpan::CLOSE
             } else {
                 FmtSpan::NONE
@@ -348,7 +348,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             (
                 None,
                 Some(tracing_subscriber::fmt::layer().pretty().with_span_events(
-                    if cli.with_timing {
+                    if cli.with_span_timing {
                         FmtSpan::CLOSE
                     } else {
                         FmtSpan::NONE
@@ -365,7 +365,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         .json()
                         .with_target(false)
                         .with_current_span(false)
-                        .with_span_events(if cli.with_timing {
+                        .with_span_events(if cli.with_span_timing {
                             FmtSpan::CLOSE
                         } else {
                             FmtSpan::NONE
@@ -377,7 +377,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 Some(
                     tracing_subscriber::fmt::layer()
                         .with_target(false)
-                        .with_span_events(if cli.with_timing {
+                        .with_span_events(if cli.with_span_timing {
                             FmtSpan::CLOSE
                         } else {
                             FmtSpan::NONE
@@ -410,7 +410,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut directives_string = format!("ordinaryd={}", &log_level_str);
 
     for (lib, lvl) in directives {
-        directives_string = format!("{},{}={}", directives_string, lib, lvl,);
+        directives_string = format!("{},{}={}", directives_string, lib, lvl, );
     }
 
     let filter = tracing_subscriber::EnvFilter::builder()
@@ -683,7 +683,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             },
             None,
         )
-        .await?;
+            .await?;
     } else {
         // multi-domain
         tracing::debug!("starting multi-domain...");

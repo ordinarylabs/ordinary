@@ -17,8 +17,8 @@ use configinator::{
 use stewball::{ArtifactKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -288,6 +288,8 @@ impl Action {
 
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+        // todo: handle the case where precompiled modules are broken across versions
+        // todo: of `wasmtime`.
         let compiled = self.engine.precompile_module(src)?;
         self.storage
             .put_artifact(self.idx, ArtifactKind::Action, &compiled)?;
@@ -731,9 +733,9 @@ impl Action {
                                             for field in fields {
                                                 if field.idx != 0
                                                     && let Err(err) = field.kind.copy_to(
-                                                        &payload.idx(field.idx as usize - 1),
-                                                        &mut item,
-                                                    )
+                                                    &payload.idx(field.idx as usize - 1),
+                                                    &mut item,
+                                                )
                                                 {
                                                     tracing::error!(%err);
                                                     return 0;
@@ -836,9 +838,9 @@ impl Action {
                                             for field in fields {
                                                 if field.idx != 0
                                                     && let Err(err) = field.kind.copy_to(
-                                                        &payload.idx(field.idx as usize - 1),
-                                                        &mut item,
-                                                    )
+                                                    &payload.idx(field.idx as usize - 1),
+                                                    &mut item,
+                                                )
                                                 {
                                                     tracing::error!(%err);
                                                     return 0;

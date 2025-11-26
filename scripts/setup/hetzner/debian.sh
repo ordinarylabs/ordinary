@@ -20,3 +20,9 @@ cargo run --release -p ordinary build ./examples/static
 
 ## run as standalone
 cargo run --release -p ordinaryd -- --project-dir ./examples/static --log-headers --insecure
+
+## init multi
+cargo run --release -p ordinaryd --init --password '<password>' --environment production --admin-domain <admin.example.com> --admin-contacts you@admin.example.com --provision production --port 443 --redirect-port 80 --log-headers --json-logs --stdio-logs --with-timing
+
+## run multi
+cargo run --release -p ordinaryd --environment production --admin-domain <admin.example.com> --admin-contacts you@admin.example.com --provision production --port 443 --redirect-port 80 --log-headers --json-logs --stdio-logs --with-timing

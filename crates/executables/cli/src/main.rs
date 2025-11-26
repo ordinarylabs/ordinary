@@ -373,7 +373,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with(
                 tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                     "itsalive=debug,godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace"
-                    .into()
+                        .into()
                 }),
             )
             .with(pretty_layer)
@@ -381,7 +381,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .init();
     }
 
-    let admin_domain = if cli.admin_domain.is_empty() {
+    let admin_domain = if cli.admin_domain.contains(".") {
         Some(cli.admin_domain.as_str())
     } else {
         None
@@ -454,7 +454,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::Logout { domain: _ } => {}
 
@@ -526,7 +526,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::InstallAll { domain, app } => {
             AdminClient::install_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -544,7 +544,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::UploadAll { domain, app } => {
             AdminClient::upload_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -558,7 +558,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::WriteAll { domain, app } => {
             AdminClient::write_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -584,7 +584,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -607,7 +607,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -632,7 +632,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");

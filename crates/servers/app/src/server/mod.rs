@@ -8,25 +8,25 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::process;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
+use std::{fmt, process};
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderValue;
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum::Extension;
+use axum::Router;
 use axum_extra::extract::Host;
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
 use bytes::Bytes;
@@ -58,17 +58,36 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
 use std::error::Error;
-
+use std::fmt::Display;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
+
+struct LatencyDisplay(f64);
+impl Display for LatencyDisplay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut t = self.0;
+
+        for unit in ["ns", "µs", "ms", "s"] {
+            if t < 10.0 {
+                return write!(f, "{:.2}{}", t, unit);
+            } else if t < 100.0 {
+                return write!(f, "{:.1}{}", t, unit);
+            } else if t < 1000.0 {
+                return write!(f, "{:.0}{}", t, unit);
+            }
+            t /= 1000.0;
+        }
+        write!(f, "{:.0}s", t * 1000.0)
+    }
+}
 
 const REQUEST_ID_HEADER: &str = "request-id";
 const REDACTED: &str = "REDACTED";
@@ -697,7 +716,7 @@ impl App {
                                     "req"
                                 )
                             })
-                            .on_response(move |res: &Response<_>, _: Duration, _: &Span| {
+                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
                                 let headers = log_headers.then(|| {
                                     let mut log_headers = res.headers().clone();
 
@@ -712,13 +731,14 @@ impl App {
                                 });
 
                                 let status = res.status().as_u16();
+                                let latency = LatencyDisplay(latency.as_nanos() as f64);
 
                                 if status >= 500 {
-                                    tracing::error!(status, headers, "res")
+                                    tracing::error!(status, headers, %latency, "res")
                                 } else if status >= 400 {
-                                    tracing::warn!(status, headers, "res")
+                                    tracing::warn!(status, headers, %latency, "res")
                                 } else {
-                                    tracing::info!(status, headers, "res")
+                                    tracing::info!(status, headers, %latency, "res")
                                 }
                             })
                             .on_failure(
@@ -942,8 +962,8 @@ impl App {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await
-                .expect("server stopped");
+                    .await
+                    .expect("server stopped");
             });
         }
 
@@ -962,7 +982,7 @@ impl App {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await?;
+                    .await?;
 
                 Ok(())
             }
@@ -1042,9 +1062,9 @@ impl App {
                             let mut default_rustls_config = ServerConfig::builder_with_provider(
                                 Arc::new(aws_lc_rs::default_provider()),
                             )
-                            .with_safe_default_protocol_versions()?
-                            .with_no_client_auth()
-                            .with_cert_resolver(state.resolver());
+                                .with_safe_default_protocol_versions()?
+                                .with_no_client_auth()
+                                .with_cert_resolver(state.resolver());
 
                             default_rustls_config.alpn_protocols =
                                 vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -1123,7 +1143,7 @@ impl App {
                                 challenge_rustls_config,
                                 default_rustls_config,
                             )
-                            .await
+                                .await
                             {
                                 span.in_scope(|| {
                                     if log_ips {

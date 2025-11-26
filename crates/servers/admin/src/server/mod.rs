@@ -3,14 +3,14 @@ mod ops;
 use axum::http::HeaderValue;
 use axum::http::Request;
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
+use axum::{extract::ConnectInfo, Extension};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::HeaderMap;
 use hyper::body::Incoming;
+use hyper::HeaderMap;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -20,19 +20,19 @@ use sha2::{Digest, Sha256};
 use skyhook::server::App;
 use std::fs::File;
 use std::io::Write;
-use std::process;
-use stewball::Storage;
+use std::{fmt, process};
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
+use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -48,13 +48,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{AcmeConfig, caches::DirCache};
+use rustls_acme::{caches::DirCache, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -68,9 +68,9 @@ use serde::{Deserialize, Serialize};
 
 use std::fs;
 
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use std::error::Error;
-
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use std::fmt::Display;
 
 use configinator::{
     AccessTokenConfig, AuthConfig, MfaConfig, PasswordConfig, RefreshTokenConfig, TokenAlgorithm,
@@ -112,6 +112,24 @@ pub fn check_ordinary_auth(
     Err(StatusCode::UNAUTHORIZED)
 }
 
+struct LatencyDisplay(f64);
+impl Display for LatencyDisplay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut t = self.0;
+
+        for unit in ["ns", "µs", "ms", "s"] {
+            if t < 10.0 {
+                return write!(f, "{:.2}{}", t, unit);
+            } else if t < 100.0 {
+                return write!(f, "{:.1}{}", t, unit);
+            } else if t < 1000.0 {
+                return write!(f, "{:.0}{}", t, unit);
+            }
+            t /= 1000.0;
+        }
+        write!(f, "{:.0}s", t * 1000.0)
+    }
+}
 const REQUEST_ID_HEADER: &str = "request-id";
 const REDACTED: &str = "REDACTED";
 
@@ -605,7 +623,7 @@ impl Admin {
                                     "req"
                                 )
                             })
-                            .on_response(move |res: &Response<_>, _: Duration, _: &Span| {
+                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
                                 let headers = log_headers.then(|| {
                                     let mut log_headers = res.headers().clone();
 
@@ -620,13 +638,14 @@ impl Admin {
                                 });
 
                                 let status = res.status().as_u16();
+                                let latency = LatencyDisplay(latency.as_nanos() as f64);
 
                                 if status >= 500 {
-                                    tracing::error!(status, headers, "res")
+                                    tracing::error!(status, headers, %latency, "res")
                                 } else if status >= 400 {
-                                    tracing::warn!(status, headers, "res")
+                                    tracing::warn!(status, headers, %latency, "res")
                                 } else {
-                                    tracing::info!(status, headers, "res")
+                                    tracing::info!(status, headers, %latency, "res")
                                 }
                             })
                             .on_failure(
@@ -708,8 +727,8 @@ impl Admin {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await
-                .expect("server closed");
+                    .await
+                    .expect("server closed");
             });
         }
 
@@ -727,7 +746,7 @@ impl Admin {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await?;
+                    .await?;
             }
             SecurityMode::Secure(cert_dir_path, provision) => match provision {
                 ProvisionMode::Localhost => {
@@ -802,9 +821,9 @@ impl Admin {
                     let mut default_rustls_config = ServerConfig::builder_with_provider(Arc::new(
                         aws_lc_rs::default_provider(),
                     ))
-                    .with_safe_default_protocol_versions()?
-                    .with_no_client_auth()
-                    .with_cert_resolver(state.resolver());
+                        .with_safe_default_protocol_versions()?
+                        .with_no_client_auth()
+                        .with_cert_resolver(state.resolver());
 
                     default_rustls_config.alpn_protocols =
                         vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -915,8 +934,8 @@ impl Admin {
                                             match hyper_util::server::conn::auto::Builder::new(
                                                 TokioExecutor::new(),
                                             )
-                                            .serve_connection_with_upgrades(stream, hyper_service)
-                                            .await
+                                                .serve_connection_with_upgrades(stream, hyper_service)
+                                                .await
                                             {
                                                 Ok(()) => {
                                                     tls_span.in_scope(|| tracing::info!("shutdown"))

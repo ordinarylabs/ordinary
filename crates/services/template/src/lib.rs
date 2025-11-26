@@ -798,6 +798,8 @@ impl Template {
 
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+        // todo: handle the case where precompiled modules are broken across versions
+        // todo: of `wasmtime`.
         let compiled = self.engine.precompile_module(src)?;
         self.storage
             .put_artifact(self.idx, ArtifactKind::Template, &compiled)?;
