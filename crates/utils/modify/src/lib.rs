@@ -21,7 +21,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
         version: "0.1.0".into(),
         contacts: vec![],
 
-        no_schema: None,
+        hide_schema: None,
 
         port: None,
         redirect_port: None,

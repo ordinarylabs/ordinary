@@ -866,7 +866,7 @@ pub struct AppConfig {
     /// flags, and `action`/`template` query descriptors.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub no_schema: Option<bool>,
+    pub hide_schema: Option<bool>,
 
     /// Port to be used for standalone "run" instances.
     #[serde(skip_serializing_if = "Option::is_none")]

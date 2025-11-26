@@ -467,7 +467,7 @@ impl App {
                 }),
             );
 
-        if state.config.no_schema != Some(true) {
+        if state.config.hide_schema != Some(true) {
             router = router.route(
                 "/.ordinary/schema",
                 get(|State(state): State<Arc<AppState>>| async move {

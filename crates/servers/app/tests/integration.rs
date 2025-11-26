@@ -17,7 +17,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         domain: "example.com".into(),
         version: "0.1.0".into(),
         contacts: vec![],
-        no_schema: None,
+        hide_schema: None,
         port: Some(8080),
         redirect_port: None,
         logging: None,
