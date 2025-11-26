@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use sha2::{Digest, Sha256};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -17,6 +17,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         domain: "example.com".into(),
         version: "0.1.0".into(),
         contacts: vec![],
+        no_schema: None,
         port: Some(8080),
         redirect_port: None,
         logging: None,
@@ -106,8 +107,8 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
             skyhook::server::SecurityMode::Insecure,
             None,
         )
-        .await
-        .expect("server crashed");
+            .await
+            .expect("server crashed");
     });
 
     Ok(addr)

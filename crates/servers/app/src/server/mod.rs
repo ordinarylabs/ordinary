@@ -362,58 +362,6 @@ impl App {
                     get_asset_to_res(state, "favicon.ico".into())
                 }),
             )
-            // bare-bones template data queries
-            .route("/query/{idx}/{*path}", get(ops::templates::query))
-            // action calls
-            .route("/invoke", put(ops::actions::invoke))
-            // token
-            .route("/access", put(ops::token::fetch_access))
-            // auth
-            .route("/registration_start", put(ops::registration::start))
-            .route("/registration_finish", put(ops::registration::finish))
-            .route("/login_start", put(ops::login::start))
-            .route("/login_finish", put(ops::login::finish))
-            // for javascript-only
-            .route("/register", put(ops::registration::hash_only))
-            .route("/login", put(ops::login::hash_only))
-            // reset password
-            .route(
-                "/reset_password_login_start",
-                put(ops::password::reset_login_start),
-            )
-            .route(
-                "/reset_password_login_finish",
-                put(ops::password::reset_login_finish),
-            )
-            .route(
-                "/reset_password_registration_start",
-                put(ops::password::reset_registration_start),
-            )
-            .route(
-                "/reset_password_registration_finish",
-                put(ops::password::reset_registration_finish),
-            )
-            // forgot password
-            .route("/forgot_password_start", put(ops::password::forgot_start))
-            .route("/forgot_password_finish", put(ops::password::forgot_finish))
-            // reset totp mfa
-            .route("/reset_totp_mfa_start", put(ops::mfa::reset_totp_start))
-            .route("/reset_totp_mfa_finish", put(ops::mfa::reset_totp_finish))
-            // lost totp mfa
-            .route("/lost_totp_mfa_start", put(ops::mfa::lost_totp_start))
-            .route("/lost_totp_mfa_finish", put(ops::mfa::lost_totp_finish))
-            // delete account
-            .route("/delete_account_start", put(ops::account::delete_start))
-            .route("/delete_account_finish", put(ops::account::delete_finish))
-            // reset recovery codes
-            .route(
-                "/reset_recovery_codes_start",
-                put(ops::recovery::reset_codes_start),
-            )
-            .route(
-                "/reset_recovery_codes_finish",
-                put(ops::recovery::reset_codes_finish),
-            )
             // display the config of the service
             .route(
                 "/events",
@@ -517,8 +465,10 @@ impl App {
 
                     StatusCode::OK
                 }),
-            )
-            .route(
+            );
+
+        if state.config.no_schema != Some(true) {
+            router = router.route(
                 "/.ordinary/schema",
                 get(|State(state): State<Arc<AppState>>| async move {
                     (
@@ -528,16 +478,73 @@ impl App {
                     )
                 }),
             );
+        }
 
-        if state.auth.config.cookies_enabled {
-            router = router
-                .route("/register", post(ops::registration::form))
-                .route("/login", post(ops::login::form))
-                .route("/access", get(ops::token::redirect_access))
-                .route("/access", post(ops::token::fetch_access_cookies));
+        if state.config.auth.is_some() {
+            router = router // token
+                .route("/access", put(ops::token::fetch_access))
+                // auth
+                .route("/registration_start", put(ops::registration::start))
+                .route("/registration_finish", put(ops::registration::finish))
+                .route("/login_start", put(ops::login::start))
+                .route("/login_finish", put(ops::login::finish))
+                // for javascript-only
+                .route("/register", put(ops::registration::hash_only))
+                .route("/login", put(ops::login::hash_only))
+                // reset password
+                .route(
+                    "/reset_password_login_start",
+                    put(ops::password::reset_login_start),
+                )
+                .route(
+                    "/reset_password_login_finish",
+                    put(ops::password::reset_login_finish),
+                )
+                .route(
+                    "/reset_password_registration_start",
+                    put(ops::password::reset_registration_start),
+                )
+                .route(
+                    "/reset_password_registration_finish",
+                    put(ops::password::reset_registration_finish),
+                )
+                // forgot password
+                .route("/forgot_password_start", put(ops::password::forgot_start))
+                .route("/forgot_password_finish", put(ops::password::forgot_finish))
+                // reset totp mfa
+                .route("/reset_totp_mfa_start", put(ops::mfa::reset_totp_start))
+                .route("/reset_totp_mfa_finish", put(ops::mfa::reset_totp_finish))
+                // lost totp mfa
+                .route("/lost_totp_mfa_start", put(ops::mfa::lost_totp_start))
+                .route("/lost_totp_mfa_finish", put(ops::mfa::lost_totp_finish))
+                // delete account
+                .route("/delete_account_start", put(ops::account::delete_start))
+                .route("/delete_account_finish", put(ops::account::delete_finish))
+                // reset recovery codes
+                .route(
+                    "/reset_recovery_codes_start",
+                    put(ops::recovery::reset_codes_start),
+                )
+                .route(
+                    "/reset_recovery_codes_finish",
+                    put(ops::recovery::reset_codes_finish),
+                );
+
+            if state.auth.config.cookies_enabled {
+                router = router
+                    .route("/register", post(ops::registration::form))
+                    .route("/login", post(ops::login::form))
+                    .route("/access", get(ops::token::redirect_access))
+                    .route("/access", post(ops::token::fetch_access_cookies));
+            }
         }
 
         if let Some(action_configs) = &state.config.actions {
+            if !action_configs.is_empty() {
+                // action calls
+                router = router.route("/invoke", put(ops::actions::invoke));
+            }
+
             for config in action_configs {
                 for trigger in &config.triggered_by {
                     match trigger {
@@ -580,6 +587,11 @@ impl App {
         }
 
         if let Some(template_configs) = &state.config.templates {
+            if !template_configs.is_empty() {
+                // bare-bones template data queries
+                router = router.route("/query/{idx}/{*path}", get(ops::templates::query));
+            }
+
             for config in template_configs {
                 // templates
                 router = router.route(&config.route, get(ops::templates::get));

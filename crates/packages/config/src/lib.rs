@@ -859,6 +859,15 @@ pub struct AppConfig {
     /// Version of the site build.
     pub version: String,
 
+    /// When set to true, `{{ domain }}/.ordinary/schema`
+    /// is not addressable.
+    ///
+    /// Note: this can break applications which depend on
+    /// flags, and `action`/`template` query descriptors.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub no_schema: Option<bool>,
+
     /// Port to be used for standalone "run" instances.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
