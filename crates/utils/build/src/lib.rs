@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir},
-    fs::{DirEntry, File, create_dir_all},
+    fs::{create_dir_all, DirEntry, File},
     io::Write,
     path::Path,
     process::Command,
@@ -14,41 +14,41 @@ mod js;
 use configinator::{ActionLang, AppConfig};
 use parking_lot::Mutex;
 use swc_common::{FileName, FilePathMapping, SourceMap};
-use swc_html_codegen::{Emit, writer::basic::BasicHtmlWriter};
+use swc_html_codegen::{writer::basic::BasicHtmlWriter, Emit};
 use swc_html_minifier::{minify_document, option::MinifyOptions};
 use swc_html_parser::parse_file_as_document;
 
 use crate::generate::action::generate_action_bindings;
 
 const BASE_CLIENT: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/client_template.rs"
+env!("CARGO_MANIFEST_DIR"),
+"/static/client_template.rs"
 ));
 
 const BASE_SERVER_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/ServerTemplate.toml"
+env!("CARGO_MANIFEST_DIR"),
+"/static/ServerTemplate.toml"
 ));
 const BASE_CLIENT_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/ClientTemplate.toml"
+env!("CARGO_MANIFEST_DIR"),
+"/static/ClientTemplate.toml"
 ));
 
 const BASE_ACTION_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/ServerAction.toml"
+env!("CARGO_MANIFEST_DIR"),
+"/static/ServerAction.toml"
 ));
 
 // js
 
 const APPEND_WASM_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/append_wasm.js"
+env!("CARGO_MANIFEST_DIR"),
+"/static/append_wasm.js"
 ));
 
 const JS_ONLY_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/javascript_only.js"
+env!("CARGO_MANIFEST_DIR"),
+"/static/javascript_only.js"
 ));
 
 const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
@@ -116,11 +116,11 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 if let Some(str_path) = path.to_str()
                     && (str_path.contains(".vscode")
-                        || str_path.contains("target")
-                        || str_path.contains("node_modules"))
-                    {
-                        return ;
-                    }
+                    || str_path.contains("target")
+                    || str_path.contains("node_modules"))
+                {
+                    return;
+                }
 
                 let curr_content = std::fs::read(&path).unwrap_or_else(|_| Vec::new());
 
@@ -256,7 +256,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                                 &MinifyOptions {
                                     // todo: may be too aggressive for minification
                                     collapse_whitespaces:
-                                        swc_html_minifier::option::CollapseWhitespaces::All,
+                                    swc_html_minifier::option::CollapseWhitespaces::Smart,
                                     ..Default::default()
                                 },
                             );
@@ -319,12 +319,12 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 if !no_cache
                     && file_path.exists() && std::fs::read(&file_path)? == template_final {
-                        tracing::info!(
+                    tracing::info!(
                             "template '{}' has not changed; skipping.",
                             template_config.name
                         );
-                        continue;
-                    }
+                    continue;
+                }
 
                 // server
                 let mut file = File::create(file_path)?;
@@ -359,7 +359,7 @@ dirs = ["../../templates"]
 path = "askama::filters::Text"
 extensions = ["js", "json"]
 "#
-                    .as_bytes(),
+                        .as_bytes(),
                 )?;
 
                 let path = server_dir_path.join(&template_config.name);
@@ -428,7 +428,7 @@ dirs = ["../templates"]
 path = "askama::filters::Text"
 extensions = ["js", "json"]
 "#
-        .as_bytes(),
+            .as_bytes(),
     )?;
 
     set_current_dir("./.ordinary/gen/client")?;

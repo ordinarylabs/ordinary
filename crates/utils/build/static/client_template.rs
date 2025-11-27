@@ -2,16 +2,29 @@
 use askama::Template;
 use bytes::Bytes;
 use cbwaw::AuthClient;
-use notatype::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
+use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec, Kind};
 use scramblr::*;
 use serde::Serialize;
 use std::error::Error;
 use wasm_bindgen::prelude::*;
 
+
 // todo: should be able to configure which filters a template uses, to decrease wasm size
 mod filters {
     pub fn markdown(s: &str, _: &dyn askama::Values) -> askama::Result<String> {
-        Ok(markdown::to_html(s))
+        Ok(markdown::to_html_with_options(s, &markdown::Options {
+            parse: markdown::ParseOptions {
+                constructs: markdown::Constructs {
+                    math_flow: true,
+                    math_text: true,
+                    ..markdown::Constructs::gfm()
+                },
+                ..markdown::ParseOptions::gfm()
+            },
+            compile: markdown::CompileOptions {
+                ..markdown::CompileOptions::gfm()
+            },
+        }).expect("failed to parse markdown"))
     }
 
     pub fn timestamp_s_to_rfc_2822(
