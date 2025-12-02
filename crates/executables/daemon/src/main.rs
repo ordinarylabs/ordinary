@@ -264,11 +264,11 @@ pub struct Cli {
     log_headers: bool,
 
     /// whether IP Addresses are logged with HTTP requests
-    #[arg(long, default_value_t = true)]
+    #[arg(long, default_value_t = false)]
     log_ips: bool,
 
     /// whether storage sizes are logged
-    #[arg(long, default_value_t = true)]
+    #[arg(long, default_value_t = false)]
     log_size: bool,
 
     /// whether to index logs so they can be queried

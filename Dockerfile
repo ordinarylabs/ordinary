@@ -34,4 +34,4 @@ USER ordinaryd:ordinaryd
 EXPOSE 433
 
 # todo: specify a mounted --data-dir
-CMD ["./ordinaryd", "--project-dir", "project", "--port", "80", "--insecure", "--log-headers", "--stdio-logs"]
+CMD ["./ordinaryd", "--project-dir", "project", "--port", "80", "--insecure", "--log-headers", "--stdio-logs", "--log-ips", "--log-size"]

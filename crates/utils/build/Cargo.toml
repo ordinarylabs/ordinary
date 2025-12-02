@@ -21,11 +21,11 @@ tracing.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true
 
-swc_html_minifier = "36.0.0"
-swc_html_parser = "17.0.0"
-swc_common = "17.0.0"
-swc_html_codegen = "18.0.0"
-swc_ecma_minifier = "36.0.1"
-swc = "46.0.0"
+swc_html_minifier = "37.0.0"
+swc_html_parser = "18.0.0"
+swc_common = "18.0.0"
+swc_html_codegen = "19.0.0"
+swc_ecma_minifier = "37.0.0"
+swc = "47.0.0"
 
 anyhow = "1.0.98"

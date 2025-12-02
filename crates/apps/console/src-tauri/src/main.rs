@@ -35,6 +35,7 @@ fn main() {
                 "--log-level",
                 "debug",
                 "--log-index",
+                "--log-size",
                 "--stdio-logs",
                 "--admin-domain",
                 "console.ordinary.local",
