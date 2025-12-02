@@ -45,11 +45,11 @@
         <table>
             <tbody>
             <tr>
-                {#each model?.config?.fields ?? [] as field (field.idx)}
+                {#each model?.config?.fields ?? [] as field, i (i)}
                     <th>{field.name}</th>
                 {/each}
             </tr>
-            {#each items as item (item[0])}
+            {#each items as item, i (i)}
                 <tr>
                     {#each item as field, i (i)}
                         <td>{field}</td>
@@ -69,7 +69,7 @@
         </button>
     </div>
     <section>
-        {#each model?.config?.fields ?? [] as field (field.idx)}
+        {#each model?.config?.fields ?? [] as field, i (i)}
             <div class="field">
                 <strong>{field.name}</strong>
                 {#if typeof field.kind == "string"}

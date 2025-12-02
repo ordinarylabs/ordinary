@@ -256,8 +256,44 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
-async fn login() {
-    if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
+fn list_servers() -> Vec<String> {
+    let mut domains = vec![];
+
+    if let Ok(entries) = fs::read_dir("./.ordinary/clients") {
+        for entry in entries.flatten() {
+            if let Some(name) = entry.path().components().next_back() {
+                domains.push(name.as_os_str().to_str().expect("to be string").to_string())
+            }
+        }
+    }
+
+    domains
+}
+
+#[tauri::command]
+async fn login(domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>) -> Result<(), ()> {
+    if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
+        match Command::new("ordinary")
+            .args([
+                "--verbose",
+                "login",
+                domain,
+                account,
+                password,
+                mfa_code,
+            ])
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .output()
+        {
+            Ok(_) => {
+                tracing::info!("logged in");
+            }
+            Err(err) => {
+                tracing::error!(%err, "failed to login");
+            }
+        }
+    } else if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
         && let Ok(totp) = TOTP::new(
         Algorithm::SHA1,
@@ -293,6 +329,8 @@ async fn login() {
             }
         }
     }
+
+    Ok(())
 }
 
 fn get_deployed(proj_path: &str) -> Result<u16, ()> {
@@ -857,6 +895,7 @@ pub fn run() {
             install_ordinaryd,
             install_js_toolchain,
             build,
+            list_servers,
             login,
             deploy,
             patch,

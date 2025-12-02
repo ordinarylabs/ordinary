@@ -1028,7 +1028,11 @@ impl App {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
                                 if log_ips {
                                     span.in_scope(|| {
-                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), "failed handshake");
+                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), "accept");
+                                    });
+                                } else {
+                                    span.in_scope(|| {
+                                        tracing::warn!("accept");
                                     });
                                 }
 
@@ -1042,9 +1046,9 @@ impl App {
                             if let Err(err) = ret {
                                 span.in_scope(|| {
                                     if log_ips {
-                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err);
+                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "stream");
                                     } else {
-                                        tracing::warn!(%err);
+                                        tracing::warn!(%err, "stream");
                                     }
                                 });
                             }
@@ -1141,7 +1145,12 @@ impl App {
                                 match LazyConfigAcceptor::new(Default::default(), cnx).await {
                                     Ok(sh) => sh,
                                     Err(err) => {
-                                        span.in_scope(|| tracing::error!(%err));
+                                        if log_ips {
+                                            span.in_scope(|| tracing::error!(%err, ip = %addr.ip(), port = addr.port(), "acceptor"));
+                                        } else {
+                                            span.in_scope(|| tracing::error!(%err, "acceptor"));
+                                        }
+
                                         return;
                                     }
                                 };
@@ -1159,9 +1168,9 @@ impl App {
                             {
                                 span.in_scope(|| {
                                     if log_ips {
-                                        tracing::error!(ip = %addr.ip(), port = addr.port(), %err);
+                                        tracing::error!(ip = %addr.ip(), port = addr.port(), %err, "handshake");
                                     } else {
-                                        tracing::error!(%err);
+                                        tracing::error!(%err, "handshake");
                                     }
                                 });
                             }

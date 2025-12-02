@@ -56,8 +56,12 @@ export async function build(projPath: string): Promise<void> {
     await invoke('build', {projPath});
 }
 
-export async function login(): Promise<void> {
-    await invoke('login');
+export async function listServers(): Promise<string[]> {
+    return await invoke('list_servers');
+}
+
+export async function login(domainAccountPasswordMfaCode?: [string, string, string, string]): Promise<void> {
+    await invoke('login', {domainAccountPasswordMfaCode});
 }
 
 export async function deploy(projPath: string): Promise<number> {

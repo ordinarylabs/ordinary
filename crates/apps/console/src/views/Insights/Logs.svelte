@@ -61,8 +61,8 @@
                 }
 
                 return {
-                    level: logLine.level,
-                    timestamp: logLine.timestamp,
+                    level: logLine.level[0],
+                    timestamp: logLine.timestamp[0],
                     human: `${humanFields} ${humanSpans}`,
                     server: spans[0]?.env,
                     app: spans[1]?.domain,
@@ -108,13 +108,13 @@
     {#if currentLogLine}
         <section
                 id="log-line-overview"
-                class={currentLogLine.level[0].toLowerCase()}
+                class={currentLogLine.level.toLowerCase()}
         >
             <div id="log-line-header">
                 <div>
                     <span
-                            class={["badge", currentLogLine.level[0].toLowerCase()]}
-                    >{currentLogLine.level[0]}</span
+                            class={["badge", currentLogLine.level.toLowerCase()]}
+                    >{currentLogLine.level}</span
                     >
                     <span>{currentLogLine.server}</span>
                     <span>{currentLogLine.app}</span>
@@ -122,7 +122,7 @@
                 </div>
                 <div>
                     <span>
-                        {`${new Date(currentLogLine.timestamp[0]).toLocaleTimeString()} ${new Date(currentLogLine.timestamp[0]).toLocaleDateString()}`}
+                        {`${new Date(currentLogLine.timestamp).toLocaleTimeString()} ${new Date(currentLogLine.timestamp).toLocaleDateString()}`}
                     </span>
                     <button onclick={() => (currentLogLine = null)}>X</button>
                 </div>
@@ -226,12 +226,10 @@
 
     section#log-line-overview {
         height: 42vh;
-        width: calc(100vw - 297px - 226px - 20px);
+        width: calc(100vw - 297px - 226px);
         position: absolute;
         bottom: 0;
-        overflow-y: auto;
         background-color: white;
-        padding: 10px;
         border-top-left-radius: 4px;
         border-top-right-radius: 4px;
     }
@@ -260,7 +258,10 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 18px;
+        position: fixed;
+        padding: 10px 0 10px 10px;
+        width: calc(100vw - 297px - 226px - 30px);
+        background-color: white;
     }
 
     #log-line-header > div {
@@ -297,6 +298,12 @@
     #log-line-header > div > .badge.error {
         background-color: red;
         color: white;
+    }
+
+    pre {
+        padding: 50px 10px 10px 10px;
+        overflow-y: auto;
+        height: calc(100% - 60px);
     }
 
     ul {

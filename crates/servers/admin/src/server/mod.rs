@@ -774,9 +774,15 @@ impl Admin {
 
                         tokio::spawn(async move {
                             let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                                span.in_scope(|| {
-                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), "failed handshake");
-                                });
+                                if log_ips {
+                                    span.in_scope(|| {
+                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), "accept");
+                                    });
+                                } else {
+                                    span.in_scope(|| {
+                                        tracing::warn!("accept");
+                                    });
+                                }
 
                                 return;
                             };
@@ -797,7 +803,11 @@ impl Admin {
 
                             if let Err(err) = ret {
                                 span.in_scope(|| {
-                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err);
+                                    if log_ips {
+                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "connection");
+                                    } else {
+                                        tracing::warn!(%err, "connection");
+                                    }
                                 });
                             }
                         });
@@ -885,7 +895,12 @@ impl Admin {
                                 match LazyConfigAcceptor::new(Default::default(), cnx).await {
                                     Ok(sh) => sh,
                                     Err(err) => {
-                                        span.in_scope(|| tracing::error!(%err));
+                                        if log_ips {
+                                            span.in_scope(|| tracing::error!(%err, ip = %addr.ip(), port = addr.port(), "acceptor"));
+                                        } else {
+                                            span.in_scope(|| tracing::error!(%err, "acceptor"));
+                                        }
+
                                         return;
                                     }
                                 };
@@ -911,9 +926,9 @@ impl Admin {
                                     {
                                         Ok(mut tls) => match tls.shutdown().await {
                                             Ok(()) => {}
-                                            Err(err) => tracing::error!(%err),
+                                            Err(err) => tls_span.in_scope(|| tracing::error!(%err, "shutdown")),
                                         },
-                                        Err(err) => tracing::error!(%err),
+                                        Err(err) => tls_span.in_scope(|| tracing::error!(%err, "stream")),
                                     }
                                 } else {
                                     tls_span.in_scope(|| tracing::info!("connecting"));
@@ -946,7 +961,7 @@ impl Admin {
                                             };
                                         }
                                         Err(err) => tls_span
-                                            .in_scope(|| tracing::warn!(%err, "failed handshake")),
+                                            .in_scope(|| tracing::warn!(%err, "handshake")),
                                     }
                                 }
                             } else {
@@ -957,11 +972,24 @@ impl Admin {
                                         match app.stream_tx.send((start_handshake, addr, tls_span))
                                         {
                                             Ok(()) => (),
-                                            Err(err) => span
-                                                .in_scope(|| tracing::error!(sni, %err, "handoff")),
+                                            Err(err) => {
+                                                if log_ips {
+                                                    span
+                                                        .in_scope(|| tracing::error!(sni, ip = %addr.ip(), port = addr.port(), %err, "handoff"))
+                                                } else {
+                                                    span
+                                                        .in_scope(|| tracing::error!(sni, %err, "handoff"))
+                                                }
+                                            }
                                         }
                                     }
-                                    None => span.in_scope(|| tracing::warn!(sni, "no match")),
+                                    None => {
+                                        if log_ips {
+                                            span.in_scope(|| tracing::warn!(sni, ip = %addr.ip(), port = addr.port(), "no match"))
+                                        } else {
+                                            span.in_scope(|| tracing::warn!(sni, "no match"))
+                                        }
+                                    }
                                 }
                             }
                         });

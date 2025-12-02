@@ -1,23 +1,39 @@
 <script lang="ts">
     import More from "../components/icons/More.svelte";
+    import AddServer from "../components/modals/AddServer.svelte";
+    import {onMount} from "svelte";
+    import {listServers} from "../bridge";
 
-    const servers: string[] = [""];
+    let showAddServerModal = $state({show: false});
+    let servers: string[] = $state([]);
+
+    onMount(async () => {
+        servers = await listServers();
+    })
 </script>
+
+{#if showAddServerModal.show}
+    <AddServer bind:showAddServerModal/>
+{/if}
 
 <section id="servers">
     <div id="subheader">
         <h1>Servers</h1>
-        <button aria-label="Add Server" class="nostyle add" title="Add Server">
+        <button aria-label="Add Server" class="nostyle add" onclick={() => showAddServerModal.show = true }
+                title="Add Server">
             +
         </button>
     </div>
 
     <ul class="servers">
         <!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->
-        {#each servers as _, i (i)}
+        {#each servers as server, i (i)}
             <li class="server">
                 <span class="header">
-                    <h2>localhost:8080</h2>
+                    <span>
+                        <h2>localhost:8080</h2>
+                        {server}
+                    </span>
                     <More/>
                 </span>
                 <ul>

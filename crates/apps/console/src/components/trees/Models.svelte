@@ -26,7 +26,7 @@
                 +
             </button>
         </li>
-        {#each project.project.config?.models ?? [] as model (model.idx)}
+        {#each project.project.config?.models ?? [] as model, i (i)}
             <li class={model.name === view.view.model ? "selected" : undefined}>
                 <button
                         onclick={() => view.setModel(model.name)}

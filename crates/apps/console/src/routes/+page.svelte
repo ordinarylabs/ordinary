@@ -252,7 +252,7 @@
                 component = "cargo-1.91.1";
             } else if (action.lang == "JavaScript") {
                 // todo: versions probably shouldn't be hard coded
-                component = "pnpm-10.23.0";
+                component = "pnpm-10.24.0";
             }
 
             if (component && !installedComponents.components.has(component)) {

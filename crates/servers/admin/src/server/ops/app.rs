@@ -3,12 +3,12 @@ use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
 use notatype::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
+use rustls_acme::AcmeConfig;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -16,11 +16,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tokio::net::TcpStream;
-use tokio_rustls::StartHandshake;
-use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::StartHandshake;
 use tokio_stream::StreamExt;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 use std::error::Error;
 use std::fs::File;
@@ -52,13 +52,13 @@ pub async fn deploy(
 
         if let Some(cd) = check_domain
             && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         if state.log_index
             && let Err(err) = state.log_manager.add(domain.clone()) {
-                tracing::error!(%err, "failed to add domain to log manager");
-            };
+            tracing::error!(%err, "failed to add domain to log manager");
+        };
 
         let mut apps = state.apps.write();
 
@@ -78,25 +78,27 @@ pub async fn deploy(
         let mapsize: usize = 16384 * 64 * 100;
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
-        let env = || -> Result<Arc<Environment>, Box<dyn Error>> { Ok(Arc::new(unsafe {
-            let mut env_builder = EnvBuilder::new()?;
-            env_builder.set_maxreaders(126)?;
-            env_builder.set_mapsize(mapsize)?;
-            env_builder.set_maxdbs(13)?;
-            env_builder
-                .open(match data_dir.to_str() {
-                    Some(v) => v,
-                    None => return Err("data_dir not a str".into())
-                }, saferlmdb::open::Flags::empty(), 0o600)
-                ?
-        }))};
+        let env = || -> Result<Arc<Environment>, Box<dyn Error>> {
+            Ok(Arc::new(unsafe {
+                let mut env_builder = EnvBuilder::new()?;
+                env_builder.set_maxreaders(126)?;
+                env_builder.set_mapsize(mapsize)?;
+                env_builder.set_maxdbs(13)?;
+                env_builder
+                    .open(match data_dir.to_str() {
+                        Some(v) => v,
+                        None => return Err("data_dir not a str".into())
+                    }, saferlmdb::open::Flags::empty(), 0o600)
+                    ?
+            }))
+        };
 
         let env = match env() {
             Ok(v) => v,
             Err(err) => {
                 tracing::error!(%err);
-                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-            } 
+                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+            }
         };
 
         let keys_dir = app_path.join("keys");
@@ -132,7 +134,7 @@ pub async fn deploy(
                 auth_key,
                 env.clone(),
             )
-            .expect("failed to create auth"),
+                .expect("failed to create auth"),
         );
 
         let auth_clone = auth.clone();
@@ -177,7 +179,7 @@ pub async fn deploy(
                 data_dir.join("search"),
                 state.log_size,
             )
-            .expect("failed to create storage"),
+                .expect("failed to create storage"),
         );
 
         let storage_clone = storage.clone();
@@ -251,8 +253,8 @@ pub async fn patch(
 
         if let Some(cd) = check_domain
             && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         let mut apps = state.apps.write();
         let dbs = state.dbs.lock();
@@ -282,8 +284,8 @@ pub async fn patch(
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(WrappedApp {
-                        port, app, kill_tx, ..
-                    }) = apps.get(&domain)
+                                    port, app, kill_tx, ..
+                                }) = apps.get(&domain)
                     {
                         if let Err(err) = kill_tx.send(()) {
                             tracing::error!(%err, "kill failed");
@@ -338,8 +340,8 @@ pub async fn migrate(
 
         if let Some(cd) = check_domain
             && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         let apps = state.apps.read();
 
@@ -398,14 +400,14 @@ pub async fn kill(
 
         if let Some(cd) = check_domain
             && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         let apps = state.apps.read();
 
         if let Some(WrappedApp {
-            port, app, kill_tx, ..
-        }) = apps.get(&domain)
+                        port, app, kill_tx, ..
+                    }) = apps.get(&domain)
         {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
@@ -436,14 +438,14 @@ pub async fn erase(
 
         if let Some(cd) = check_domain
             && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         let apps = state.apps.read();
 
         if let Some(WrappedApp {
-            port, app, kill_tx, ..
-        }) = apps.get(&domain)
+                        port, app, kill_tx, ..
+                    }) = apps.get(&domain)
         {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
@@ -476,8 +478,8 @@ pub async fn accounts_list(
 
         if let Some(cd) = check_domain
             && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         let apps = state.apps.read();
 
@@ -510,8 +512,8 @@ pub async fn items_list(
 
         if let Some(cd) = check_domain
             && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         let apps = state.apps.read();
 
@@ -533,6 +535,7 @@ pub async fn items_list(
         log_headers,
         log_ips,
         config,
+        capabilities,
         auth,
         storage,
         provision,
@@ -590,8 +593,8 @@ fn start(
                     Ok(v) => v,
                     Err(_) => return Err("failed to get default protocol versions"),
                 })
-                .with_no_client_auth()
-                .with_cert_resolver(state.resolver());
+                    .with_no_client_auth()
+                    .with_cert_resolver(state.resolver());
 
             default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
@@ -660,7 +663,6 @@ fn start(
                                 {
                                     Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
                                     Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err))
-                                    
                                 }
                             }
                         });
@@ -676,17 +678,16 @@ fn start(
 
                     let channel_app = app_clone.clone();
                     let configs_clone = configs.clone();
-                
+
                     let channel_fut = async move {
                         match configs_clone {
                             Some((challenge_rustls_config, default_rustls_config)) => {
-                                
                                 while let Some((start_handshake, addr, tls_span)) = stream_rx.recv().await {
                                     let acme_span = acme_span.clone();
                                     let app_service = channel_app.service.clone();
                                     let challenge_rustls_config = challenge_rustls_config.clone();
                                     let default_rustls_config = default_rustls_config.clone();
-                                    
+
                                     let tls_span = tls_span.clone();
 
                                     tokio::spawn(async move {
@@ -699,13 +700,13 @@ fn start(
                                             challenge_rustls_config,
                                             default_rustls_config,
                                         )
-                                        .await
+                                            .await
                                     });
                                 }
-    
+
                                 Ok::<(), Box<dyn Error>>(())
                             }
-                            None =>  {
+                            None => {
                                 while let Some((_, _, _)) = stream_rx.recv().await {
                                     // todo
                                 }
@@ -716,30 +717,30 @@ fn start(
                     };
 
                     let res = if dedicated_port {
-                    // todo: check config for a port preference
-                    let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
-                        tracing::error!(
+                        // todo: check config for a port preference
+                        let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
+                            tracing::error!(
                             "failed to assign port for domain {}",
                             app_clone.config.domain
                         );
-                        return;
-                    };
+                            return;
+                        };
 
-                    let addr = listener.local_addr().expect("no local addr for listener");
+                        let addr = listener.local_addr().expect("no local addr for listener");
 
-                    tracing::info!(
+                        tracing::info!(
                         "{} running at: {}",
                         app_clone.config.domain,
                         addr
                     );
 
-                    if let Err(err) = tx.send(addr.port()) {
-                        tracing::error!(%err);
-                    }
+                        if let Err(err) = tx.send(addr.port()) {
+                            tracing::error!(%err);
+                        }
 
-                    let socket_fut = app_clone.start(listener, None, mode, configs);
+                        let socket_fut = app_clone.start(listener, None, mode, configs);
 
-                    tokio::select! {
+                        tokio::select! {
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
@@ -754,7 +755,7 @@ fn start(
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                     }
                     };
-                    
+
                     match res {
                         Ok(()) => tracing::info!("{} socket stopped", domain),
                         Err(err) => tracing::error!(%err),

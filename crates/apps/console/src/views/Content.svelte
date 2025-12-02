@@ -7,6 +7,9 @@
     import Edit from "../components/icons/Edit.svelte";
     import Delete from "../components/icons/Delete.svelte";
     import ContentTree from "../components/trees/Content.svelte";
+    import {micromark} from "micromark";
+    import {gfm, gfmHtml} from "micromark-extension-gfm";
+    import {math, mathHtml} from "micromark-extension-math";
 
     let view: { view: { content: string | null } } = getContext("view");
     let project: { project: Project } = getContext("project");
@@ -26,60 +29,6 @@
                 path: project.project.config?.content?.file_path ?? null,
             };
         });
-
-    let templates: {
-        routes: {
-            templateName: string;
-            fieldName: string;
-            cb: (bindings: string) => string;
-        }[];
-    } = $derived.by(() => {
-        const routes =
-            project.project.config?.templates?.reduce<
-                {
-                    templateName: string;
-                    fieldName: string;
-                    cb: (bindings: string) => string;
-                }[]
-            >((acc, curr) => {
-                const c = curr.content?.find(
-                    (c) => c.name == content.def?.name,
-                );
-
-                if (c?.all) {
-                    return [
-                        ...acc,
-                        {
-                            templateName: curr.name,
-                            fieldName: "all",
-                            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                            cb: (_: string) => curr.route,
-                        },
-                    ];
-                } else {
-                    const bound = c?.fields.find((f) => f.bind?.Segment);
-
-                    if (bound) {
-                        return [
-                            ...acc,
-                            {
-                                templateName: curr.name,
-                                fieldName: bound?.name,
-                                cb: (val: string) =>
-                                    curr.route.replace(
-                                        `{${bound?.bind?.Segment?.name}}`,
-                                        val,
-                                    ),
-                            },
-                        ];
-                    }
-                }
-
-                return acc;
-            }, []) ?? [];
-
-        return {routes};
-    });
 
     let objects: { list: ContentObject[] } = $state({list: []});
 
@@ -107,6 +56,8 @@
     function editContent(idx: number) {
         editContentIdx.idx = idx;
     }
+
+    let currObjects = $derived(objects.list.filter((v) => v.instance_of === content.def?.name));
 </script>
 
 <ContentTree/>
@@ -120,7 +71,7 @@
     <EditContent
             bind:editContentIdx
             def={content.def}
-            objects={objects.list.filter((v) => v.instance_of === content.def?.name)}
+            objects={currObjects}
     />
 {/if}
 
@@ -131,39 +82,36 @@
             <button onclick={addContentObj}>Add +</button>
         {/if}
     </span>
-    {#each objects.list.filter((v) => v.instance_of === content.def?.name) as object, i (i)}
+    {#each currObjects as object, i (`${object.instance_of}-${i}`)}
         <details class="content-object">
             <summary>
                 <strong>{object.instance_of} {i + 1}</strong>
                 <span class="content-object-actions">
-                    <button><Delete/></button>
                     <button onclick={() => editContent(i)}><Edit/></button>
+                    <button><Delete/></button>
                 </span>
             </summary>
 
-            <!-- todo: should be OG previews instead of iframes -->
-            <!-- ?? can click the OG preview to view the page in a browser -->
-            <section class="previews">
-                {#each templates.routes as {templateName, fieldName, cb}, i (i)}
-                    <span>
-                        {#if fieldName === "all"}
-                            <h4>{templateName}</h4>
-                            <iframe
-                                    title="preview"
-                                    src={`http://localhost:${project.project.port}${cb("")}`}
-                            ></iframe>
+            <section>
+                <h2>Preview</h2>
+
+                {#each content.def?.fields ?? [] as field (field.idx)}
+                    <h3>{field.name}</h3>
+                    {#if typeof field.kind === "string"}
+                        {#if field.kind === "Markdown"}
+                            <span class="markdown">
+                                <!-- eslint-disable-next-line svelte/no-at-html-tags-->
+                                {@html micromark(object.fields.find((o) => o.name === field.name)?.value, {
+                                    extensions: [gfm(), math()],
+                                    htmlExtensions: [gfmHtml(), mathHtml()]
+                                })}
+                            </span>
                         {:else}
-                            {#each object.fields as field (field.name)}
-                                {#if fieldName === field.name}
-                                    <h4>{templateName}</h4>
-                                    <iframe
-                                            title="preview"
-                                            src={`http://localhost:${project.project.port}${cb(field.value)}`}
-                                    ></iframe>
-                                {/if}
-                            {/each}
+                            <pre>{object.fields.find((o) => o.name === field.name)?.value}</pre>
                         {/if}
-                    </span>
+                    {:else}
+                        <pre>{JSON.stringify(object.fields.find((o) => o.name === field.name)?.value, null, 2)}</pre>
+                    {/if}
                 {/each}
             </section>
         </details>
@@ -200,7 +148,9 @@
 <style>
     .center {
         width: calc(100vw - 450px);
-        height: calc(100vh - 41px);
+        height: calc(100vh - 41px - 25px);
+        overflow-y: scroll;
+        padding-bottom: 25px;
     }
 
     .right {
@@ -245,32 +195,6 @@
     .content-object-actions {
         display: flex;
         gap: 10px;
-    }
-
-    .previews {
-        display: flex;
-        width: 100%;
-    }
-
-    .previews > span {
-        width: 100%;
-        height: 100%;
-    }
-
-    iframe {
-        width: calc(100% * 2);
-        height: calc(100% * 2);
-
-        -ms-zoom: 0.5;
-        zoom: 0.5;
-        -moz-transform: scale(0.5);
-        transform: scale(0.5);
-        -moz-transform-origin: 0 0;
-        transform-origin: 0 0;
-        -o-transform: scale(0.5);
-        -o-transform-origin: 0 0;
-        -webkit-transform: scale(0.5);
-        -webkit-transform-origin: 0 0;
     }
 
     .field {

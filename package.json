@@ -1,0 +1,5 @@
+{
+	"dependencies": {
+		"micromark-extension-math": "^3.1.0"
+	}
+}
