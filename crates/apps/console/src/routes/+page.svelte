@@ -227,12 +227,12 @@
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("ordinary-0.5.31")) {
-            componentsToInstallSet.add("ordinary-0.5.31");
+        if (!installedComponents.components.has("ordinary-0.5.32")) {
+            componentsToInstallSet.add("ordinary-0.5.32");
         }
 
-        if (!installedComponents.components.has("ordinaryd-0.5.31")) {
-            componentsToInstallSet.add("ordinaryd-0.5.31");
+        if (!installedComponents.components.has("ordinaryd-0.5.32")) {
+            componentsToInstallSet.add("ordinaryd-0.5.32");
         }
 
         if (!installedComponents.components.has("wasm-bindgen-0.2.105")) {

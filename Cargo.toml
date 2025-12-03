@@ -10,7 +10,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.5.31"
+version = "0.5.32"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -20,23 +20,23 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 ## internal
-notatype = { path = "./crates/packages/types", version = "0.5.31" }
-configinator = { path = "./crates/packages/config", version = "0.5.31" }
+notatype = { path = "./crates/packages/types", version = "0.5.32" }
+configinator = { path = "./crates/packages/config", version = "0.5.32" }
 
-skyhook = { path = "./crates/servers/app", version = "0.5.31" }
-godfather = { path = "./crates/servers/admin", version = "0.5.31" }
+skyhook = { path = "./crates/servers/app", version = "0.5.32" }
+godfather = { path = "./crates/servers/admin", version = "0.5.32" }
 
-cbwaw = { path = "./crates/services/auth", version = "0.5.31" }
-stewball = { path = "./crates/services/storage", version = "0.5.31" }
-startmeup = { path = "./crates/services/action", version = "0.5.31" }
-stencilr = { path = "./crates/services/template", version = "0.5.31" }
-gobetween = { path = "./crates/services/integration", version = "0.5.31" }
-insightful = { path = "./crates/services/monitor", version = "0.5.31" }
+cbwaw = { path = "./crates/services/auth", version = "0.5.32" }
+stewball = { path = "./crates/services/storage", version = "0.5.32" }
+startmeup = { path = "./crates/services/action", version = "0.5.32" }
+stencilr = { path = "./crates/services/template", version = "0.5.32" }
+gobetween = { path = "./crates/services/integration", version = "0.5.32" }
+insightful = { path = "./crates/services/monitor", version = "0.5.32" }
 
-hammertime = { path = "./crates/utils/build", version = "0.5.31" }
-moar = { path = "./crates/utils/download", version = "0.5.31" }
-itsalive = { path = "./crates/utils/modify", version = "0.5.31" }
-certifiably = { path = "./crates/utils/certs", version = "0.5.31" }
+hammertime = { path = "./crates/utils/build", version = "0.5.32" }
+moar = { path = "./crates/utils/download", version = "0.5.32" }
+itsalive = { path = "./crates/utils/modify", version = "0.5.32" }
+certifiably = { path = "./crates/utils/certs", version = "0.5.32" }
 
 ## external
 base64 = "0.22.1"

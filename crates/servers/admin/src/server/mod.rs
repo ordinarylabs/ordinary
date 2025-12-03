@@ -3,14 +3,14 @@ mod ops;
 use axum::http::Request;
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
-use axum::{extract::ConnectInfo, Extension};
+use axum::{Extension, extract::ConnectInfo};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::body::Incoming;
 use hyper::HeaderMap;
+use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -22,18 +22,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::{fmt, process};
-use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use stewball::Storage;
+use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
+use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
-use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -49,13 +49,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{caches::DirCache, AcmeConfig};
+use rustls_acme::{AcmeConfig, caches::DirCache};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
-    rustls::ServerConfig,
     TlsAcceptor,
+    rustls::ServerConfig,
+    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -69,7 +69,7 @@ use serde::{Deserialize, Serialize};
 
 use std::fs;
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use configinator::{
     AccessTokenConfig, AuthConfig, MfaConfig, PasswordConfig, RefreshTokenConfig, TokenAlgorithm,
     TotpConfig,
@@ -676,136 +676,161 @@ impl Admin {
 
                 span.in_scope(|| tracing::info!("listening on {}", local_addr));
 
-                let service =
-                    get(
-                        async move |uri: Uri, Host(host): Host, ConnectInfo(addr): ConnectInfo<SocketAddr>, State(state): State<Arc<ServerState>>| -> Result<Redirect, StatusCode> {
-                            // todo: handle localhost redirecting
-                            if host == admin_domain {
-                                tracing::warn!(host, "redirecting");
-                                Ok(Redirect::permanent(&format!("https://{admin_domain}{}", uri.path())))
-                            } else {
-                                let apps = state.apps.read();
+                let service = get(
+                    async move |uri: Uri,
+                                Host(host): Host,
+                                State(state): State<Arc<ServerState>>|
+                                -> Result<Redirect, StatusCode> {
+                        // todo: handle localhost redirecting
+                        if host == admin_domain {
+                            tracing::warn!(host, "redirecting");
+                            Ok(Redirect::permanent(&format!(
+                                "https://{admin_domain}{}",
+                                uri.path()
+                            )))
+                        } else {
+                            let apps = state.apps.read();
 
-                                match apps.get(&host) {
-                                    Some(app) => {
-                                        tracing::warn!(host, "redirecting");
-                                        Ok(Redirect::permanent(&format!(
-                                            "https://{}{}",
-                                            app.app.config.domain,
-                                            uri.path()
-                                        )))
-                                    }
-                                    None => {
-                                        tracing::error!(host, "no match");
-                                        Err(StatusCode::NOT_FOUND)
-                                    }
+                            match apps.get(&host) {
+                                Some(app) => {
+                                    tracing::warn!(host, "redirecting");
+                                    Ok(Redirect::permanent(&format!(
+                                        "https://{}{}",
+                                        app.app.config.domain,
+                                        uri.path()
+                                    )))
+                                }
+                                None => {
+                                    tracing::error!(host, "no match");
+                                    Err(StatusCode::NOT_FOUND)
                                 }
                             }
-                        },
-                    )
-                        .with_state(state)
-                        .layer::<_, Infallible>(ServiceBuilder::new().layer(SetRequestIdLayer::new(request_id_header.clone(), MakeRequestUuid)).layer(
-                            TraceLayer::new_for_http().make_span_with(move |req: &Request<_>| {
-                                let request_id = req.headers().get(REQUEST_ID_HEADER);
+                        }
+                    },
+                )
+                .with_state(state)
+                .layer::<_, Infallible>(
+                    ServiceBuilder::new()
+                        .layer(SetRequestIdLayer::new(
+                            request_id_header.clone(),
+                            MakeRequestUuid,
+                        ))
+                        .layer(
+                            TraceLayer::new_for_http()
+                                .make_span_with(move |req: &Request<_>| {
+                                    let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                span.in_scope(|| match request_id {
-                                    Some(rid) => {
-                                        tracing::info_span!(
-                                            "redirect",
-                                            id = match rid.to_str() {
-                                                Ok(s) => s.to_string(),
-                                                Err(_) => Uuid::new_v4().to_string(),
-                                            },
-                                        )
-                                    }
-                                    None => {
-                                        tracing::info_span!(
-                                            "redirect",
-                                            id = Uuid::new_v4().to_string(),
-                                        )
-                                    }
+                                    span.in_scope(|| match request_id {
+                                        Some(rid) => {
+                                            tracing::info_span!(
+                                                "redirect",
+                                                id = match rid.to_str() {
+                                                    Ok(s) => s.to_string(),
+                                                    Err(_) => Uuid::new_v4().to_string(),
+                                                },
+                                            )
+                                        }
+                                        None => {
+                                            tracing::info_span!(
+                                                "redirect",
+                                                id = Uuid::new_v4().to_string(),
+                                            )
+                                        }
+                                    })
                                 })
-                            }).on_request(move |req: &Request<_>, _: &Span| {
-                                let headers = log_headers.then(|| {
-                                    let mut log_headers = req.headers().clone();
+                                .on_request(move |req: &Request<_>, _: &Span| {
+                                    let headers = log_headers.then(|| {
+                                        let mut log_headers = req.headers().clone();
 
-                                    if log_headers.contains_key("authorization") {
-                                        log_headers.insert(
-                                            "authorization",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
+                                        if log_headers.contains_key("authorization") {
+                                            log_headers.insert(
+                                                "authorization",
+                                                HeaderValue::from_static(REDACTED),
+                                            );
+                                        }
 
-                                    if log_headers.contains_key("proxy-authorization") {
-                                        log_headers.insert(
-                                            "proxy-authorization",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
+                                        if log_headers.contains_key("proxy-authorization") {
+                                            log_headers.insert(
+                                                "proxy-authorization",
+                                                HeaderValue::from_static(REDACTED),
+                                            );
+                                        }
 
-                                    if log_headers.contains_key("cookie") {
-                                        log_headers
-                                            .insert("cookie", HeaderValue::from_static(REDACTED));
-                                    }
+                                        if log_headers.contains_key("cookie") {
+                                            log_headers.insert(
+                                                "cookie",
+                                                HeaderValue::from_static(REDACTED),
+                                            );
+                                        }
 
-                                    tracing::field::debug(log_headers)
-                                });
+                                        tracing::field::debug(log_headers)
+                                    });
 
-                                let ip = log_ips.then(|| {
-                                    req.extensions()
-                                        .get::<ConnectInfo<SocketAddr>>()
-                                        .map(|addr| tracing::field::display(addr.ip()))
-                                });
+                                    let ip = log_ips.then(|| {
+                                        req.extensions()
+                                            .get::<ConnectInfo<SocketAddr>>()
+                                            .map(|addr| tracing::field::display(addr.ip()))
+                                    });
 
-                                tracing::info!(
-                                    ip,
-                                    version = ?req.version(),
-                                    method = %req.method(),
-                                    uri = %req.uri(),
-                                    headers,
-                                    "req"
+                                    tracing::info!(
+                                        ip,
+                                        version = ?req.version(),
+                                        method = %req.method(),
+                                        uri = %req.uri(),
+                                        headers,
+                                        "req"
+                                    )
+                                })
+                                .on_response(
+                                    move |res: &Response<_>, latency: Duration, _: &Span| {
+                                        let headers = log_headers.then(|| {
+                                            let mut log_headers = res.headers().clone();
+
+                                            if log_headers.contains_key("set-cookie") {
+                                                log_headers.insert(
+                                                    "set-cookie",
+                                                    HeaderValue::from_static(REDACTED),
+                                                );
+                                            }
+
+                                            tracing::field::debug(log_headers)
+                                        });
+
+                                        let status = res.status().as_u16();
+                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
+
+                                        if status >= 500 {
+                                            tracing::error!(status, headers, %latency, "res")
+                                        } else if status >= 400 {
+                                            tracing::warn!(status, headers, %latency, "res")
+                                        } else {
+                                            tracing::info!(status, headers, %latency, "res")
+                                        }
+                                    },
                                 )
-                            }).on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                let headers = log_headers.then(|| {
-                                    let mut log_headers = res.headers().clone();
+                                .on_failure(
+                                    |error: ServerErrorsFailureClass,
+                                     latency: Duration,
+                                     _: &Span| {
+                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
 
-                                    if log_headers.contains_key("set-cookie") {
-                                        log_headers.insert(
-                                            "set-cookie",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
-
-                                    tracing::field::debug(log_headers)
-                                });
-
-                                let status = res.status().as_u16();
-                                let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                if status >= 500 {
-                                    tracing::error!(status, headers, %latency, "res")
-                                } else if status >= 400 {
-                                    tracing::warn!(status, headers, %latency, "res")
-                                } else {
-                                    tracing::info!(status, headers, %latency, "res")
-                                }
-                            }).on_failure(|error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
-                                let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                tracing::error!(
-                                    err = %error,
-                                    %latency,
-                                    "fail"
-                                )
-                            }),
-                        ).layer(PropagateRequestIdLayer::new(request_id_header)));
+                                        tracing::error!(
+                                            err = %error,
+                                            %latency,
+                                            "fail"
+                                        )
+                                    },
+                                ),
+                        )
+                        .layer(PropagateRequestIdLayer::new(request_id_header)),
+                );
 
                 axum::serve(
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                    .await
-                    .expect("server closed");
+                .await
+                .expect("server closed");
             });
         }
 
@@ -823,7 +848,7 @@ impl Admin {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                    .await?;
+                .await?;
             }
             SecurityMode::Secure(cert_dir_path, provision) => match provision {
                 ProvisionMode::Localhost => {
@@ -908,9 +933,9 @@ impl Admin {
                     let mut default_rustls_config = ServerConfig::builder_with_provider(Arc::new(
                         aws_lc_rs::default_provider(),
                     ))
-                        .with_safe_default_protocol_versions()?
-                        .with_no_client_auth()
-                        .with_cert_resolver(state.resolver());
+                    .with_safe_default_protocol_versions()?
+                    .with_no_client_auth()
+                    .with_cert_resolver(state.resolver());
 
                     default_rustls_config.alpn_protocols =
                         vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -972,7 +997,7 @@ impl Admin {
                                 Default::default(),
                                 cnx,
                             )
-                                .await
+                            .await
                             {
                                 Ok(sh) => sh,
                                 Err(err) => {
@@ -1033,8 +1058,8 @@ impl Admin {
                                             match hyper_util::server::conn::auto::Builder::new(
                                                 TokioExecutor::new(),
                                             )
-                                                .serve_connection_with_upgrades(stream, hyper_service)
-                                                .await
+                                            .serve_connection_with_upgrades(stream, hyper_service)
+                                            .await
                                             {
                                                 Ok(()) => {
                                                     tls_span.in_scope(|| tracing::info!("shutdown"))
