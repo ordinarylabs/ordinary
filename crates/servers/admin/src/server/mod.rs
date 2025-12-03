@@ -3,14 +3,14 @@ mod ops;
 use axum::http::Request;
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
+use axum::{extract::ConnectInfo, Extension};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::HeaderMap;
 use hyper::body::Incoming;
+use hyper::HeaderMap;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -22,18 +22,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::{fmt, process};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
+use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -49,13 +49,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{AcmeConfig, caches::DirCache};
+use rustls_acme::{caches::DirCache, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -69,7 +69,7 @@ use serde::{Deserialize, Serialize};
 
 use std::fs;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use configinator::{
     AccessTokenConfig, AuthConfig, MfaConfig, PasswordConfig, RefreshTokenConfig, TokenAlgorithm,
     TotpConfig,
@@ -460,6 +460,7 @@ impl Admin {
             tracing::info_span!("server", env = &self.config.env_name, pid = process::id());
         let server_span_clone = server_span.clone();
         let server_span_clone2 = server_span.clone();
+        let server_span_clone3 = server_span.clone();
 
         let admin_domain_clone = admin_domain.clone();
 
@@ -488,8 +489,6 @@ impl Admin {
         });
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
-
-        let env_name = state.env_name.clone();
 
         let service = Router::new()
             .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
@@ -665,9 +664,6 @@ impl Admin {
 
         if let Some(listener) = redirect_listener {
             let admin_domain = admin_domain.clone();
-            let cloned_domain = admin_domain.clone();
-
-            let env_name_clone = env_name.clone();
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
@@ -675,7 +671,7 @@ impl Admin {
                 use axum::extract::State;
                 use axum_extra::extract::Host;
 
-                let span = tracing::info_span!("insecure", env = &env_name_clone);
+                let span = server_span_clone3;
                 let local_addr = listener.local_addr().expect("no local addr for listener");
 
                 span.in_scope(|| tracing::info!("listening on {}", local_addr));
@@ -685,24 +681,14 @@ impl Admin {
                         async move |uri: Uri, Host(host): Host, ConnectInfo(addr): ConnectInfo<SocketAddr>, State(state): State<Arc<ServerState>>| -> Result<Redirect, StatusCode> {
                             // todo: handle localhost redirecting
                             if host == admin_domain {
-                                if log_ips {
-                                    tracing::warn!(host, ip = %addr.ip(), port = addr.port(), "redirecting");
-                                } else {
-                                    tracing::warn!(host, "redirecting");
-                                }
-
+                                tracing::warn!(host, "redirecting");
                                 Ok(Redirect::permanent(&format!("https://{admin_domain}{}", uri.path())))
                             } else {
                                 let apps = state.apps.read();
 
                                 match apps.get(&host) {
                                     Some(app) => {
-                                        if log_ips {
-                                            tracing::warn!(host, ip = %addr.ip(), port = addr.port(), "redirecting");
-                                        } else {
-                                            tracing::warn!(host, "redirecting");
-                                        }
-
+                                        tracing::warn!(host, "redirecting");
                                         Ok(Redirect::permanent(&format!(
                                             "https://{}{}",
                                             app.app.config.domain,
@@ -710,12 +696,7 @@ impl Admin {
                                         )))
                                     }
                                     None => {
-                                        if log_ips {
-                                            tracing::error!(host, ip = %addr.ip(), port = addr.port(), "no match");
-                                        } else {
-                                            tracing::error!(host, "no match");
-                                        }
-
+                                        tracing::error!(host, "no match");
                                         Err(StatusCode::NOT_FOUND)
                                     }
                                 }
@@ -731,7 +712,6 @@ impl Admin {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "redirect",
-                                            domain = &cloned_domain,
                                             id = match rid.to_str() {
                                                 Ok(s) => s.to_string(),
                                                 Err(_) => Uuid::new_v4().to_string(),
@@ -741,7 +721,6 @@ impl Admin {
                                     None => {
                                         tracing::info_span!(
                                             "redirect",
-                                            domain = &cloned_domain,
                                             id = Uuid::new_v4().to_string(),
                                         )
                                     }
@@ -825,8 +804,8 @@ impl Admin {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await
-                .expect("server closed");
+                    .await
+                    .expect("server closed");
             });
         }
 
@@ -844,7 +823,7 @@ impl Admin {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await?;
+                    .await?;
             }
             SecurityMode::Secure(cert_dir_path, provision) => match provision {
                 ProvisionMode::Localhost => {
@@ -929,9 +908,9 @@ impl Admin {
                     let mut default_rustls_config = ServerConfig::builder_with_provider(Arc::new(
                         aws_lc_rs::default_provider(),
                     ))
-                    .with_safe_default_protocol_versions()?
-                    .with_no_client_auth()
-                    .with_cert_resolver(state.resolver());
+                        .with_safe_default_protocol_versions()?
+                        .with_no_client_auth()
+                        .with_cert_resolver(state.resolver());
 
                     default_rustls_config.alpn_protocols =
                         vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -993,7 +972,7 @@ impl Admin {
                                 Default::default(),
                                 cnx,
                             )
-                            .await
+                                .await
                             {
                                 Ok(sh) => sh,
                                 Err(err) => {
@@ -1054,8 +1033,8 @@ impl Admin {
                                             match hyper_util::server::conn::auto::Builder::new(
                                                 TokioExecutor::new(),
                                             )
-                                            .serve_connection_with_upgrades(stream, hyper_service)
-                                            .await
+                                                .serve_connection_with_upgrades(stream, hyper_service)
+                                                .await
                                             {
                                                 Ok(()) => {
                                                     tls_span.in_scope(|| tracing::info!("shutdown"))

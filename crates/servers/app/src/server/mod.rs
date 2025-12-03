@@ -4,14 +4,14 @@ use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum::Extension;
+use axum::Router;
 use axum_extra::extract::Host;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -23,10 +23,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
 use bytes::Bytes;
@@ -58,16 +58,16 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 
 struct LatencyDisplay(f64);
@@ -935,9 +935,11 @@ impl App {
     where
         P: AsRef<Path>,
     {
+        let span = tracing::info_span!("server", pid = process::id(), domain = &self.config.domain);
+        let span_clone = span.clone();
+
         if let Some(listener) = redirect_listener {
             let domain = self.config.domain.clone();
-            let cloned_domain = self.config.domain.clone();
 
             let log_ips = self.log_ips;
             let log_headers = self.log_headers;
@@ -945,30 +947,19 @@ impl App {
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
             tokio::spawn(async move {
-                let span = tracing::info_span!("insecure", pid = process::id());
                 let local_addr = listener.local_addr().expect("no local addr for listener");
 
-                span.in_scope(|| tracing::info!("listening on {}", local_addr));
+                span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
 
                 let service =
                     get(
                         async move |uri: Uri, Host(host): Host, ConnectInfo(addr): ConnectInfo<SocketAddr>| -> Result<Redirect, StatusCode> {
                             // todo: handle localhost redirecting
                             if host == domain {
-                                if log_ips {
-                                    tracing::warn!(host, ip = %addr.ip(), port = addr.port(), "redirecting");
-                                } else {
-                                    tracing::warn!(host, "redirecting");
-                                }
-
+                                tracing::warn!(host, "redirecting");
                                 Ok(Redirect::permanent(&format!("https://{domain}{}", uri.path())))
                             } else {
-                                if log_ips {
-                                    tracing::error!(host, ip = %addr.ip(), port = addr.port(), "no match");
-                                } else {
-                                    tracing::error!(host, "no match");
-                                }
-
+                                tracing::error!(host, "no match");
                                 Err(StatusCode::NOT_FOUND)
                             }
                         },
@@ -977,11 +968,10 @@ impl App {
                             TraceLayer::new_for_http().make_span_with(move |req: &Request<_>| {
                                 let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                span.in_scope(|| match request_id {
+                                span_clone.in_scope(|| match request_id {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "redirect",
-                                            domain = &cloned_domain,
                                             id = match rid.to_str() {
                                                 Ok(s) => s.to_string(),
                                                 Err(_) => Uuid::new_v4().to_string(),
@@ -991,7 +981,6 @@ impl App {
                                     None => {
                                         tracing::info_span!(
                                             "redirect",
-                                            domain = &cloned_domain,
                                             id = Uuid::new_v4().to_string(),
                                         )
                                     }
@@ -1075,12 +1064,11 @@ impl App {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await
-                .expect("server stopped");
+                    .await
+                    .expect("server stopped");
             });
         }
 
-        let span = tracing::info_span!("server", pid = process::id(), domain = &self.config.domain);
         let local_addr = listener.local_addr()?;
 
         match mode {
@@ -1095,7 +1083,7 @@ impl App {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await?;
+                    .await?;
 
                 Ok(())
             }
@@ -1179,9 +1167,9 @@ impl App {
                             let mut default_rustls_config = ServerConfig::builder_with_provider(
                                 Arc::new(aws_lc_rs::default_provider()),
                             )
-                            .with_safe_default_protocol_versions()?
-                            .with_no_client_auth()
-                            .with_cert_resolver(state.resolver());
+                                .with_safe_default_protocol_versions()?
+                                .with_no_client_auth()
+                                .with_cert_resolver(state.resolver());
 
                             default_rustls_config.alpn_protocols =
                                 vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -1246,7 +1234,7 @@ impl App {
                                 Default::default(),
                                 cnx,
                             )
-                            .await
+                                .await
                             {
                                 Ok(sh) => sh,
                                 Err(err) => {
@@ -1269,7 +1257,7 @@ impl App {
                                 challenge_rustls_config,
                                 default_rustls_config,
                             )
-                            .await
+                                .await
                             {
                                 span.in_scope(|| {
                                     if log_ips {

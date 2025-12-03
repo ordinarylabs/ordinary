@@ -1,6 +1,6 @@
 <script lang="ts">
-    import {getContext} from "svelte";
-    import type {InsightsChildren} from "../../types";
+    import { getContext } from "svelte";
+    import type { InsightsChildren, Project } from "../../types";
 
     const view: {
         view: {
@@ -8,26 +8,47 @@
         };
         setDashboardChild(params: InsightsChildren): void;
     } = getContext("view");
+
+    let project: { project: Project } = getContext("project");
+    let assetPaths: { paths: string[] } = getContext("assetPaths");
+
+    let filteredPaths = $derived.by(() => {
+        return assetPaths.paths.filter((path) => {
+            const ext = path.split(".").at(-1);
+
+            switch (ext) {
+                // todo: support more media types
+                case "gif":
+                case "svg":
+                case "jpg":
+                case "jpeg":
+                case "png":
+                case "webp": {
+                    return true;
+                }
+            }
+        });
+    });
 </script>
 
 <section id="left">
     <h4>Insights</h4>
     <nav>
         <button
-                class={view.view.insights === "metrics" ? undefined : "nostyle"}
-                onclick={() => view.setDashboardChild("metrics")}
+            class={view.view.insights === "metrics" ? undefined : "nostyle"}
+            onclick={() => view.setDashboardChild("metrics")}
         >
             Metrics
         </button>
         <button
-                class={view.view.insights === "logs" ? undefined : "nostyle"}
-                onclick={() => view.setDashboardChild("logs")}
+            class={view.view.insights === "logs" ? undefined : "nostyle"}
+            onclick={() => view.setDashboardChild("logs")}
         >
             Logs
         </button>
         <button
-                class={view.view.insights === "traces" ? undefined : "nostyle"}
-                onclick={() => view.setDashboardChild("traces")}
+            class={view.view.insights === "traces" ? undefined : "nostyle"}
+            onclick={() => view.setDashboardChild("traces")}
         >
             Traces
         </button>
@@ -35,30 +56,66 @@
     <div class="dropdowns">
         <h6>Applications</h6>
         <details>
-            <summary>ordinary.so</summary>
+            <summary>ordinary.so <input type="checkbox" /></summary>
             <details>
-                <summary>Templates</summary>
+                <summary>Content <input type="checkbox" /></summary>
+                <ul>
+                    {#each project.project.config?.content?.definitions ?? [] as def (def.idx)}
+                        <li>{def.name} <input type="checkbox" /></li>
+                    {/each}
+                </ul>
             </details>
             <details>
-                <summary>Actions</summary>
+                <summary>Assets <input type="checkbox" /></summary>
+                <ul>
+                    {#each filteredPaths ?? [] as path (path)}
+                        <li>{path} <input type="checkbox" /></li>
+                    {/each}
+                </ul>
             </details>
             <details>
-                <summary>Models</summary>
+                <summary>Templates <input type="checkbox" /></summary>
+                <ul>
+                    {#each project.project.config?.templates ?? [] as template (template.idx)}
+                        <li>{template.name} <input type="checkbox" /></li>
+                    {/each}
+                </ul>
             </details>
             <details>
-                <summary>Integrations</summary>
+                <summary>Actions <input type="checkbox" /></summary>
+                <ul>
+                    {#each project.project.config?.actions ?? [] as action (action.idx)}
+                        <li>{action.name} <input type="checkbox" /></li>
+                    {/each}
+                </ul>
             </details>
             <details>
-                <summary>Accounts</summary>
+                <summary>Models <input type="checkbox" /></summary>
+                <ul>
+                    {#each project.project.config?.models ?? [] as model (model.idx)}
+                        <li>{model.name} <input type="checkbox" /></li>
+                    {/each}
+                </ul>
             </details>
             <details>
-                <summary>Administration</summary>
+                <summary>Integrations <input type="checkbox" /></summary>
+                <ul>
+                    {#each project.project.config?.integrations ?? [] as integration (integration.idx)}
+                        <li>{integration.name} <input type="checkbox" /></li>
+                    {/each}
+                </ul>
+            </details>
+            <details>
+                <summary>Accounts <input type="checkbox" /></summary>
+            </details>
+            <details>
+                <summary>Administration <input type="checkbox" /></summary>
             </details>
         </details>
 
         <h6>Servers</h6>
         <details>
-            <summary>localhost:8080</summary>
+            <summary>localhost:8080 <input type="checkbox" /></summary>
         </details>
     </div>
 </section>
@@ -102,5 +159,14 @@
 
     summary {
         font-size: 12px;
+    }
+
+    li {
+        font-size: 12px;
+    }
+
+    input[type="checkbox"] {
+        margin: 0;
+        padding: 0;
     }
 </style>
