@@ -148,10 +148,7 @@ pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Er
 }
 
 #[inline(always)]
-pub fn verify_hmac<'a>(
-    token: &'a [u8],
-    key: [u8; 32],
-) -> Result<&'a [u8], Box<dyn Error>> {
+pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<dyn Error>> {
     let (exp, exp_as_bytes) = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
         (u32::from_be_bytes(exp_as_bytes), exp_as_bytes)

@@ -509,7 +509,7 @@ impl Auth {
                 Ok((Bytes::from(encrypted_secret), account.to_vec()))
             } else {
                 Ok((Bytes::new(), account.to_vec()))
-            }
+            };
         }
 
         Err("invalid payload of len 0".into())

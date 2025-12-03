@@ -33,13 +33,14 @@ pub async fn get(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
-                return (
-                    StatusCode::UNAUTHORIZED,
-                    [("content-type", "plain/text")],
-                    String::new(),
-                );
-            }
+            && cd != domain
+        {
+            return (
+                StatusCode::UNAUTHORIZED,
+                [("content-type", "plain/text")],
+                String::new(),
+            );
+        }
 
         match state.log_manager.search(domain, query, format, limit) {
             Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json),

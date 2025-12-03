@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    fs::{read_to_string, File},
+    fs::{File, read_to_string},
     io::Write,
     path::{Path, PathBuf},
 };
@@ -8,11 +8,7 @@ use std::{
 use configinator::{AppConfig, TemplateRefFieldBind};
 use serde_json::Value;
 
-pub async fn download(
-    path: &str,
-    url: &str,
-    dest: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
 
     let config_str = read_to_string(path.join("./ordinary.json"))?;
@@ -84,7 +80,8 @@ pub async fn download(
                                     if let Some(vals) = indexed_vals.get(&content_ref.name) {
                                         for (field_name, val) in vals {
                                             if field_name == &ref_field.name
-                                                && let Some(val) = val.as_str() {
+                                                && let Some(val) = val.as_str()
+                                            {
                                                 request_routes.push(
                                                     template_config
                                                         .route

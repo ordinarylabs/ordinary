@@ -651,23 +651,20 @@ impl AdminClient {
         access_token: &Vec<u8>,
         danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
-        let core_js =
-            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
+        let core_js = read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
+            .replace("{{ version }}", version)
+            .as_bytes()
+            .to_vec();
+        let js_client_js =
+            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?
                 .replace("{{ version }}", version)
                 .as_bytes()
                 .to_vec();
-        let js_client_js = read_to_string(
-            Path::new(proj_path).join(".ordinary/gen/client/js/client.js"),
-        )?
-        .replace("{{ version }}", version)
-        .as_bytes()
-        .to_vec();
-        let client_js = read_to_string(
-            Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"),
-        )?
-        .replace("{{ version }}", version)
-        .as_bytes()
-        .to_vec();
+        let client_js =
+            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?
+                .replace("{{ version }}", version)
+                .as_bytes()
+                .to_vec();
         let client_wasm = std::fs::read(
             Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
         )?;

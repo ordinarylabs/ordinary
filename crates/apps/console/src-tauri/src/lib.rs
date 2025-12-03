@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 
 use configinator::AppConfig;
 use totp_rs::{Algorithm, Secret, TOTP};
@@ -90,7 +90,7 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
         && output.status.success()
     {
-        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(), );
+        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
 
         out.pop();
         list.push(out)
@@ -271,17 +271,12 @@ fn list_servers() -> Vec<String> {
 }
 
 #[tauri::command]
-async fn login(domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>) -> Result<(), ()> {
+async fn login(
+    domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
+) -> Result<(), ()> {
     if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
         match Command::new("ordinary")
-            .args([
-                "--verbose",
-                "login",
-                domain,
-                account,
-                password,
-                mfa_code,
-            ])
+            .args(["--verbose", "login", domain, account, password, mfa_code])
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .output()
@@ -296,14 +291,14 @@ async fn login(domain_account_password_mfa_code: Option<(&str, &str, &str, &str)
     } else if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
         && let Ok(totp) = TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        secret_bytes,
-        Some("console".to_string()),
-        "root".to_string(),
-    )
+            Algorithm::SHA1,
+            6,
+            1,
+            30,
+            secret_bytes,
+            Some("console".to_string()),
+            "root".to_string(),
+        )
         && let Ok(mfa_code) = totp.generate_current()
     {
         match Command::new("ordinary")
@@ -718,13 +713,7 @@ async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
 #[tauri::command]
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
     // todo: replace with Command::new("ordinary")
-    match moar::download(
-        proj_path,
-        &format!("http://localhost:{port}"),
-        destination,
-    )
-        .await
-    {
+    match moar::download(proj_path, &format!("http://localhost:{port}"), destination).await {
         Ok(_) => tracing::info!("downloaded!"),
         Err(err) => tracing::error!("{err}"),
     }

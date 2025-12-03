@@ -25,13 +25,14 @@ pub fn get_asset_to_res(state: Arc<crate::server::AppState>, path: String) -> im
                 if let Ok(reader) = flexbuffers::Reader::get_root(&asset[..])
                     && let Ok(crate::server::Asset(mime, content)) =
                         crate::server::Asset::deserialize(reader)
-                        && let Ok(mime) = HeaderValue::from_str(&mime) {
-                            return (
-                                StatusCode::OK,
-                                [(header::CONTENT_TYPE, mime)],
-                                bytes::Bytes::copy_from_slice(&content[..]),
-                            );
-                        }
+                    && let Ok(mime) = HeaderValue::from_str(&mime)
+                {
+                    return (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, mime)],
+                        bytes::Bytes::copy_from_slice(&content[..]),
+                    );
+                }
 
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,

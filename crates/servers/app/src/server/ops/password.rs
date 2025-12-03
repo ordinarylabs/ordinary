@@ -52,10 +52,11 @@ pub async fn reset_registration_start(
 
         if let Some(val) = headers.get("authorization")
             && let Ok(str_val) = val.to_str()
-                && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
-                    && let Ok(t) = b64.decode(b64_token) {
-                        token = t;
-                    }
+            && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+            && let Ok(t) = b64.decode(b64_token)
+        {
+            token = t;
+        }
 
         if token.is_empty() {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
@@ -84,10 +85,11 @@ pub async fn reset_registration_finish(
 
         if let Some(val) = headers.get("authorization")
             && let Ok(str_val) = val.to_str()
-                && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
-                    && let Ok(t) = b64.decode(b64_token) {
-                        token = t;
-                    }
+            && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+            && let Ok(t) = b64.decode(b64_token)
+        {
+            token = t;
+        }
 
         if token.is_empty() {
             return StatusCode::UNAUTHORIZED;

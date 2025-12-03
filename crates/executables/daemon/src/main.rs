@@ -17,8 +17,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
-use stewball::saferlmdb::{self, EnvBuilder};
 use stewball::Storage;
+use stewball::saferlmdb::{self, EnvBuilder};
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -410,7 +410,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut directives_string = format!("ordinaryd={}", &log_level_str);
 
     for (lib, lvl) in directives {
-        directives_string = format!("{},{}={}", directives_string, lib, lvl, );
+        directives_string = format!("{},{}={}", directives_string, lib, lvl,);
     }
 
     let filter = tracing_subscriber::EnvFilter::builder()
@@ -683,7 +683,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             },
             None,
         )
-            .await?;
+        .await?;
     } else {
         // multi-domain
         tracing::debug!("starting multi-domain...");

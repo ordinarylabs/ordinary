@@ -8,8 +8,8 @@ use heck::{ToPascalCase, ToSnakeCase};
 use notatype::{Field, Kind};
 
 const BASE_SERVER: &str = include_str!(concat!(
-env!("CARGO_MANIFEST_DIR"),
-"/static/server_template.rs"
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/server_template.rs"
 ));
 
 /// returns (struct_def_internals, instantiation/runtime parse, additional_structs)
@@ -706,7 +706,8 @@ struct {}<'a> {{"#,
     let mut is_error_template = false;
 
     if let Some(error_config) = error_config
-        && error_config.template == template_config.name {
+        && error_config.template == template_config.name
+    {
         let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
             r#"#[derive(Serialize)]
@@ -716,9 +717,9 @@ struct {}<'a> {{"#,
 
         if idx_set.contains(&special_param_idx) {
             tracing::warn!(
-                    "duplicate index '{}'. will cause errors at runtime",
-                    special_param_idx
-                );
+                "duplicate index '{}'. will cause errors at runtime",
+                special_param_idx
+            );
         }
         idx_set.insert(special_param_idx);
 
@@ -761,7 +762,8 @@ struct {}<'a> {{"#,
 
     if let Some(auth_config) = auth_config
         && let Some(totp_template) = &auth_config.mfa.totp.template
-        && totp_template == &template_config.name {
+        && totp_template == &template_config.name
+    {
         let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
             r#"#[derive(Serialize)]
@@ -771,9 +773,9 @@ struct {}<'a> {{"#,
 
         if idx_set.contains(&special_param_idx) {
             tracing::warn!(
-                        "duplicate index '{}'. will cause errors at runtime",
-                        special_param_idx
-                    );
+                "duplicate index '{}'. will cause errors at runtime",
+                special_param_idx
+            );
         }
         idx_set.insert(special_param_idx);
 
@@ -781,8 +783,7 @@ struct {}<'a> {{"#,
 
         let mut ref_instantiations = String::new();
 
-        let base_access =
-            format!("root.as_vector().idx({}).as_vector()", special_param_idx);
+        let base_access = format!("root.as_vector().idx({}).as_vector()", special_param_idx);
 
         base_struct_def = format!("{}\nqr_code: &'a str,", base_struct_def);
         base_struct_def = format!("{}\naccount: &'a str,", base_struct_def);

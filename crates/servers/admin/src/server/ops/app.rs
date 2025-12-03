@@ -3,12 +3,12 @@ use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
 use notatype::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use rustls_acme::caches::DirCache;
 use rustls_acme::AcmeConfig;
+use rustls_acme::caches::DirCache;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use stewball::Storage;
+use stewball::saferlmdb::{self, EnvBuilder, Environment};
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -16,11 +16,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tokio::net::TcpStream;
-use tokio_rustls::rustls::crypto::aws_lc_rs;
-use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::StartHandshake;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_stream::StreamExt;
-use tracing::{instrument, Span};
+use tracing::{Span, instrument};
 
 use std::error::Error;
 use std::fs::File;
@@ -51,12 +51,14 @@ pub async fn deploy(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
+            && cd != domain
+        {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
         if state.log_index
-            && let Err(err) = state.log_manager.add(domain.clone()) {
+            && let Err(err) = state.log_manager.add(domain.clone())
+        {
             tracing::error!(%err, "failed to add domain to log manager");
         };
 
@@ -74,7 +76,6 @@ pub async fn deploy(
 
         std::fs::create_dir_all(&data_dir).expect("couldn't create dir for LMDB");
 
-
         let mapsize: usize = 16384 * 64 * 100;
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
@@ -84,12 +85,14 @@ pub async fn deploy(
                 env_builder.set_maxreaders(126)?;
                 env_builder.set_mapsize(mapsize)?;
                 env_builder.set_maxdbs(13)?;
-                env_builder
-                    .open(match data_dir.to_str() {
+                env_builder.open(
+                    match data_dir.to_str() {
                         Some(v) => v,
-                        None => return Err("data_dir not a str".into())
-                    }, saferlmdb::open::Flags::empty(), 0o600)
-                    ?
+                        None => return Err("data_dir not a str".into()),
+                    },
+                    saferlmdb::open::Flags::empty(),
+                    0o600,
+                )?
             }))
         };
 
@@ -134,7 +137,7 @@ pub async fn deploy(
                 auth_key,
                 env.clone(),
             )
-                .expect("failed to create auth"),
+            .expect("failed to create auth"),
         );
 
         let auth_clone = auth.clone();
@@ -179,7 +182,7 @@ pub async fn deploy(
                 data_dir.join("search"),
                 state.log_size,
             )
-                .expect("failed to create storage"),
+            .expect("failed to create storage"),
         );
 
         let storage_clone = storage.clone();
@@ -252,7 +255,8 @@ pub async fn patch(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
+            && cd != domain
+        {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
@@ -284,8 +288,8 @@ pub async fn patch(
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(WrappedApp {
-                                    port, app, kill_tx, ..
-                                }) = apps.get(&domain)
+                        port, app, kill_tx, ..
+                    }) = apps.get(&domain)
                     {
                         if let Err(err) = kill_tx.send(()) {
                             tracing::error!(%err, "kill failed");
@@ -339,7 +343,8 @@ pub async fn migrate(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
+            && cd != domain
+        {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
@@ -399,15 +404,16 @@ pub async fn kill(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
+            && cd != domain
+        {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
         let apps = state.apps.read();
 
         if let Some(WrappedApp {
-                        port, app, kill_tx, ..
-                    }) = apps.get(&domain)
+            port, app, kill_tx, ..
+        }) = apps.get(&domain)
         {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
@@ -437,15 +443,16 @@ pub async fn erase(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
+            && cd != domain
+        {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
         let apps = state.apps.read();
 
         if let Some(WrappedApp {
-                        port, app, kill_tx, ..
-                    }) = apps.get(&domain)
+            port, app, kill_tx, ..
+        }) = apps.get(&domain)
         {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
@@ -477,7 +484,8 @@ pub async fn accounts_list(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
+            && cd != domain
+        {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
@@ -511,7 +519,8 @@ pub async fn items_list(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
+            && cd != domain
+        {
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
@@ -593,8 +602,8 @@ fn start(
                     Ok(v) => v,
                     Err(_) => return Err("failed to get default protocol versions"),
                 })
-                    .with_no_client_auth()
-                    .with_cert_resolver(state.resolver());
+                .with_no_client_auth()
+                .with_cert_resolver(state.resolver());
 
             default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 

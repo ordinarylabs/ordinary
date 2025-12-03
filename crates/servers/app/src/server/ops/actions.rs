@@ -426,7 +426,7 @@ pub async fn rest(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     format!("no action at for idx {}", idx),
                 )
-            }
+            };
         }
 
         tracing::error!("no action at path {}", path.as_str());

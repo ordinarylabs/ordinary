@@ -73,20 +73,21 @@ pub async fn get(
         }
 
         if let Some(idx) = state.error_template_idx
-            && let Some(err_template) = state.templates.get(idx as usize) {
-                match err_template.render(
-                    "/error".into(),
-                    params,
-                    Some(("no template for this route".into(), 404)),
-                    None,
-                    &claims,
-                ) {
-                    Ok((mime, res)) => {
-                        return Ok((StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res));
-                    }
-                    Err(err) => tracing::error!("{err}"),
+            && let Some(err_template) = state.templates.get(idx as usize)
+        {
+            match err_template.render(
+                "/error".into(),
+                params,
+                Some(("no template for this route".into(), 404)),
+                None,
+                &claims,
+            ) {
+                Ok((mime, res)) => {
+                    return Ok((StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res));
                 }
+                Err(err) => tracing::error!("{err}"),
             }
+        }
 
         Ok((
             StatusCode::NOT_FOUND,
@@ -118,24 +119,25 @@ pub async fn query(
 
             if let Some(_check) = &template.config.protected
                 && let Some(val) = req.headers().get("authorization")
-                    && let Ok(str_val) = val.to_str()
-                        && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
-                            && let Ok(t) = b64.decode(b64_token) {
-                                token = t;
-                                match state.auth.verify_access_token(&token) {
-                                    Ok((_account, real_claims)) => {
-                                        // todo: validate claims against the `_check`
-                                        claims = Some(real_claims);
-                                    }
-                                    Err(err) => {
-                                        tracing::error!("{err}");
-                                        return (
-                                            StatusCode::UNAUTHORIZED,
-                                            Bytes::copy_from_slice(b"unauthorized"),
-                                        );
-                                    }
-                                }
-                            };
+                && let Ok(str_val) = val.to_str()
+                && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+                && let Ok(t) = b64.decode(b64_token)
+            {
+                token = t;
+                match state.auth.verify_access_token(&token) {
+                    Ok((_account, real_claims)) => {
+                        // todo: validate claims against the `_check`
+                        claims = Some(real_claims);
+                    }
+                    Err(err) => {
+                        tracing::error!("{err}");
+                        return (
+                            StatusCode::UNAUTHORIZED,
+                            Bytes::copy_from_slice(b"unauthorized"),
+                        );
+                    }
+                }
+            };
 
             let params = req.uri().query().map(|p| p.to_string());
 

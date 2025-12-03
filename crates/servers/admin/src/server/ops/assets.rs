@@ -25,9 +25,10 @@ pub async fn write(
         };
 
         if let Some(cd) = check_domain
-            && cd != domain {
-                return (StatusCode::UNAUTHORIZED, Bytes::new());
-            }
+            && cd != domain
+        {
+            return (StatusCode::UNAUTHORIZED, Bytes::new());
+        }
 
         let apps = state.apps.read();
 

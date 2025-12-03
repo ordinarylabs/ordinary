@@ -16,8 +16,8 @@ use tracing::{info_span, instrument};
 use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -250,13 +250,7 @@ enum QueryKind {
 #[derive(Clone, Debug)]
 enum Query {
     /// model kind, field idx, type
-    Model(
-        u8,
-        u8,
-        Kind,
-        RefDepth,
-        Option<stewball::QueryExpression>,
-    ),
+    Model(u8, u8, Kind, RefDepth, Option<stewball::QueryExpression>),
     /// def idx, field idx, type
     Content(u8, u8, Kind),
 
@@ -620,7 +614,6 @@ impl Template {
                             } else {
                                 segments[*pos].to_string()
                             };
-
 
                             match kind {
                                 Kind::Uuid => {

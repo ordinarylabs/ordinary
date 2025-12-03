@@ -17,8 +17,8 @@ use configinator::{
 use stewball::{ArtifactKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -733,9 +733,9 @@ impl Action {
                                             for field in fields {
                                                 if field.idx != 0
                                                     && let Err(err) = field.kind.copy_to(
-                                                    &payload.idx(field.idx as usize - 1),
-                                                    &mut item,
-                                                )
+                                                        &payload.idx(field.idx as usize - 1),
+                                                        &mut item,
+                                                    )
                                                 {
                                                     tracing::error!(%err);
                                                     return 0;
@@ -838,9 +838,9 @@ impl Action {
                                             for field in fields {
                                                 if field.idx != 0
                                                     && let Err(err) = field.kind.copy_to(
-                                                    &payload.idx(field.idx as usize - 1),
-                                                    &mut item,
-                                                )
+                                                        &payload.idx(field.idx as usize - 1),
+                                                        &mut item,
+                                                    )
                                                 {
                                                     tracing::error!(%err);
                                                     return 0;

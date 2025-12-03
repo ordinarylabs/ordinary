@@ -10,8 +10,8 @@ use heck::{ToLowerCamelCase, ToPascalCase};
 use notatype::{Field, Kind};
 
 const BASE_JAVASCRIPT_TOML: &str = include_str!(concat!(
-env!("CARGO_MANIFEST_DIR"),
-"/static/JavaScriptAction.toml"
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/JavaScriptAction.toml"
 ));
 
 const BINDINGS: &str = r#"
@@ -80,8 +80,7 @@ fn struct_to_vec_push(
                 field: _ref_field,
                 many,
             } => {
-                if include_refs
-                    && let Some(_ref_model) = model_map.get(&ref_model) {
+                if include_refs && let Some(_ref_model) = model_map.get(&ref_model) {
                     // will always be IDs
                     if many.is_some() {
                         block = format!(
@@ -155,8 +154,7 @@ fn flex_to_struct_fill(
                 field: _ref_field,
                 many: _many,
             } => {
-                if include_refs
-                    && let Some(ref_model) = model_map.get(&model) {
+                if include_refs && let Some(ref_model) = model_map.get(&model) {
                     let filled_struct = flex_to_struct_fill(
                         true,
                         format!(
@@ -171,8 +169,7 @@ fn flex_to_struct_fill(
                     )?;
 
                     // todo: handle lists with many
-                    struct_fill =
-                        format!("{}  {}: {},\n", struct_fill, field.name, filled_struct);
+                    struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct);
                 }
             }
             _ => {
@@ -260,8 +257,7 @@ fn fields_to_struct(
                 field: _ref_field,
                 many: _many,
             } => {
-                if include_refs
-                    && let Some(ref_model) = model_map.get(&model) {
+                if include_refs && let Some(ref_model) = model_map.get(&model) {
                     let ref_struct_name = format!(
                         "{}{}",
                         if is_read { "Read" } else { "" },
@@ -424,8 +420,7 @@ fn fields_to_struct_lifetime(
                             }
                         }
                     }
-                } else if include_refs
-                    && let Some(ref_model) = model_map.get(&model) {
+                } else if include_refs && let Some(ref_model) = model_map.get(&model) {
                     let (nested_struct_def, double_nested_defs, external_type_defs) =
                         fields_to_struct_lifetime(
                             config,
@@ -454,25 +449,19 @@ fn fields_to_struct_lifetime(
                         match config.lang {
                             ActionLang::Rust => {}
                             ActionLang::JavaScript => {
-                                type_def = format!(
-                                    "{}  {}: {}[],\n",
-                                    type_def, field.name, ref_model.name
-                                )
+                                type_def =
+                                    format!("{}  {}: {}[],\n", type_def, field.name, ref_model.name)
                             }
                         }
                     } else {
-                        struct_def = format!(
-                            "{}  pub {}: {},\n",
-                            struct_def, field.name, ref_model.name
-                        );
+                        struct_def =
+                            format!("{}  pub {}: {},\n", struct_def, field.name, ref_model.name);
 
                         match config.lang {
                             ActionLang::Rust => {}
                             ActionLang::JavaScript => {
-                                type_def = format!(
-                                    "{}  {}: {},\n",
-                                    type_def, field.name, ref_model.name
-                                )
+                                type_def =
+                                    format!("{}  {}: {},\n", type_def, field.name, ref_model.name)
                             }
                         }
                     }
@@ -533,8 +522,7 @@ fn fields_to_struct_lifetime(
                         }
                     }
                 } else {
-                    struct_def =
-                        format!("{}  pub {}: {},\n", struct_def, field.name, type_name);
+                    struct_def = format!("{}  pub {}: {},\n", struct_def, field.name, type_name);
 
                     match config.lang {
                         ActionLang::Rust => {}
@@ -656,7 +644,7 @@ globalThis.Ordinary = {
         MARKDOWN: 15,
         JSON: 16,
     },"#
-                .to_string();
+            .to_string();
 
             js_body = r#"use rquickjs::{Context, Ctx, Function, Result, Runtime, Value};
 
@@ -733,7 +721,7 @@ declare namespace Ordinary {
         JSON: 16,
     }
 "#
-                .to_string();
+            .to_string();
         }
     };
 
@@ -748,7 +736,8 @@ declare namespace Ordinary {
     fn host_set_output(ptr: i32, len: i32) -> i32;
 
     fn host_trace(ptr: i32, len: i32) -> i32;
-"#.to_string();
+"#
+    .to_string();
 
     let mut claims_struct_fill = String::new();
 
@@ -1053,7 +1042,8 @@ declare namespace Ordinary {
     } else {
         Err("failed to write trace".into())
     }
-}"#.to_string();
+}"#
+    .to_string();
 
     block_defs.push(block);
 
@@ -1195,7 +1185,7 @@ impl Search {
         }
     }
 }"#
-        .to_string();
+    .to_string();
 
     block_defs.push(block);
 
@@ -1268,13 +1258,14 @@ impl Search {
                                             for field in fields {
                                                 if let Some(kind) =
                                                     content_fields_map.get(&field.name)
-                                                    && kind != &field.kind {
+                                                    && kind != &field.kind
+                                                {
                                                     return Err(format!(
                                                         "field '{}' is not of kind '{}'",
                                                         field.name,
                                                         kind.to_stringified_type("").0
                                                     )
-                                                        .into());
+                                                    .into());
                                                 }
                                             }
                                         }
@@ -1283,7 +1274,7 @@ impl Search {
                                                 "List '{}' is not of kind Object.",
                                                 field.name
                                             )
-                                                .into());
+                                            .into());
                                         }
                                     },
                                     _ => {
@@ -1291,7 +1282,7 @@ impl Search {
                                             "field '{}' is not of kind List.",
                                             field.name
                                         )
-                                            .into());
+                                        .into());
                                     }
                                 }
                             }
@@ -1300,10 +1291,10 @@ impl Search {
                     }
                 }
             } // todo
-            // ActionTrigger::Model { name: _, op: _ } => {
-            //     // verify that the accepts is consistent with the model definition's fields
-            //     // and whether a "before/after" is necessary based on op.
-            // }
+              // ActionTrigger::Model { name: _, op: _ } => {
+              //     // verify that the accepts is consistent with the model definition's fields
+              //     // and whether a "before/after" is necessary based on op.
+              // }
         }
     }
 
@@ -1328,7 +1319,8 @@ impl Search {
                             );
 
                             if let Some(auth_config) = auth_config
-                                && !auth_has_been_def {
+                                && !auth_has_been_def
+                            {
                                 auth_has_been_def = true;
 
                                 let block = format!(
@@ -1953,13 +1945,14 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
                             if let Some(model_config) = model_map.get(name) {
                                 if !model_config
                                     .fields
-                                    .iter().any(|f| f.queryable == Some(true))
+                                    .iter()
+                                    .any(|f| f.queryable == Some(true))
                                 {
                                     return Err(format!(
                                         "no queryable fields for model {} ({})",
                                         model_config.idx, model_config.name
                                     )
-                                        .into());
+                                    .into());
                                 }
 
                                 if !model_query_has_been_def {
@@ -2157,13 +2150,14 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                             if let Some(model_config) = model_map.get(name) {
                                 if !model_config
                                     .fields
-                                    .iter().any(|f| f.searchable == Some(true))
+                                    .iter()
+                                    .any(|f| f.searchable == Some(true))
                                 {
                                     return Err(format!(
                                         "no searchable fields for model {} ({})",
                                         model_config.idx, model_config.name
                                     )
-                                        .into());
+                                    .into());
                                 }
 
                                 if !model_search_has_been_def {
@@ -2822,12 +2816,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
     let const_dec = format!(r#"pub const DOMAIN: &'static str = "{}";"#, domain);
 
-    let mut generated_file = format!(
-        "{}\n{}\n{}\n\n",
-        ffi_block,
-        BINDINGS,
-        const_dec
-    );
+    let mut generated_file = format!("{}\n{}\n{}\n\n", ffi_block, BINDINGS, const_dec);
 
     for block_def in block_defs {
         generated_file = format!("{}{}", generated_file, block_def);
