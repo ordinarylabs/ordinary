@@ -72,7 +72,7 @@ pub async fn deploy(
 
         let app_path = state.apps_dir.join(&config.domain);
 
-        let (auth_clone, storage_clone) = match init_dbs(&state, &config, &app_path) {
+        let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path) {
             Ok(value) => value,
             Err(err) => {
                 tracing::error!(%err);
@@ -446,14 +446,15 @@ pub async fn items_list(
     })
 }
 
-pub fn init_dbs(
+#[instrument(skip(state, config, app_path), err)]
+pub fn dbs(
     state: &Arc<ServerState>,
     config: &AppConfig,
     app_path: &std::path::Path,
 ) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
     let data_dir = app_path.join("data");
 
-    fs::create_dir_all(&data_dir).expect("couldn't create dir for LMDB");
+    fs::create_dir_all(&data_dir)?;
 
     let mapsize: usize = 16384 * 64 * 100;
     tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
@@ -474,15 +475,13 @@ pub fn init_dbs(
     });
 
     let keys_dir = app_path.join("keys");
-    fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
+    fs::create_dir_all(&keys_dir)?;
 
     let auth_key_path = keys_dir.join("auth");
 
     let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
-        let auth_key = fs::read(&auth_key_path).expect("failed to read auth key");
-        let auth_key: [u8; 32] = auth_key[..]
-            .try_into()
-            .expect("failed to get fixed auth key");
+        let auth_key = fs::read(&auth_key_path)?;
+        let auth_key: [u8; 32] = auth_key[..].try_into()?;
         auth_key
     } else {
         let mut auth_key = [0u8; 32];
@@ -490,34 +489,26 @@ pub fn init_dbs(
 
         rng.fill_bytes(&mut auth_key[..]);
 
-        let mut auth_key_file =
-            File::create(auth_key_path).expect("failed to create auth key file");
-        auth_key_file
-            .write_all(&auth_key)
-            .expect("failed to write auth key");
+        let mut auth_key_file = File::create(auth_key_path)?;
+        auth_key_file.write_all(&auth_key)?;
 
         auth_key
     };
 
-    let auth = Arc::new(
-        Auth::new(
-            config.domain.clone(),
-            config.auth.clone(),
-            auth_key,
-            env.clone(),
-        )
-        .expect("failed to create auth"),
-    );
+    let auth = Arc::new(Auth::new(
+        config.domain.clone(),
+        config.auth.clone(),
+        auth_key,
+        env.clone(),
+    )?);
 
     let auth_clone = auth.clone();
 
     let storage_key_path = keys_dir.join("storage");
 
     let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
-        let storage_key = fs::read(&storage_key_path).expect("failed to read storage key");
-        let storage_key: [u8; 32] = storage_key[..]
-            .try_into()
-            .expect("failed to get fixed storage key");
+        let storage_key = fs::read(&storage_key_path)?;
+        let storage_key: [u8; 32] = storage_key[..].try_into()?;
         storage_key
     } else {
         let mut storage_key = [0u8; 32];
@@ -525,34 +516,28 @@ pub fn init_dbs(
 
         rng.fill_bytes(&mut storage_key[..]);
 
-        let mut storage_key_file =
-            File::create(storage_key_path).expect("failed to create storage key file");
-        storage_key_file
-            .write_all(&storage_key)
-            .expect("failed to write storage key");
+        let mut storage_key_file = File::create(storage_key_path)?;
+        storage_key_file.write_all(&storage_key)?;
 
         storage_key
     };
 
-    let storage = Arc::new(
-        Storage::new(
-            if let Some(models) = &config.models {
-                models.clone()
-            } else {
-                vec![]
-            },
-            if let Some(content) = &config.content {
-                content.definitions.clone()
-            } else {
-                vec![]
-            },
-            storage_key,
-            env.clone(),
-            data_dir.join("search"),
-            state.log_size,
-        )
-        .expect("failed to create storage"),
-    );
+    let storage = Arc::new(Storage::new(
+        if let Some(models) = &config.models {
+            models.clone()
+        } else {
+            vec![]
+        },
+        if let Some(content) = &config.content {
+            content.definitions.clone()
+        } else {
+            vec![]
+        },
+        storage_key,
+        env.clone(),
+        data_dir.join("search"),
+        state.log_size,
+    )?);
 
     let storage_clone = storage.clone();
 

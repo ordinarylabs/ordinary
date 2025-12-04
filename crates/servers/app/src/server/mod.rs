@@ -955,13 +955,11 @@ impl App {
                     async move |uri: Uri, Host(host): Host| -> Result<Redirect, StatusCode> {
                         // todo: handle localhost redirecting
                         if host == domain {
-                            tracing::warn!(host, "redirecting");
                             Ok(Redirect::permanent(&format!(
                                 "https://{domain}{}",
                                 uri.path()
                             )))
                         } else {
-                            tracing::error!(host, "no match");
                             Err(StatusCode::NOT_FOUND)
                         }
                     },
@@ -979,7 +977,7 @@ impl App {
 
                                     span_clone.in_scope(|| match request_id {
                                         Some(rid) => {
-                                            tracing::info_span!(
+                                            tracing::warn_span!(
                                                 "redirect",
                                                 id = match rid.to_str() {
                                                     Ok(s) => s.to_string(),
@@ -988,7 +986,7 @@ impl App {
                                             )
                                         }
                                         None => {
-                                            tracing::info_span!(
+                                            tracing::warn_span!(
                                                 "redirect",
                                                 id = Uuid::new_v4().to_string(),
                                             )
@@ -1029,7 +1027,7 @@ impl App {
                                             .map(|addr| tracing::field::display(addr.ip()))
                                     });
 
-                                    tracing::info!(
+                                    tracing::warn!(
                                         ip,
                                         version = ?req.version(),
                                         method = %req.method(),

@@ -219,7 +219,7 @@ impl Admin {
         base_dir_path: impl AsRef<Path>,
         log_manager: Arc<Manager>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
-        let span = tracing::info_span!("init", env = env_name, domain);
+        let span = tracing::info_span!("init", env = env_name, pid = process::id());
 
         span.in_scope(|| {
             let config = AdminConfig {
@@ -256,7 +256,8 @@ impl Admin {
             hasher.update(&password_input);
             let password = hasher.finalize().to_vec();
 
-            let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password, None)?;
+            let (state, reg_start_req) =
+                AuthClient::registration_start_req(b"root", &password, None)?;
             let reg_start_res = admin.auth.registration_start(reg_start_req, None)?;
 
             let (private_key, reg_finish_req) =
@@ -282,7 +283,7 @@ impl Admin {
     ) -> Result<Admin, Box<dyn Error>> {
         use configinator::{HmacTokenConfig, SignedTokenConfig};
 
-        let span = tracing::info_span!("setup", env = env_name, domain);
+        let span = tracing::info_span!("setup", env = env_name, pid = process::id());
 
         span.in_scope(|| {
             let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
@@ -467,7 +468,8 @@ impl Admin {
     {
         use axum::extract::State;
 
-        let start_span = tracing::info_span!("start", env = &self.config.env_name, domain = admin_domain);
+        let start_span =
+            tracing::info_span!("start", env = &self.config.env_name, domain = admin_domain);
 
         let server_span =
             tracing::info_span!("server", env = &self.config.env_name, pid = process::id());
@@ -477,29 +479,32 @@ impl Admin {
 
         let admin_domain_clone = admin_domain.clone();
 
-        let state = start_span.in_scope(|| Arc::new(ServerState {
-            secure: !matches!(mode, SecurityMode::Insecure),
-            secure_cookies,
-            log_headers,
-            log_ips,
-            log_size,
-            auth: self.auth.clone(),
-            apps: self.apps.clone(),
-            apps_dir: self.apps_dir.clone(),
-            dbs: Arc::new(Mutex::new(HashMap::new())),
-            env_name: self.config.env_name.clone(),
-            provision_mode: match &mode {
-                SecurityMode::Insecure => None,
-                SecurityMode::Secure(_, provision) => Some(provision.clone()),
-            },
-            dedicated_ports,
-            server_span,
-            log_manager: self.log_manager.clone(),
-            log_index,
-            capabilities: serde_json::to_string(&self.config.capabilities).expect("failed to parse capabilities"),
-            limits: serde_json::to_string(&self.config.limits).expect("failed to parse limits"),
-            config: self.config.clone(),
-        }));
+        let state = start_span.in_scope(|| {
+            Arc::new(ServerState {
+                secure: !matches!(mode, SecurityMode::Insecure),
+                secure_cookies,
+                log_headers,
+                log_ips,
+                log_size,
+                auth: self.auth.clone(),
+                apps: self.apps.clone(),
+                apps_dir: self.apps_dir.clone(),
+                dbs: Arc::new(Mutex::new(HashMap::new())),
+                env_name: self.config.env_name.clone(),
+                provision_mode: match &mode {
+                    SecurityMode::Insecure => None,
+                    SecurityMode::Secure(_, provision) => Some(provision.clone()),
+                },
+                dedicated_ports,
+                server_span,
+                log_manager: self.log_manager.clone(),
+                log_index,
+                capabilities: serde_json::to_string(&self.config.capabilities)
+                    .expect("failed to parse capabilities"),
+                limits: serde_json::to_string(&self.config.limits).expect("failed to parse limits"),
+                config: self.config.clone(),
+            })
+        });
 
         let state_clone = state.clone();
 
@@ -514,56 +519,60 @@ impl Admin {
                         Ok(config) => {
                             let domain = config.domain.clone();
 
-                            match ops::app::init_dbs(&state_clone, &config, &entry.path()) {
-                                Ok((auth, storage)) => {
-                                    match ops::app::start(
-                                        state_clone.secure,
-                                        state_clone.secure_cookies,
-                                        state_clone.log_headers,
-                                        state_clone.log_ips,
-                                        config,
-                                        state_clone.config.capabilities.clone(),
-                                        auth,
-                                        storage,
-                                        match state_clone
-                                            .provision_mode
-                                            .as_ref()
-                                            .unwrap_or(&ProvisionMode::Localhost)
-                                        {
-                                            ProvisionMode::Localhost => {
-                                                skyhook::server::ProvisionMode::Localhost
+                            let app_span = tracing::info_span!("app", domain);
+
+                            app_span.in_scope(|| {
+                                match ops::app::dbs(&state_clone, &config, &entry.path()) {
+                                    Ok((auth, storage)) => {
+                                        match ops::app::start(
+                                            state_clone.secure,
+                                            state_clone.secure_cookies,
+                                            state_clone.log_headers,
+                                            state_clone.log_ips,
+                                            config,
+                                            state_clone.config.capabilities.clone(),
+                                            auth,
+                                            storage,
+                                            match state_clone
+                                                .provision_mode
+                                                .as_ref()
+                                                .unwrap_or(&ProvisionMode::Localhost)
+                                            {
+                                                ProvisionMode::Localhost => {
+                                                    skyhook::server::ProvisionMode::Localhost
+                                                }
+                                                ProvisionMode::Staging => {
+                                                    skyhook::server::ProvisionMode::Staging
+                                                }
+                                                ProvisionMode::Production => {
+                                                    skyhook::server::ProvisionMode::Production
+                                                }
+                                            },
+                                            entry.path().join("certs"),
+                                            state_clone.dedicated_ports,
+                                            state_clone.server_span.clone(),
+                                        ) {
+                                            Ok((port, app, kill_tx, stream_tx)) => {
+                                                apps.insert(
+                                                    domain,
+                                                    WrappedApp {
+                                                        port,
+                                                        app,
+                                                        kill_tx,
+                                                        stream_tx,
+                                                    },
+                                                );
                                             }
-                                            ProvisionMode::Staging => {
-                                                skyhook::server::ProvisionMode::Staging
+                                            Err(err) => {
+                                                tracing::error!(%err, domain, "failed to start app");
                                             }
-                                            ProvisionMode::Production => {
-                                                skyhook::server::ProvisionMode::Production
-                                            }
-                                        },
-                                        entry.path().join("certs"),
-                                        state_clone.dedicated_ports,
-                                        state_clone.server_span.clone(),
-                                    ) {
-                                        Ok((port, app, kill_tx, stream_tx)) => {
-                                            apps.insert(
-                                                domain,
-                                                WrappedApp {
-                                                    port,
-                                                    app,
-                                                    kill_tx,
-                                                    stream_tx,
-                                                },
-                                            );
-                                        }
-                                        Err(err) => {
-                                            tracing::error!(%err, domain, "failed to start app");
                                         }
                                     }
+                                    Err(err) => {
+                                        tracing::error!(%err, domain, "failed to init dbs");
+                                    }
                                 }
-                                Err(err) => {
-                                    tracing::error!(%err, domain, "failed to init dbs");
-                                }
-                            }
+                            })
                         }
                         Err(err) => {
                             if let Some(path_str) = config_path.to_str() {
@@ -788,18 +797,12 @@ impl Admin {
                             let apps = state.apps.read();
 
                             match apps.get(&host) {
-                                Some(app) => {
-                                    tracing::warn!(host, "redirecting");
-                                    Ok(Redirect::permanent(&format!(
-                                        "https://{}{}",
-                                        app.app.config.domain,
-                                        uri.path()
-                                    )))
-                                }
-                                None => {
-                                    tracing::error!(host, "no match");
-                                    Err(StatusCode::NOT_FOUND)
-                                }
+                                Some(app) => Ok(Redirect::permanent(&format!(
+                                    "https://{}{}",
+                                    app.app.config.domain,
+                                    uri.path()
+                                ))),
+                                None => Err(StatusCode::NOT_FOUND),
                             }
                         }
                     },
@@ -818,7 +821,7 @@ impl Admin {
 
                                         span.in_scope(|| match request_id {
                                             Some(rid) => {
-                                                tracing::info_span!(
+                                                tracing::warn_span!(
                                                 "redirect",
                                                 id = match rid.to_str() {
                                                     Ok(s) => s.to_string(),
@@ -827,7 +830,7 @@ impl Admin {
                                             )
                                             }
                                             None => {
-                                                tracing::info_span!(
+                                                tracing::warn_span!(
                                                 "redirect",
                                                 id = Uuid::new_v4().to_string(),
                                             )
@@ -868,7 +871,7 @@ impl Admin {
                                                 .map(|addr| tracing::field::display(addr.ip()))
                                         });
 
-                                        tracing::info!(
+                                        tracing::warn!(
                                         ip,
                                         version = ?req.version(),
                                         method = %req.method(),
