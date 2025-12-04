@@ -9,7 +9,6 @@ use axum_extra::extract::CookieJar;
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
-#[axum::debug_handler]
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
@@ -97,7 +96,6 @@ pub async fn get(
     })
 }
 
-#[axum::debug_handler]
 pub async fn query(
     State(state): State<Arc<crate::server::AppState>>,
     Path((idx, path)): Path<(u8, String)>,

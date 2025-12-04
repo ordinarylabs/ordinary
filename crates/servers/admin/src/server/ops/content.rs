@@ -6,7 +6,6 @@ use axum::response::IntoResponse;
 use notatype::ContentObject;
 use std::sync::Arc;
 
-#[axum::debug_handler]
 pub async fn update(
     State(state): State<Arc<crate::server::ServerState>>,
     Path(domain): Path<String>,

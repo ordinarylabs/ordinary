@@ -14,7 +14,6 @@ use notatype::{
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
-#[axum::debug_handler]
 pub async fn invoke(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -97,7 +96,6 @@ pub async fn invoke(
     })
 }
 
-#[axum::debug_handler]
 pub async fn form(
     State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,
@@ -293,7 +291,6 @@ pub async fn form(
     })
 }
 
-#[axum::debug_handler]
 pub async fn rest(
     State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,

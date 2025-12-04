@@ -13,7 +13,6 @@ pub struct Params {
     limit: Option<usize>,
 }
 
-#[axum::debug_handler]
 pub async fn get(
     State(state): State<Arc<crate::server::ServerState>>,
     Path(domain): Path<String>,

@@ -5,7 +5,6 @@ use axum::response::IntoResponse;
 
 use std::sync::Arc;
 
-#[axum::debug_handler]
 pub async fn login_start(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
@@ -21,7 +20,6 @@ pub async fn login_start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn login_finish(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
@@ -37,7 +35,6 @@ pub async fn login_finish(
     })
 }
 
-#[axum::debug_handler]
 pub async fn access_get(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
@@ -53,7 +50,6 @@ pub async fn access_get(
     })
 }
 
-#[axum::debug_handler]
 pub async fn logout(
     State(_state): State<Arc<super::super::ServerState>>,
     _body: Bytes,

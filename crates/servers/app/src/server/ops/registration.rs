@@ -17,7 +17,6 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
-#[axum::debug_handler]
 pub async fn start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -33,7 +32,6 @@ pub async fn start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -83,7 +81,6 @@ pub struct RegisterForm {
 }
 
 /// for <noscript> users
-#[axum::debug_handler]
 pub async fn form(
     State(state): State<Arc<crate::server::AppState>>,
     Form(register_form): Form<RegisterForm>,
@@ -240,7 +237,6 @@ pub async fn form(
     })
 }
 
-#[axum::debug_handler]
 pub async fn hash_only(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,

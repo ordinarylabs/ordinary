@@ -7,7 +7,6 @@ use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use hyper::HeaderMap;
 
-#[axum::debug_handler]
 pub async fn reset_login_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -23,7 +22,6 @@ pub async fn reset_login_start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn reset_login_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -39,7 +37,6 @@ pub async fn reset_login_finish(
     })
 }
 
-#[axum::debug_handler]
 pub async fn reset_registration_start(
     State(state): State<Arc<crate::server::AppState>>,
     headers: HeaderMap,
@@ -72,7 +69,6 @@ pub async fn reset_registration_start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn reset_registration_finish(
     State(state): State<Arc<crate::server::AppState>>,
     headers: HeaderMap,
@@ -105,7 +101,6 @@ pub async fn reset_registration_finish(
     })
 }
 
-#[axum::debug_handler]
 pub async fn forgot_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -121,7 +116,6 @@ pub async fn forgot_start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn forgot_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,

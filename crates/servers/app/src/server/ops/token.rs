@@ -38,7 +38,6 @@ fn access_token_cookie(
     )
 }
 
-#[axum::debug_handler]
 pub async fn fetch_access_cookies(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
@@ -68,7 +67,6 @@ pub async fn fetch_access_cookies(
     })
 }
 
-#[axum::debug_handler]
 pub async fn fetch_access(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -84,7 +82,6 @@ pub async fn fetch_access(
     })
 }
 
-#[axum::debug_handler]
 pub async fn redirect_access(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,

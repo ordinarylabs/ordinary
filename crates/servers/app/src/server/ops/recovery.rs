@@ -5,7 +5,6 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
-#[axum::debug_handler]
 pub async fn reset_codes_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -21,7 +20,6 @@ pub async fn reset_codes_start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn reset_codes_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,

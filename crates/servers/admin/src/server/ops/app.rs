@@ -8,7 +8,7 @@ use rustls_acme::caches::DirCache;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
 use stewball::Storage;
-use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -22,17 +22,16 @@ use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_stream::StreamExt;
 use tracing::{Span, instrument};
 
+use crate::server::WrappedApp;
+use crate::server::{ProvisionMode, ServerState};
 use std::error::Error;
+use std::fs;
 use std::fs::File;
 use std::io::Write;
 use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::server::ProvisionMode;
-use crate::server::WrappedApp;
-
-#[axum::debug_handler]
 pub async fn deploy(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -72,123 +71,14 @@ pub async fn deploy(
         }
 
         let app_path = state.apps_dir.join(&config.domain);
-        let data_dir = app_path.join("data");
 
-        std::fs::create_dir_all(&data_dir).expect("couldn't create dir for LMDB");
-
-        let mapsize: usize = 16384 * 64 * 100;
-        tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
-
-        let env = || -> Result<Arc<Environment>, Box<dyn Error>> {
-            Ok(Arc::new(unsafe {
-                let mut env_builder = EnvBuilder::new()?;
-                env_builder.set_maxreaders(126)?;
-                env_builder.set_mapsize(mapsize)?;
-                env_builder.set_maxdbs(13)?;
-                env_builder.open(
-                    match data_dir.to_str() {
-                        Some(v) => v,
-                        None => return Err("data_dir not a str".into()),
-                    },
-                    saferlmdb::open::Flags::empty(),
-                    0o600,
-                )?
-            }))
-        };
-
-        let env = match env() {
-            Ok(v) => v,
+        let (auth_clone, storage_clone) = match init_dbs(&state, &config, &app_path) {
+            Ok(value) => value,
             Err(err) => {
                 tracing::error!(%err);
                 return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
             }
         };
-
-        let keys_dir = app_path.join("keys");
-        std::fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
-
-        let auth_key_path = keys_dir.join("auth");
-
-        let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
-            let auth_key = std::fs::read(&auth_key_path).expect("failed to read auth key");
-            let auth_key: [u8; 32] = auth_key[..]
-                .try_into()
-                .expect("failed to get fixed auth key");
-            auth_key
-        } else {
-            let mut auth_key = [0u8; 32];
-            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
-
-            rng.fill_bytes(&mut auth_key[..]);
-
-            let mut auth_key_file =
-                File::create(auth_key_path).expect("failed to create auth key file");
-            auth_key_file
-                .write_all(&auth_key)
-                .expect("failed to write auth key");
-
-            auth_key
-        };
-
-        let auth = Arc::new(
-            Auth::new(
-                config.domain.clone(),
-                config.auth.clone(),
-                auth_key,
-                env.clone(),
-            )
-            .expect("failed to create auth"),
-        );
-
-        let auth_clone = auth.clone();
-
-        let storage_key_path = keys_dir.join("storage");
-
-        let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
-            let storage_key = std::fs::read(&storage_key_path).expect("failed to read storage key");
-            let storage_key: [u8; 32] = storage_key[..]
-                .try_into()
-                .expect("failed to get fixed storage key");
-            storage_key
-        } else {
-            let mut storage_key = [0u8; 32];
-            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
-
-            rng.fill_bytes(&mut storage_key[..]);
-
-            let mut storage_key_file =
-                File::create(storage_key_path).expect("failed to create storage key file");
-            storage_key_file
-                .write_all(&storage_key)
-                .expect("failed to write storage key");
-
-            storage_key
-        };
-
-        let storage = Arc::new(
-            Storage::new(
-                if let Some(models) = &config.models {
-                    models.clone()
-                } else {
-                    vec![]
-                },
-                if let Some(content) = &config.content {
-                    content.definitions.clone()
-                } else {
-                    vec![]
-                },
-                storage_key,
-                env.clone(),
-                data_dir.join("search"),
-                state.log_size,
-            )
-            .expect("failed to create storage"),
-        );
-
-        let storage_clone = storage.clone();
-
-        let mut dbs = state.dbs.lock();
-        dbs.insert(domain.clone(), (env, auth, storage));
 
         match start(
             state.secure,
@@ -208,16 +98,22 @@ pub async fn deploy(
                 ProvisionMode::Staging => skyhook::server::ProvisionMode::Staging,
                 ProvisionMode::Production => skyhook::server::ProvisionMode::Production,
             },
-            state.apps_dir.join(&domain).join("certs"),
+            app_path.join("certs"),
             state.dedicated_ports,
             state.server_span.clone(),
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
-                if port > 0 {
-                    tracing::info!(port, "deployed");
-                } else {
-                    tracing::info!("deployed")
-                }
+                let config_path = app_path.join("config.json");
+
+                let mut config_file =
+                    File::create(config_path).expect("failed to create config file");
+                config_file
+                    .write_all(
+                        serde_json::to_string(&*app.config)
+                            .expect("failed to serialize config")
+                            .as_bytes(),
+                    )
+                    .expect("failed to write config");
 
                 apps.insert(
                     domain,
@@ -229,6 +125,12 @@ pub async fn deploy(
                     },
                 );
 
+                if port > 0 {
+                    tracing::info!(port, "deployed");
+                } else {
+                    tracing::info!("deployed")
+                }
+
                 (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()))
             }
             Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new()),
@@ -236,7 +138,6 @@ pub async fn deploy(
     })
 }
 
-#[axum::debug_handler]
 pub async fn patch(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -298,6 +199,18 @@ pub async fn patch(
                         }
                     }
 
+                    let config_path = state.apps_dir.join(&domain).join("config.json");
+
+                    let mut config_file =
+                        File::create(config_path).expect("failed to create config file");
+                    config_file
+                        .write_all(
+                            serde_json::to_string(&*app.config)
+                                .expect("failed to serialize config")
+                                .as_bytes(),
+                        )
+                        .expect("failed to write config");
+
                     apps.insert(
                         domain,
                         WrappedApp {
@@ -324,7 +237,6 @@ pub struct MigrateBody {
     _content: Vec<ContentObject>,
 }
 
-#[axum::debug_handler]
 pub async fn migrate(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -359,7 +271,6 @@ pub async fn migrate(
     })
 }
 
-#[axum::debug_handler]
 pub async fn list(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -373,7 +284,6 @@ pub async fn list(
     (StatusCode::OK, Bytes::new())
 }
 
-#[axum::debug_handler]
 pub async fn bridge(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -387,7 +297,6 @@ pub async fn bridge(
     (StatusCode::OK, Bytes::new())
 }
 
-#[axum::debug_handler]
 pub async fn kill(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -418,6 +327,9 @@ pub async fn kill(
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
+                let config_path = state.apps_dir.join(&domain).join("config.json");
+                fs::remove_file(&config_path).expect("failed to remove config.json");
+
                 tracing::info!(port, version = &app.config.version, "killed");
             }
         }
@@ -426,7 +338,6 @@ pub async fn kill(
     })
 }
 
-#[axum::debug_handler]
 pub async fn erase(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -467,7 +378,6 @@ pub async fn erase(
     })
 }
 
-#[axum::debug_handler]
 pub async fn accounts_list(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -502,7 +412,6 @@ pub async fn accounts_list(
     })
 }
 
-#[axum::debug_handler]
 pub async fn items_list(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -537,6 +446,121 @@ pub async fn items_list(
     })
 }
 
+pub fn init_dbs(
+    state: &Arc<ServerState>,
+    config: &AppConfig,
+    app_path: &std::path::Path,
+) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
+    let data_dir = app_path.join("data");
+
+    fs::create_dir_all(&data_dir).expect("couldn't create dir for LMDB");
+
+    let mapsize: usize = 16384 * 64 * 100;
+    tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+
+    let env = Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(mapsize)?;
+        env_builder.set_maxdbs(13)?;
+        env_builder.open(
+            match data_dir.to_str() {
+                Some(v) => v,
+                None => return Err("data_dir not a str".into()),
+            },
+            saferlmdb::open::Flags::empty(),
+            0o600,
+        )?
+    });
+
+    let keys_dir = app_path.join("keys");
+    fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
+
+    let auth_key_path = keys_dir.join("auth");
+
+    let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
+        let auth_key = fs::read(&auth_key_path).expect("failed to read auth key");
+        let auth_key: [u8; 32] = auth_key[..]
+            .try_into()
+            .expect("failed to get fixed auth key");
+        auth_key
+    } else {
+        let mut auth_key = [0u8; 32];
+        let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+        rng.fill_bytes(&mut auth_key[..]);
+
+        let mut auth_key_file =
+            File::create(auth_key_path).expect("failed to create auth key file");
+        auth_key_file
+            .write_all(&auth_key)
+            .expect("failed to write auth key");
+
+        auth_key
+    };
+
+    let auth = Arc::new(
+        Auth::new(
+            config.domain.clone(),
+            config.auth.clone(),
+            auth_key,
+            env.clone(),
+        )
+        .expect("failed to create auth"),
+    );
+
+    let auth_clone = auth.clone();
+
+    let storage_key_path = keys_dir.join("storage");
+
+    let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
+        let storage_key = fs::read(&storage_key_path).expect("failed to read storage key");
+        let storage_key: [u8; 32] = storage_key[..]
+            .try_into()
+            .expect("failed to get fixed storage key");
+        storage_key
+    } else {
+        let mut storage_key = [0u8; 32];
+        let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+        rng.fill_bytes(&mut storage_key[..]);
+
+        let mut storage_key_file =
+            File::create(storage_key_path).expect("failed to create storage key file");
+        storage_key_file
+            .write_all(&storage_key)
+            .expect("failed to write storage key");
+
+        storage_key
+    };
+
+    let storage = Arc::new(
+        Storage::new(
+            if let Some(models) = &config.models {
+                models.clone()
+            } else {
+                vec![]
+            },
+            if let Some(content) = &config.content {
+                content.definitions.clone()
+            } else {
+                vec![]
+            },
+            storage_key,
+            env.clone(),
+            data_dir.join("search"),
+            state.log_size,
+        )
+        .expect("failed to create storage"),
+    );
+
+    let storage_clone = storage.clone();
+
+    let mut dbs = state.dbs.lock();
+    dbs.insert(config.domain.clone(), (env, auth, storage));
+    Ok((auth_clone, storage_clone))
+}
+
 #[instrument(
     skip(
         secure,
@@ -555,7 +579,7 @@ pub async fn items_list(
     err
 )]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn start(
+pub fn start(
     secure: bool,
     secure_cookies: bool,
     log_headers: bool,

@@ -6,7 +6,6 @@ use hyper::HeaderMap;
 
 use std::sync::Arc;
 
-#[axum::debug_handler]
 pub async fn list(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -26,7 +25,6 @@ pub async fn list(
     })
 }
 
-#[axum::debug_handler]
 pub async fn create(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,
@@ -46,7 +44,6 @@ pub async fn create(
     })
 }
 
-#[axum::debug_handler]
 pub async fn delete(
     State(state): State<Arc<crate::server::ServerState>>,
     headers: HeaderMap,

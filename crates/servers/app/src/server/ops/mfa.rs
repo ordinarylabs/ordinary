@@ -5,7 +5,6 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
-#[axum::debug_handler]
 pub async fn reset_totp_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -21,7 +20,6 @@ pub async fn reset_totp_start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn reset_totp_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -37,7 +35,6 @@ pub async fn reset_totp_finish(
     })
 }
 
-#[axum::debug_handler]
 pub async fn lost_totp_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -53,7 +50,6 @@ pub async fn lost_totp_start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn lost_totp_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,

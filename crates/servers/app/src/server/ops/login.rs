@@ -38,7 +38,6 @@ fn refresh_token_cookie(
     )
 }
 
-#[axum::debug_handler]
 pub async fn start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -54,7 +53,6 @@ pub async fn start(
     })
 }
 
-#[axum::debug_handler]
 pub async fn finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -78,7 +76,6 @@ pub struct LoginForm {
 }
 
 /// for <noscript> users
-#[axum::debug_handler]
 pub async fn form(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
@@ -161,7 +158,6 @@ pub async fn form(
     })
 }
 
-#[axum::debug_handler]
 pub async fn hash_only(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,

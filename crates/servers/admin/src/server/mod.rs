@@ -3,14 +3,14 @@ mod ops;
 use axum::http::Request;
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
+use axum::{extract::ConnectInfo, Extension};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::HeaderMap;
 use hyper::body::Incoming;
+use hyper::HeaderMap;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -22,18 +22,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::{fmt, process};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
+use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -49,13 +49,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{AcmeConfig, caches::DirCache};
+use rustls_acme::{caches::DirCache, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -69,10 +69,10 @@ use serde::{Deserialize, Serialize};
 
 use std::fs;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use configinator::{
-    AccessTokenConfig, AuthConfig, MfaConfig, PasswordConfig, RefreshTokenConfig, TokenAlgorithm,
-    TotpConfig,
+    AccessTokenConfig, AppConfig, AuthConfig, MfaConfig, PasswordConfig, RefreshTokenConfig,
+    TokenAlgorithm, TotpConfig,
 };
 use std::error::Error;
 use std::fmt::Display;
@@ -219,55 +219,59 @@ impl Admin {
         base_dir_path: impl AsRef<Path>,
         log_manager: Arc<Manager>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
-        let config = AdminConfig {
-            env_name: env_name.to_string(),
-            capabilities: AdminCapabilities {
-                accounts: true,
-                templates: true,
-                actions: true,
-                integrations: true,
-                secrets: true,
-            },
-            limits: AdminLimits {},
-        };
-        let config_file = serde_json::to_string(&config)?;
+        let span = tracing::info_span!("init", env = env_name, domain);
 
-        let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
-        let data_path = environment_dir_path.join("data");
+        span.in_scope(|| {
+            let config = AdminConfig {
+                env_name: env_name.to_string(),
+                capabilities: AdminCapabilities {
+                    accounts: true,
+                    templates: true,
+                    actions: true,
+                    integrations: true,
+                    secrets: true,
+                },
+                limits: AdminLimits {},
+            };
+            let config_file = serde_json::to_string(&config)?;
 
-        if data_path.exists() {
-            return Err("environment already initialized".into());
-        }
+            let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
+            let data_path = environment_dir_path.join("data");
 
-        fs::write(environment_dir_path.join("config.json"), config_file)?;
+            if data_path.exists() {
+                return Err("environment already initialized".into());
+            }
 
-        let admin = Admin::new(env_name, domain, base_dir_path, log_manager)?;
+            fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-        let mut input = domain.as_bytes().to_vec();
-        input.extend_from_slice(b"root");
+            let admin = Admin::new(env_name, domain, base_dir_path, log_manager)?;
 
-        let mut password_input = input.clone();
-        password_input.extend_from_slice(password.as_bytes());
+            let mut input = domain.as_bytes().to_vec();
+            input.extend_from_slice(b"root");
 
-        let mut hasher = Sha256::new();
-        hasher.update(&password_input);
-        let password = hasher.finalize().to_vec();
+            let mut password_input = input.clone();
+            password_input.extend_from_slice(password.as_bytes());
 
-        let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password, None)?;
-        let reg_start_res = admin.auth.registration_start(reg_start_req, None)?;
+            let mut hasher = Sha256::new();
+            hasher.update(&password_input);
+            let password = hasher.finalize().to_vec();
 
-        let (private_key, reg_finish_req) =
-            AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
-        let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req, None)?;
+            let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password, None)?;
+            let reg_start_res = admin.auth.registration_start(reg_start_req, None)?;
 
-        let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
-            reg_finish_res,
-            private_key,
-            env_name.to_string(),
-            "root".into(),
-        )?;
+            let (private_key, reg_finish_req) =
+                AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
+            let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req, None)?;
 
-        Ok((totp.get_url(), totp.secret))
+            let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
+                reg_finish_res,
+                private_key,
+                env_name.to_string(),
+                "root".into(),
+            )?;
+
+            Ok((totp.get_url(), totp.secret))
+        })
     }
 
     pub fn new(
@@ -278,161 +282,168 @@ impl Admin {
     ) -> Result<Admin, Box<dyn Error>> {
         use configinator::{HmacTokenConfig, SignedTokenConfig};
 
-        let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
+        let span = tracing::info_span!("setup", env = env_name, domain);
 
-        let config: AdminConfig = serde_json::from_str(&fs::read_to_string(
-            environment_dir_path.join("config.json"),
-        )?)?;
+        span.in_scope(|| {
+            let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
 
-        let data_path = environment_dir_path.join("data");
+            let config: AdminConfig = serde_json::from_str(&fs::read_to_string(
+                environment_dir_path.join("config.json"),
+            )?)?;
 
-        fs::create_dir_all(&data_path)?;
+            let data_path = environment_dir_path.join("data");
 
-        let mapsize: usize = 16384 * 64 * 100;
-        tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+            fs::create_dir_all(&data_path)?;
 
-        let env = Arc::new(unsafe {
-            let mut env_builder = EnvBuilder::new()?;
-            env_builder.set_maxreaders(126)?;
-            env_builder.set_mapsize(mapsize)?;
-            env_builder.set_maxdbs(13)?;
-            env_builder.open(
-                match data_path.to_str() {
-                    Some(v) => v,
-                    None => return Err("data_path not a str".into()),
-                },
-                saferlmdb::open::Flags::empty(),
-                0o600,
-            )?
-        });
+            let mapsize: usize = 16384 * 64 * 100;
+            tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
-        let keys_dir = environment_dir_path.join("keys");
-        fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
-
-        let auth_key_path = keys_dir.join("auth");
-
-        let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
-            let auth_key = fs::read(&auth_key_path).expect("failed to read auth key");
-            let auth_key: [u8; 32] = auth_key[..]
-                .try_into()
-                .expect("failed to get fixed auth key");
-            auth_key
-        } else {
-            let mut auth_key = [0u8; 32];
-            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
-
-            rng.fill_bytes(&mut auth_key[..]);
-
-            let mut auth_key_file =
-                File::create(auth_key_path).expect("failed to create auth key file");
-            auth_key_file
-                .write_all(&auth_key)
-                .expect("failed to write auth key");
-
-            auth_key
-        };
-
-        let auth = Arc::new(Auth::new(
-            domain.into(),
-            Some(AuthConfig {
-                password: PasswordConfig {
-                    protocol: configinator::PasswordProtocol::Opaque,
-                },
-                mfa: MfaConfig {
-                    totp: TotpConfig {
-                        template: None,
-                        algorithm: configinator::TotpAlgorithm::Sha1,
+            let env = Arc::new(unsafe {
+                let mut env_builder = EnvBuilder::new()?;
+                env_builder.set_maxreaders(126)?;
+                env_builder.set_mapsize(mapsize)?;
+                env_builder.set_maxdbs(13)?;
+                env_builder.open(
+                    match data_path.to_str() {
+                        Some(v) => v,
+                        None => return Err("data_path not a str".into()),
                     },
-                },
-                hmac_token: HmacTokenConfig {
-                    algorithm: TokenAlgorithm::HmacBlake2b256,
-                    rotation: 60 * 60 * 24 * 7,
-                },
-                signed_token: SignedTokenConfig {
-                    algorithm: TokenAlgorithm::DsaEd25519,
-                    rotation: 60 * 60 * 24 * 30,
-                },
-                refresh_token: RefreshTokenConfig {
-                    lifetime: 60 * 60 * 24 * 7,
-                },
-                access_token: AccessTokenConfig {
-                    lifetime: 60 * 60 * 24,
-                    claims: vec![
-                        notatype::Field {
-                            idx: 0,
-                            name: "domain".into(),
-                            kind: notatype::Kind::String,
-                            ..Default::default()
-                        },
-                        notatype::Field {
-                            idx: 1,
-                            name: "permissions".into(),
-                            kind: notatype::Kind::List {
-                                kind: Box::new(notatype::Kind::Enum {
-                                    name: "permissions".into(),
-                                    opts: vec![
-                                        notatype::EnumOpt {
-                                            idx: 0,
-                                            name: "admin".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 1,
-                                            name: "read".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 2,
-                                            name: "write".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 3,
-                                            name: "update".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 4,
-                                            name: "upload".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 5,
-                                            name: "install".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 6,
-                                            name: "deploy".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 7,
-                                            name: "bridge".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 8,
-                                            name: "kill".into(),
-                                        },
-                                        notatype::EnumOpt {
-                                            idx: 9,
-                                            name: "erase".into(),
-                                        },
-                                    ],
-                                }),
-                            },
-                            ..Default::default()
-                        },
-                    ],
-                },
-                client_hash: configinator::ClientPasswordHash::Sha256,
-                cookies_enabled: true,
-                invite: None,
-            }),
-            auth_key,
-            env.clone(),
-        )?);
+                    saferlmdb::open::Flags::empty(),
+                    0o600,
+                )?
+            });
 
-        Ok(Admin {
-            config,
-            auth,
-            _env: env,
-            apps: Arc::new(RwLock::new(HashMap::new())),
-            apps_dir: environment_dir_path.join("apps"),
-            log_manager,
+            let keys_dir = environment_dir_path.join("keys");
+            fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
+
+            let auth_key_path = keys_dir.join("auth");
+
+            let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
+                let auth_key = fs::read(&auth_key_path).expect("failed to read auth key");
+                let auth_key: [u8; 32] = auth_key[..]
+                    .try_into()
+                    .expect("failed to get fixed auth key");
+                auth_key
+            } else {
+                let mut auth_key = [0u8; 32];
+                let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+
+                rng.fill_bytes(&mut auth_key[..]);
+
+                let mut auth_key_file =
+                    File::create(auth_key_path).expect("failed to create auth key file");
+                auth_key_file
+                    .write_all(&auth_key)
+                    .expect("failed to write auth key");
+
+                auth_key
+            };
+
+            let auth = Arc::new(Auth::new(
+                domain.into(),
+                Some(AuthConfig {
+                    password: PasswordConfig {
+                        protocol: configinator::PasswordProtocol::Opaque,
+                    },
+                    mfa: MfaConfig {
+                        totp: TotpConfig {
+                            template: None,
+                            algorithm: configinator::TotpAlgorithm::Sha1,
+                        },
+                    },
+                    hmac_token: HmacTokenConfig {
+                        algorithm: TokenAlgorithm::HmacBlake2b256,
+                        rotation: 60 * 60 * 24 * 7,
+                    },
+                    signed_token: SignedTokenConfig {
+                        algorithm: TokenAlgorithm::DsaEd25519,
+                        rotation: 60 * 60 * 24 * 30,
+                    },
+                    refresh_token: RefreshTokenConfig {
+                        lifetime: 60 * 60 * 24 * 7,
+                    },
+                    access_token: AccessTokenConfig {
+                        lifetime: 60 * 60 * 24,
+                        claims: vec![
+                            notatype::Field {
+                                idx: 0,
+                                name: "domain".into(),
+                                kind: notatype::Kind::String,
+                                ..Default::default()
+                            },
+                            notatype::Field {
+                                idx: 1,
+                                name: "permissions".into(),
+                                kind: notatype::Kind::List {
+                                    kind: Box::new(notatype::Kind::Enum {
+                                        name: "permissions".into(),
+                                        opts: vec![
+                                            notatype::EnumOpt {
+                                                idx: 0,
+                                                name: "admin".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 1,
+                                                name: "read".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 2,
+                                                name: "write".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 3,
+                                                name: "update".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 4,
+                                                name: "upload".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 5,
+                                                name: "install".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 6,
+                                                name: "deploy".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 7,
+                                                name: "bridge".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 8,
+                                                name: "kill".into(),
+                                            },
+                                            notatype::EnumOpt {
+                                                idx: 9,
+                                                name: "erase".into(),
+                                            },
+                                        ],
+                                    }),
+                                },
+                                ..Default::default()
+                            },
+                        ],
+                    },
+                    client_hash: configinator::ClientPasswordHash::Sha256,
+                    cookies_enabled: true,
+                    invite: None,
+                }),
+                auth_key,
+                env.clone(),
+            )?);
+
+            let apps_dir = environment_dir_path.join("apps");
+            fs::create_dir_all(&apps_dir)?;
+
+            Ok(Admin {
+                config,
+                auth,
+                _env: env,
+                apps: Arc::new(RwLock::new(HashMap::new())),
+                apps_dir,
+                log_manager,
+            })
         })
     }
 
@@ -456,6 +467,8 @@ impl Admin {
     {
         use axum::extract::State;
 
+        let start_span = tracing::info_span!("start", env = &self.config.env_name, domain = admin_domain);
+
         let server_span =
             tracing::info_span!("server", env = &self.config.env_name, pid = process::id());
         let server_span_clone = server_span.clone();
@@ -464,7 +477,7 @@ impl Admin {
 
         let admin_domain_clone = admin_domain.clone();
 
-        let state = Arc::new(ServerState {
+        let state = start_span.in_scope(|| Arc::new(ServerState {
             secure: !matches!(mode, SecurityMode::Insecure),
             secure_cookies,
             log_headers,
@@ -483,9 +496,92 @@ impl Admin {
             server_span,
             log_manager: self.log_manager.clone(),
             log_index,
-            capabilities: serde_json::to_string(&self.config.capabilities)?,
-            limits: serde_json::to_string(&self.config.limits)?,
+            capabilities: serde_json::to_string(&self.config.capabilities).expect("failed to parse capabilities"),
+            limits: serde_json::to_string(&self.config.limits).expect("failed to parse limits"),
             config: self.config.clone(),
+        }));
+
+        let state_clone = state.clone();
+
+        start_span.in_scope(|| {
+            let mut apps = state_clone.apps.write();
+
+            for entry in fs::read_dir(&self.apps_dir).expect("apps dir doesn't exist").flatten() {
+                let config_path = entry.path().join("config.json");
+
+                match fs::read_to_string(&config_path) {
+                    Ok(config_str) => match serde_json::from_str::<AppConfig>(&config_str) {
+                        Ok(config) => {
+                            let domain = config.domain.clone();
+
+                            match ops::app::init_dbs(&state_clone, &config, &entry.path()) {
+                                Ok((auth, storage)) => {
+                                    match ops::app::start(
+                                        state_clone.secure,
+                                        state_clone.secure_cookies,
+                                        state_clone.log_headers,
+                                        state_clone.log_ips,
+                                        config,
+                                        state_clone.config.capabilities.clone(),
+                                        auth,
+                                        storage,
+                                        match state_clone
+                                            .provision_mode
+                                            .as_ref()
+                                            .unwrap_or(&ProvisionMode::Localhost)
+                                        {
+                                            ProvisionMode::Localhost => {
+                                                skyhook::server::ProvisionMode::Localhost
+                                            }
+                                            ProvisionMode::Staging => {
+                                                skyhook::server::ProvisionMode::Staging
+                                            }
+                                            ProvisionMode::Production => {
+                                                skyhook::server::ProvisionMode::Production
+                                            }
+                                        },
+                                        entry.path().join("certs"),
+                                        state_clone.dedicated_ports,
+                                        state_clone.server_span.clone(),
+                                    ) {
+                                        Ok((port, app, kill_tx, stream_tx)) => {
+                                            apps.insert(
+                                                domain,
+                                                WrappedApp {
+                                                    port,
+                                                    app,
+                                                    kill_tx,
+                                                    stream_tx,
+                                                },
+                                            );
+                                        }
+                                        Err(err) => {
+                                            tracing::error!(%err, domain, "failed to start app");
+                                        }
+                                    }
+                                }
+                                Err(err) => {
+                                    tracing::error!(%err, domain, "failed to init dbs");
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            if let Some(path_str) = config_path.to_str() {
+                                tracing::error!(%err, path = path_str, "failed to parse config file");
+                            } else {
+                                tracing::error!(%err, "failed to parse config file");
+                            }
+                        }
+                    },
+                    Err(err) => {
+                        if let Some(path_str) = config_path.to_str() {
+                            tracing::error!(%err, path = path_str, "failed to read config file");
+                        } else {
+                            tracing::error!(%err, "failed to read config file");
+                        }
+                    }
+                }
+            }
         });
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
@@ -708,87 +804,57 @@ impl Admin {
                         }
                     },
                 )
-                .with_state(state)
-                .layer::<_, Infallible>(
-                    ServiceBuilder::new()
-                        .layer(SetRequestIdLayer::new(
-                            request_id_header.clone(),
-                            MakeRequestUuid,
-                        ))
-                        .layer(
-                            TraceLayer::new_for_http()
-                                .make_span_with(move |req: &Request<_>| {
-                                    let request_id = req.headers().get(REQUEST_ID_HEADER);
+                    .with_state(state)
+                    .layer::<_, Infallible>(
+                        ServiceBuilder::new()
+                            .layer(SetRequestIdLayer::new(
+                                request_id_header.clone(),
+                                MakeRequestUuid,
+                            ))
+                            .layer(
+                                TraceLayer::new_for_http()
+                                    .make_span_with(move |req: &Request<_>| {
+                                        let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                    span.in_scope(|| match request_id {
-                                        Some(rid) => {
-                                            tracing::info_span!(
+                                        span.in_scope(|| match request_id {
+                                            Some(rid) => {
+                                                tracing::info_span!(
                                                 "redirect",
                                                 id = match rid.to_str() {
                                                     Ok(s) => s.to_string(),
                                                     Err(_) => Uuid::new_v4().to_string(),
                                                 },
                                             )
-                                        }
-                                        None => {
-                                            tracing::info_span!(
+                                            }
+                                            None => {
+                                                tracing::info_span!(
                                                 "redirect",
                                                 id = Uuid::new_v4().to_string(),
                                             )
-                                        }
+                                            }
+                                        })
                                     })
-                                })
-                                .on_request(move |req: &Request<_>, _: &Span| {
-                                    let headers = log_headers.then(|| {
-                                        let mut log_headers = req.headers().clone();
-
-                                        if log_headers.contains_key("authorization") {
-                                            log_headers.insert(
-                                                "authorization",
-                                                HeaderValue::from_static(REDACTED),
-                                            );
-                                        }
-
-                                        if log_headers.contains_key("proxy-authorization") {
-                                            log_headers.insert(
-                                                "proxy-authorization",
-                                                HeaderValue::from_static(REDACTED),
-                                            );
-                                        }
-
-                                        if log_headers.contains_key("cookie") {
-                                            log_headers.insert(
-                                                "cookie",
-                                                HeaderValue::from_static(REDACTED),
-                                            );
-                                        }
-
-                                        tracing::field::debug(log_headers)
-                                    });
-
-                                    let ip = log_ips.then(|| {
-                                        req.extensions()
-                                            .get::<ConnectInfo<SocketAddr>>()
-                                            .map(|addr| tracing::field::display(addr.ip()))
-                                    });
-
-                                    tracing::info!(
-                                        ip,
-                                        version = ?req.version(),
-                                        method = %req.method(),
-                                        uri = %req.uri(),
-                                        headers,
-                                        "req"
-                                    )
-                                })
-                                .on_response(
-                                    move |res: &Response<_>, latency: Duration, _: &Span| {
+                                    .on_request(move |req: &Request<_>, _: &Span| {
                                         let headers = log_headers.then(|| {
-                                            let mut log_headers = res.headers().clone();
+                                            let mut log_headers = req.headers().clone();
 
-                                            if log_headers.contains_key("set-cookie") {
+                                            if log_headers.contains_key("authorization") {
                                                 log_headers.insert(
-                                                    "set-cookie",
+                                                    "authorization",
+                                                    HeaderValue::from_static(REDACTED),
+                                                );
+                                            }
+
+                                            if log_headers.contains_key("proxy-authorization") {
+                                                log_headers.insert(
+                                                    "proxy-authorization",
+                                                    HeaderValue::from_static(REDACTED),
+                                                );
+                                            }
+
+                                            if log_headers.contains_key("cookie") {
+                                                log_headers.insert(
+                                                    "cookie",
                                                     HeaderValue::from_static(REDACTED),
                                                 );
                                             }
@@ -796,41 +862,71 @@ impl Admin {
                                             tracing::field::debug(log_headers)
                                         });
 
-                                        let status = res.status().as_u16();
-                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
+                                        let ip = log_ips.then(|| {
+                                            req.extensions()
+                                                .get::<ConnectInfo<SocketAddr>>()
+                                                .map(|addr| tracing::field::display(addr.ip()))
+                                        });
 
-                                        if status >= 500 {
-                                            tracing::error!(status, headers, %latency, "res")
-                                        } else if status >= 400 {
-                                            tracing::warn!(status, headers, %latency, "res")
-                                        } else {
-                                            tracing::info!(status, headers, %latency, "res")
-                                        }
-                                    },
-                                )
-                                .on_failure(
-                                    |error: ServerErrorsFailureClass,
-                                     latency: Duration,
-                                     _: &Span| {
-                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
+                                        tracing::info!(
+                                        ip,
+                                        version = ?req.version(),
+                                        method = %req.method(),
+                                        uri = %req.uri(),
+                                        headers,
+                                        "req"
+                                    )
+                                    })
+                                    .on_response(
+                                        move |res: &Response<_>, latency: Duration, _: &Span| {
+                                            let headers = log_headers.then(|| {
+                                                let mut log_headers = res.headers().clone();
 
-                                        tracing::error!(
+                                                if log_headers.contains_key("set-cookie") {
+                                                    log_headers.insert(
+                                                        "set-cookie",
+                                                        HeaderValue::from_static(REDACTED),
+                                                    );
+                                                }
+
+                                                tracing::field::debug(log_headers)
+                                            });
+
+                                            let status = res.status().as_u16();
+                                            let latency = LatencyDisplay(latency.as_nanos() as f64);
+
+                                            if status >= 500 {
+                                                tracing::error!(status, headers, %latency, "res")
+                                            } else if status >= 400 {
+                                                tracing::warn!(status, headers, %latency, "res")
+                                            } else {
+                                                tracing::info!(status, headers, %latency, "res")
+                                            }
+                                        },
+                                    )
+                                    .on_failure(
+                                        |error: ServerErrorsFailureClass,
+                                         latency: Duration,
+                                         _: &Span| {
+                                            let latency = LatencyDisplay(latency.as_nanos() as f64);
+
+                                            tracing::error!(
                                             err = %error,
                                             %latency,
                                             "fail"
                                         )
-                                    },
-                                ),
-                        )
-                        .layer(PropagateRequestIdLayer::new(request_id_header)),
-                );
+                                        },
+                                    ),
+                            )
+                            .layer(PropagateRequestIdLayer::new(request_id_header)),
+                    );
 
                 axum::serve(
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await
-                .expect("server closed");
+                    .await
+                    .expect("server closed");
             });
         }
 
@@ -848,7 +944,7 @@ impl Admin {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .await?;
+                    .await?;
             }
             SecurityMode::Secure(cert_dir_path, provision) => match provision {
                 ProvisionMode::Localhost => {
@@ -933,9 +1029,9 @@ impl Admin {
                     let mut default_rustls_config = ServerConfig::builder_with_provider(Arc::new(
                         aws_lc_rs::default_provider(),
                     ))
-                    .with_safe_default_protocol_versions()?
-                    .with_no_client_auth()
-                    .with_cert_resolver(state.resolver());
+                        .with_safe_default_protocol_versions()?
+                        .with_no_client_auth()
+                        .with_cert_resolver(state.resolver());
 
                     default_rustls_config.alpn_protocols =
                         vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -997,7 +1093,7 @@ impl Admin {
                                 Default::default(),
                                 cnx,
                             )
-                            .await
+                                .await
                             {
                                 Ok(sh) => sh,
                                 Err(err) => {
@@ -1058,8 +1154,8 @@ impl Admin {
                                             match hyper_util::server::conn::auto::Builder::new(
                                                 TokioExecutor::new(),
                                             )
-                                            .serve_connection_with_upgrades(stream, hyper_service)
-                                            .await
+                                                .serve_connection_with_upgrades(stream, hyper_service)
+                                                .await
                                             {
                                                 Ok(()) => {
                                                     tls_span.in_scope(|| tracing::info!("shutdown"))

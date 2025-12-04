@@ -6,7 +6,6 @@ use axum::http::StatusCode;
 use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
 
-#[axum::debug_handler]
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,
     Path(path): Path<String>,

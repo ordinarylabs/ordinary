@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use crate::server::WrappedApp;
 
-#[axum::debug_handler]
 pub async fn write(
     State(state): State<Arc<crate::server::ServerState>>,
     Path((domain, path)): Path<(String, String)>,
