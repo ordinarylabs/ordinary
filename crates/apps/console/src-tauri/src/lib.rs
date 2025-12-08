@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use configinator::AppConfig;
 use qrcodegen::{QrCode, QrCodeEcc};
 use totp_rs::{Algorithm, Secret, TOTP};
@@ -74,7 +74,7 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
         && output.status.success()
     {
-        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(), );
+        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
 
         out.pop();
         list.push(out)
@@ -244,7 +244,16 @@ async fn register(
     domain_account_password_invite_code: (&str, &str, &str, &str),
 ) -> Result<String, String> {
     let (domain, account, password, invite_code) = domain_account_password_invite_code;
-    let Ok((totp, recovery_codes_str)) = AdminClient::register(domain, account, password, invite_code, false, Some("console.ordinary.local")).await else {
+    let Ok((totp, recovery_codes_str)) = AdminClient::register(
+        domain,
+        account,
+        password,
+        invite_code,
+        false,
+        Some("console.ordinary.local"),
+    )
+    .await
+    else {
         return Err("failed to register".into());
     };
 
@@ -293,7 +302,10 @@ async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {
     if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
-        return if AdminClient::login(domain, account, password, mfa_code, false, None).await.is_ok() {
+        return if AdminClient::login(domain, account, password, mfa_code, false, None)
+            .await
+            .is_ok()
+        {
             Ok(())
         } else {
             Err(())
@@ -301,17 +313,25 @@ async fn login(
     } else if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
         && let Ok(totp) = TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        secret_bytes,
-        Some("console".to_string()),
-        "root".to_string(),
-    )
+            Algorithm::SHA1,
+            6,
+            1,
+            30,
+            secret_bytes,
+            Some("console".to_string()),
+            "root".to_string(),
+        )
         && let Ok(mfa_code) = totp.generate_current()
     {
-        match AdminClient::login("http://localhost:8080", "root", "password", &mfa_code, false, Some("console.ordinary.local")).await
+        match AdminClient::login(
+            "http://localhost:8080",
+            "root",
+            "password",
+            &mfa_code,
+            false,
+            Some("console.ordinary.local"),
+        )
+        .await
         {
             Ok(_) => {
                 tracing::info!("logged in");
@@ -326,7 +346,13 @@ async fn login(
 }
 
 async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
-    match AdminClient::deploy("http://localhost:8080", proj_path, false, Some("console.ordinary.local")).await
+    match AdminClient::deploy(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    )
+    .await
     {
         Ok(port) => {
             tracing::info!("deployed and running on port {}", port);
@@ -346,7 +372,13 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
 }
 
 async fn get_patched(proj_path: &str) -> Result<u16, ()> {
-    match AdminClient::patch("http://localhost:8080", proj_path, false, Some("console.ordinary.local")).await
+    match AdminClient::patch(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    )
+    .await
     {
         Ok(port) => {
             tracing::info!("deployed and running on port {}", port);
@@ -366,7 +398,13 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::kill("http://localhost:8080", proj_path, false, Some("console.ordinary.local")).await
+    match AdminClient::kill(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("killed");
@@ -387,7 +425,8 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
         false,
         Some("console.ordinary.local"),
     )
-        .await {
+    .await
+    {
         Ok(json) => {
             tracing::info!("accounts retrieved");
             Ok(json)
@@ -407,7 +446,8 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
         model_idx,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(res) => {
             tracing::info!("items retrieved");
@@ -429,7 +469,8 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
         asset_path,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("written");
@@ -450,7 +491,8 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
         proj_path,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("written");
@@ -472,7 +514,8 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
         template_name,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("uploaded");
@@ -493,7 +536,8 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
         proj_path,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("uploaded");
@@ -515,7 +559,8 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
         action_name,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("installed");
@@ -536,7 +581,8 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
         proj_path,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("installed");
@@ -555,7 +601,8 @@ async fn get_updated(proj_path: &str) -> Result<(), ()> {
         proj_path,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(_) => {
             tracing::info!("updated");
@@ -584,7 +631,8 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
         &None,
         false,
         Some("console.ordinary.local"),
-    ).await
+    )
+    .await
     {
         Ok(res) => {
             tracing::info!("logs retrieved");

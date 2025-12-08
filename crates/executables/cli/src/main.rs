@@ -504,7 +504,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
 
             let mfa_url = totp.get_url();
             let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
@@ -556,7 +556,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
         }
         Commands::Logout { domain: _ } => {}
 
@@ -616,7 +616,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
         }
         Commands::InstallAll { domain, app } => {
             AdminClient::install_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -634,7 +634,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
         }
         Commands::UploadAll { domain, app } => {
             AdminClient::upload_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -648,7 +648,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
         }
         Commands::WriteAll { domain, app } => {
             AdminClient::write_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -668,7 +668,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -693,7 +693,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -722,7 +722,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-                .await?;
+            .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");

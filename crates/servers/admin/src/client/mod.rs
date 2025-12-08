@@ -1,4 +1,4 @@
-use base64::{engine::general_purpose::STANDARD as b64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -15,7 +15,7 @@ use tracing::instrument;
 
 use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
-use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
+use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
 
@@ -260,8 +260,8 @@ impl AdminClient {
                 Some(v) => v,
                 None => return Err("failed to add".into()),
             }
-                .duration_since(SystemTime::UNIX_EPOCH)?
-                .as_secs() as u32;
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs() as u32;
 
             refresh_token.put_u32(exp);
 
@@ -300,14 +300,14 @@ impl AdminClient {
             let token = access_token?;
             Bytes::copy_from_slice(&token[..])
         }
-            .into();
+        .into();
 
         let exp = match SystemTime::now().checked_add(Duration::from_secs(3)) {
             Some(v) => v,
             None => return Err("failed to add".into()),
         }
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs() as u32;
+        .duration_since(SystemTime::UNIX_EPOCH)?
+        .as_secs() as u32;
 
         access_token.put_u32(exp);
 
@@ -941,7 +941,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-                .await?;
+            .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -1013,7 +1013,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-                .await?;
+            .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -1085,7 +1085,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-                .await?;
+            .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -1160,7 +1160,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-                .await?;
+            .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
