@@ -1,4 +1,4 @@
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -13,10 +13,11 @@ use std::time::{Duration, SystemTime};
 use std::{fs::read_to_string, path::Path};
 use tracing::instrument;
 
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
-use sha2::{Digest, Sha256};
-
+use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
+use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
+use sha2::{Digest, Sha256};
+use totp_rs::TOTP;
 
 /// client for admin interaction with deployment servers
 pub struct AdminClient {}
@@ -37,6 +38,83 @@ fn strip_http(addr: &str) -> &str {
 }
 
 impl AdminClient {
+    /// register with deployment server
+    #[instrument(skip(password, invite_code), err)]
+    pub async fn register(
+        addr: &str,
+        account: &str,
+        password: &str,
+        invite_code: &str,
+        danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
+    ) -> Result<(TOTP, String), Box<dyn Error>> {
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
+
+        let (mut input, domain) = match domain {
+            Some(domain) => (domain.as_bytes().to_vec(), domain),
+            None => (strip_http(addr).as_bytes().to_vec(), strip_http(addr)),
+        };
+
+        input.extend_from_slice(account.as_bytes());
+        input.extend_from_slice(password.as_bytes());
+
+        let mut hasher = Sha256::new();
+        hasher.update(&input);
+        let password = hasher.finalize().to_vec();
+
+        let decoded_invite_token = Bytes::copy_from_slice(&b64.decode(invite_code)?[..]);
+
+        let (state, registration_start_req) = AuthClient::registration_start_req(
+            account.as_bytes(),
+            &password,
+            Some(decoded_invite_token),
+        )?;
+
+        tracing::info!("registration starting...");
+        let registration_start_res = client
+            .put(format!("{addr}/registration_start"))
+            .body(compress_zstd(&registration_start_req[..])?)
+            .header("Content-Encoding", "zstd")
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        let (private_key, registration_finish_req) = AuthClient::registration_finish_req(
+            account.as_bytes(),
+            &password,
+            &state,
+            &registration_start_res,
+        )?;
+
+        tracing::info!("finishing registration...");
+        let registration_finish_res = client
+            .put(format!("{addr}/registration_finish"))
+            .body(compress_zstd(&registration_finish_req[..])?)
+            .header("Content-Encoding", "zstd")
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        tracing::info!("registration finished.");
+
+        let (totp, recovery_codes_str) = AuthClient::decrypt_totp_mfa(
+            registration_finish_res,
+            private_key,
+            domain.into(),
+            account.into(),
+        )?;
+
+        Ok((totp, recovery_codes_str))
+    }
+
     /// log in to deployment server
     #[instrument(skip(password, mfa_code), err)]
     pub async fn login(
@@ -52,6 +130,8 @@ impl AdminClient {
         if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true)
         }
+
+        let client = client_builder.build()?;
 
         let (mut input, domain) = match domain {
             Some(domain) => (domain.as_bytes().to_vec(), domain),
@@ -75,8 +155,6 @@ impl AdminClient {
 
         let signing_key: SigningKey = SigningKey::generate(&mut OsRng);
         let verifying_key = signing_key.verifying_key();
-
-        let client = client_builder.build()?;
 
         let (state, login_start_req) = AuthClient::login_start_req(account.as_bytes(), &password)?;
 
@@ -182,8 +260,8 @@ impl AdminClient {
                 Some(v) => v,
                 None => return Err("failed to add".into()),
             }
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs() as u32;
+                .duration_since(SystemTime::UNIX_EPOCH)?
+                .as_secs() as u32;
 
             refresh_token.put_u32(exp);
 
@@ -222,14 +300,14 @@ impl AdminClient {
             let token = access_token?;
             Bytes::copy_from_slice(&token[..])
         }
-        .into();
+            .into();
 
         let exp = match SystemTime::now().checked_add(Duration::from_secs(3)) {
             Some(v) => v,
             None => return Err("failed to add".into()),
         }
-        .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs() as u32;
 
         access_token.put_u32(exp);
 
@@ -379,9 +457,91 @@ impl AdminClient {
         Ok(())
     }
 
+    /// list accounts for an instance
+    #[instrument(err)]
+    pub async fn admin_accounts_list(
+        addr: &str,
+        proj_path: Option<&str>,
+        danger_accept_invalid_certs: bool,
+        domain: Option<&str>,
+    ) -> Result<String, Box<dyn Error>> {
+        let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
+
+        if danger_accept_invalid_certs {
+            client_builder = client_builder.danger_accept_invalid_certs(true)
+        }
+
+        let client = client_builder.build()?;
+
+        let config = match proj_path {
+            Some(proj_path) => {
+                let path = Path::new(proj_path).join("ordinary.json");
+                let config_json = read_to_string(path)?;
+
+                let config: AppConfig = serde_json::from_str(&config_json)?;
+
+                Some(config)
+            }
+            None => None,
+        };
+
+        let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
+
+        tracing::info!("fetching...");
+        let res = client
+            .get(format!(
+                "{addr}/admin_accounts_list{}",
+                match config {
+                    Some(config) => format!("/{}", config.domain),
+                    None => String::new(),
+                }
+            ))
+            .header(
+                "Authorization",
+                format!("Ordinary {}", b64.encode(access_token)),
+            )
+            .send()
+            .await?
+            .bytes()
+            .await?;
+
+        let root = flexbuffers::Reader::get_root(&res[..])?;
+
+        let mut out = vec![];
+
+        for account in root.as_vector().iter() {
+            let mut account_out = vec![];
+
+            let account_name_bytes = account
+                .as_vector()
+                .idx(0)
+                .as_vector()
+                .iter()
+                .map(|v| v.as_u8())
+                .collect::<Vec<u8>>();
+
+            let account_name = std::str::from_utf8(&account_name_bytes)?;
+            account_out.push(Value::from(account_name));
+
+            for claim_field in &admin_account_claims() {
+                let json_val = flexbuffer_reader_to_json(
+                    &claim_field.kind,
+                    account.as_vector().idx(claim_field.idx as usize),
+                )?;
+                account_out.push(json_val);
+            }
+
+            out.push(account_out);
+        }
+
+        tracing::info!("done.");
+
+        Ok(serde_json::to_string(&out)?)
+    }
+
     /// list accounts for an app
     #[instrument(err)]
-    pub async fn accounts_list(
+    pub async fn app_accounts_list(
         addr: &str,
         proj_path: &str,
         danger_accept_invalid_certs: bool,
@@ -781,7 +941,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-            .await?;
+                .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -853,7 +1013,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-            .await?;
+                .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -925,7 +1085,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-            .await?;
+                .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -1000,7 +1160,7 @@ impl AdminClient {
                 &access_token,
                 danger_accept_invalid_certs,
             )
-            .await?;
+                .await?;
 
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
 
@@ -1094,7 +1254,7 @@ impl AdminClient {
     }
 
     #[instrument(err)]
-    pub async fn get_logs(
+    pub async fn app_logs(
         addr: &str,
         proj_path: &str,
         query: &str,

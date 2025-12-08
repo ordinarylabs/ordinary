@@ -1,7 +1,7 @@
 <script lang="ts">
     import {getContext, onMount} from "svelte";
     import type {LogFields, Project} from "../../types";
-    import {getLogs} from "../../bridge";
+    import {appLogs} from "../../bridge";
     import {SvelteDate} from "svelte/reactivity";
 
     let project: { project: Project } = getContext("project");
@@ -33,7 +33,7 @@
             const from = now.toISOString();
 
             let newLogs = (
-                await getLogs(
+                await appLogs(
                     project.project.path,
                     `timestamp:[${from} TO ${to}}`,
                 )

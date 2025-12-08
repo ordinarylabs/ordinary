@@ -1,7 +1,7 @@
 <script lang="ts">
     import {getContext, onMount} from "svelte";
     import type {Project} from "../../types";
-    import {accountsList} from "../../bridge";
+    import {appAccountsList} from "../../bridge";
     import Edit from "../../components/icons/Edit.svelte";
 
     let project: { project: Project } = getContext("project");
@@ -11,7 +11,7 @@
 
     onMount(async () => {
         if (project.project.path) {
-            accounts = await accountsList(project.project.path);
+            accounts = await appAccountsList(project.project.path);
         }
     });
 </script>

@@ -2,7 +2,7 @@
     import {getContext} from "svelte";
     import type {Project} from "../../types";
     import Wrapper from "./Wrapper.svelte";
-    import {login} from "../../bridge";
+    import {login, register} from "../../bridge";
 
     let project = getContext("project") as {
         project: Project;
@@ -23,18 +23,27 @@
 
         const formData = new FormData(e.currentTarget as HTMLFormElement);
 
+        const action = formData.get("action");
+
         const domain = formData.get("domain");
         const account = formData.get("account");
         const password = formData.get("password");
-        const mfaCode = formData.get("mfa-code");
 
-        if (project.project.path && typeof domain == "string" && typeof account == "string" && typeof password == "string" && typeof mfaCode == "string") {
-            await login([domain, account, password, mfaCode]);
+        if (project.project.path && typeof domain == "string" && typeof account == "string" && typeof password == "string") {
+            if (action === "register") {
+                const inviteCode = formData.get("invite-code");
+                if (typeof inviteCode == "string") await register([domain, account, password, inviteCode]);
+            } else {
+                const mfaCode = formData.get("mfa-code");
+                if (typeof mfaCode == "string") await login([domain, account, password, mfaCode]);
+            }
         }
 
         isLoading.loading = false;
         showAddServerModal.show = false;
     }
+
+    let action = $state<"login" | "register">("login");
 
     const formId = "add-server";
 </script>
@@ -45,29 +54,56 @@
         title="Add Server"
 >
     <form id={formId} onsubmit={handleSubmit}>
+        <div class="actions">
+            <label class="action">
+                Login
+                <input bind:group={action} id="action" name="action" type="radio" value="login">
+            </label>
+            <label class="action">
+                Register
+                <input bind:group={action} id="action" name="action" type="radio" value="register">
+            </label>
+        </div>
         <label>
             Server
             <input id="domain" name="domain" placeholder="https://example.com" type="text"/>
         </label>
         <label>
             Account
-            <input id="account" name="account" placeholder="root" type="text"/>
+            <input id="account" name="account" type="text"/>
         </label>
         <label>
             Password
             <input id="password" name="password" type="password"/>
         </label>
-        <label>
-            MFA Code
-            <input id="mfa-code" name="mfa-code" placeholder="000 000" type="text"/>
-        </label>
+        {#if action === "register"}
+            <label>
+                Invite Code
+                <input id="mfa-code" name="invite-code" type="text"/>
+            </label>
+        {:else if action === "login"}
+            <label>
+                MFA Code
+                <input id="mfa-code" name="mfa-code" placeholder="000 000" type="text"/>
+            </label>
+        {/if}
 
-        <input type="submit" value="Login"/>
+        <input type="submit" value="{action}"/>
     </form>
 </Wrapper>
 
 <style>
+    .actions {
+        display: flex;
+        gap: 8px;
+    }
+
+    .action {
+        display: inline-block;
+    }
+
     input[type="submit"] {
         margin-top: 10px;
+        text-transform: capitalize;
     }
 </style>

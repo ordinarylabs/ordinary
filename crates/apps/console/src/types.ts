@@ -1,4 +1,5 @@
-import type { AppConfig } from "ordinary-sdk";
+import type {AppConfig} from "ordinary-sdk";
+
 export * from "ordinary-sdk";
 
 export type LogFields = Record<string, string | number | boolean>;
@@ -47,4 +48,9 @@ export type InsightsChildren =
 
 type OptionalPre = '' | `-${string}`
 type SemVer = `${number}.${number}.${number}${OptionalPre}`;
-export type HostComponent = `ordinary-${SemVer}` | `ordinaryd-${SemVer}` | `cargo-${SemVer}` | `wasm-bindgen-${SemVer}` | `wasm-opt-${number}` | `pnpm-${SemVer}`;
+export type HostComponent =
+    `ordinaryd-${SemVer}`
+    | `cargo-${SemVer}`
+    | `wasm-bindgen-${SemVer}`
+    | `wasm-opt-${number}`
+    | `pnpm-${SemVer}`;

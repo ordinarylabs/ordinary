@@ -1,7 +1,6 @@
 <script lang="ts">
     import {
         installJsToolchain,
-        installOrdinaryCli,
         installOrdinaryd,
         installRustToolchain,
         installWasmBindgenCli,
@@ -48,9 +47,6 @@
             }
             if (component.includes("wasm-opt-")) {
                 await installWasmOpt();
-            }
-            if (component.includes("ordinary-")) {
-                await installOrdinaryCli();
             }
             if (component.includes("ordinaryd-")) {
                 await installOrdinaryd();

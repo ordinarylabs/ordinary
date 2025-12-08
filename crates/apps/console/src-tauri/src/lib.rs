@@ -1,12 +1,12 @@
 use std::fs;
 use std::fs::DirEntry;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
-
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use configinator::AppConfig;
+use qrcodegen::{QrCode, QrCodeEcc};
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[tauri::command]
@@ -55,22 +55,6 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
         ));
     }
 
-    if let Ok(output) = Command::new("ordinary").args(["--version"]).output() {
-        let mut out = format!(
-            "ordinary-{}",
-            std::str::from_utf8(&output.stdout)
-                .unwrap()
-                .split(" ")
-                .nth(1)
-                .unwrap(),
-        );
-        out.pop();
-
-        if output.status.success() {
-            list.push(out);
-        }
-    }
-
     if let Ok(output) = Command::new("ordinaryd").args(["--version"]).output() {
         let mut out = format!(
             "ordinaryd-{}",
@@ -90,7 +74,7 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
         && output.status.success()
     {
-        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
+        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(), );
 
         out.pop();
         list.push(out)
@@ -174,21 +158,6 @@ async fn install_wasm_opt() -> Result<(), ()> {
 }
 
 #[tauri::command]
-async fn install_ordinary_cli() -> Result<(), ()> {
-    tracing::info!("installing ordinary CLI...");
-
-    match Command::new("cargo").args(["install", "ordinary"]).output() {
-        Ok(_) => {
-            tracing::info!("ordinary CLI installed")
-        }
-        Err(err) => {
-            tracing::error!(%err, "failed to install ordinary CLI");
-        }
-    };
-    Ok(())
-}
-
-#[tauri::command]
 async fn install_ordinaryd() -> Result<(), ()> {
     tracing::info!("installing ordinaryd...");
 
@@ -243,7 +212,7 @@ async fn install_js_toolchain() -> Result<(), ()> {
 
 #[tauri::command]
 async fn build(proj_path: &str) -> Result<(), ()> {
-    match Command::new("ordinary").args(["build", proj_path]).output() {
+    match hammertime::build(proj_path, false) {
         Ok(_) => {
             tracing::info!("project built");
         }
@@ -271,50 +240,78 @@ fn list_servers() -> Vec<String> {
 }
 
 #[tauri::command]
+async fn register(
+    domain_account_password_invite_code: (&str, &str, &str, &str),
+) -> Result<String, String> {
+    let (domain, account, password, invite_code) = domain_account_password_invite_code;
+    let Ok((totp, recovery_codes_str)) = AdminClient::register(domain, account, password, invite_code, false, Some("console.ordinary.local")).await else {
+        return Err("failed to register".into());
+    };
+
+    let mfa_url = totp.get_url();
+    let Ok(qr) = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium) else {
+        return Err("failed to encode QR code".into());
+    };
+
+    // copied from qrcodegen examples https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L169
+    let border: i32 = 4;
+    let mut result = String::new();
+    // result += "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    // result += "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n";
+
+    if let Some(border) = border.checked_mul(2)
+        && let Some(dimension) = qr.size().checked_add(border)
+    {
+        result += &format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {0} {0}\" stroke=\"none\">\n",
+            dimension
+        );
+        result += "\t<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
+        result += "\t<path d=\"";
+        for y in 0..qr.size() {
+            for x in 0..qr.size() {
+                if qr.get_module(x, y) {
+                    if x != 0 || y != 0 {
+                        result += " ";
+                    }
+                    result += &format!("M{},{}h1v1h-1z", x + border, y + border);
+                }
+            }
+        }
+        result += "\" fill=\"#000000\"/>\n";
+        result += "</svg>\n";
+    }
+
+    result += "__"; // spacer
+    result += recovery_codes_str.as_str();
+
+    Ok(result)
+}
+
+#[tauri::command]
 async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {
     if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
-        match Command::new("ordinary")
-            .args(["--verbose", "login", domain, account, password, mfa_code])
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .output()
-        {
-            Ok(_) => {
-                tracing::info!("logged in");
-            }
-            Err(err) => {
-                tracing::error!(%err, "failed to login");
-            }
-        }
+        return if AdminClient::login(domain, account, password, mfa_code, false, None).await.is_ok() {
+            Ok(())
+        } else {
+            Err(())
+        };
     } else if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
         && let Ok(totp) = TOTP::new(
-            Algorithm::SHA1,
-            6,
-            1,
-            30,
-            secret_bytes,
-            Some("console".to_string()),
-            "root".to_string(),
-        )
+        Algorithm::SHA1,
+        6,
+        1,
+        30,
+        secret_bytes,
+        Some("console".to_string()),
+        "root".to_string(),
+    )
         && let Ok(mfa_code) = totp.generate_current()
     {
-        match Command::new("ordinary")
-            .args([
-                "--verbose",
-                "--admin-domain",
-                "console.ordinary.local",
-                "login",
-                "http://localhost:8080",
-                "root",
-                "password",
-                &mfa_code,
-            ])
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .output()
+        match AdminClient::login("http://localhost:8080", "root", "password", &mfa_code, false, Some("console.ordinary.local")).await
         {
             Ok(_) => {
                 tracing::info!("logged in");
@@ -328,30 +325,12 @@ async fn login(
     Ok(())
 }
 
-fn get_deployed(proj_path: &str) -> Result<u16, ()> {
-    match Command::new("ordinary")
-        .args([
-            "--admin-domain",
-            "console.ordinary.local",
-            "deploy",
-            "http://localhost:8080",
-            proj_path,
-            "--clean-port-to-stdio",
-        ])
-        .output()
+async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
+    match AdminClient::deploy("http://localhost:8080", proj_path, false, Some("console.ordinary.local")).await
     {
         Ok(port) => {
-            let str_port = std::str::from_utf8(&port.stdout).unwrap();
-
-            tracing::info!("deployed and running on port {}", str_port);
-
-            match str_port.parse::<u16>() {
-                Ok(port) => Ok(port),
-                Err(err) => {
-                    tracing::error!(%err, "failed to parse port to u16");
-                    Err(())
-                }
-            }
+            tracing::info!("deployed and running on port {}", port);
+            Ok(port)
         }
         Err(err) => {
             tracing::error!(%err, "failed to deploy");
@@ -363,33 +342,15 @@ fn get_deployed(proj_path: &str) -> Result<u16, ()> {
 // app, model, content, integrations, additions
 #[tauri::command]
 async fn deploy(proj_path: &str) -> Result<u16, ()> {
-    get_deployed(proj_path)
+    get_deployed(proj_path).await
 }
 
-fn get_patched(proj_path: &str) -> Result<u16, ()> {
-    match Command::new("ordinary")
-        .args([
-            "--admin-domain",
-            "console.ordinary.local",
-            "patch",
-            "http://localhost:8080",
-            proj_path,
-            "--clean-port-to-stdio",
-        ])
-        .output()
+async fn get_patched(proj_path: &str) -> Result<u16, ()> {
+    match AdminClient::patch("http://localhost:8080", proj_path, false, Some("console.ordinary.local")).await
     {
         Ok(port) => {
-            let str_port = std::str::from_utf8(&port.stdout).unwrap();
-
-            tracing::info!("deployed and running on port {}", str_port);
-
-            match str_port.parse::<u16>() {
-                Ok(port) => Ok(port),
-                Err(err) => {
-                    tracing::error!(%err, "failed to parse port to u16");
-                    Err(())
-                }
-            }
+            tracing::info!("deployed and running on port {}", port);
+            Ok(port)
         }
         Err(err) => {
             tracing::error!(%err, "failed to patch");
@@ -400,23 +361,12 @@ fn get_patched(proj_path: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn patch(proj_path: &str) -> Result<u16, ()> {
-    get_patched(proj_path)
+    get_patched(proj_path).await
 }
 
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "kill",
-            "http://localhost:8080",
-            proj_path,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+    match AdminClient::kill("http://localhost:8080", proj_path, false, Some("console.ordinary.local")).await
     {
         Ok(_) => {
             tracing::info!("killed");
@@ -430,23 +380,17 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
-async fn accounts_list(proj_path: &str) -> Result<String, ()> {
-    match Command::new("ordinary")
-        .args([
-            "--admin-domain",
-            "console.ordinary.local",
-            "list-accounts",
-            "http://localhost:8080",
-            proj_path,
-            "--clean-json-to-stdio",
-        ])
-        .output()
-    {
-        Ok(res) => {
-            let accounts_json = std::str::from_utf8(&res.stdout).unwrap();
-
+async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
+    match AdminClient::app_accounts_list(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    )
+        .await {
+        Ok(json) => {
             tracing::info!("accounts retrieved");
-            Ok(accounts_json.to_string())
+            Ok(json)
         }
         Err(err) => {
             tracing::error!(%err, "failed to get accounts");
@@ -457,24 +401,17 @@ async fn accounts_list(proj_path: &str) -> Result<String, ()> {
 
 #[tauri::command]
 async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
-    match Command::new("ordinary")
-        .args([
-            "--admin-domain",
-            "console.ordinary.local",
-            "list-items",
-            "http://localhost:8080",
-            proj_path,
-            "--model",
-            &model_idx.to_string(),
-            "--clean-json-to-stdio",
-        ])
-        .output()
+    match AdminClient::items_list(
+        "http://localhost:8080",
+        proj_path,
+        model_idx,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(res) => {
-            let items_json = std::str::from_utf8(&res.stdout).unwrap();
-
             tracing::info!("items retrieved");
-            Ok(items_json.to_string())
+            Ok(res)
         }
         Err(err) => {
             tracing::error!(%err, "failed to get items");
@@ -486,19 +423,13 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "write",
-            "http://localhost:8080",
-            proj_path,
-            asset_path,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+    match AdminClient::write(
+        "http://localhost:8080",
+        proj_path,
+        asset_path,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(_) => {
             tracing::info!("written");
@@ -514,18 +445,12 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 // asset, theme
 #[tauri::command]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "write-all",
-            "http://localhost:8080",
-            proj_path,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+    match AdminClient::write_all(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(_) => {
             tracing::info!("written");
@@ -541,19 +466,13 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 // template
 #[tauri::command]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "upload",
-            "http://localhost:8080",
-            proj_path,
-            template_name,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+    match AdminClient::upload(
+        "http://localhost:8080",
+        proj_path,
+        template_name,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(_) => {
             tracing::info!("uploaded");
@@ -569,18 +488,12 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 // templates
 #[tauri::command]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "upload-all",
-            "http://localhost:8080",
-            proj_path,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+    match AdminClient::upload_all(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(_) => {
             tracing::info!("uploaded");
@@ -596,19 +509,13 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "install",
-            "http://localhost:8080",
-            proj_path,
-            action_name,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+    match AdminClient::install(
+        "http://localhost:8080",
+        proj_path,
+        action_name,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(_) => {
             tracing::info!("installed");
@@ -624,18 +531,12 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "install-all",
-            "http://localhost:8080",
-            proj_path,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+    match AdminClient::install_all(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(_) => {
             tracing::info!("installed");
@@ -648,19 +549,13 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
     }
 }
 
-fn get_updated(proj_path: &str) -> Result<(), ()> {
-    match Command::new("ordinary")
-        .args([
-            "--verbose",
-            "--admin-domain",
-            "console.ordinary.local",
-            "update",
-            "http://localhost:8080",
-            proj_path,
-        ])
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .output()
+async fn get_updated(proj_path: &str) -> Result<(), ()> {
+    match AdminClient::update(
+        "http://localhost:8080",
+        proj_path,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(_) => {
             tracing::info!("updated");
@@ -676,31 +571,24 @@ fn get_updated(proj_path: &str) -> Result<(), ()> {
 // content
 #[tauri::command]
 async fn update(proj_path: &str) -> Result<(), ()> {
-    get_updated(proj_path)
+    get_updated(proj_path).await
 }
 
 #[tauri::command]
-async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
-    match Command::new("ordinary")
-        .args([
-            "--admin-domain",
-            "console.ordinary.local",
-            "logs",
-            "http://localhost:8080",
-            proj_path,
-            "--query",
-            query,
-            "--format",
-            "all",
-            "--clean-json-to-stdio",
-        ])
-        .output()
+async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
+    match AdminClient::app_logs(
+        "http://localhost:8080",
+        proj_path,
+        query,
+        "all",
+        &None,
+        false,
+        Some("console.ordinary.local"),
+    ).await
     {
         Ok(res) => {
-            let logs_json = std::str::from_utf8(&res.stdout).unwrap();
-
             tracing::info!("logs retrieved");
-            Ok(logs_json.to_string())
+            Ok(res)
         }
         Err(err) => {
             tracing::error!(%err, "failed to get logs");
@@ -712,7 +600,6 @@ async fn get_logs(proj_path: &str, query: &str) -> Result<String, ()> {
 // SSG
 #[tauri::command]
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
-    // todo: replace with Command::new("ordinary")
     match moar::download(proj_path, &format!("http://localhost:{port}"), destination).await {
         Ok(_) => tracing::info!("downloaded!"),
         Err(err) => tracing::error!("{err}"),
@@ -723,13 +610,12 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 
 #[tauri::command]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
-    // todo: replace with Command::new("ordinary")
     match itsalive::create_project(&proj_path.to_string(), &domain.to_string()) {
         Ok(_) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     };
 
-    get_deployed(proj_path)
+    get_deployed(proj_path).await
 }
 
 #[tauri::command]
@@ -740,7 +626,6 @@ async fn new_template(
     mime: &str,
     call_cache: &str,
 ) -> Result<u16, ()> {
-    // todo: replace with Command::new("ordinary")
     match itsalive::add_template(
         &proj_path.to_string(),
         &name.to_string(),
@@ -752,29 +637,27 @@ async fn new_template(
         Err(err) => tracing::error!("{err}"),
     };
 
-    get_patched(proj_path)
+    get_patched(proj_path).await
 }
 
 #[tauri::command]
 async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
-    // todo: replace with Command::new("ordinary")
     match itsalive::add_content_def(&proj_path.to_string(), &name.to_string()) {
         Ok(_) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     };
 
-    get_patched(proj_path)
+    get_patched(proj_path).await
 }
 
 #[tauri::command]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
-    // todo: replace with Command::new("ordinary")
     match itsalive::add_content_obj(&proj_path.to_string(), &object_json.to_string()) {
         Ok(_) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     };
 
-    get_updated(proj_path)
+    get_updated(proj_path).await
 }
 
 #[tauri::command]
@@ -846,6 +729,7 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     String::new()
 }
 
+use godfather::client::AdminClient;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -880,16 +764,16 @@ pub fn run() {
             install_rust_toolchain,
             install_wasm_bindgen,
             install_wasm_opt,
-            install_ordinary_cli,
             install_ordinaryd,
             install_js_toolchain,
             build,
             list_servers,
+            register,
             login,
             deploy,
             patch,
             kill,
-            accounts_list,
+            app_accounts_list,
             items_list,
             write,
             write_all,
@@ -898,7 +782,7 @@ pub fn run() {
             install,
             install_all,
             update,
-            get_logs,
+            app_logs,
             download,
             get_config,
             get_assets_paths,

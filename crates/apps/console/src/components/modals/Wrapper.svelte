@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { type Snippet } from "svelte";
+    import {type Snippet} from "svelte";
 
     let {
         isLoading = $bindable(),
@@ -33,12 +33,11 @@
 <style>
     section {
         width: 560px;
-        height: 460px;
-        box-shadow:
-            0 2px 8px 0 rgba(0, 0, 0, 0.2),
-            0 4px 20px 0 rgba(0, 0, 0, 0.19);
+        height: 560px;
+        box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
+        0 4px 20px 0 rgba(0, 0, 0, 0.19);
         position: absolute;
-        top: 200px;
+        top: 180px;
         right: calc((100vw / 2) - 300px);
         border-radius: 10px;
         padding: 40px;

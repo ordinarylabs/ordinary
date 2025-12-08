@@ -40,10 +40,6 @@ export async function installWasmOpt() {
     await invoke('install_wasm_opt');
 }
 
-export async function installOrdinaryCli() {
-    await invoke('install_ordinary_cli');
-}
-
 export async function installOrdinaryd() {
     await invoke('install_ordinaryd');
 }
@@ -58,6 +54,10 @@ export async function build(projPath: string): Promise<void> {
 
 export async function listServers(): Promise<string[]> {
     return await invoke('list_servers');
+}
+
+export async function register(domainAccountPasswordInviteCode?: [string, string, string, string]): Promise<void> {
+    await invoke('register', {domainAccountPasswordInviteCode});
 }
 
 export async function login(domainAccountPasswordMfaCode?: [string, string, string, string]): Promise<void> {
@@ -76,8 +76,8 @@ export async function kill(projPath: string): Promise<void> {
     return await invoke('kill', {projPath});
 }
 
-export async function accountsList(projPath: string): Promise<any[]> {
-    const accountsJson: string = await invoke('accounts_list', {projPath});
+export async function appAccountsList(projPath: string): Promise<any[]> {
+    const accountsJson: string = await invoke('app_accounts_list', {projPath});
     return JSON.parse(accountsJson) as any[];
 }
 
@@ -114,8 +114,8 @@ export async function update(projPath: string): Promise<void> {
     await invoke('update', {projPath});
 }
 
-export async function getLogs(projPath: string, query: string): Promise<LogLine[]> {
-    const jsonLogs: string = await invoke('get_logs', {projPath, query});
+export async function appLogs(projPath: string, query: string): Promise<LogLine[]> {
+    const jsonLogs: string = await invoke('app_logs', {projPath, query});
 
     try {
         return JSON.parse(jsonLogs) as any[];

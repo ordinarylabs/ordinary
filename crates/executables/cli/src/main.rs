@@ -5,6 +5,8 @@ use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use qrcodegen::{QrCode, QrCodeEcc};
+
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
@@ -62,7 +64,15 @@ pub enum Commands {
         dest: String,
     },
 
-    /// log in as a user in the deployment environment
+    /// register as admin account on the Ordinary server
+    Register {
+        domain: String,
+
+        account: String,
+        password: String,
+        invite_code: String,
+    },
+    /// log in as admin account on the Ordinary server
     Login {
         domain: String,
 
@@ -70,17 +80,8 @@ pub enum Commands {
         password: String,
         mfa_code: String,
     },
-    /// log out of the deployment environment
+    /// log out of the Ordinary server
     Logout { domain: String },
-
-    /// user ops
-    /// create, delete, list
-    User {
-        domain: String,
-
-        #[command(subcommand)]
-        command: UserSubcommands,
-    },
 
     /// deploy an app config to a Ordinary Server
     Deploy {
@@ -109,8 +110,6 @@ pub enum Commands {
     /// redeploy a running app (typically used for config updates)
     Migrate { domain: String, app: String },
 
-    /// list the apps you've been assigned to, running on a Ordinary Server
-    List { domain: String },
     /// bridge an app on this Ordinary Server to an instance
     /// running on another Ordinary Server.
     Bridge {
@@ -185,17 +184,6 @@ pub enum Commands {
         /// App path
         app: String,
     },
-    ListAccounts {
-        /// Ordinary Server
-        domain: String,
-
-        /// App path
-        app: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
     ListItems {
         /// Ordinary Server
         domain: String,
@@ -211,7 +199,18 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         clean_json_to_stdio: bool,
     },
-    Logs {
+    ListAppAccounts {
+        /// Ordinary Server
+        domain: String,
+
+        /// App path
+        app: String,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
+    AppLogs {
         /// Ordinary Server
         domain: String,
 
@@ -229,6 +228,58 @@ pub enum Commands {
         #[arg(long)]
         /// limit
         limit: Option<usize>,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
+
+    /// list the admin accounts
+    ListAdminAccounts {
+        /// Ordinary server
+        domain: String,
+
+        /// App domain
+        app_domain: String,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
+    /// delete an admin account
+    DeleteAdminAccount {
+        /// Ordinary server
+        domain: String,
+
+        /// App domain
+        app_domain: String,
+
+        /// Account name
+        account: String,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
+    /// logs for an application admin operations
+    AdminLogs {
+        /// Ordinary server
+        domain: String,
+
+        /// App domain
+        app_domain: Option<String>,
+
+        /// for applications that need to consume stdio
+        #[arg(long, default_value_t = false)]
+        clean_json_to_stdio: bool,
+    },
+
+    /// list the apps running on an Ordinary Server
+    RootListApps { domain: String },
+    /// all Ordinary server logs
+    RootLogs {
+        /// Ordinary server
+        domain: String,
 
         /// for applications that need to consume stdio
         #[arg(long, default_value_t = false)]
@@ -439,6 +490,57 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => hammertime::build(project, *ignore_cache)?,
         Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
 
+        Commands::Register {
+            domain,
+            account,
+            password,
+            invite_code,
+        } => {
+            let (totp, recovery_codes_str) = AdminClient::register(
+                domain,
+                account,
+                password,
+                invite_code,
+                cli.danger_accept_invalid_certs,
+                admin_domain,
+            )
+                .await?;
+
+            let mfa_url = totp.get_url();
+            let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
+
+            let border: i32 = 4;
+            for y in -border..qr.size() + border {
+                for x in -border..qr.size() + border {
+                    let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
+                    print!("{0}{0}", c);
+                }
+                println!();
+            }
+            println!("{}", mfa_url);
+
+            let mut recovery_code = String::new();
+            let mut recovery_codes: Vec<String> = vec![];
+
+            for (i, c) in recovery_codes_str.chars().enumerate() {
+                if i > 0 && i % 11 == 0 {
+                    recovery_codes.push(recovery_code.clone());
+                    recovery_code = c.to_string();
+                } else if (i == recovery_codes_str.len() - 1) {
+                    recovery_code.push(c);
+                    recovery_codes.push(recovery_code.clone());
+                } else {
+                    recovery_code.push(c);
+                }
+            }
+
+            println!("recovery codes:");
+
+            for code in recovery_codes {
+                println!("- {}", code);
+            }
+        }
+
         // commands for interacting with `ordinaryd` (Ordinary Server)
         Commands::Login {
             domain,
@@ -454,20 +556,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::Logout { domain: _ } => {}
-
-        Commands::User { domain: _, command } => match command {
-            UserSubcommands::List => {}
-            UserSubcommands::Create {
-                app: _,
-                account: _,
-                password: _,
-                permissions: _,
-            } => {}
-            UserSubcommands::Delete { app: _, account: _ } => {}
-        },
 
         Commands::Deploy {
             domain,
@@ -500,7 +591,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Commands::Migrate { domain: _, app: _ } => {}
-        Commands::List { domain: _ } => {}
         Commands::Bridge {
             domain: _,
             app,
@@ -526,7 +616,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::InstallAll { domain, app } => {
             AdminClient::install_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -544,7 +634,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::UploadAll { domain, app } => {
             AdminClient::upload_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -558,7 +648,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
         }
         Commands::WriteAll { domain, app } => {
             AdminClient::write_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
@@ -567,47 +657,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Update { domain, app } => {
             AdminClient::update(domain, app, cli.danger_accept_invalid_certs, admin_domain).await?;
         }
-        Commands::Logs {
-            domain,
-            app,
-            query,
-            format,
-            limit,
-            clean_json_to_stdio,
-        } => {
-            let json = AdminClient::get_logs(
-                domain,
-                app,
-                query,
-                format,
-                limit,
-                cli.danger_accept_invalid_certs,
-                admin_domain,
-            )
-            .await?;
-
-            if clean_json_to_stdio == &true {
-                print!("{json}");
-            } else {
-                let lines: Vec<serde_json::Value> = serde_json::from_str(&json)?;
-
-                for line in lines {
-                    tracing::info!(%line);
-                }
-            }
-        }
-        Commands::ListAccounts {
+        Commands::ListAppAccounts {
             domain,
             app,
             clean_json_to_stdio,
         } => {
-            let json = AdminClient::accounts_list(
+            let json = AdminClient::app_accounts_list(
                 domain,
                 app,
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -632,7 +693,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
                 admin_domain,
             )
-            .await?;
+                .await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -644,6 +705,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        Commands::AppLogs {
+            domain,
+            app,
+            query,
+            format,
+            limit,
+            clean_json_to_stdio,
+        } => {
+            let json = AdminClient::app_logs(
+                domain,
+                app,
+                query,
+                format,
+                limit,
+                cli.danger_accept_invalid_certs,
+                admin_domain,
+            )
+                .await?;
+
+            if clean_json_to_stdio == &true {
+                print!("{json}");
+            } else {
+                let lines: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+
+                for line in lines {
+                    tracing::info!(%line);
+                }
+            }
+        }
+        Commands::ListAdminAccounts { .. } => {}
+        Commands::DeleteAdminAccount { .. } => {}
+        Commands::AdminLogs { .. } => {}
+        Commands::RootListApps { domain: _ } => {}
+        Commands::RootLogs { .. } => {}
     };
 
     Ok(())

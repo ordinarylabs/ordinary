@@ -227,10 +227,6 @@
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("ordinary-0.5.33")) {
-            componentsToInstallSet.add("ordinary-0.5.33");
-        }
-
         if (!installedComponents.components.has("ordinaryd-0.5.33")) {
             componentsToInstallSet.add("ordinaryd-0.5.33");
         }
