@@ -526,7 +526,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if i > 0 && i % 11 == 0 {
                     recovery_codes.push(recovery_code.clone());
                     recovery_code = c.to_string();
-                } else if (i == recovery_codes_str.len() - 1) {
+                } else if i == recovery_codes_str.len() - 1 {
                     recovery_code.push(c);
                     recovery_codes.push(recovery_code.clone());
                 } else {

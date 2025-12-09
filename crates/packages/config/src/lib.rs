@@ -458,6 +458,12 @@ pub struct TemplateConfig {
 pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
+
+    /// Determines whether CSS files should be minified,
+    /// prior to write.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub minify_css: Option<bool>,
 }
 
 /// Global constant definitions, for use in [stencilr::Template]s.

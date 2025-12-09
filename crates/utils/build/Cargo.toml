@@ -28,4 +28,6 @@ swc_html_codegen = "19.0.0"
 swc_ecma_minifier = "38.0.0"
 swc = "48.0.0"
 
+lightningcss = "1.0.0-alpha.68"
+
 anyhow = "1.0.98"

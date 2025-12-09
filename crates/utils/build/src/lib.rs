@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir},
@@ -8,6 +9,7 @@ use std::{
     sync::Arc,
 };
 
+mod css;
 mod generate;
 mod js;
 
@@ -495,6 +497,39 @@ extensions = ["js", "json"]
 
     let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
     js_only_client.write_all(js::minify(JS_ONLY_JS)?.as_bytes())?;
+
+    if let Some(assets) = config.assets
+        && assets.minify_css == Some(true)
+    {
+        let dir_path = Path::new(&assets.dir_path);
+
+        let gen_path = Path::new("./.ordinary/gen/assets");
+        create_dir_all(gen_path)?;
+
+        traverse(dir_path, &|entry| {
+            let path = entry.path();
+            let path2 = entry.path();
+            let rel_path = path2.strip_prefix(dir_path).expect("strip prefix");
+
+            if path.extension() == Some(OsStr::new("css")) {
+                let file_str = std::fs::read_to_string(path).expect("failed to read file");
+                let minified = css::minify(&file_str).expect("failed to minify");
+
+                let dest_path = gen_path.join(rel_path);
+                create_dir_all(gen_path.join(rel_path).parent().unwrap()).unwrap();
+
+                let mut content_file = File::create(&dest_path).unwrap();
+                content_file.write_all(minified.as_bytes()).unwrap();
+
+                tracing::info!(
+                    "css '{}', source size: {}, minified: {}",
+                    rel_path.display(),
+                    bytesize::ByteSize(file_str.len() as u64),
+                    bytesize::ByteSize(minified.len() as u64),
+                );
+            }
+        })?;
+    }
 
     set_current_dir(start_dir)?;
 

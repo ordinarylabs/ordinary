@@ -6,6 +6,7 @@ use notatype::flexbuffer_reader_to_json;
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::error::Error;
+use std::ffi::OsStr;
 use std::fs::DirEntry;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -698,7 +699,17 @@ impl AdminClient {
         if let Some(assets) = config.assets {
             let path = Path::new(proj_path).join(assets.dir_path).join(asset_path);
 
-            let content = std::fs::read(path)?;
+            let content =
+                if assets.minify_css == Some(true) && path.extension() == Some(OsStr::new("css")) {
+                    let path = Path::new(proj_path)
+                        .join(".ordinary")
+                        .join("gen")
+                        .join("assets")
+                        .join(asset_path);
+                    std::fs::read(path)?
+                } else {
+                    std::fs::read(path)?
+                };
 
             let access_token = Self::get_access(addr, danger_accept_invalid_certs, domain).await?;
             let mut client_builder = reqwest::Client::builder().use_rustls_tls().zstd(true);
@@ -761,7 +772,18 @@ impl AdminClient {
                         let paths = Arc::clone(&paths);
                         let mut paths = paths.lock();
 
-                        paths.push((path.to_string(), entry.path().clone()))
+                        if assets.minify_css == Some(true)
+                            && entry.path().extension() == Some(OsStr::new("css"))
+                        {
+                            let real_path = Path::new(proj_path)
+                                .join(".ordinary")
+                                .join("gen")
+                                .join("assets")
+                                .join(path);
+                            paths.push((path.to_string(), real_path))
+                        } else {
+                            paths.push((path.to_string(), entry.path().clone()))
+                        };
                     }
                 }
             })?;
