@@ -16,12 +16,12 @@ pub async fn upload(
     let span = tracing::info_span!("upload", domain, idx);
 
     span.in_scope(|| {
-        tracing::info!("uploading");
-
-        let _domain = match crate::server::check_ordinary_auth(&state, &headers, 4) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 4, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
+
+        tracing::info!(account, "uploading");
 
         let apps = state.apps.read();
 

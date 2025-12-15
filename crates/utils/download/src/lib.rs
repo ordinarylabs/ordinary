@@ -12,7 +12,7 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
     let path = Path::new(path);
 
     let config_str = read_to_string(path.join("./ordinary.json"))?;
-    let config: AppConfig = serde_json::from_str(&config_str).unwrap();
+    let config: AppConfig = serde_json::from_str(&config_str)?;
 
     // def name, field name, field value
     let mut indexed_vals: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();

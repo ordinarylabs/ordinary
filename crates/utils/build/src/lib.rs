@@ -63,7 +63,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
     let project_dir = current_dir()?;
 
     let config_str = std::fs::read_to_string("./ordinary.json")?;
-    let config: AppConfig = serde_json::from_str(&config_str).unwrap();
+    let config: AppConfig = serde_json::from_str(&config_str)?;
 
     let gen_dir_path = project_dir.join(".ordinary/gen");
 

@@ -33,27 +33,21 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub async fn deploy(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("deploy", domain = config.domain, version = config.version);
 
     span.in_scope(|| {
-        tracing::info!("deploying");
-
         let domain = config.domain.clone();
 
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 6) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "deploying");
 
         if state.log_index
             && let Err(err) = state.log_manager.add(domain.clone())
@@ -139,27 +133,21 @@ pub async fn deploy(
 }
 
 pub async fn patch(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("patch", domain = config.domain, version = config.version,);
 
     span.in_scope(|| {
-        tracing::info!("patching");
-
         let domain = config.domain.clone();
 
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 6) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "patching");
 
         let mut apps = state.apps.write();
         let dbs = state.dbs.lock();
@@ -238,27 +226,21 @@ pub struct MigrateBody {
 }
 
 pub async fn migrate(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     Json(MigrateBody { config, _content }): Json<MigrateBody>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("migrate", domain = config.domain, version = config.version,);
 
     span.in_scope(|| {
-        tracing::info!("migrating");
-
         let domain = config.domain.clone();
 
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 6) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "migrating");
 
         let apps = state.apps.read();
 
@@ -272,51 +254,54 @@ pub async fn migrate(
 }
 
 pub async fn list(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let _domain = match crate::server::check_ordinary_auth(&state, &headers, 1) {
-        Ok(domain) => domain,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("root_list_apps");
 
-    (StatusCode::OK, Bytes::new())
+    span.in_scope(|| {
+        let _domain = match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+            Ok(account) => account,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 pub async fn bridge(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
+    Path(domain): Path<String>,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let _domain = match crate::server::check_ordinary_auth(&state, &headers, 7) {
-        Ok(domain) => domain,
-        Err(code) => return (code, Bytes::new()),
-    };
+    let span = tracing::info_span!("bridge", domain);
 
-    (StatusCode::OK, Bytes::new())
+    span.in_scope(|| {
+        let _domain = match crate::server::check_ordinary_auth(&state, &headers, 7, &domain) {
+            Ok(account) => account,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        (StatusCode::OK, Bytes::new())
+    })
 }
 
 pub async fn kill(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("kill", domain);
 
     span.in_scope(|| {
-        tracing::info!("killing");
-
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 8) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "killing");
 
         let apps = state.apps.read();
 
@@ -339,25 +324,19 @@ pub async fn kill(
 }
 
 pub async fn erase(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("erase", domain);
 
     span.in_scope(|| {
-        tracing::info!("erasing");
-
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 9) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 9, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "erasing");
 
         let apps = state.apps.read();
 
@@ -379,25 +358,19 @@ pub async fn erase(
 }
 
 pub async fn accounts_list(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     Path(domain): Path<String>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("account_list", domain);
+    let span = tracing::info_span!("list_app_accounts", domain);
 
     span.in_scope(|| {
-        tracing::info!("listing");
-
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 1) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "listing");
 
         let apps = state.apps.read();
 
@@ -413,25 +386,19 @@ pub async fn accounts_list(
 }
 
 pub async fn items_list(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
     Path((domain, idx)): Path<(String, u8)>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("items_list", domain, idx);
+    let span = tracing::info_span!("list_items", domain, idx);
 
     span.in_scope(|| {
-        tracing::info!("listing");
-
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 1) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "listing");
 
         let apps = state.apps.read();
 
@@ -442,7 +409,38 @@ pub async fn items_list(
             }
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        (StatusCode::NOT_FOUND, Bytes::new())
+    })
+}
+
+pub async fn invite(
+    State(state): State<Arc<ServerState>>,
+    Path(domain): Path<String>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("invite_app_account");
+
+    span.in_scope(|| {
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
+            Ok(account) => account,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        tracing::info!(account, "inviting");
+
+        let apps = state.apps.read();
+
+        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
+            match app.get_invite(&state.domain, &account, None) {
+                Ok(v) => (StatusCode::OK, v),
+                Err(err) => {
+                    tracing::error!(%err);
+                    (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+                }
+            }
+        } else {
+            (StatusCode::NOT_FOUND, Bytes::new())
+        }
     })
 }
 

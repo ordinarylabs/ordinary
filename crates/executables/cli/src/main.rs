@@ -83,10 +83,12 @@ pub enum Commands {
     /// log out of the Ordinary server
     Logout { domain: String },
 
-    /// deploy an app config to a Ordinary Server
+    /// deploy an app config to an Ordinary Server
     Deploy {
         /// Ordinary Server domain
         domain: String,
+
+        account: String,
 
         /// app dir
         app: String,
@@ -95,10 +97,12 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         clean_port_to_stdio: bool,
     },
-    /// patch an app config to a Ordinary Server
+    /// patch an app config to an Ordinary Server
     Patch {
         /// Ordinary Server domain
         domain: String,
+
+        account: String,
 
         /// app dir
         app: String,
@@ -108,24 +112,38 @@ pub enum Commands {
         clean_port_to_stdio: bool,
     },
     /// redeploy a running app (typically used for config updates)
-    Migrate { domain: String, app: String },
+    Migrate {
+        domain: String,
+        account: String,
+        app: String,
+    },
 
     /// bridge an app on this Ordinary Server to an instance
     /// running on another Ordinary Server.
     Bridge {
         domain: String,
+        account: String,
 
         app: String,
         remote: String,
     },
     /// stop the running app's thread
-    Kill { domain: String, app: String },
+    Kill {
+        domain: String,
+        account: String,
+        app: String,
+    },
     /// erase all app data from the Ordinary Server
-    Erase { domain: String, app: String },
+    Erase {
+        domain: String,
+        account: String,
+        app: String,
+    },
 
     /// install an action onto an app
     Install {
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -135,6 +153,7 @@ pub enum Commands {
     /// install all actions from local project onto an app
     InstallAll {
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -143,6 +162,7 @@ pub enum Commands {
     Upload {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -153,6 +173,7 @@ pub enum Commands {
     UploadAll {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -161,6 +182,7 @@ pub enum Commands {
     Write {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -172,6 +194,7 @@ pub enum Commands {
     WriteAll {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -180,6 +203,7 @@ pub enum Commands {
     Update {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -187,6 +211,7 @@ pub enum Commands {
     ListItems {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -202,6 +227,7 @@ pub enum Commands {
     ListAppAccounts {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -213,6 +239,7 @@ pub enum Commands {
     AppLogs {
         /// Ordinary Server
         domain: String,
+        account: String,
 
         /// App path
         app: String,
@@ -238,6 +265,7 @@ pub enum Commands {
     ListAdminAccounts {
         /// Ordinary server
         domain: String,
+        account: String,
 
         /// App domain
         app_domain: String,
@@ -250,12 +278,13 @@ pub enum Commands {
     DeleteAdminAccount {
         /// Ordinary server
         domain: String,
+        account: String,
 
         /// App domain
         app_domain: String,
 
         /// Account name
-        account: String,
+        delete_account: String,
 
         /// for applications that need to consume stdio
         #[arg(long, default_value_t = false)]
@@ -265,6 +294,7 @@ pub enum Commands {
     AdminLogs {
         /// Ordinary server
         domain: String,
+        account: String,
 
         /// App domain
         app_domain: Option<String>,
@@ -496,15 +526,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             password,
             invite_code,
         } => {
-            let (totp, recovery_codes_str) = AdminClient::register(
+            let client = AdminClient::new(
                 domain,
                 account,
-                password,
-                invite_code,
-                cli.danger_accept_invalid_certs,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            let (totp, recovery_codes_str) = client.register(password, invite_code).await?;
 
             let mfa_url = totp.get_url();
             let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
@@ -548,26 +577,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             password,
             mfa_code,
         } => {
-            AdminClient::login(
+            let client = AdminClient::new(
                 domain,
                 account,
-                password,
-                mfa_code,
-                cli.danger_accept_invalid_certs,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.login(password, mfa_code).await?;
         }
         Commands::Logout { domain: _ } => {}
 
         Commands::Deploy {
             domain,
+            account,
             app,
             clean_port_to_stdio,
         } => {
-            let port =
-                AdminClient::deploy(domain, app, cli.danger_accept_invalid_certs, admin_domain)
-                    .await?;
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            let port = client.deploy(app).await?;
 
             if clean_port_to_stdio == &true {
                 print!("{port}");
@@ -577,12 +611,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Patch {
             domain,
+            account,
             app,
             clean_port_to_stdio,
         } => {
-            let port =
-                AdminClient::patch(domain, app, cli.danger_accept_invalid_certs, admin_domain)
-                    .await?;
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            let port = client.patch(app).await?;
 
             if clean_port_to_stdio == &true {
                 print!("{port}");
@@ -590,85 +630,155 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 tracing::info!("running on port: {port}");
             }
         }
-        Commands::Migrate { domain: _, app: _ } => {}
+        Commands::Migrate {
+            domain: _,
+            account: _,
+            app: _,
+        } => {}
         Commands::Bridge {
             domain: _,
+            account: _,
             app,
             remote,
         } => {
             tracing::info!("bridge {app} to {remote}");
         }
-        Commands::Kill { domain, app } => {
-            AdminClient::kill(domain, app, cli.danger_accept_invalid_certs, admin_domain).await?;
+        Commands::Kill {
+            domain,
+            account,
+            app,
+        } => {
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.kill(app).await?;
         }
-        Commands::Erase { domain: _, app } => {
+        Commands::Erase {
+            domain: _,
+            account: _,
+            app,
+        } => {
             tracing::info!("erase {app}");
         }
         Commands::Install {
             domain,
+            account,
             app,
             action,
         } => {
-            AdminClient::install(
+            let client = AdminClient::new(
                 domain,
-                app,
-                action,
-                cli.danger_accept_invalid_certs,
+                account,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.install(app, action).await?;
         }
-        Commands::InstallAll { domain, app } => {
-            AdminClient::install_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
-                .await?;
+        Commands::InstallAll {
+            domain,
+            account,
+            app,
+        } => {
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.install_all(app).await?;
         }
         Commands::Upload {
             domain,
+            account,
             app,
             template,
         } => {
-            AdminClient::upload(
+            let client = AdminClient::new(
                 domain,
-                app,
-                template,
-                cli.danger_accept_invalid_certs,
+                account,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.upload(app, template).await?;
         }
-        Commands::UploadAll { domain, app } => {
-            AdminClient::upload_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
-                .await?;
-        }
-        Commands::Write { domain, app, asset } => {
-            AdminClient::write(
+        Commands::UploadAll {
+            domain,
+            account,
+            app,
+        } => {
+            let client = AdminClient::new(
                 domain,
-                app,
-                asset,
-                cli.danger_accept_invalid_certs,
+                account,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.upload_all(app).await?;
         }
-        Commands::WriteAll { domain, app } => {
-            AdminClient::write_all(domain, app, cli.danger_accept_invalid_certs, admin_domain)
-                .await?;
+        Commands::Write {
+            domain,
+            account,
+            app,
+            asset,
+        } => {
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.write(app, asset).await?;
         }
-        Commands::Update { domain, app } => {
-            AdminClient::update(domain, app, cli.danger_accept_invalid_certs, admin_domain).await?;
+        Commands::WriteAll {
+            domain,
+            account,
+            app,
+        } => {
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.write_all(app).await?;
+        }
+        Commands::Update {
+            domain,
+            account,
+            app,
+        } => {
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            client.update(app).await?;
         }
         Commands::ListAppAccounts {
             domain,
+            account,
             app,
             clean_json_to_stdio,
         } => {
-            let json = AdminClient::app_accounts_list(
+            let client = AdminClient::new(
                 domain,
-                app,
-                cli.danger_accept_invalid_certs,
+                account,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            let json = client.app_accounts_list(app).await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -682,18 +792,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::ListItems {
             domain,
+            account,
             app,
             model,
             clean_json_to_stdio,
         } => {
-            let json = AdminClient::items_list(
+            let client = AdminClient::new(
                 domain,
-                app,
-                *model,
-                cli.danger_accept_invalid_certs,
+                account,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            let json = client.items_list(app, *model).await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
@@ -707,22 +818,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::AppLogs {
             domain,
+            account,
             app,
             query,
             format,
             limit,
             clean_json_to_stdio,
         } => {
-            let json = AdminClient::app_logs(
+            let client = AdminClient::new(
                 domain,
-                app,
-                query,
-                format,
-                limit,
-                cli.danger_accept_invalid_certs,
+                account,
                 admin_domain,
-            )
-            .await?;
+                cli.danger_accept_invalid_certs,
+            );
+
+            let json = client.app_logs(app, query, format, limit).await?;
 
             if clean_json_to_stdio == &true {
                 print!("{json}");

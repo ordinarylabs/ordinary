@@ -172,6 +172,7 @@ impl Manager {
         Ok(())
     }
 
+    // todo: include parameter for app/admin/root logs
     #[instrument(skip(self, domain, query, format, limit), err)]
     pub fn search(
         &self,

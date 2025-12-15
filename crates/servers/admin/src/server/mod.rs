@@ -69,11 +69,11 @@ use serde::{Deserialize, Serialize};
 
 use std::fs;
 
-use crate::admin_account_claims;
+use crate::{admin_account_claims, admin_invite_claims};
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use configinator::{
-    AccessTokenConfig, AppConfig, AuthConfig, MfaConfig, PasswordConfig, RefreshTokenConfig,
-    TokenAlgorithm, TotpConfig,
+    AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
+    MfaConfig, PasswordConfig, RefreshTokenConfig, SignedTokenAlgorithm, TotpConfig,
 };
 use std::error::Error;
 use std::fmt::Display;
@@ -83,7 +83,8 @@ pub fn check_ordinary_auth(
     state: &ServerState,
     headers: &HeaderMap,
     permission: u8,
-) -> Result<Option<String>, StatusCode> {
+    domain: &str,
+) -> Result<String, StatusCode> {
     if let Some(auth_header) = headers.get("authorization")
         && let Ok(str_val) = auth_header.to_str()
         && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
@@ -92,15 +93,26 @@ pub fn check_ordinary_auth(
         match state.auth.verify_access_token(&token) {
             Ok((account, claims)) => {
                 if account == "root" {
-                    return Ok(None);
+                    return Ok(account.into());
                 }
 
-                let domain = claims.idx(0).as_str();
-                let permissions = claims.idx(1).as_vector();
+                if domain == "root" {
+                    tracing::error!("root-only operation disallowed");
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+
+                let check_domain = claims.idx(1).as_str();
+
+                if check_domain != domain {
+                    tracing::error!("token domain '{check_domain}' does not match '{domain}'");
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+
+                let permissions = claims.idx(2).as_vector();
 
                 for claim_permission in permissions.iter() {
-                    if claim_permission.as_u8() == permission {
-                        return Ok(Some(domain.to_string()));
+                    if claim_permission.as_u8() == 0 || claim_permission.as_u8() == permission {
+                        return Ok(account.into());
                     }
                 }
             }
@@ -161,6 +173,7 @@ pub struct WrappedApp {
 }
 
 pub struct ServerState {
+    pub domain: String,
     pub secure: bool,
     pub secure_cookies: bool,
     pub log_headers: bool,
@@ -257,13 +270,15 @@ impl Admin {
             hasher.update(&password_input);
             let password = hasher.finalize().to_vec();
 
+            let invite_token = admin.auth.admin_invite_get(domain, "root", None)?;
+
             let (state, reg_start_req) =
-                AuthClient::registration_start_req(b"root", &password, None)?;
-            let reg_start_res = admin.auth.registration_start(reg_start_req, None)?;
+                AuthClient::registration_start_req(b"root", &password, Some(invite_token))?;
+            let reg_start_res = admin.auth.registration_start(reg_start_req, None, None)?;
 
             let (private_key, reg_finish_req) =
                 AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
-            let (reg_finish_res, _) = admin.auth.registration_finish(reg_finish_req, None)?;
+            let (reg_finish_res, ..) = admin.auth.registration_finish(reg_finish_req, None)?;
 
             let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
                 reg_finish_res,
@@ -354,11 +369,11 @@ impl Admin {
                         },
                     },
                     hmac_token: HmacTokenConfig {
-                        algorithm: TokenAlgorithm::HmacBlake2b256,
+                        algorithm: HmacTokenAlgorithm::HmacBlake2b256,
                         rotation: 60 * 60 * 24 * 7,
                     },
                     signed_token: SignedTokenConfig {
-                        algorithm: TokenAlgorithm::DsaEd25519,
+                        algorithm: SignedTokenAlgorithm::DsaEd25519,
                         rotation: 60 * 60 * 24 * 30,
                     },
                     refresh_token: RefreshTokenConfig {
@@ -370,7 +385,12 @@ impl Admin {
                     },
                     client_hash: configinator::ClientPasswordHash::Sha256,
                     cookies_enabled: true,
-                    invite: None,
+                    invite: Some(InviteConfig {
+                        mode: InviteMode::Viral,
+                        lifetime: 60 * 60 * 24,
+                        cleanup_interval: 60,
+                        claims: Some(admin_invite_claims()),
+                    }),
                 }),
                 auth_key,
                 env.clone(),
@@ -423,6 +443,7 @@ impl Admin {
 
         let state = start_span.in_scope(|| {
             Arc::new(ServerState {
+                domain: admin_domain.clone(),
                 secure: !matches!(mode, SecurityMode::Insecure),
                 secure_cookies,
                 log_headers,
@@ -540,24 +561,90 @@ impl Admin {
         let service = Router::new()
             .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
             // auth ops
+            .route("/registration_start", put(ops::auth::registration_start))
+            .route("/registration_finish", put(ops::auth::registration_finish))
             .route("/login_start", put(ops::auth::login_start))
             .route("/login_finish", put(ops::auth::login_finish))
-            .route("/logout", put(ops::auth::logout))
             .route("/access_get", put(ops::auth::access_get))
-            // user ops
-            .route("/user_list", put(ops::user::list))
-            .route("/user_create", put(ops::user::create))
-            .route("/user_delete", put(ops::user::delete))
+            .route("/logout", put(ops::auth::logout))
+            // reset password
+            .route(
+                "/reset_password_login_start",
+                put(ops::auth::password_reset_login_start),
+            )
+            .route(
+                "/reset_password_login_finish",
+                put(ops::auth::password_reset_login_finish),
+            )
+            .route(
+                "/reset_password_registration_start",
+                put(ops::auth::password_reset_registration_start),
+            )
+            .route(
+                "/reset_password_registration_finish",
+                put(ops::auth::password_reset_registration_finish),
+            )
+            // forgot password
+            .route(
+                "/forgot_password_start",
+                put(ops::auth::password_forgot_start),
+            )
+            .route(
+                "/forgot_password_finish",
+                put(ops::auth::password_forgot_finish),
+            )
+            // reset totp mfa
+            .route(
+                "/reset_totp_mfa_start",
+                put(ops::auth::mfa_reset_totp_start),
+            )
+            .route(
+                "/reset_totp_mfa_finish",
+                put(ops::auth::mfa_reset_totp_finish),
+            )
+            // lost totp mfa
+            .route("/lost_totp_mfa_start", put(ops::auth::mfa_lost_totp_start))
+            .route(
+                "/lost_totp_mfa_finish",
+                put(ops::auth::mfa_lost_totp_finish),
+            )
+            // delete account
+            .route(
+                "/delete_account_start",
+                put(ops::auth::account_delete_start),
+            )
+            .route(
+                "/delete_account_finish",
+                put(ops::auth::account_delete_finish),
+            )
+            // reset recovery codes
+            .route(
+                "/reset_recovery_codes_start",
+                put(ops::auth::recovery_reset_codes_start),
+            )
+            .route(
+                "/reset_recovery_codes_finish",
+                put(ops::auth::recovery_reset_codes_finish),
+            )
+            // root ops
+            .route("/root_list_apps", put(ops::app::list))
+            .route("/root_logs", put(ops::logs::root))
+            // admin ops
+            .route("/admin_account_invite/{domain}", put(ops::account::invite))
+            .route("/admin_accounts_list/{domain}", put(ops::account::list))
+            .route("/admin_account_delete/{domain}", put(ops::account::delete))
+            .route("/admin_logs/{domain}", get(ops::logs::admin))
             // app ops
             .route("/app_deploy", put(ops::app::deploy))
             .route("/app_patch", put(ops::app::patch))
             .route("/app_migrate", put(ops::app::migrate))
-            .route("/app_list", put(ops::app::list))
             .route("/app_bridge", put(ops::app::bridge))
             .route("/app_kill/{domain}", put(ops::app::kill))
             .route("/app_erase/{domain}", put(ops::app::erase))
+            .route("/app_account_invite/{domain}", put(ops::app::invite))
             .route("/app_accounts_list/{domain}", get(ops::app::accounts_list))
             .route("/app_items_list/{domain}/{idx}", get(ops::app::items_list))
+            .route("/app_logs/{domain}", get(ops::logs::app))
             // assets ops
             .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
             // template ops
@@ -572,7 +659,6 @@ impl Admin {
             )
             // content ops
             .route("/content_update/{domain}", put(ops::content::update))
-            .route("/logs/{domain}", get(ops::logs::get))
             .route(
                 "/.ordinary/capabilities",
                 get(|State(state): State<Arc<ServerState>>| async move {

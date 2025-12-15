@@ -15,18 +15,12 @@ pub async fn update(
     let span = tracing::info_span!("update", domain);
 
     span.in_scope(|| {
-        tracing::info!("updating");
-
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 3) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 3, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "updating");
 
         match serde_json::from_str::<Vec<ContentObject>>(&body) {
             Ok(objects) => {

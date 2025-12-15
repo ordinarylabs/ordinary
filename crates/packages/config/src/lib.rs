@@ -74,8 +74,12 @@ pub struct Check {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum TokenAlgorithm {
+pub enum SignedTokenAlgorithm {
     DsaEd25519,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum HmacTokenAlgorithm {
     HmacBlake2b256,
 }
 
@@ -83,9 +87,18 @@ pub enum TokenAlgorithm {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct SignedTokenConfig {
     /// Algorithm used for verifying the token.
-    pub algorithm: TokenAlgorithm,
+    pub algorithm: SignedTokenAlgorithm,
     /// How frequently the keys are rotated (seconds).
     pub rotation: u32,
+}
+
+impl Default for SignedTokenConfig {
+    fn default() -> SignedTokenConfig {
+        SignedTokenConfig {
+            algorithm: SignedTokenAlgorithm::DsaEd25519,
+            rotation: 60 * 60 * 24 * 30,
+        }
+    }
 }
 
 /// Configuration for refresh tokens.
@@ -95,13 +108,30 @@ pub struct RefreshTokenConfig {
     pub lifetime: u32,
 }
 
+impl Default for RefreshTokenConfig {
+    fn default() -> RefreshTokenConfig {
+        RefreshTokenConfig {
+            lifetime: 60 * 60 * 24 * 7,
+        }
+    }
+}
+
 /// Configuration for HMAC'd tokens.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct HmacTokenConfig {
     /// Algorithm used for verifying the token.
-    pub algorithm: TokenAlgorithm,
+    pub algorithm: HmacTokenAlgorithm,
     /// How frequently the key is rotated (seconds).
     pub rotation: u32,
+}
+
+impl Default for HmacTokenConfig {
+    fn default() -> HmacTokenConfig {
+        HmacTokenConfig {
+            algorithm: HmacTokenAlgorithm::HmacBlake2b256,
+            rotation: 60 * 60 * 24 * 30,
+        }
+    }
 }
 
 /// Configuration for access tokens.
@@ -113,6 +143,15 @@ pub struct AccessTokenConfig {
     ///
     /// Note: `idx` starts at 1 to create space for system claims (id, domain, and account).
     pub claims: Vec<Field>,
+}
+
+impl Default for AccessTokenConfig {
+    fn default() -> AccessTokenConfig {
+        AccessTokenConfig {
+            lifetime: 60 * 60 * 24,
+            claims: vec![],
+        }
+    }
 }
 
 /// Configuration for client password hashing.
@@ -152,6 +191,14 @@ pub struct PasswordConfig {
     pub protocol: PasswordProtocol,
 }
 
+impl Default for PasswordConfig {
+    fn default() -> PasswordConfig {
+        PasswordConfig {
+            protocol: PasswordProtocol::Opaque,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum TotpAlgorithm {
     /// only allowing SHA1 for now
@@ -170,7 +217,16 @@ pub struct TotpConfig {
     pub algorithm: TotpAlgorithm,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+impl Default for TotpConfig {
+    fn default() -> TotpConfig {
+        TotpConfig {
+            template: None,
+            algorithm: TotpAlgorithm::Sha1,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct MfaConfig {
     pub totp: TotpConfig,
 }
@@ -188,9 +244,41 @@ pub enum InviteMode {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct InviteConfig {
-    pub lifetime: u32,
     pub mode: InviteMode,
+    /// How long a token is valid for.
+    ///
+    /// Defaults to 7 days.
+    pub lifetime: u32,
+    /// On what interval to clean up expired token ids.
+    ///
+    /// Defaults to 60 seconds.
     pub cleanup_interval: u32,
+    /// Values that can be used internally in the `admin` server to
+    /// set default permissions for new accounts.
+    ///
+    /// TODO: in the future, these can also be set in order to pre-validate
+    /// TODO: or constrain `app` account registrations. This will require the
+    /// TODO: use of an `InviteCreate` action trigger (for validating and setting
+    /// TODO: the invite token claims), and a pre-registration `InviteValidate`,
+    /// TODO: as well as passing the invite token claims to the `Registration` trigger
+    /// TODO: (allowing for the validated invite claims to be used in the account
+    /// TODO: claims setting operation).
+    ///
+    /// Note: `idx` starts at 1 to create space for system claims (id, domain, and account).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub claims: Option<Vec<Field>>,
+}
+
+impl Default for InviteConfig {
+    fn default() -> InviteConfig {
+        InviteConfig {
+            mode: InviteMode::Viral,
+            lifetime: 60 * 60 * 24 * 7,
+            cleanup_interval: 60,
+            claims: None,
+        }
+    }
 }
 
 /// Auth configuration.
@@ -208,7 +296,7 @@ pub struct AuthConfig {
     pub refresh_token: RefreshTokenConfig,
     /// Configuration for access tokens.
     pub access_token: AccessTokenConfig,
-    /// Determines whether or not cookies should be used
+    /// Determines whether cookies should be used
     /// for browser based template navigation, and form submissions
     ///
     /// Note: when set to `false`, `protected` templates, and actions triggered
@@ -226,6 +314,22 @@ pub struct AuthConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub invite: Option<InviteConfig>,
+}
+
+impl Default for AuthConfig {
+    fn default() -> AuthConfig {
+        AuthConfig {
+            password: Default::default(),
+            mfa: Default::default(),
+            hmac_token: Default::default(),
+            signed_token: Default::default(),
+            refresh_token: Default::default(),
+            access_token: Default::default(),
+            cookies_enabled: false,
+            client_hash: ClientPasswordHash::Sha256,
+            invite: None,
+        }
+    }
 }
 
 /// Call caching policy.

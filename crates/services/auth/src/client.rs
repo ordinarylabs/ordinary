@@ -247,9 +247,8 @@ impl AuthClient {
     pub fn password_reset_registration_start_req(
         account: &[u8],
         password: &[u8],
-        invite_token: Option<Bytes>,
     ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
-        Self::registration_start_req(account, password, invite_token)
+        Self::registration_start_req(account, password, None)
     }
 
     pub fn password_reset_registration_finish_req(

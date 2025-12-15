@@ -35,7 +35,7 @@ pub struct Field {
     /// The index used for compact, vector based serialization.
     /// The index is preserved even if the property name changes.
     /// Each field must be assigned an index value from 0-255, with
-    /// no gaps (i.e cannot go from 2 to 4 without also having a field
+    /// no gaps (i.e. cannot go from 2 to 4 without also having a field
     /// with an index of 3).
     pub idx: u8,
     /// this is the name that is used when accessing a property in a template
@@ -682,7 +682,7 @@ pub fn json_to_flexbuffer_vec(
                 vec.push(val);
             }
             Kind::Uuid => {
-                let uuid = uuid::Uuid::from_str(v.as_str())?;
+                let uuid = Uuid::from_str(v.as_str())?;
                 vec.push(&uuid.as_bytes()[..]);
             }
             Kind::Enum { name: _, opts } => {

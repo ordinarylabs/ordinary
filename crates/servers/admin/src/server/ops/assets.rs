@@ -16,18 +16,12 @@ pub async fn write(
     let span = tracing::info_span!("write", domain, path);
 
     span.in_scope(|| {
-        tracing::info!("writing");
-
-        let check_domain = match crate::server::check_ordinary_auth(&state, &headers, 2) {
-            Ok(domain) => domain,
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 2, &domain) {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        if let Some(cd) = check_domain
-            && cd != domain
-        {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
+        tracing::info!(account, "writing");
 
         let apps = state.apps.read();
 

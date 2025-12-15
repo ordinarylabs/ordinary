@@ -244,16 +244,10 @@ async fn register(
     domain_account_password_invite_code: (&str, &str, &str, &str),
 ) -> Result<String, String> {
     let (domain, account, password, invite_code) = domain_account_password_invite_code;
-    let Ok((totp, recovery_codes_str)) = AdminClient::register(
-        domain,
-        account,
-        password,
-        invite_code,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    else {
+
+    let client = AdminClient::new(domain, account, Some("console.ordinary.local"), false);
+
+    let Ok((totp, recovery_codes_str)) = client.register(password, invite_code).await else {
         return Err("failed to register".into());
     };
 
@@ -302,10 +296,9 @@ async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {
     if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
-        return if AdminClient::login(domain, account, password, mfa_code, false, None)
-            .await
-            .is_ok()
-        {
+        let client = AdminClient::new(domain, account, None, false);
+
+        return if client.login(password, mfa_code).await.is_ok() {
             Ok(())
         } else {
             Err(())
@@ -323,16 +316,9 @@ async fn login(
         )
         && let Ok(mfa_code) = totp.generate_current()
     {
-        match AdminClient::login(
-            "http://localhost:8080",
-            "root",
-            "password",
-            &mfa_code,
-            false,
-            Some("console.ordinary.local"),
-        )
-        .await
-        {
+        let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+        match client.login("password", &mfa_code).await {
             Ok(_) => {
                 tracing::info!("logged in");
             }
@@ -346,14 +332,9 @@ async fn login(
 }
 
 async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
-    match AdminClient::deploy(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.deploy(proj_path).await {
         Ok(port) => {
             tracing::info!("deployed and running on port {}", port);
             Ok(port)
@@ -372,14 +353,9 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
 }
 
 async fn get_patched(proj_path: &str) -> Result<u16, ()> {
-    match AdminClient::patch(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.patch(proj_path).await {
         Ok(port) => {
             tracing::info!("deployed and running on port {}", port);
             Ok(port)
@@ -398,14 +374,9 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::kill(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.kill(proj_path).await {
         Ok(_) => {
             tracing::info!("killed");
             Ok(())
@@ -419,14 +390,9 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
-    match AdminClient::app_accounts_list(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.app_accounts_list(proj_path).await {
         Ok(json) => {
             tracing::info!("accounts retrieved");
             Ok(json)
@@ -440,15 +406,9 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
 
 #[tauri::command]
 async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
-    match AdminClient::items_list(
-        "http://localhost:8080",
-        proj_path,
-        model_idx,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.items_list(proj_path, model_idx).await {
         Ok(res) => {
             tracing::info!("items retrieved");
             Ok(res)
@@ -463,15 +423,9 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
-    match AdminClient::write(
-        "http://localhost:8080",
-        proj_path,
-        asset_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.write(proj_path, asset_path).await {
         Ok(_) => {
             tracing::info!("written");
             Ok(())
@@ -486,14 +440,9 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 // asset, theme
 #[tauri::command]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::write_all(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.write_all(proj_path).await {
         Ok(_) => {
             tracing::info!("written");
             Ok(())
@@ -508,15 +457,9 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 // template
 #[tauri::command]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
-    match AdminClient::upload(
-        "http://localhost:8080",
-        proj_path,
-        template_name,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.upload(proj_path, template_name).await {
         Ok(_) => {
             tracing::info!("uploaded");
             Ok(())
@@ -531,14 +474,9 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 // templates
 #[tauri::command]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::upload_all(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.upload_all(proj_path).await {
         Ok(_) => {
             tracing::info!("uploaded");
             Ok(())
@@ -553,15 +491,9 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
-    match AdminClient::install(
-        "http://localhost:8080",
-        proj_path,
-        action_name,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.install(proj_path, action_name).await {
         Ok(_) => {
             tracing::info!("installed");
             Ok(())
@@ -576,14 +508,9 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::install_all(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.install_all(proj_path).await {
         Ok(_) => {
             tracing::info!("installed");
             Ok(())
@@ -596,14 +523,9 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 }
 
 async fn get_updated(proj_path: &str) -> Result<(), ()> {
-    match AdminClient::update(
-        "http://localhost:8080",
-        proj_path,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.update(proj_path).await {
         Ok(_) => {
             tracing::info!("updated");
             Ok(())
@@ -623,17 +545,9 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
-    match AdminClient::app_logs(
-        "http://localhost:8080",
-        proj_path,
-        query,
-        "all",
-        &None,
-        false,
-        Some("console.ordinary.local"),
-    )
-    .await
-    {
+    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+
+    match client.app_logs(proj_path, query, "all", &None).await {
         Ok(res) => {
             tracing::info!("logs retrieved");
             Ok(res)

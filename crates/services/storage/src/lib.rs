@@ -156,7 +156,7 @@ fn add_field_to_doc_json(
                     }
                     uuid_bytes
                 }
-                Value::String(v) => match uuid::Uuid::from_str(v.as_str()) {
+                Value::String(v) => match Uuid::from_str(v.as_str()) {
                     Ok(uuid) => *uuid.as_bytes(),
                     Err(err) => {
                         tracing::error!("{err}");
@@ -813,7 +813,7 @@ impl Storage {
                                 }
                                 Kind::Uuid => {
                                     if let Some(value) = real_field_value.as_str() {
-                                        let uuid = uuid::Uuid::from_str(value)?;
+                                        let uuid = Uuid::from_str(value)?;
 
                                         let mut key = vec![content_def.idx, field.idx];
                                         key.extend_from_slice(uuid.as_bytes());

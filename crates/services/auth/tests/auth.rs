@@ -7,6 +7,7 @@ use std::{
 
 use bytes::{BufMut, BytesMut};
 use cbwaw::{Auth, AuthClient, OsRng};
+use configinator::{AuthConfig, InviteConfig, InviteMode};
 use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use saferlmdb::EnvBuilder;
 use sha2::{Digest, Sha256};
@@ -44,12 +45,12 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     // registration start
     let (state, req) = AuthClient::registration_start_req(b"account", b"password", None)?;
-    let res = auth.registration_start(req, None)?;
+    let res = auth.registration_start(req, None, None)?;
 
     // registration finish
     let (private_key, req) =
         AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
-    let (res, _) = auth.registration_finish(req, None)?;
+    let (res, ..) = auth.registration_finish(req, None)?;
 
     let (mfa_code, recovery_codes) = AuthClient::decrypt_totp_mfa_code(
         res,
@@ -159,11 +160,11 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     // !! reset password
 
-    // login start
+    // reset login start
     let (state, req) = AuthClient::reset_password_login_start_req(b"account", b"password")?;
     let res = auth.reset_password_login_start(req)?;
 
-    // login finish
+    // reset login finish
     let (req, session_key) = AuthClient::reset_password_login_finish_req(
         b"account",
         b"password",
@@ -176,12 +177,11 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     let password_reset_token = AuthClient::decrypt_token(res, &session_key)?;
 
-    // re-register start
-    let (state, req) =
-        AuthClient::password_reset_registration_start_req(b"account", b"password2", None)?;
+    // reset re-register start
+    let (state, req) = AuthClient::password_reset_registration_start_req(b"account", b"password2")?;
     let res = auth.reset_password_registration_start(req, &password_reset_token)?;
 
-    // re-register finish
+    // reset re-register finish
     let req =
         AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
     auth.reset_password_registration_finish(req, &password_reset_token)?;
@@ -363,6 +363,50 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let req =
         AuthClient::delete_account_finish_req(b"account", b"password4", &mfa_hash3, &state, &res)?;
     auth.delete_account_finish(req)?;
+
+    drop(auth);
+    drop(env);
+
+    // !! invite codes
+
+    let env = Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(16384 * 2560)?;
+        env_builder.set_maxdbs(13)?;
+        env_builder.open(
+            store_dir.to_str().expect("store dir is not str"),
+            saferlmdb::open::Flags::empty(),
+            0o600,
+        )?
+    });
+
+    let auth = Arc::new(Auth::new(
+        "example.com".into(),
+        Some(AuthConfig {
+            invite: Some(InviteConfig {
+                mode: InviteMode::Viral,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        [0u8; 32],
+        env.clone(),
+    )?);
+
+    let invite_code = auth.admin_invite_get("admin.example.com", "root", None)?;
+
+    // registration start
+    let (state, req) =
+        AuthClient::registration_start_req(b"account", b"password", Some(invite_code))?;
+    let res = auth.registration_start(req, None, None)?;
+
+    // registration finish
+    let (private_key, req) =
+        AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
+    let (res, ..) = auth.registration_finish(req, None)?;
+
+    AuthClient::decrypt_totp_mfa_code(res, private_key, "example.com".into(), "account".into())?;
 
     Ok(())
 }

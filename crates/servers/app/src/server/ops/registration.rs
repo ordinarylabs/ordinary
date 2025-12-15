@@ -23,7 +23,7 @@ pub async fn start(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = "wasm");
 
-    span.in_scope(|| match state.auth.registration_start(body, None) {
+    span.in_scope(|| match state.auth.registration_start(body, None, None) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
@@ -39,7 +39,7 @@ pub async fn finish(
     let span = tracing::info_span!("auth", flv = "wasm");
 
     span.in_scope(|| match state.auth.registration_finish(body, None) {
-        Ok((v, account_bytes)) => {
+        Ok((v, account_bytes, _invite_claims)) => {
             if let Ok(account) = std::str::from_utf8(&account_bytes) {
                 let mut builder =
                     flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -138,7 +138,7 @@ pub async fn form(
         }
 
         match AuthClient::registration_start_req(account, &password[..], invite_token) {
-            Ok((client_state, req)) => match state.auth.registration_start(req, None) {
+            Ok((client_state, req)) => match state.auth.registration_start(req, None, None) {
                 Ok(server_message) => match AuthClient::registration_finish_req(
                     account,
                     &password[..],
@@ -146,7 +146,7 @@ pub async fn form(
                     &server_message[..],
                 ) {
                     Ok((private_key, req)) => match state.auth.registration_finish(req, None) {
-                        Ok((res, account_bytes)) => {
+                        Ok((res, account_bytes, _invite_claims)) => {
                             if let Ok(account) = std::str::from_utf8(&account_bytes) {
                                 let mut builder = flexbuffers::Builder::new(
                                     flexbuffers::BuilderOptions::SHARE_NONE,
@@ -274,7 +274,7 @@ pub async fn hash_only(
             }
 
             match AuthClient::registration_start_req(account_bytes, password, invite_token) {
-                Ok((client_state, req)) => match state.auth.registration_start(req, None) {
+                Ok((client_state, req)) => match state.auth.registration_start(req, None, None) {
                     Ok(server_message) => match AuthClient::registration_finish_req(
                         account_bytes,
                         password,
@@ -283,7 +283,7 @@ pub async fn hash_only(
                     ) {
                         Ok((private_key, req)) => {
                             match state.auth.registration_finish(req, None) {
-                                Ok((res, account_bytes)) => {
+                                Ok((res, account_bytes, _invite_claims)) => {
                                     if let Ok(account) = std::str::from_utf8(&account_bytes) {
                                         let mut builder = flexbuffers::Builder::new(
                                             flexbuffers::BuilderOptions::SHARE_NONE,

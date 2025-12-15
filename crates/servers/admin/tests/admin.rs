@@ -30,7 +30,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
     let (_, mfa_secret) = Admin::init(
         "test",
         "admin.example.com",
-        "password",
+        "root_password",
         ".ordinary",
         log_manager.clone(),
     )?;
@@ -60,8 +60,10 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 }
 
 #[tokio::test]
-async fn integration() -> Result<(), Box<dyn Error>> {
+async fn admin() -> Result<(), Box<dyn Error>> {
     let (addr, mfa_secret) = server().await?;
+
+    let addr = format!("http://{addr}");
 
     let totp = TOTP::new(
         totp_rs::Algorithm::SHA1,
@@ -87,17 +89,31 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     std::fs::create_dir_all(&client_dir)?;
 
-    // !! login
+    // !! `admin.example.com` root login
 
-    AdminClient::login(
-        &format!("http://{addr}"),
-        "root",
-        "password",
-        &mfa_code,
-        false,
-        Some("admin.example.com"),
-    )
-    .await?;
+    let root_client = AdminClient::new(&addr, "root", Some("admin.example.com"), false);
+
+    root_client.login("root_password", &mfa_code).await?;
+
+    // !! `example.com` admin account invite
+
+    let invite_token = root_client
+        .invite_admin_account("example.com", "admin", vec![0])
+        .await?;
+
+    // `example.com` admin registration
+
+    let admin_client = AdminClient::new(&addr, "admin", Some("admin.example.com"), false);
+
+    let (totp, _recovery_codes_str) = admin_client
+        .register("admin_password", &invite_token)
+        .await?;
+
+    // `example.com` admin login
+
+    let mfa_code = totp.generate_current()?;
+
+    admin_client.login("admin_password", &mfa_code).await?;
 
     // !! deploy
 
@@ -106,13 +122,19 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .join("project");
     let project = project_path.to_str().expect("project path not a string");
 
-    AdminClient::deploy(
-        &format!("http://{addr}"),
-        project,
-        false,
-        Some("admin.example.com"),
-    )
-    .await?;
+    admin_client.deploy(project).await?;
+
+    // todo...
+
+    // !! reset password
+
+    admin_client
+        .reset_password("admin_password", &mfa_code, "admin_password1")
+        .await?;
+
+    // !! log in with new password
+
+    admin_client.login("admin_password1", &mfa_code).await?;
 
     Ok(())
 }

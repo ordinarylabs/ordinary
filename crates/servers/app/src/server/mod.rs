@@ -781,6 +781,17 @@ impl App {
         })
     }
 
+    pub fn get_invite(
+        &self,
+        admin_domain: &str,
+        admin_account: &str,
+        custom_claims: Option<&[u8]>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        self.state
+            .auth
+            .admin_invite_get(admin_domain, admin_account, custom_claims)
+    }
+
     pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
         self.state.auth.list_accounts()
     }

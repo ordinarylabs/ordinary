@@ -1,15 +1,15 @@
 use std::{sync::Arc, time::SystemTime};
 
 use blake2::digest::{FixedOutput, Mac};
-use bytes::Bytes;
+use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, OsRng},
 };
 use configinator::{
-    AccessTokenConfig, AuthConfig, ClientPasswordHash, HmacTokenConfig, InviteMode, MfaConfig,
-    PasswordConfig, PasswordProtocol, RefreshTokenConfig, SignedTokenConfig, TokenAlgorithm,
-    TotpAlgorithm, TotpConfig,
+    AccessTokenConfig, AuthConfig, ClientPasswordHash, HmacTokenAlgorithm, HmacTokenConfig,
+    InviteConfig, InviteMode, MfaConfig, PasswordConfig, PasswordProtocol, RefreshTokenConfig,
+    SignedTokenAlgorithm, SignedTokenConfig, TotpAlgorithm, TotpConfig,
 };
 use flexbuffers::VectorReader;
 use std::error::Error;
@@ -71,6 +71,8 @@ pub struct Auth {
     recovery_db: Arc<Database<'static>>,
 }
 
+type InviteClaimsValidator = fn(&str, VectorReader<&[u8]>) -> Result<bool, Box<dyn Error>>;
+
 impl Auth {
     pub fn new(
         domain: String,
@@ -122,11 +124,11 @@ impl Auth {
                 },
             },
             hmac_token: HmacTokenConfig {
-                algorithm: TokenAlgorithm::HmacBlake2b256,
+                algorithm: HmacTokenAlgorithm::HmacBlake2b256,
                 rotation: 60 * 60 * 24 * 7,
             },
             signed_token: SignedTokenConfig {
-                algorithm: TokenAlgorithm::DsaEd25519,
+                algorithm: SignedTokenAlgorithm::DsaEd25519,
                 rotation: 60 * 60 * 24 * 30,
             },
             refresh_token: RefreshTokenConfig {
@@ -246,7 +248,7 @@ impl Auth {
 
         txn.commit()?;
 
-        // todo: if invite config / run the cleanup on an interval.
+        // todo: if invite config / run the cleanup on an interval (config.invite.cleanup_interval).
         // todo: remove all uuid7s whose timestamp + config.lifetime
         // todo: is less than now.
         // ??
@@ -296,11 +298,13 @@ impl Auth {
     }
 
     /// (account, client_start)
-    #[instrument(skip(self, payload, existing_account), err)]
+    #[allow(clippy::type_complexity)]
+    #[instrument(skip(self, payload, existing_account, invite_claims_validator), err)]
     pub fn registration_start(
         &self,
         payload: Bytes,
         existing_account: Option<&str>,
+        invite_claims_validator: Option<InviteClaimsValidator>,
     ) -> Result<Bytes, Box<dyn Error>> {
         if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
@@ -320,10 +324,22 @@ impl Auth {
 
             tracing::info!(account = account_str);
 
-            if self.config.invite.is_some() && existing_account.is_none() {
+            let invite_claims = if self.config.invite.is_some() && existing_account.is_none() {
                 let invite_token = &payload[account_len + 1 + 32..];
-                self.invite_check(invite_token)?;
-            }
+                let (claims_vec, claims) = self.invite_check(invite_token)?;
+
+                if let Some(validator) = invite_claims_validator {
+                    let res = validator(account_str, claims_vec)?;
+
+                    if !res {
+                        return Err("failed to validate invite token claims".into());
+                    }
+                }
+
+                Some(claims)
+            } else {
+                None
+            };
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -347,14 +363,16 @@ impl Auth {
 
                 let out = crate::registration::server_start(&opaque, account, client_start)?;
 
-                let serialized_opaque = opaque.serialize();
+                let mut stored = BytesMut::new();
 
-                access.put(
-                    &self.auth_db,
-                    account,
-                    &serialized_opaque[..],
-                    put::Flags::empty(),
-                )?;
+                stored.put(&opaque.serialize()[..]);
+
+                if let Some(invite_claims) = invite_claims {
+                    stored.put(invite_claims);
+                }
+
+                // todo: `stored` should be encrypted
+                access.put(&self.auth_db, account, &stored[..], put::Flags::empty())?;
 
                 out
             };
@@ -373,7 +391,7 @@ impl Auth {
         &self,
         payload: Bytes,
         existing_account: Option<&str>,
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+    ) -> Result<(Bytes, Vec<u8>, Option<Bytes>), Box<dyn Error>> {
         if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
@@ -396,6 +414,7 @@ impl Auth {
 
             let client_finish = &payload[account_len + 33..];
 
+            // todo: `password_file` should be encrypted
             let mut password_file = crate::registration::server_finish(client_finish)?;
 
             use chacha20poly1305::aead::KeyInit;
@@ -405,7 +424,9 @@ impl Auth {
 
             let txn = WriteTransaction::new(self.env.clone())?;
 
-            let (mut totp_mfa_secret, recovery_codes) = {
+            let (mut totp_mfa_secret, recovery_codes, invite_claims) = {
+                let mut invite_claims = None;
+
                 let mut access = txn.access();
 
                 let (totp_mfa_secret, recovery_codes) = if existing_account.is_none() {
@@ -425,12 +446,21 @@ impl Auth {
 
                     password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
 
-                    let serialized_opaque = access.get::<[u8], [u8]>(&self.auth_db, account)?;
-                    let mut encrypted_opaque =
-                        match cipher.encrypt(&opaque_nonce, serialized_opaque) {
-                            Ok(v) => v,
-                            Err(err) => return Err(err.to_string().into()),
-                        };
+                    let serialized_opaque_and_invite_claims =
+                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
+
+                    if serialized_opaque_and_invite_claims.len() > 128 {
+                        invite_claims = Some(Bytes::copy_from_slice(
+                            &serialized_opaque_and_invite_claims[128..],
+                        ));
+                    }
+
+                    let mut encrypted_opaque = match cipher
+                        .encrypt(&opaque_nonce, &serialized_opaque_and_invite_claims[0..128])
+                    {
+                        Ok(v) => v,
+                        Err(err) => return Err(err.to_string().into()),
+                    };
                     encrypted_opaque.extend_from_slice(&opaque_nonce);
 
                     password_file.splice(0..0, encrypted_opaque.iter().cloned());
@@ -458,12 +488,21 @@ impl Auth {
 
                     password_file.splice(0..0, account_record[168..228].iter().cloned());
 
-                    let serialized_opaque = access.get::<[u8], [u8]>(&self.auth_db, account)?;
-                    let mut encrypted_opaque =
-                        match cipher.encrypt(&opaque_nonce, serialized_opaque) {
-                            Ok(v) => v,
-                            Err(err) => return Err(err.to_string().into()),
-                        };
+                    let serialized_opaque_and_invite_claims =
+                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
+
+                    if serialized_opaque_and_invite_claims.len() > 128 {
+                        invite_claims = Some(Bytes::copy_from_slice(
+                            &serialized_opaque_and_invite_claims[128..],
+                        ));
+                    }
+
+                    let mut encrypted_opaque = match cipher
+                        .encrypt(&opaque_nonce, &serialized_opaque_and_invite_claims[0..128])
+                    {
+                        Ok(v) => v,
+                        Err(err) => return Err(err.to_string().into()),
+                    };
                     encrypted_opaque.extend_from_slice(&opaque_nonce);
 
                     password_file.splice(0..0, encrypted_opaque.iter().cloned());
@@ -482,7 +521,7 @@ impl Auth {
 
                 access.del_key(&self.auth_db, account)?;
 
-                (totp_mfa_secret, recovery_codes)
+                (totp_mfa_secret, recovery_codes, invite_claims)
             };
 
             txn.commit()?;
@@ -506,9 +545,13 @@ impl Auth {
                 encrypted_secret.extend_from_slice(&nonce);
                 encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
 
-                Ok((Bytes::from(encrypted_secret), account.to_vec()))
+                Ok((
+                    Bytes::from(encrypted_secret),
+                    account.to_vec(),
+                    invite_claims,
+                ))
             } else {
-                Ok((Bytes::new(), account.to_vec()))
+                Ok((Bytes::new(), account.to_vec(), invite_claims))
             };
         }
 
@@ -728,7 +771,7 @@ impl Auth {
         token: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
         let account_str = self.verify_password_reset_token(token)?;
-        self.registration_start(payload, Some(account_str))
+        self.registration_start(payload, Some(account_str), None)
     }
 
     #[instrument(skip(self, payload), err)]
@@ -772,7 +815,7 @@ impl Auth {
             return Err("invalid recovery code".into());
         }
 
-        self.registration_start(payload, Some(account_str))
+        self.registration_start(payload, Some(account_str), None)
     }
 
     #[instrument(skip(self, payload), err)]
@@ -1119,8 +1162,10 @@ impl Auth {
         let system_claims_gap = dest.start_vector();
         system_claims_gap.end_vector();
 
+        let claims_vec = claims_root.as_vector();
+
         for claim in &self.config.access_token.claims {
-            let src = claims_root.as_vector().idx(claim.idx as usize);
+            let src = claims_vec.idx(claim.idx as usize);
 
             claim.kind.copy_to(&src, &mut dest)?;
         }
@@ -1155,65 +1200,111 @@ impl Auth {
         Ok(())
     }
 
-    #[instrument(skip(self, access_token), err)]
-    pub fn invite_get(&self, access_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(invite_config) = &self.config.invite {
-            let (account, _) = self.verify_access_token(&access_token)?;
+    fn create_invite(
+        &self,
+        invite_config: &InviteConfig,
+        account: &str,
+        custom_claims: Option<&[u8]>,
+    ) -> Result<Result<Bytes, Box<dyn Error>>, Box<dyn Error>> {
+        let mut invite_claims = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut dest = invite_claims.start_vector();
 
-            let mut invite_claims =
-                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
-            let mut invite_claims_vec = invite_claims.start_vector();
+        let mut invite_claims_vec = dest.start_vector();
 
-            let token_uuid = Uuid::now_v7();
-            let token_uuid_bytes = token_uuid.as_bytes();
+        let token_uuid = Uuid::now_v7();
+        let token_uuid_bytes = token_uuid.as_bytes();
 
-            tracing::info!(account = account, token = token_uuid.to_string());
+        tracing::info!(account = account, token = token_uuid.to_string());
 
-            invite_claims_vec.push(&token_uuid_bytes[..]);
-            invite_claims_vec.push(self.domain.as_str());
-            invite_claims_vec.push(account);
+        invite_claims_vec.push(&token_uuid_bytes[..]);
+        invite_claims_vec.push(self.domain.as_str());
+        invite_claims_vec.push(account);
 
-            invite_claims_vec.end_vector();
+        invite_claims_vec.end_vector();
 
-            match &invite_config.mode {
-                InviteMode::Viral => {
-                    let invite_token = generate_hmac(
-                        invite_claims.view(),
-                        invite_config.lifetime,
-                        self.invite_token_key,
-                    )?;
+        if let Some(config_claims) = &invite_config.claims
+            && let Some(custom_claims) = custom_claims
+        {
+            let custom_claims_root = flexbuffers::Reader::get_root(custom_claims)?;
+            let custom_claims = custom_claims_root.as_vector();
 
-                    let txn = WriteTransaction::new(self.env.clone())?;
-                    {
-                        let mut access = txn.access();
-                        access.put(
-                            &self.invite_db,
-                            &token_uuid_bytes[..],
-                            &[] as &[u8],
-                            put::Flags::empty(),
-                        )?;
-                    }
-
-                    txn.commit()?;
-
-                    Ok(invite_token)
-                }
+            for claim in config_claims {
+                claim
+                    .kind
+                    .copy_to(&custom_claims.idx(claim.idx as usize), &mut dest)?;
             }
+        }
+
+        dest.end_vector();
+
+        Ok(match &invite_config.mode {
+            InviteMode::Viral => {
+                let invite_token = generate_hmac(
+                    invite_claims.view(),
+                    invite_config.lifetime,
+                    self.invite_token_key,
+                )?;
+
+                let txn = WriteTransaction::new(self.env.clone())?;
+                {
+                    let mut access = txn.access();
+                    access.put(
+                        &self.invite_db,
+                        &token_uuid_bytes[..],
+                        &[] as &[u8],
+                        put::Flags::empty(),
+                    )?;
+                }
+
+                txn.commit()?;
+
+                Ok(invite_token)
+            }
+        })
+    }
+
+    #[instrument(skip(self, domain, account), err)]
+    pub fn admin_invite_get(
+        &self,
+        domain: &str,
+        account: &str,
+        custom_claims: Option<&[u8]>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        if let Some(invite_config) = &self.config.invite {
+            let account = format!("{account}@{domain}");
+
+            self.create_invite(invite_config, account.as_str(), custom_claims)?
         } else {
             Err("no invite config".into())
         }
     }
 
-    #[instrument(skip(self, invite_token) err)]
-    pub fn invite_check(&self, invite_token: &[u8]) -> Result<(), Box<dyn Error>> {
+    #[instrument(skip(self, access_token), err)]
+    pub fn invite_get(&self, access_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        if let Some(invite_config) = &self.config.invite {
+            let (account, _) = self.verify_access_token(&access_token)?;
+
+            // todo: handle custom claims
+            self.create_invite(invite_config, account, None)?
+        } else {
+            Err("no invite config".into())
+        }
+    }
+
+    #[instrument(skip(self, invite_token), err)]
+    pub fn invite_check<'a>(
+        &self,
+        invite_token: &'a [u8],
+    ) -> Result<(VectorReader<&'a [u8]>, &'a [u8]), Box<dyn Error>> {
         if let Some(invite_config) = &self.config.invite {
             let claims = crate::token::verify_hmac(invite_token, self.invite_token_key)?;
 
             let claims_root = flexbuffers::Reader::get_root(claims)?;
-            let invite_claims = claims_root.as_vector();
+            let claims_vec = claims_root.as_vector();
+            let system_claims = claims_vec.idx(0).as_vector();
 
             let token_uuid_bytes =
-                invite_claims
+                system_claims
                     .idx(0)
                     .as_vector()
                     .iter()
@@ -1231,8 +1322,8 @@ impl Auth {
                     });
 
             let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
-            let claims_domain = invite_claims.idx(1).as_str();
-            let claims_account = invite_claims.idx(2).as_str();
+            let claims_domain = system_claims.idx(1).as_str();
+            let claims_account = system_claims.idx(2).as_str();
 
             if claims_domain == self.domain {
                 match invite_config.mode {
@@ -1255,16 +1346,16 @@ impl Auth {
                     }
                 }
 
-                tracing::info!(account = claims_account, token = claims_uuid_str,);
-            } else {
-                return Err(format!(
-                    "domain {} does not match for user {} with token {}",
-                    claims_domain, claims_account, claims_uuid_str
-                )
-                .into());
-            }
+                tracing::info!(account = claims_account, token = claims_uuid_str);
 
-            Ok(())
+                Ok((claims_vec, claims))
+            } else {
+                Err(format!(
+                    "domain {} does not match for invite {} from user {}",
+                    claims_domain, claims_uuid_str, claims_account
+                )
+                .into())
+            }
         } else {
             Err("no invite config".into())
         }

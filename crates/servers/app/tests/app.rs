@@ -1,13 +1,13 @@
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use sha2::{Digest, Sha256};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
 
 use cbwaw::{Auth, AuthClient};
 
-use configinator::{AdminCapabilities, AppConfig};
+use configinator::{AdminCapabilities, AppConfig, AuthConfig};
 use skyhook::{self, server::App};
 
 use std::error::Error;
@@ -22,7 +22,9 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         redirect_port: None,
         logging: None,
         error: None,
-        auth: None,
+        auth: Some(AuthConfig {
+            ..Default::default()
+        }),
         globals: None,
         secrets: None,
         models: None,
@@ -245,8 +247,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let b64_password_reset_token = b64.encode(password_reset_token);
 
     // re-register start
-    let (state, req) =
-        AuthClient::password_reset_registration_start_req(b"account", b"password2", None)?;
+    let (state, req) = AuthClient::password_reset_registration_start_req(b"account", b"password2")?;
     let res = client
         .put(format!("http://{addr}/reset_password_registration_start"))
         .body(req)
