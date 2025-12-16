@@ -792,37 +792,55 @@ impl<'a> AdminClient<'a> {
         if let Some(assets) = config.assets {
             let path = Path::new(proj_path).join(assets.dir_path).join(asset_path);
 
-            let content =
-                if assets.minify_css == Some(true) && path.extension() == Some(OsStr::new("css")) {
-                    let path = Path::new(proj_path)
-                        .join(".ordinary")
-                        .join("gen")
-                        .join("assets")
-                        .join(asset_path);
-                    std::fs::read(path)?
-                } else {
-                    std::fs::read(path)?
-                };
+            let content = if assets.minify_css == Some(true)
+                && path.extension() == Some(OsStr::new("css"))
+                || assets.minify_js == Some(true) && path.extension() == Some(OsStr::new("js"))
+            {
+                let path = Path::new(proj_path)
+                    .join(".ordinary")
+                    .join("gen")
+                    .join("assets")
+                    .join(asset_path);
+                std::fs::read(path)?
+            } else {
+                std::fs::read(&path)?
+            };
 
             let access_token = self.get_access().await?;
             let client = get_client(self.danger_accept_invalid_certs)?;
 
             tracing::info!("writing {} to {}...", asset_path, config.domain);
-            client
+
+            let mut should_compress = true;
+
+            if let Some(ext) = path.extension()
+                && let Some(ext) = ext.to_str()
+            {
+                match ext {
+                    "png" | "jpg" | "jpeg" | "gif" => should_compress = false,
+                    _ => (),
+                }
+            }
+
+            let mut request = client
                 .put(format!(
                     "{}/assets_write/{}/{}",
                     self.addr, config.domain, asset_path
                 ))
-                .body(compress_zstd(&content[..])?)
-                .header("Content-Encoding", "zstd")
                 .header(
                     "Authorization",
                     format!("Ordinary {}", b64.encode(access_token)),
-                )
-                .send()
-                .await?
-                .bytes()
-                .await?;
+                );
+
+            if should_compress {
+                request = request
+                    .body(compress_zstd(&content[..])?)
+                    .header("Content-Encoding", "zstd");
+            } else {
+                request = request.body(content);
+            }
+
+            request.send().await?.bytes().await?;
 
             tracing::info!("write complete.");
         }
@@ -856,6 +874,8 @@ impl<'a> AdminClient<'a> {
 
                         if assets.minify_css == Some(true)
                             && entry.path().extension() == Some(OsStr::new("css"))
+                            || assets.minify_js == Some(true)
+                                && entry.path().extension() == Some(OsStr::new("js"))
                         {
                             let real_path = Path::new(proj_path)
                                 .join(".ordinary")
@@ -877,24 +897,40 @@ impl<'a> AdminClient<'a> {
             let paths = paths.lock().clone();
 
             for (path, file_path) in paths {
-                let content = std::fs::read(file_path)?;
-
                 tracing::info!("writing {} to {}...", path, config.domain);
-                client
+
+                let content = std::fs::read(&file_path)?;
+
+                let mut should_compress = true;
+
+                if let Some(ext) = file_path.extension()
+                    && let Some(ext) = ext.to_str()
+                {
+                    match ext {
+                        "png" | "jpg" | "jpeg" | "gif" => should_compress = false,
+                        _ => (),
+                    }
+                }
+
+                let mut request = client
                     .put(format!(
                         "{}/assets_write/{}/{}",
                         self.addr, config.domain, path
                     ))
-                    .body(compress_zstd(&content[..])?)
-                    .header("Content-Encoding", "zstd")
                     .header(
                         "Authorization",
                         format!("Ordinary {}", b64.encode(&access_token)),
-                    )
-                    .send()
-                    .await?
-                    .bytes()
-                    .await?;
+                    );
+
+                if should_compress {
+                    request = request
+                        .body(compress_zstd(&content[..])?)
+                        .header("Content-Encoding", "zstd");
+                } else {
+                    request = request.body(content);
+                }
+
+                request.send().await?.bytes().await?;
 
                 tracing::info!("all assets written.");
             }

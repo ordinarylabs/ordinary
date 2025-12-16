@@ -572,6 +572,12 @@ pub struct AssetsConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub minify_css: Option<bool>,
+
+    /// Determines whether JS files should be minified,
+    /// prior to write.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub minify_js: Option<bool>,
 }
 
 /// Global constant definitions, for use in [`stencilr::Template`]s.

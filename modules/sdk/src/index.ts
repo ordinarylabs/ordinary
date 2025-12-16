@@ -98,7 +98,8 @@ export interface Check {
 
 export interface AssetsConfig {
     dir_path: string,
-    minify_css?: string,
+    minify_css?: boolean,
+    minify_js?: boolean,
 }
 
 export type UuidVersion = 'V4' | 'V7';

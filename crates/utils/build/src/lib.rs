@@ -1,5 +1,5 @@
 #![warn(clippy::all, clippy::pedantic)]
-#![allow(clippy::missing_errors_doc)]
+#![allow(clippy::missing_errors_doc, clippy::cast_precision_loss)]
 
 use std::ffi::OsStr;
 use std::{
@@ -396,20 +396,23 @@ extensions = ["js", "json"]
 
                     if template_config.minify == Some(true) {
                         tracing::info!(
-                            "template '{}', mime: {}, source size: {}, minified: {}, bin size: {}",
+                            "template '{}', mime: {}, bin size: {}, source size: {}, minified: {}, reduction = {:.2}%",
                             template_config.name,
                             template_config.mime,
+                            bytesize::ByteSize(template_bytes.len() as u64),
                             bytesize::ByteSize(template_string.len() as u64),
                             bytesize::ByteSize(template_final.len() as u64),
-                            bytesize::ByteSize(template_bytes.len() as u64),
+                            ((template_string.len() as f64 - template_final.len() as f64)
+                                / template_string.len() as f64)
+                                * 100.0
                         );
                     } else {
                         tracing::info!(
-                            "template '{}', mime: {}, source size: {}, bin size: {}",
+                            "template '{}', mime: {}, bin size: {}, source size: {}",
                             template_config.name,
                             template_config.mime,
-                            bytesize::ByteSize(template_final.len() as u64),
                             bytesize::ByteSize(template_bytes.len() as u64),
+                            bytesize::ByteSize(template_final.len() as u64),
                         );
                     }
                 } else {
@@ -516,7 +519,7 @@ extensions = ["js", "json"]
     js_only_client.write_all(js::minify(JS_ONLY_JS)?.as_bytes())?;
 
     if let Some(assets) = config.assets
-        && assets.minify_css == Some(true)
+        && (assets.minify_css == Some(true) || assets.minify_js == Some(true))
     {
         let dir_path = Path::new(&assets.dir_path);
 
@@ -541,10 +544,34 @@ extensions = ["js", "json"]
                         content_file.write_all(minified.as_bytes())?;
 
                         tracing::info!(
-                            "css '{}', source size: {}, minified: {}",
+                            "css '{}', source size: {}, minified: {}, reduction = {:.2}%",
                             rel_path.display(),
                             bytesize::ByteSize(file_str_len as u64),
                             bytesize::ByteSize(minified.len() as u64),
+                            ((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                * 100.0
+                        );
+                    }
+                }
+            } else if path.extension() == Some(OsStr::new("js")) {
+                let file_str = std::fs::read_to_string(path)?;
+                let file_str_len = file_str.len();
+
+                if let Ok(minified) = js::minify(&file_str) {
+                    let dest_path = gen_path.join(rel_path);
+                    if let Some(parent) = gen_path.join(rel_path).parent() {
+                        create_dir_all(parent)?;
+
+                        let mut content_file = File::create(&dest_path)?;
+                        content_file.write_all(minified.as_bytes())?;
+
+                        tracing::info!(
+                            "js '{}', source size: {}, minified: {}, reduction = {:.2}%",
+                            rel_path.display(),
+                            bytesize::ByteSize(file_str_len as u64),
+                            bytesize::ByteSize(minified.len() as u64),
+                            ((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                * 100.0
                         );
                     }
                 }
