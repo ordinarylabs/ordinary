@@ -1,3 +1,10 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(
+    clippy::missing_errors_doc,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+
 use std::{error::Error, str::FromStr};
 
 use flexbuffers::VectorBuilder;
@@ -87,7 +94,7 @@ pub struct Field {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub indexed: Option<bool>,
-    /// Specifies whether field can be queried via Gte/Gt, Lte/Lt, Eq and BeginsWith.
+    /// Specifies whether field can be queried via Gte/Gt, Lte/Lt, Eq and `BeginsWith`.
     ///
     /// !! Important: only `Bool`, `String`, `Url`, `Uuid`, `Timestamp`, `U8/16/32/64`, `I8/16/32/64`,
     /// !! and `F32/64` kinds can be made queryable.
@@ -117,7 +124,7 @@ pub struct Field {
     #[serde(default)]
     pub compressed: Option<bool>,
 
-    /// Encrypts the field using XChaCha20Poly1305.
+    /// Encrypts the field using `XChaCha20Poly1305`.
     ///
     /// Note: The storage encryption key is stored on the same
     /// server as the data it's encrypting; anyone with full access
@@ -246,6 +253,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    #[allow(clippy::too_many_lines)]
     pub fn copy_to(
         &self,
         src: &flexbuffers::Reader<&[u8]>,
@@ -402,6 +410,7 @@ impl Kind {
         Ok(())
     }
 
+    #[must_use]
     pub fn to_stringified_type(&self, prefix: &str) -> (String, Option<(String, Vec<Field>)>) {
         match self {
             Self::Ref {
@@ -415,7 +424,7 @@ impl Kind {
             Self::Void => ("()".to_string(), None),
             Self::Bool => ("bool".to_string(), None),
             Self::I8 => ("i8".to_string(), None),
-            Self::U8 => ("u8".to_string(), None),
+            Self::Enum { name: _, opts: _ } | Self::U8 => ("u8".to_string(), None),
             Self::I16 => ("i16".to_string(), None),
             Self::U16 => ("u16".to_string(), None),
             Self::I32 => ("i32".to_string(), None),
@@ -432,9 +441,8 @@ impl Kind {
             Self::String | Self::Json | Self::Markdown | Self::Url => ("String".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type(prefix);
-                (format!("Vec<{}>", kind), fields)
+                (format!("Vec<{kind}>"), fields)
             }
-            Self::Enum { name: _, opts: _ } => ("u8".to_string(), None),
             Self::Object { name, fields } => {
                 let struct_name = format!("{}{}", prefix, name.to_pascal_case());
                 (struct_name.clone(), Some((struct_name, fields.clone())))
@@ -442,6 +450,7 @@ impl Kind {
         }
     }
 
+    #[must_use]
     pub fn to_stringified_type_w_lifetime(
         &self,
         prefix: &str,
@@ -460,7 +469,7 @@ impl Kind {
             Self::Void => ("()".to_string(), None),
             Self::Bool => ("bool".to_string(), None),
             Self::I8 => ("i8".to_string(), None),
-            Self::U8 => ("u8".to_string(), None),
+            Self::Enum { name: _, opts: _ } | Self::U8 => ("u8".to_string(), None),
             Self::I16 => ("i16".to_string(), None),
             Self::U16 => ("u16".to_string(), None),
             Self::I32 => ("i32".to_string(), None),
@@ -473,19 +482,18 @@ impl Kind {
                 TimeUnit::Seconds => ("i64".to_string(), None),
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
-            Self::Blob => (format!("&'{} [u8]", lifetime), None),
+            Self::Blob => (format!("&'{lifetime} [u8]"), None),
             Self::String | Self::Json | Self::Markdown | Self::Url => (
                 if cow_str {
-                    format!("std::borrow::Cow<'{}, str>", lifetime)
+                    format!("std::borrow::Cow<'{lifetime}, str>")
                 } else {
-                    format!("&'{} str", lifetime)
+                    format!("&'{lifetime} str")
                 },
                 None,
             ),
-            Self::Enum { name: _, opts: _ } => ("u8".to_string(), None),
             Self::List { kind } => {
                 let (kind, fields) = kind.to_stringified_type_w_lifetime(prefix, lifetime, cow_str);
-                (format!("Vec<{}>", kind), fields)
+                (format!("Vec<{kind}>"), fields)
             }
             Self::Object { name, fields } => {
                 let struct_name = format!("{}{}", prefix, name.to_pascal_case());
@@ -494,18 +502,14 @@ impl Kind {
         }
     }
 
-    /// based on https://docs.rs/flexbuffers/latest/flexbuffers/struct.Reader.html
+    /// based on <https://docs.rs/flexbuffers/latest/flexbuffers/struct.Reader.html>
+    #[must_use]
     pub fn to_flexbuffer_accessor(&self) -> Option<&'static str> {
         match self {
-            Self::Ref {
-                model: _,
-                field: _,
-                many: _,
-            } => None,
-            Self::Void => None,
+            Self::Ref { .. } | Self::Void | Self::List { .. } | Self::Object { .. } => None,
             Self::Bool => Some(".as_bool()"),
             Self::I8 => Some(".as_i8()"),
-            Self::U8 => Some(".as_u8()"),
+            Self::Enum { .. } | Self::U8 => Some(".as_u8()"),
             Self::I16 => Some(".as_i16()"),
             Self::U16 => Some(".as_u16()"),
             Self::I32 => Some(".as_i32()"),
@@ -536,14 +540,12 @@ impl Kind {
             ),
             Self::Blob => Some(".as_blob()"),
             Self::String | Self::Json | Self::Markdown | Self::Url => Some(".as_str()"),
-            Self::Enum { name: _, opts: _ } => Some(".as_u8()"),
-            Self::List { kind: _ } => None,
-            Self::Object { name: _, fields: _ } => None,
         }
     }
 }
 
-/// Validates, converts and pushes a JSON Value to a FlexBuffer vector.
+#[allow(clippy::too_many_lines)]
+/// Validates, converts and pushes a JSON Value to a `FlexBuffer` vector.
 pub fn json_to_flexbuffer_vec(
     kind: &Kind,
     value: &Value,
@@ -552,7 +554,7 @@ pub fn json_to_flexbuffer_vec(
     match &value {
         Value::Null => {
             if let Kind::Void = kind {
-                vec.push(())
+                vec.push(());
             } else {
                 return Err("should not be null".into());
             }
@@ -567,54 +569,42 @@ pub fn json_to_flexbuffer_vec(
         Value::Number(v) => match kind {
             Kind::I8 => {
                 if let Some(number) = v.as_i64() {
-                    if number <= i8::MAX.into() && number >= i8::MIN.into() {
-                        vec.push(number as i8);
-                    }
+                    vec.push(i8::try_from(number)?);
                 } else {
                     return Err("not a i8".into());
                 }
             }
             Kind::U8 => {
                 if let Some(number) = v.as_u64() {
-                    if number <= u8::MAX.into() {
-                        vec.push(number as u8);
-                    }
+                    vec.push(u8::try_from(number)?);
                 } else {
                     return Err("not a u8".into());
                 }
             }
             Kind::I16 => {
                 if let Some(number) = v.as_i64() {
-                    if number <= i16::MAX.into() && number >= i16::MIN.into() {
-                        vec.push(number as i16);
-                    }
+                    vec.push(i16::try_from(number)?);
                 } else {
                     return Err("not a i16".into());
                 }
             }
             Kind::U16 => {
                 if let Some(number) = v.as_u64() {
-                    if number <= u16::MAX.into() {
-                        vec.push(number as u16);
-                    }
+                    vec.push(u16::try_from(number)?);
                 } else {
                     return Err("not a u16".into());
                 }
             }
             Kind::I32 => {
                 if let Some(number) = v.as_i64() {
-                    if number <= i32::MAX.into() && number >= i32::MIN.into() {
-                        vec.push(number as i32);
-                    }
+                    vec.push(i32::try_from(number)?);
                 } else {
                     return Err("not a i32".into());
                 }
             }
             Kind::U32 => {
                 if let Some(number) = v.as_u64() {
-                    if number <= u32::MAX.into() {
-                        vec.push(number as u32);
-                    }
+                    vec.push(u32::try_from(number)?);
                 } else {
                     return Err("not a u32".into());
                 }
@@ -661,13 +651,13 @@ pub fn json_to_flexbuffer_vec(
             Kind::Enum { name, opts } => {
                 if let Some(v) = v.as_i64() {
                     for opt in opts {
-                        if v < 256 && v as u8 == opt.idx {
+                        if v < 256 && v > -1 && v as u8 == opt.idx {
                             vec.push(opt.idx);
                             break;
                         }
                     }
                 } else {
-                    return Err(format!("not an i64 for {}", name).into());
+                    return Err(format!("not an i64 for {name}").into());
                 }
             }
             _ => return Err("not supposed to be a number".into()),
@@ -774,15 +764,10 @@ pub fn json_to_flexbuffer_vec(
 
 pub fn flexbuffer_reader_to_string(
     kind: &Kind,
-    val: flexbuffers::Reader<&[u8]>,
+    val: &flexbuffers::Reader<&[u8]>,
 ) -> Result<String, Box<dyn Error>> {
     let out = match kind {
-        Kind::Ref {
-            model: _,
-            field: _,
-            many: _,
-        } => "".into(),
-        Kind::Void => "".into(),
+        Kind::Ref { .. } | Kind::Void => String::new(),
         Kind::Bool => format!("{}", val.as_bool()),
         Kind::U8 => format!("{}", val.as_u8()),
         Kind::I8 => format!("{}", val.as_i8()),
@@ -800,11 +785,11 @@ pub fn flexbuffer_reader_to_string(
         Kind::Uuid => Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
             let pos = acc[15];
 
-            if pos != 15 {
-                acc[pos as usize] = v.as_u8();
-                acc[15] += 1
-            } else {
+            if pos == 15 {
                 acc[15] = v.as_u8();
+            } else {
+                acc[pos as usize] = v.as_u8();
+                acc[15] += 1;
             }
 
             acc
@@ -834,13 +819,13 @@ pub fn flexbuffer_reader_to_string(
                 }
             }
 
-            "".into()
+            String::new()
         }
         Kind::List { kind } => Value::Array({
             let mut out = vec![];
 
             for v in val.as_vector().iter() {
-                out.push(flexbuffer_reader_to_json(kind, v)?);
+                out.push(flexbuffer_reader_to_json(kind, &v)?);
             }
 
             out
@@ -856,7 +841,7 @@ pub fn flexbuffer_reader_to_string(
                 if let Some(field) = fields.get(i) {
                     map.insert(
                         field.name.clone(),
-                        flexbuffer_reader_to_json(&field.kind, v)?,
+                        flexbuffer_reader_to_json(&field.kind, &v)?,
                     );
                 }
             }
@@ -870,7 +855,7 @@ pub fn flexbuffer_reader_to_string(
 
 pub fn flexbuffer_reader_to_json(
     kind: &Kind,
-    val: flexbuffers::Reader<&[u8]>,
+    val: &flexbuffers::Reader<&[u8]>,
 ) -> Result<Value, Box<dyn Error>> {
     let out = match kind {
         Kind::Ref {
@@ -894,10 +879,12 @@ pub fn flexbuffer_reader_to_json(
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => Value::Number(val.as_i64().into()),
         },
-        Kind::F32 => Value::Number(match serde_json::Number::from_f64(val.as_f32() as f64) {
-            Some(v) => v,
-            None => return Err("not a number".into()),
-        }),
+        Kind::F32 => Value::Number(
+            match serde_json::Number::from_f64(f64::from(val.as_f32())) {
+                Some(v) => v,
+                None => return Err("not a number".into()),
+            },
+        ),
         Kind::F64 => Value::Number(match serde_json::Number::from_f64(val.as_f64()) {
             Some(v) => v,
             None => return Err("not a number".into()),
@@ -906,11 +893,11 @@ pub fn flexbuffer_reader_to_json(
             Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
                 let pos = acc[15];
 
-                if pos != 15 {
-                    acc[pos as usize] = v.as_u8();
-                    acc[15] += 1
-                } else {
+                if pos == 15 {
                     acc[15] = v.as_u8();
+                } else {
+                    acc[pos as usize] = v.as_u8();
+                    acc[15] += 1;
                 }
 
                 acc
@@ -949,7 +936,7 @@ pub fn flexbuffer_reader_to_json(
             let mut out = vec![];
 
             for v in val.as_vector().iter() {
-                out.push(flexbuffer_reader_to_json(kind, v)?);
+                out.push(flexbuffer_reader_to_json(kind, &v)?);
             }
 
             out
@@ -964,7 +951,7 @@ pub fn flexbuffer_reader_to_json(
                 if let Some(field) = fields.get(i) {
                     map.insert(
                         field.name.clone(),
-                        flexbuffer_reader_to_json(&field.kind, v)?,
+                        flexbuffer_reader_to_json(&field.kind, &v)?,
                     );
                 }
             }
@@ -1004,7 +991,7 @@ pub fn flexbuffer_reader_to_path_component(
         },
         Kind::F32 => format!(
             "{}",
-            match serde_json::Number::from_f64(val.as_f32() as f64) {
+            match serde_json::Number::from_f64(f64::from(val.as_f32())) {
                 Some(v) => v,
                 None => return Err("not a number".into()),
             }
@@ -1019,11 +1006,11 @@ pub fn flexbuffer_reader_to_path_component(
         Kind::Uuid => Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
             let pos = acc[15];
 
-            if pos != 15 {
-                acc[pos as usize] = v.as_u8();
-                acc[15] += 1
-            } else {
+            if pos == 15 {
                 acc[15] = v.as_u8();
+            } else {
+                acc[pos as usize] = v.as_u8();
+                acc[15] += 1;
             }
 
             acc
@@ -1047,7 +1034,6 @@ pub fn flexbuffer_reader_to_path_component(
 
             String::new()
         }
-        Kind::List { kind: _ } => "todo".to_string(),
-        Kind::Object { name: _, fields: _ } => "todo".to_string(),
+        Kind::List { kind: _ } | Kind::Object { name: _, fields: _ } => "todo".to_string(),
     })
 }

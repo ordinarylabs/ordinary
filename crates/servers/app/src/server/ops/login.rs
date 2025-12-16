@@ -4,14 +4,14 @@ use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect};
-use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
+use axum_extra::extract::CookieJar;
 use cbwaw::AuthClient;
 use configinator::{AuthConfig, ClientPasswordHash};
 use cookie::time::Duration;
 use serde::Deserialize;
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use sha2::{Digest, Sha256};
 
 fn refresh_token_cookie(
@@ -34,7 +34,9 @@ fn refresh_token_cookie(
             .http_only(true)
             .path("/access")
             .same_site(SameSite::Strict)
-            .max_age(Duration::seconds(auth_config.refresh_token.lifetime as i64)),
+            .max_age(Duration::seconds(i64::from(
+                auth_config.refresh_token.lifetime,
+            ))),
     )
 }
 
@@ -117,7 +119,7 @@ pub async fn form(
                     hasher.update(&mfa_input);
                     mfa_code = hasher.finalize().to_vec();
                 }
-            };
+            }
         }
 
         match AuthClient::login_start_req(account, &password[..]) {
@@ -131,7 +133,7 @@ pub async fn form(
                     None,
                 ) {
                     Ok((req, session_key)) => match state.auth.login_finish(req, true) {
-                        Ok((res, _, _)) => match AuthClient::decrypt_token(res, &session_key) {
+                        Ok((res, _, _)) => match AuthClient::decrypt_token(&res, &session_key) {
                             Ok(token) => {
                                 return Ok((
                                     refresh_token_cookie(
@@ -173,7 +175,7 @@ pub async fn hash_only(
                 return (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new());
             }
 
-            let account = &body[1..account_len + 1];
+            let account = &body[1..=account_len];
             let mfa_code = &body[account_len + 1..account_len + 1 + 32];
             let password = &body[account_len + 1 + 32..account_len + 1 + 32 + 32];
 
@@ -195,23 +197,25 @@ pub async fn hash_only(
                         client_verifier,
                     ) {
                         Ok((req, session_key)) => match state.auth.login_finish(req, true) {
-                            Ok((res, _, _)) => match AuthClient::decrypt_token(res, &session_key) {
-                                Ok(token) => {
-                                    let cookie = if state.auth.config.cookies_enabled {
-                                        Some(refresh_token_cookie(
-                                            jar,
-                                            &token,
-                                            &state.auth.config,
-                                            state.secure_cookies,
-                                        ))
-                                    } else {
-                                        None
-                                    };
+                            Ok((res, _, _)) => {
+                                match AuthClient::decrypt_token(&res, &session_key) {
+                                    Ok(token) => {
+                                        let cookie = if state.auth.config.cookies_enabled {
+                                            Some(refresh_token_cookie(
+                                                jar,
+                                                &token,
+                                                &state.auth.config,
+                                                state.secure_cookies,
+                                            ))
+                                        } else {
+                                            None
+                                        };
 
-                                    return (StatusCode::OK, cookie, token);
+                                        return (StatusCode::OK, cookie, token);
+                                    }
+                                    Err(err) => tracing::error!("{err}"),
                                 }
-                                Err(err) => tracing::error!("{err}"),
-                            },
+                            }
                             Err(err) => tracing::error!("{err}"),
                         },
                         Err(err) => tracing::error!("{err}"),

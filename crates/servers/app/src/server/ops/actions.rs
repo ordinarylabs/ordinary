@@ -1,18 +1,18 @@
 use std::sync::Arc;
 
-use axum::Form;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
+use axum::Form;
 use axum_extra::extract::CookieJar;
 use configinator::ActionTrigger;
 use flexbuffers::BuilderOptions;
 use notatype::{
-    Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component, json_to_flexbuffer_vec,
+    flexbuffer_reader_to_json, flexbuffer_reader_to_path_component, json_to_flexbuffer_vec, Kind,
 };
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 
 pub async fn invoke(
     State(state): State<Arc<crate::server::AppState>>,
@@ -96,6 +96,7 @@ pub async fn invoke(
     })
 }
 
+#[allow(clippy::too_many_lines)]
 pub async fn form(
     State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,
@@ -228,7 +229,7 @@ pub async fn form(
                                                         );
                                                     }
                                                 },
-                                            )
+                                            );
                                         }
                                     }
 
@@ -269,7 +270,7 @@ pub async fn form(
                                                     return Err(StatusCode::INTERNAL_SERVER_ERROR);
                                                 }
                                             },
-                                        )
+                                        );
                                     }
                                 }
 
@@ -291,6 +292,7 @@ pub async fn form(
     })
 }
 
+#[allow(clippy::too_many_lines)]
 pub async fn rest(
     State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,
@@ -315,7 +317,9 @@ pub async fn rest(
                 let mut builder = flexbuffers::Builder::new(BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
-                let json_body = if !body.is_empty() {
+                let json_body = if body.is_empty() {
+                    serde_json::Value::Null
+                } else {
                     match serde_json::from_slice(&body[..]) {
                         Ok(b) => b,
                         Err(err) => {
@@ -323,8 +327,6 @@ pub async fn rest(
                             return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());
                         }
                     }
-                } else {
-                    serde_json::Value::Null
                 };
 
                 if let Err(err) =
@@ -391,7 +393,7 @@ pub async fn rest(
                     Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
                         Ok(root) => {
                             let json_res =
-                                match flexbuffer_reader_to_json(&action.config.returns, root) {
+                                match flexbuffer_reader_to_json(&action.config.returns, &root) {
                                     Ok(res) => res,
                                     Err(err) => {
                                         tracing::error!(%err);
@@ -405,7 +407,7 @@ pub async fn rest(
                             tracing::error!("{err}");
                             (
                                 StatusCode::INTERNAL_SERVER_ERROR,
-                                format!("error deserializing the result of action {}", idx),
+                                format!("error deserializing the result of action {idx}"),
                             )
                         }
                     },
@@ -413,7 +415,7 @@ pub async fn rest(
                         tracing::error!("{err}");
                         (
                             StatusCode::INTERNAL_SERVER_ERROR,
-                            format!("error when calling action {}", idx),
+                            format!("error when calling action {idx}"),
                         )
                     }
                 }
@@ -421,7 +423,7 @@ pub async fn rest(
                 tracing::error!("no action at for idx {}", idx);
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    format!("no action at for idx {}", idx),
+                    format!("no action at for idx {idx}"),
                 )
             };
         }

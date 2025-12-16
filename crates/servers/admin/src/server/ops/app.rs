@@ -3,12 +3,12 @@ use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
 use notatype::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
+use rustls_acme::AcmeConfig;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -16,11 +16,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tokio::net::TcpStream;
-use tokio_rustls::StartHandshake;
-use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::StartHandshake;
 use tokio_stream::StreamExt;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 use crate::server::WrappedApp;
 use crate::server::{ProvisionMode, ServerState};
@@ -53,7 +53,7 @@ pub async fn deploy(
             && let Err(err) = state.log_manager.add(domain.clone())
         {
             tracing::error!(%err, "failed to add domain to log manager");
-        };
+        }
 
         let mut apps = state.apps.write();
 
@@ -122,7 +122,7 @@ pub async fn deploy(
                 if port > 0 {
                     tracing::info!(port, "deployed");
                 } else {
-                    tracing::info!("deployed")
+                    tracing::info!("deployed");
                 }
 
                 (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()))
@@ -532,7 +532,7 @@ pub fn dbs(
             vec![]
         },
         storage_key,
-        env.clone(),
+        &env,
         data_dir.join("search"),
         state.log_size,
     )?);
@@ -696,39 +696,36 @@ pub fn start(
                     let configs_clone = configs.clone();
 
                     let channel_fut = async move {
-                        match configs_clone {
-                            Some((challenge_rustls_config, default_rustls_config)) => {
-                                while let Some((start_handshake, addr, tls_span)) = stream_rx.recv().await {
-                                    let acme_span = acme_span.clone();
-                                    let app_service = channel_app.service.clone();
-                                    let challenge_rustls_config = challenge_rustls_config.clone();
-                                    let default_rustls_config = default_rustls_config.clone();
+                        if let Some((challenge_rustls_config, default_rustls_config)) = configs_clone {
+                            while let Some((start_handshake, addr, tls_span)) = stream_rx.recv().await {
+                                let acme_span = acme_span.clone();
+                                let app_service = channel_app.service.clone();
+                                let challenge_rustls_config = challenge_rustls_config.clone();
+                                let default_rustls_config = default_rustls_config.clone();
 
-                                    let tls_span = tls_span.clone();
+                                let tls_span = tls_span.clone();
 
-                                    tokio::spawn(async move {
-                                        App::handle_handshake(
-                                            &tls_span,
-                                            &acme_span,
-                                            start_handshake,
-                                            app_service,
-                                            addr,
-                                            challenge_rustls_config,
-                                            default_rustls_config,
-                                        )
-                                            .await
-                                    });
-                                }
-
-                                Ok::<(), Box<dyn Error>>(())
+                                tokio::spawn(async move {
+                                    App::handle_handshake(
+                                        &tls_span,
+                                        &acme_span,
+                                        start_handshake,
+                                        app_service,
+                                        addr,
+                                        challenge_rustls_config,
+                                        default_rustls_config,
+                                    )
+                                        .await
+                                });
                             }
-                            None => {
-                                while let Some((_, _, _)) = stream_rx.recv().await {
-                                    // todo
-                                }
 
-                                Ok::<(), Box<dyn Error>>(())
+                            Ok::<(), Box<dyn Error>>(())
+                        } else {
+                            while let Some((_, _, _)) = stream_rx.recv().await {
+                                // todo
                             }
+
+                            Ok::<(), Box<dyn Error>>(())
                         }
                     };
 
@@ -775,8 +772,8 @@ pub fn start(
                     match res {
                         Ok(()) => tracing::info!("{} socket stopped", domain),
                         Err(err) => tracing::error!(%err),
-                    };
-                })
+                    }
+                });
             });
 
             if let Ok(port) = rx.recv() {

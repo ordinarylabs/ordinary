@@ -44,7 +44,7 @@ pub async fn invite(
 
         for claim in claims {
             if claim.idx == 1 {
-                builder_vec.push(claims_vec.idx(0).as_str())
+                builder_vec.push(claims_vec.idx(0).as_str());
             } else if claim.idx == 2 {
                 builder_vec.push(domain.as_str());
             } else if claim.idx == 3

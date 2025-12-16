@@ -25,7 +25,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
         7,
         10_000,
         30,
-    ));
+    )?);
 
     let (_, mfa_secret) = Admin::init(
         "test",

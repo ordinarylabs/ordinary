@@ -4,8 +4,8 @@ use configinator::{IntegrationConfig, IntegrationProtocol};
 use gobetween::Integration;
 use notatype::Kind;
 use stewball::{
-    Storage,
     saferlmdb::{self, EnvBuilder},
+    Storage,
 };
 
 #[test]
@@ -34,7 +34,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         vec![],
         vec![],
         [0u8; 32],
-        env,
+        &env,
         store_dir.join("search"),
         false,
     )?;

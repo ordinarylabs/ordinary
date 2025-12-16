@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
 use aes_gcm::{
-    Aes256Gcm, Key,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, AeadCore, OsRng}, Aes256Gcm,
+    Key,
 };
 use axum::body::Bytes;
 use axum::extract::{Form, State};
-use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use bytes::{BufMut, BytesMut};
 use cbwaw::AuthClient;
 use configinator::ClientPasswordHash;
@@ -59,7 +59,7 @@ pub async fn finish(
                             if let Err(err) = action.call(builder.view(), &state.actions) {
                                 tracing::error!(%err);
                             }
-                        })
+                        });
                     }
                 }
             }
@@ -80,6 +80,7 @@ pub struct RegisterForm {
     invite_token: Option<String>,
 }
 
+#[allow(clippy::too_many_lines)]
 /// for <noscript> users
 pub async fn form(
     State(state): State<Arc<crate::server::AppState>>,
@@ -114,7 +115,7 @@ pub async fn form(
                     hasher.update(&input);
                     password = hasher.finalize().to_vec();
                 }
-            };
+            }
         }
 
         let mut invite_token = None;
@@ -169,13 +170,13 @@ pub async fn form(
                                             {
                                                 tracing::error!(%err);
                                             }
-                                        })
+                                        });
                                     }
                                 }
                             }
 
                             match AuthClient::decrypt_totp_mfa_to_qr_svg(
-                                res,
+                                &res,
                                 private_key,
                                 state.config.domain.clone(),
                                 register_form.account,
@@ -237,6 +238,7 @@ pub async fn form(
     })
 }
 
+#[allow(clippy::too_many_lines)]
 pub async fn hash_only(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
@@ -251,7 +253,7 @@ pub async fn hash_only(
                 return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
             }
 
-            let account_bytes = &body[1..account_len + 1];
+            let account_bytes = &body[1..=account_len];
             let password = &body[account_len + 1..account_len + 1 + 32];
             let public_key: [u8; 32] =
                 match body[account_len + 1 + 32..account_len + 1 + 32 + 32].try_into() {
@@ -270,7 +272,7 @@ pub async fn hash_only(
                 }
 
                 let token = &body[account_len + 1 + 32 + 32..];
-                invite_token = Some(Bytes::copy_from_slice(token))
+                invite_token = Some(Bytes::copy_from_slice(token));
             }
 
             match AuthClient::registration_start_req(account_bytes, password, invite_token) {
@@ -308,17 +310,19 @@ pub async fn hash_only(
                                                     {
                                                         tracing::error!(%err);
                                                     }
-                                                })
+                                                });
                                             }
                                         }
 
                                         match AuthClient::decrypt_totp_mfa_to_qr_svg(
-                                            res,
+                                            &res,
                                             private_key,
                                             state.config.domain.clone(),
                                             account.into(),
                                         ) {
                                             Ok((qr_code, recovery_codes)) => {
+                                                use aes_gcm::aead::KeyInit;
+
                                                 let public_key = PublicKey::from(public_key);
                                                 let ephemeral_secret =
                                                     EphemeralSecret::random_from_rng(OsRng);
@@ -331,8 +335,6 @@ pub async fn hash_only(
                                                 let key = Key::<Aes256Gcm>::from_slice(
                                                     shared_secret.as_bytes(),
                                                 );
-
-                                                use aes_gcm::aead::KeyInit;
 
                                                 let cipher = Aes256Gcm::new(key);
                                                 let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message

@@ -119,7 +119,7 @@ pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error
     }
 }
 
-/// (message, session_key)
+/// (message, `session_key`)
 #[instrument(skip(password, client_start, server_start), err)]
 #[cfg(feature = "client")]
 pub fn client_finish(
@@ -165,7 +165,7 @@ pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> Result<Bytes
     hasher.update(session_key);
     if let Err(err) = hasher.finalize_variable(&mut key) {
         return Err(err.to_string().into());
-    };
+    }
 
     if encrypted_token.len() > 24 {
         let nonce_start = encrypted_token.len() - 24;

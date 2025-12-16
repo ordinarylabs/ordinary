@@ -34,7 +34,7 @@ fn access_token_cookie(
             .http_only(true)
             .path("/")
             .same_site(SameSite::Strict)
-            .max_age(Duration::seconds(auth_config.access_token.lifetime as i64)),
+            .max_age(Duration::seconds(i64::from(auth_config.access_token.lifetime))),
     )
 }
 

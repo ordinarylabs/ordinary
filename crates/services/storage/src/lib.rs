@@ -1,18 +1,21 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
+
 use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 
 use hashbrown::{HashMap, HashSet};
 
 use chacha20poly1305::{
-    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, OsRng},
+    aead::{Aead, OsRng}, AeadCore, KeyInit, XChaCha20Poly1305,
+    XNonce,
 };
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
-use notatype::{ContentObject, Field, Kind, TimeUnit, json_to_flexbuffer_vec};
+use notatype::{json_to_flexbuffer_vec, ContentObject, Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
-    WriteAccessor, WriteTransaction, put,
+    self as lmdb, put, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
+    Stat, WriteAccessor, WriteTransaction,
 };
 
 pub use bytes;
@@ -21,13 +24,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, Term,
-    collector::TopDocs,
-    directory::MmapDirectory,
-    query::FuzzyTermQuery,
-    schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
+    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT},
+    Index,
+    IndexWriter,
+    TantivyDocument,
+    Term,
 };
-use tracing::{Level, instrument};
+use tracing::{instrument, Level};
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -139,7 +142,7 @@ fn add_field_to_doc_json(
     kind: &Kind,
     tantivy_field: tantivy::schema::Field,
     value: &Value,
-) {
+) -> Result<(), Box<dyn Error>> {
     match kind {
         Kind::Uuid => {
             let bytes = match value {
@@ -150,7 +153,7 @@ fn add_field_to_doc_json(
                         if i < 16
                             && let Some(val) = value.as_u64()
                         {
-                            let byte = val as u8;
+                            let byte = u8::try_from(val)?;
                             uuid_bytes[i] = byte;
                         }
                     }
@@ -192,6 +195,8 @@ fn add_field_to_doc_json(
             tracing::error!("kind '{:?}' is not currently searchable", kind);
         }
     }
+
+    Ok(())
 }
 
 fn get_term(
@@ -263,7 +268,7 @@ fn get_term(
                 i64::from_be_bytes(value[..].try_into()?),
             )),
         },
-        _ => Err(format!("cannot search kind {:?}", kind).into()),
+        _ => Err(format!("cannot search kind {kind:?}").into()),
     }
 }
 
@@ -333,7 +338,7 @@ fn push_field_from_bytes(
         Kind::I32 => dest.push(i32::from_be_bytes(bytes[..].try_into()?)),
         Kind::I64 => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
         Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
-            dest.push(std::str::from_utf8(bytes)?)
+            dest.push(std::str::from_utf8(bytes)?);
         }
         Kind::Timestamp { unit } => match unit {
             TimeUnit::Seconds => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
@@ -390,6 +395,7 @@ pub enum QueryExpression {
 }
 
 impl QueryExpression {
+    #[must_use]
     pub fn as_byte(&self) -> u8 {
         match self {
             Self::Gte => 0,
@@ -409,11 +415,11 @@ pub struct Storage {
     /// Vec of auto incrementing ints per-model
     auto_ints: Vec<Arc<Mutex<usize>>>,
 
-    /// key([model_byte][int_id]) -> value(flexbuffer encoded)
+    /// key([`model_byte`][int_id]) -> value(flexbuffer encoded)
     item_db: Arc<Database<'static>>,
-    /// key([model_idx][field_idx][indexed_value]) -> value([kind][int_id])
+    /// key([`model_idx`][field_idx][`indexed_value`]) -> value([kind][int_id])
     index_db: Arc<Database<'static>>,
-    /// key([model_idx][field_idx][indexed_value]) -> value(Vec<[kind][int_id]>)
+    /// key([`model_idx`][field_idx][`indexed_value`]) -> value(Vec<[kind][int_id]>)
     query_db: Arc<Database<'static>>,
 
     /// stores static assets to be served by web server
@@ -424,9 +430,9 @@ pub struct Storage {
     cache_db: Arc<Database<'static>>,
     /// stores the content to be piped into template renderers
     ///
-    /// key([definition_idx][field_idx][indexed_value]) -> value([flexbuffer_bytes])
+    /// key([`definition_idx`][field_idx][`indexed_value`]) -> value([`flexbuffer_bytes`])
     ///
-    /// in the 'flexbuffer_bytes' references are stored as a vector of the internal item_keys.
+    /// in the '`flexbuffer_bytes`' references are stored as a vector of the internal `item_keys`.
     content_db: Arc<Database<'static>>,
     /// stores application secrets.
     secrets_db: Arc<Database<'static>>,
@@ -442,7 +448,7 @@ pub struct Storage {
     /// only for refs that are many. only a single many reference
     /// to another model can exist on a given model.
     ///
-    /// (model, field) -> (model idx, field idx, fields, is_many)
+    /// (model, field) -> (model idx, field idx, fields, `is_many`)
     #[allow(clippy::type_complexity)]
     cross_refs: HashMap<(u8, u8), (u8, u8, Vec<Field>, bool)>,
 
@@ -455,11 +461,12 @@ pub struct Storage {
 
 /// storage mechanism for ordinary applications.
 impl Storage {
+    #[allow(clippy::too_many_lines)]
     pub fn new(
         mut model_configs: Vec<ModelConfig>,
         mut content_defs: Vec<ContentDefinition>,
         encryption_key: [u8; 32],
-        env: Arc<Environment>,
+        env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
         log_size: bool,
     ) -> Result<Self, Box<dyn Error>> {
@@ -558,28 +565,10 @@ impl Storage {
                         let mut curr = &key[1..];
 
                         loop {
-                            match item_cursor.next::<[u8], [u8]>(&access) {
-                                Ok((key, _)) => {
-                                    if key[0] != config.idx {
-                                        match curr.len() {
-                                            1 => auto_ints
-                                                .push(Arc::new(Mutex::new(curr[0] as usize))),
-                                            2 => auto_ints.push(Arc::new(Mutex::new(
-                                                u16::from_be_bytes(curr.try_into()?) as usize,
-                                            ))),
-                                            4 => auto_ints.push(Arc::new(Mutex::new(
-                                                u32::from_be_bytes(curr.try_into()?) as usize,
-                                            ))),
-                                            _ => auto_ints.push(Arc::new(Mutex::new(
-                                                u64::from_be_bytes(curr.try_into()?) as usize,
-                                            ))),
-                                        }
-                                        break;
-                                    } else {
-                                        curr = &key[1..];
-                                    }
-                                }
-                                Err(_) => {
+                            if let Ok((key, _)) = item_cursor.next::<[u8], [u8]>(&access) {
+                                if key[0] == config.idx {
+                                    curr = &key[1..];
+                                } else {
                                     match curr.len() {
                                         1 => auto_ints.push(Arc::new(Mutex::new(curr[0] as usize))),
                                         2 => auto_ints.push(Arc::new(Mutex::new(
@@ -588,12 +577,28 @@ impl Storage {
                                         4 => auto_ints.push(Arc::new(Mutex::new(
                                             u32::from_be_bytes(curr.try_into()?) as usize,
                                         ))),
-                                        _ => auto_ints.push(Arc::new(Mutex::new(
-                                            u64::from_be_bytes(curr.try_into()?) as usize,
-                                        ))),
+                                        _ => auto_ints.push(Arc::new(Mutex::new(usize::try_from(
+                                            u64::from_be_bytes(curr.try_into()?),
+                                        )?))),
                                     }
                                     break;
                                 }
+                            } else {
+                                match curr.len() {
+                                    1 => auto_ints.push(Arc::new(Mutex::new(curr[0] as usize))),
+                                    2 => auto_ints.push(Arc::new(Mutex::new(u16::from_be_bytes(
+                                        curr.try_into()?,
+                                    )
+                                        as usize))),
+                                    4 => auto_ints.push(Arc::new(Mutex::new(u32::from_be_bytes(
+                                        curr.try_into()?,
+                                    )
+                                        as usize))),
+                                    _ => auto_ints.push(Arc::new(Mutex::new(usize::try_from(
+                                        u64::from_be_bytes(curr.try_into()?),
+                                    )?))),
+                                }
+                                break;
                             }
                         }
                     } else {
@@ -603,7 +608,7 @@ impl Storage {
                 Err(_) => {
                     auto_ints.push(Arc::new(Mutex::new(0)));
                 }
-            };
+            }
 
             for field in &config.fields {
                 if let Kind::Ref {
@@ -767,7 +772,7 @@ impl Storage {
                             seen_instances.insert(object.instance_of.clone());
                         }
 
-                        search = Some((TantivyDocument::default(), schema, index, writer))
+                        search = Some((TantivyDocument::default(), schema, index, writer));
                     }
 
                     let mut first_indexed = true;
@@ -878,7 +883,7 @@ impl Storage {
                             && let Some((doc, schema, _index, _writer)) = &mut search
                         {
                             let tantivy_field = schema.get_field(&field_idx.to_string())?;
-                            add_field_to_doc_json(doc, kind, tantivy_field, &field.value);
+                            add_field_to_doc_json(doc, kind, tantivy_field, &field.value)?;
                         }
                     }
                 }
@@ -941,7 +946,7 @@ impl Storage {
                                 f = field.idx,
                                 nm = field.name,
                                 v = Uuid::from_bytes(uuid).to_string()
-                            )
+                            );
                         } else {
                             return Err("uuid is not 16 bytes".into());
                         }
@@ -959,14 +964,10 @@ impl Storage {
 
                 Ok(Bytes::copy_from_slice(result))
             } else {
-                Err(format!(
-                    "no field idx {} for content definition {}",
-                    field_idx, def_idx
-                )
-                .into())
+                Err(format!("no field idx {field_idx} for content definition {def_idx}").into())
             }
         } else {
-            Err(format!("no content definition for idx {}", def_idx).into())
+            Err(format!("no content definition for idx {def_idx}").into())
         }
     }
 
@@ -1014,7 +1015,7 @@ impl Storage {
             return Ok(Bytes::copy_from_slice(objects_builder.view()));
         }
 
-        Err(format!("no content definition for idx {}", def_idx).into())
+        Err(format!("no content definition for idx {def_idx}").into())
     }
 
     #[instrument(skip(self, value, def_idx, field_idx), fields(i, nm), err)]
@@ -1070,22 +1071,19 @@ impl Storage {
 
                             Ok(Bytes::copy_from_slice(objects_builder.view()))
                         } else {
-                            Err(
-                                format!("no field idx {} for content {}", field_idx, def_idx)
-                                    .into(),
-                            )
+                            Err(format!("no field idx {field_idx} for content {def_idx}").into())
                         }
                     } else {
-                        Err(format!("content {} has no searchable fields", def_idx).into())
+                        Err(format!("content {def_idx} has no searchable fields").into())
                     }
                 } else {
-                    Err(format!("content {} has no searchable fields", def_idx).into())
+                    Err(format!("content {def_idx} has no searchable fields").into())
                 }
             } else {
-                Err(format!("content {} has no indexed fields", def_idx).into())
+                Err(format!("content {def_idx} has no indexed fields").into())
             }
         } else {
-            Err(format!("no content definition at idx {}", def_idx).into())
+            Err(format!("no content definition at idx {def_idx}").into())
         }
     }
 
@@ -1211,7 +1209,7 @@ impl Storage {
         Ok(())
     }
 
-    /// Check the `cache_db` for a hit; returns Err() if not.
+    /// Check the `cache_db` for a hit; returns `Err()` if not.
     #[instrument(skip(self, kind, idx, addr), err(level = Level::WARN))]
     pub fn check(&self, kind: CacheKind, idx: u8, addr: &[u8]) -> Result<Bytes, Box<dyn Error>> {
         let mut key = BytesMut::new();
@@ -1220,7 +1218,7 @@ impl Storage {
             CacheKind::Action => key.put_u8(0),
             CacheKind::Template => key.put_u8(1),
             CacheKind::Integration => key.put_u8(2),
-        };
+        }
 
         key.put_u8(idx);
         key.put(addr);
@@ -1248,7 +1246,7 @@ impl Storage {
             CacheKind::Action => key.put_u8(0),
             CacheKind::Template => key.put_u8(1),
             CacheKind::Integration => key.put_u8(2),
-        };
+        }
 
         key.put_u8(idx);
         key.put(addr);
@@ -1362,7 +1360,7 @@ impl Storage {
                 Err(err) => {
                     tracing::error!(%err);
                 }
-            };
+            }
         } else if field.compressed == Some(true) {
             let bytes = field_to_bytes(field, reader);
             let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?;
@@ -1395,8 +1393,8 @@ impl Storage {
             let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
-            let uuid = match &model.uuid {
-                Some(uuid_version) => match uuid_version {
+            let uuid = if let Some(uuid_version) = &model.uuid {
+                match uuid_version {
                     UuidVersion::V4 => {
                         let uuid = Uuid::new_v4();
                         curr_span.record("uuid", uuid.to_string());
@@ -1409,13 +1407,12 @@ impl Storage {
 
                         *uuid.as_bytes()
                     }
-                },
-                None => {
-                    let uuid = Uuid::new_v4();
-                    curr_span.record("uuid", uuid.to_string());
-
-                    *uuid.as_bytes()
                 }
+            } else {
+                let uuid = Uuid::new_v4();
+                curr_span.record("uuid", uuid.to_string());
+
+                *uuid.as_bytes()
             };
 
             let mut model_prefixed_uuid = BytesMut::new();
@@ -1440,18 +1437,18 @@ impl Storage {
 
             match curr {
                 0..=255 => {
-                    item_key.put_u8(curr as u8);
+                    item_key.put_u8(u8::try_from(curr)?);
                 }
                 256..=65_535 => {
-                    item_key.put(&(curr as u16).to_be_bytes()[..]);
+                    item_key.put(&u16::try_from(curr)?.to_be_bytes()[..]);
                 }
                 65_536..=4_294_967_295 => {
-                    item_key.put(&(curr as u32).to_be_bytes()[..]);
+                    item_key.put(&u32::try_from(curr)?.to_be_bytes()[..]);
                 }
                 _ => {
                     item_key.put(&(curr as u64).to_be_bytes()[..]);
                 }
-            };
+            }
 
             item.push(&uuid[..]);
 
@@ -1464,7 +1461,7 @@ impl Storage {
                 let id_field = schema.get_field("0")?;
                 doc.add_bytes(id_field, &item_key[..]);
 
-                search = Some((doc, schema, index))
+                search = Some((doc, schema, index));
             }
 
             let txn = match txn {
@@ -1482,7 +1479,8 @@ impl Storage {
                     put::Flags::empty(),
                 )?;
                 inserts += 1;
-                size += model_prefixed_uuid.len() as isize + item_key.len() as isize;
+                size +=
+                    isize::try_from(model_prefixed_uuid.len())? + isize::try_from(item_key.len())?;
 
                 for field in &model.fields {
                     let reader = root_vec.idx(field.idx as usize - 1);
@@ -1513,9 +1511,8 @@ impl Storage {
 
                                     if seen_uuids.contains(&lookup[2..18]) {
                                         continue;
-                                    } else {
-                                        seen_uuids.insert(Bytes::copy_from_slice(&lookup[2..18]));
                                     }
+                                    seen_uuids.insert(Bytes::copy_from_slice(&lookup[2..18]));
 
                                     let ref_item_id =
                                         access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
@@ -1570,7 +1567,7 @@ impl Storage {
                                     builder_vec.end_vector();
 
                                     let updated_ref_item = builder.view();
-                                    let ref_item_len = ref_item.len() as isize;
+                                    let ref_item_len = isize::try_from(ref_item.len())?;
 
                                     access.put(
                                         &self.item_db,
@@ -1580,7 +1577,7 @@ impl Storage {
                                     )?;
 
                                     inserts += 1;
-                                    size += updated_ref_item.len() as isize - ref_item_len;
+                                    size += isize::try_from(updated_ref_item.len())? - ref_item_len;
                                 }
 
                                 refs.end_vector();
@@ -1646,7 +1643,7 @@ impl Storage {
                                 builder_vec.end_vector();
 
                                 let updated_ref_item = builder.view();
-                                let ref_item_len = ref_item.len() as isize;
+                                let ref_item_len = isize::try_from(ref_item.len())?;
 
                                 access.put(
                                     &self.item_db,
@@ -1656,7 +1653,7 @@ impl Storage {
                                 )?;
 
                                 inserts += 1;
-                                size += updated_ref_item.len() as isize - ref_item_len;
+                                size += isize::try_from(updated_ref_item.len())? - ref_item_len;
 
                             // many-to-one
                             } else {
@@ -1695,7 +1692,7 @@ impl Storage {
                                 put::Flags::empty(),
                             )?;
                             inserts += 1;
-                            size += key.len() as isize + item_key.len() as isize;
+                            size += isize::try_from(key.len())? + isize::try_from(item_key.len())?;
                         }
 
                         if field.queryable == Some(true) {
@@ -1770,7 +1767,8 @@ impl Storage {
                                 put::Flags::empty(),
                             )?;
                             inserts += 1;
-                            size += updated_list.len() as isize - list_len as isize;
+                            size +=
+                                isize::try_from(updated_list.len())? - isize::try_from(list_len)?;
                         }
 
                         if field.searchable == Some(true)
@@ -1791,7 +1789,7 @@ impl Storage {
                 access.put(&self.item_db, &item_key[..], item, put::Flags::empty())?;
 
                 inserts += 1;
-                size += (item_key.len() + item.len()) as isize;
+                size += isize::try_from(item_key.len() + item.len())?;
             }
 
             txn.commit()?;
@@ -1875,7 +1873,7 @@ impl Storage {
                         schema,
                         index,
                         Term::from_field_bytes(id_field, &item_key[..]),
-                    ))
+                    ));
                 }
 
                 let existing_item = access.get::<[u8], [u8]>(&self.item_db, &item_key[..])?;
@@ -1927,9 +1925,8 @@ impl Storage {
 
                                     if seen_uuids.contains(&lookup[2..18]) {
                                         continue;
-                                    } else {
-                                        seen_uuids.insert(Bytes::copy_from_slice(&lookup[2..18]));
                                     }
+                                    seen_uuids.insert(Bytes::copy_from_slice(&lookup[2..18]));
 
                                     let ref_item_id =
                                         access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
@@ -2089,7 +2086,9 @@ impl Storage {
                                     .map(|v| v.as_u8())
                                     .collect::<smallvec::SmallVec<[u8; 9]>>();
 
-                                if ref_item_id != &*existing_ref_item_id {
+                                if ref_item_id == &*existing_ref_item_id {
+                                    item.push(&existing_ref_item_id[..]);
+                                } else {
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
 
                                     let existing_ref_item = access.get::<[u8], [u8]>(
@@ -2196,8 +2195,6 @@ impl Storage {
                                         updated_ref_item,
                                         put::Flags::empty(),
                                     )?;
-                                } else {
-                                    item.push(&existing_ref_item_id[..]);
                                 }
 
                             // many-to-one
@@ -2460,6 +2457,7 @@ impl Storage {
         Ok(())
     }
 
+    #[allow(clippy::too_many_lines)]
     fn build_item(
         &self,
         model_config: &ModelConfig,
@@ -2479,7 +2477,7 @@ impl Storage {
         let mut item_uuid = BytesMut::new();
 
         for uuid_byte in root_vec.idx(0).as_vector().iter() {
-            item_uuid.put_u8(uuid_byte.as_u8())
+            item_uuid.put_u8(uuid_byte.as_u8());
         }
 
         item_vec.push(&item_uuid[..]);
@@ -2539,7 +2537,7 @@ impl Storage {
                                         }
 
                                         continue;
-                                    };
+                                    }
 
                                     let mut ref_vec = ref_list_vec.start_vector();
 
@@ -2673,26 +2671,24 @@ impl Storage {
                                     f = field.idx,
                                     nm = field.name,
                                     v = Uuid::from_bytes(uuid).to_string()
-                                )
+                                );
                             } else {
                                 return Err("uuid is not 16 bytes".into());
                             }
                         }
                         _ => {
-                            tracing::error!("kind {:?} not yet supported as indexable", field.kind)
+                            tracing::error!("kind {:?} not yet supported as indexable", field.kind);
                         }
                     }
                 } else {
-                    return Err(
-                        format!("no field for idx {} on model {}", field_idx, model_idx).into(),
-                    );
+                    return Err(format!("no field for idx {field_idx} on model {model_idx}").into());
                 }
             } else if index_val.len() == 16 {
                 let uuid: [u8; 16] = index_val[0..16].try_into()?;
-                tracing::info!(f = 0, nm = "uuid", v = Uuid::from_bytes(uuid).to_string())
+                tracing::info!(f = 0, nm = "uuid", v = Uuid::from_bytes(uuid).to_string());
             } else {
                 return Err("uuid is not 16 bytes".into());
-            };
+            }
 
             let mut index_key = BytesMut::new();
 
@@ -2745,7 +2741,7 @@ impl Storage {
 
             Ok(Bytes::copy_from_slice(result_builder.view()))
         } else {
-            Err(format!("no model for idx {}", model_idx).into())
+            Err(format!("no model for idx {model_idx}").into())
         }
     }
 
@@ -2809,7 +2805,7 @@ impl Storage {
                 3 => "gt",
                 4 => "lt",
                 5 => "begins_with",
-                _ => return Err(format!("invalid expression {}", expression).into()),
+                _ => return Err(format!("invalid expression {expression}").into()),
             };
 
             if let Some(idx) = (field_idx as usize).checked_sub(1) {
@@ -2835,7 +2831,7 @@ impl Storage {
                                     nm = field.name,
                                     exp,
                                     v = Uuid::from_bytes(uuid).to_string()
-                                )
+                                );
                             } else {
                                 return Err("uuid value is not 16 bytes".into());
                             }
@@ -2847,7 +2843,7 @@ impl Storage {
                                     nm = field.name,
                                     exp,
                                     v = i64::from_be_bytes(value[..].try_into()?)
-                                )
+                                );
                             }
                         },
                         Kind::I8 => tracing::info!(
@@ -2911,13 +2907,11 @@ impl Storage {
                             v = f64::from_be_bytes(value[..].try_into()?)
                         ),
                         _ => {
-                            tracing::error!("kind {:?} not yet supported as queryable", field.kind)
+                            tracing::error!("kind {:?} not yet supported as queryable", field.kind);
                         }
                     }
                 } else {
-                    return Err(
-                        format!("no field for idx {} on model {}", field_idx, model_idx).into(),
-                    );
+                    return Err(format!("no field for idx {field_idx} on model {model_idx}").into());
                 }
             } else if value.len() == 16 {
                 let uuid: [u8; 16] = value[0..16].try_into()?;
@@ -2926,10 +2920,10 @@ impl Storage {
                     nm = "uuid",
                     exp,
                     v = Uuid::from_bytes(uuid).to_string()
-                )
+                );
             } else {
                 return Err("uuid value is not 16 bytes".into());
-            };
+            }
 
             let mut query_key = BytesMut::new();
 
@@ -3214,7 +3208,7 @@ impl Storage {
 
             Ok(Bytes::copy_from_slice(builder.view()))
         } else {
-            Err(format!("no model for idx {}", model_idx).into())
+            Err(format!("no model for idx {model_idx}").into())
         }
     }
 
@@ -3257,7 +3251,7 @@ impl Storage {
                                     f = field.idx,
                                     nm = field.name,
                                     v = std::str::from_utf8(value)?
-                                )
+                                );
                             }
                             Kind::Uuid => {
                                 if value.len() == 16 {
@@ -3266,7 +3260,7 @@ impl Storage {
                                         f = field.idx,
                                         nm = field.name,
                                         v = Uuid::from_bytes(uuid).to_string()
-                                    )
+                                    );
                                 } else {
                                     return Err("uuid value is not 16 bytes".into());
                                 }
@@ -3277,7 +3271,7 @@ impl Storage {
                                         f = field.idx,
                                         nm = field.name,
                                         v = i64::from_be_bytes(value[..].try_into()?)
-                                    )
+                                    );
                                 }
                             },
                             Kind::I8 => tracing::info!(
@@ -3334,13 +3328,13 @@ impl Storage {
                                 tracing::error!(
                                     "kind {:?} not yet supported as queryable",
                                     field.kind
-                                )
+                                );
                             }
                         }
-                        field_kind = field.kind.clone()
+                        field_kind = field.kind.clone();
                     } else {
                         return Err(
-                            format!("no field idx {} for model {}", field_idx, model_idx).into(),
+                            format!("no field idx {field_idx} for model {model_idx}").into()
                         );
                     }
                 } else {
@@ -3418,9 +3412,9 @@ impl Storage {
 
                 return Ok(Bytes::copy_from_slice(results_builder.view()));
             }
-            return Err(format!("no searchable index for idx {}", model_idx).into());
+            return Err(format!("no searchable index for idx {model_idx}").into());
         }
-        Err(format!("no model config for idx {}", model_idx).into())
+        Err(format!("no model config for idx {model_idx}").into())
     }
 
     /// !! inefficient and only useful for admin purposes
@@ -3495,7 +3489,7 @@ impl Storage {
 
             Ok(Bytes::copy_from_slice(builder.view()))
         } else {
-            Err(format!("no model with idx {}", model_idx).into())
+            Err(format!("no model with idx {model_idx}").into())
         }
     }
 
@@ -3704,7 +3698,7 @@ impl Storage {
                                     }
                                 }
                                 _ => {}
-                            };
+                            }
 
                             access.del_key(&self.index_db, &key[..])?;
                         }

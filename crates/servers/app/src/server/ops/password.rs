@@ -92,7 +92,7 @@ pub async fn reset_registration_finish(
         }
 
         match state.auth.reset_password_registration_finish(body, &token) {
-            Ok(_) => StatusCode::OK,
+            Ok(()) => StatusCode::OK,
             Err(e) => {
                 tracing::error!("{e}");
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -123,7 +123,7 @@ pub async fn forgot_finish(
     let span = tracing::info_span!("auth", flv = "wasm");
 
     span.in_scope(|| match state.auth.forgot_password_finish(body) {
-        Ok(_) => StatusCode::OK,
+        Ok(()) => StatusCode::OK,
         Err(e) => {
             tracing::error!("{e}");
             StatusCode::INTERNAL_SERVER_ERROR

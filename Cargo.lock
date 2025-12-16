@@ -3939,6 +3939,7 @@ dependencies = [
  "hammertime",
  "itsalive",
  "moar",
+ "parking_lot",
  "qrcodegen",
  "serde_json",
  "tauri",

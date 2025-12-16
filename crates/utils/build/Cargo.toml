@@ -31,3 +31,6 @@ swc = "48.0.0"
 lightningcss = "1.0.0-alpha.68"
 
 anyhow = "1.0.98"
+
+[lints.clippy]
+unwrap_used = "deny"

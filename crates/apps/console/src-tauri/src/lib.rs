@@ -1,10 +1,15 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc, clippy::used_underscore_binding)]
+
+use parking_lot::Mutex;
+use std::fmt::Write;
 use std::fs;
 use std::fs::DirEntry;
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use configinator::AppConfig;
 use qrcodegen::{QrCode, QrCodeEcc};
 use totp_rs::{Algorithm, Secret, TOTP};
@@ -17,67 +22,49 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
 
     if let Ok(output) = Command::new("cargo").args(["--version"]).output()
         && output.status.success()
+        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
+        && let Some(version) = stdout.split(' ').nth(1)
     {
-        list.push(format!(
-            "cargo-{}",
-            std::str::from_utf8(&output.stdout)
-                .unwrap()
-                .split(" ")
-                .nth(1)
-                .unwrap(),
-        ));
+        list.push(format!("cargo-{version}"));
     }
 
     if let Ok(output) = Command::new("wasm-bindgen").args(["--version"]).output()
         && output.status.success()
+        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
+        && let Some(version) = stdout.split(' ').nth(1)
     {
-        list.push(format!(
-            "wasm-bindgen-{}",
-            std::str::from_utf8(&output.stdout)
-                .unwrap()
-                .split(" ")
-                .nth(1)
-                .unwrap()
-                .trim(),
-        ));
+        list.push(format!("wasm-bindgen-{}", version.trim()));
     }
 
     if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
         && output.status.success()
+        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
+        && let Some(version) = stdout.split(' ').nth(2)
     {
-        list.push(format!(
-            "wasm-opt-{}",
-            std::str::from_utf8(&output.stdout)
-                .unwrap()
-                .split(" ")
-                .nth(2)
-                .unwrap(),
-        ));
+        list.push(format!("wasm-opt-{version}",));
     }
 
-    if let Ok(output) = Command::new("ordinaryd").args(["--version"]).output() {
-        let mut out = format!(
-            "ordinaryd-{}",
-            std::str::from_utf8(&output.stdout)
-                .unwrap()
-                .split(" ")
-                .nth(1)
-                .unwrap(),
-        );
+    if let Ok(output) = Command::new("ordinaryd").args(["--version"]).output()
+        && output.status.success()
+        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
+        && let Some(version) = stdout.split(' ').nth(1)
+    {
+        let mut out = format!("ordinaryd-{version}");
         out.pop();
 
         if output.status.success() {
-            list.push(out)
+            list.push(out);
         }
     }
 
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
         && output.status.success()
+        && let Ok(version) = std::str::from_utf8(&output.stdout)
     {
-        let mut out = format!("pnpm-{}", std::str::from_utf8(&output.stdout).unwrap(),);
+        let mut out = format!("pnpm-{version}");
 
         out.pop();
-        list.push(out)
+        list.push(out);
     }
 
     for item in &list {
@@ -120,7 +107,7 @@ async fn install_rust_toolchain() -> Result<(), ()> {
         Err(err) => {
             tracing::error!("failed to install rust: {}", err);
         }
-    };
+    }
     Ok(())
 }
 
@@ -133,12 +120,12 @@ async fn install_wasm_bindgen() -> Result<(), ()> {
         .output()
     {
         Ok(_) => {
-            tracing::info!("wasm bindgen CLI installed")
+            tracing::info!("wasm bindgen CLI installed");
         }
         Err(err) => {
             tracing::error!(%err, "failed to install wasm bindgen CLI");
         }
-    };
+    }
     Ok(())
 }
 
@@ -148,12 +135,12 @@ async fn install_wasm_opt() -> Result<(), ()> {
 
     match Command::new("cargo").args(["install", "wasm-opt"]).output() {
         Ok(_) => {
-            tracing::info!("wasm opt CLI installed")
+            tracing::info!("wasm opt CLI installed");
         }
         Err(err) => {
             tracing::error!(%err, "failed to install wasm opt CLI");
         }
-    };
+    }
     Ok(())
 }
 
@@ -166,12 +153,12 @@ async fn install_ordinaryd() -> Result<(), ()> {
         .output()
     {
         Ok(_) => {
-            tracing::info!("ordinaryd installed")
+            tracing::info!("ordinaryd installed");
         }
         Err(err) => {
             tracing::error!(%err, "failed to install ordinaryd");
         }
-    };
+    }
     Ok(())
 }
 
@@ -205,7 +192,7 @@ async fn install_js_toolchain() -> Result<(), ()> {
         Err(err) => {
             tracing::error!("failed to install volta: {}", err);
         }
-    };
+    }
 
     Ok(())
 }
@@ -213,7 +200,7 @@ async fn install_js_toolchain() -> Result<(), ()> {
 #[tauri::command]
 async fn build(proj_path: &str) -> Result<(), ()> {
     match hammertime::build(proj_path, false) {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("project built");
         }
         Err(err) => {
@@ -231,7 +218,7 @@ fn list_servers() -> Vec<String> {
     if let Ok(entries) = fs::read_dir("./.ordinary/clients") {
         for entry in entries.flatten() {
             if let Some(name) = entry.path().components().next_back() {
-                domains.push(name.as_os_str().to_str().expect("to be string").to_string())
+                domains.push(name.as_os_str().to_str().expect("to be string").to_string());
             }
         }
     }
@@ -265,10 +252,13 @@ async fn register(
     if let Some(border) = border.checked_mul(2)
         && let Some(dimension) = qr.size().checked_add(border)
     {
-        result += &format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {0} {0}\" stroke=\"none\">\n",
-            dimension
-        );
+        match writeln!(
+            result,
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {dimension} {dimension}\" stroke=\"none\">"
+        ) {
+            Ok(()) => (),
+            Err(err) => return Err(err.to_string()),
+        }
         result += "\t<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
         result += "\t<path d=\"";
         for y in 0..qr.size() {
@@ -277,7 +267,10 @@ async fn register(
                     if x != 0 || y != 0 {
                         result += " ";
                     }
-                    result += &format!("M{},{}h1v1h-1z", x + border, y + border);
+                    match write!(result, "M{},{}h1v1h-1z", x + border, y + border) {
+                        Ok(()) => (),
+                        Err(err) => return Err(err.to_string()),
+                    }
                 }
             }
         }
@@ -319,7 +312,7 @@ async fn login(
         let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
         match client.login("password", &mfa_code).await {
-            Ok(_) => {
+            Ok(()) => {
                 tracing::info!("logged in");
             }
             Err(err) => {
@@ -377,7 +370,7 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.kill(proj_path).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("killed");
             Ok(())
         }
@@ -426,7 +419,7 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.write(proj_path, asset_path).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("written");
             Ok(())
         }
@@ -443,7 +436,7 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.write_all(proj_path).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("written");
             Ok(())
         }
@@ -460,7 +453,7 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.upload(proj_path, template_name).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("uploaded");
             Ok(())
         }
@@ -477,7 +470,7 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.upload_all(proj_path).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("uploaded");
             Ok(())
         }
@@ -494,7 +487,7 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.install(proj_path, action_name).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("installed");
             Ok(())
         }
@@ -511,7 +504,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.install_all(proj_path).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("installed");
             Ok(())
         }
@@ -526,7 +519,7 @@ async fn get_updated(proj_path: &str) -> Result<(), ()> {
     let client = AdminClient::new("http://localhost:8080", "root", None, false);
 
     match client.update(proj_path).await {
-        Ok(_) => {
+        Ok(()) => {
             tracing::info!("updated");
             Ok(())
         }
@@ -563,7 +556,7 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
 #[tauri::command]
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
     match moar::download(proj_path, &format!("http://localhost:{port}"), destination).await {
-        Ok(_) => tracing::info!("downloaded!"),
+        Ok(()) => tracing::info!("downloaded!"),
         Err(err) => tracing::error!("{err}"),
     }
 
@@ -573,9 +566,9 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 #[tauri::command]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
     match itsalive::create_project(&proj_path.to_string(), &domain.to_string()) {
-        Ok(_) => tracing::info!("new project created!"),
+        Ok(()) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
-    };
+    }
 
     get_deployed(proj_path).await
 }
@@ -595,9 +588,9 @@ async fn new_template(
         &mime.to_string(),
         &call_cache.to_string(),
     ) {
-        Ok(_) => tracing::info!("new template created!"),
+        Ok(()) => tracing::info!("new template created!"),
         Err(err) => tracing::error!("{err}"),
-    };
+    }
 
     get_patched(proj_path).await
 }
@@ -605,9 +598,9 @@ async fn new_template(
 #[tauri::command]
 async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
     match itsalive::add_content_def(&proj_path.to_string(), &name.to_string()) {
-        Ok(_) => tracing::info!("new content definition!"),
+        Ok(()) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
-    };
+    }
 
     get_patched(proj_path).await
 }
@@ -615,9 +608,9 @@ async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
 #[tauri::command]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
     match itsalive::add_content_obj(&proj_path.to_string(), &object_json.to_string()) {
-        Ok(_) => tracing::info!("new content definition!"),
+        Ok(()) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
-    };
+    }
 
     get_updated(proj_path).await
 }
@@ -649,13 +642,13 @@ fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
         let path = entry.path();
         if let Some(path) = path.to_str() {
             let paths = Arc::clone(&paths);
-            let mut paths = paths.lock().unwrap();
+            let mut paths = paths.lock();
             paths.push(path.to_string());
         }
     }) {
-        Ok(_) => {
+        Ok(()) => {
             let paths = Arc::clone(&paths);
-            let paths = paths.lock().unwrap();
+            let paths = paths.lock();
 
             serde_json::to_string(&paths.clone()).unwrap_or_default()
         }
@@ -696,7 +689,7 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    if let Err(err) = tauri::Builder::default()
         .setup(|app| {
             let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("")
@@ -711,9 +704,10 @@ pub fn run() {
                     .traffic_light_position(Position::Physical(PhysicalPosition::new(25, 35)))
             };
 
-            win_builder.build().unwrap();
-
-            Ok(())
+            match win_builder.build() {
+                Ok(_) => Ok(()),
+                Err(err) => Err(err.into()),
+            }
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -753,7 +747,9 @@ pub fn run() {
             get_file_as_b64,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    {
+        tracing::error!(%err, "failed to build or run");
+    }
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {

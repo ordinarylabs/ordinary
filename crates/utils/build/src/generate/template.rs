@@ -12,12 +12,13 @@ const BASE_SERVER: &str = include_str!(concat!(
     "/static/server_template.rs"
 ));
 
-/// returns (struct_def_internals, instantiation/runtime parse, additional_structs)
+#[allow(clippy::too_many_lines)]
+/// returns (`struct_def_internals`, instantiation/runtime parse, `additional_structs`)
 fn build_ref_fields(
     base_name: &str,
     ref_fields: &Vec<TemplateRefField>,
     fields: &Vec<Field>,
-    idx_chain: Vec<u8>,
+    idx_chain: &[u8],
     base_access: &str,
     model_map: &BTreeMap<String, ModelConfig>,
 ) -> (String, String, Vec<String>) {
@@ -33,7 +34,7 @@ fn build_ref_fields(
     let mut additional_structs = vec![];
 
     for ref_field in ref_fields {
-        let mut idx_chain = idx_chain.clone();
+        let mut idx_chain = idx_chain.to_vec();
         idx_chain.push(ref_field.idx);
 
         if let Some(field) = field_map.get(&ref_field.name) {
@@ -41,14 +42,14 @@ fn build_ref_fields(
                 match &field.kind {
                     Kind::List { kind } => {
                         if let Kind::Object { name, fields } = &**kind {
-                            let struct_name = format!("{}{}", base_name, name).to_pascal_case();
+                            let struct_name = format!("{base_name}{name}").to_pascal_case();
 
                             let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
                                 build_ref_fields(
                                     &struct_name,
                                     sub_fields,
                                     fields,
-                                    vec![],
+                                    &[],
                                     &format!("{}.as_vector()", &name),
                                     model_map,
                                 );
@@ -58,10 +59,9 @@ fn build_ref_fields(
                             }
 
                             let struct_def = format!(
-                                r#"#[derive(Serialize)]
-    struct {}<'a> {{{}
-    }}"#,
-                                struct_name, sub_def_fields
+                                r"#[derive(Serialize)]
+    struct {struct_name}<'a> {{{sub_def_fields}
+    }}"
                             );
 
                             additional_structs.push(struct_def);
@@ -71,9 +71,9 @@ fn build_ref_fields(
                             );
 
                             instance_fields = format!(
-                                r#"{}
+                                r"{}
         {}: {}.idx({}).as_vector().iter().map(|{}| {} {{{}
-    }}).collect(),"#,
+    }}).collect(),",
                                 instance_fields,
                                 field.name,
                                 base_access,
@@ -87,14 +87,14 @@ fn build_ref_fields(
                         }
                     }
                     Kind::Object { name, fields } => {
-                        let struct_name = format!("{}{}", base_name, name).to_pascal_case();
+                        let struct_name = format!("{base_name}{name}").to_pascal_case();
 
                         let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
                             build_ref_fields(
                                 &struct_name,
                                 sub_fields,
                                 fields,
-                                idx_chain,
+                                &idx_chain,
                                 base_access,
                                 model_map,
                             );
@@ -104,10 +104,9 @@ fn build_ref_fields(
                         }
 
                         let struct_def = format!(
-                            r#"#[derive(Serialize)]
-struct {}<'a> {{{}
-}}"#,
-                            struct_name, sub_def_fields
+                            r"#[derive(Serialize)]
+struct {struct_name}<'a> {{{sub_def_fields}
+}}"
                         );
 
                         additional_structs.push(struct_def);
@@ -115,9 +114,9 @@ struct {}<'a> {{{}
                             format!("{}\n  {}: {}<'a>,", def_fields, field.name, struct_name);
 
                         instance_fields = format!(
-                            r#"{}
+                            r"{}
     {}: {} {{{}
-}},"#,
+}},",
                             instance_fields, field.name, struct_name, sub_instance_fields,
                         );
                     }
@@ -126,7 +125,7 @@ struct {}<'a> {{{}
                         field: _,
                         many,
                     } => {
-                        let struct_name = format!("{}_{}", base_name, model).to_pascal_case();
+                        let struct_name = format!("{base_name}_{model}").to_pascal_case();
 
                         if let Some(ref_model) = model_map.get(model) {
                             let (sub_def_fields, sub_instance_fields, sub_additional_structs) =
@@ -134,7 +133,7 @@ struct {}<'a> {{{}
                                     &struct_name,
                                     sub_fields,
                                     &ref_model.fields,
-                                    idx_chain,
+                                    &idx_chain,
                                     base_access,
                                     model_map,
                                 );
@@ -144,10 +143,9 @@ struct {}<'a> {{{}
                             }
 
                             let struct_def = format!(
-                                r#"#[derive(Serialize)]
-    struct {}<'a> {{{}
-    }}"#,
-                                struct_name, sub_def_fields
+                                r"#[derive(Serialize)]
+    struct {struct_name}<'a> {{{sub_def_fields}
+    }}"
                             );
 
                             additional_structs.push(struct_def);
@@ -165,9 +163,9 @@ struct {}<'a> {{{}
                             }
 
                             instance_fields = format!(
-                                r#"{}
+                                r"{}
         {}: {} {{{}
-    }},"#,
+    }},",
                                 instance_fields, field.name, struct_name, sub_instance_fields,
                             );
                         }
@@ -176,47 +174,40 @@ struct {}<'a> {{{}
                         // todo: error
                     }
                 }
+            } else if let Kind::Object { name, fields: _ } = &field.kind {
+                tracing::error!("template must list fields for object '{name}'.");
             } else {
-                match &field.kind {
-                    Kind::Object { name, fields: _ } => {
-                        tracing::error!("template must list fields for object '{name}'.")
-                    }
-                    _ => {
-                        let (t, _) = field
-                            .kind
-                            .to_stringified_type_w_lifetime(base_name, "a", false);
-                        def_fields = format!("{}\n  {}: {},", def_fields, field.name, t);
+                let (t, _) = field
+                    .kind
+                    .to_stringified_type_w_lifetime(base_name, "a", false);
+                def_fields = format!("{}\n  {}: {},", def_fields, field.name, t);
 
-                        let mut access = base_access.to_string();
+                let mut access = base_access.to_string();
 
-                        for (i, idx) in idx_chain.iter().enumerate() {
-                            if i == idx_chain.len() - 1 {
-                                if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
-                                    access = format!("{}.idx({}){}", access, idx, accessor);
-                                } else if let Kind::List { kind } = &field.kind {
-                                    if let Some(accessor) = kind.to_flexbuffer_accessor() {
-                                        access = format!(
-                                            "{}.idx({}).as_vector().iter().map(|v| v{}).collect()",
-                                            access, idx, accessor
-                                        );
-                                    } else {
-                                        // ?? lists of lists not allowed for now, and list of objects
-                                        // ?? handled above.
-                                        // todo: error
-                                    }
-                                } else {
-                                    // ?? shouldn't be reachable
-                                    // todo: error
-                                }
+                for (i, idx) in idx_chain.iter().enumerate() {
+                    if i == idx_chain.len() - 1 {
+                        if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
+                            access = format!("{access}.idx({idx}){accessor}");
+                        } else if let Kind::List { kind } = &field.kind {
+                            if let Some(accessor) = kind.to_flexbuffer_accessor() {
+                                access = format!(
+                                    "{access}.idx({idx}).as_vector().iter().map(|v| v{accessor}).collect()"
+                                );
                             } else {
-                                access = format!("{}.idx({}).as_vector()", access, idx);
+                                // ?? lists of lists not allowed for now, and list of objects
+                                // ?? handled above.
+                                // todo: error
                             }
+                        } else {
+                            // ?? shouldn't be reachable
+                            // todo: error
                         }
-
-                        instance_fields =
-                            format!("{}\n   {}: {},", instance_fields, field.name, access);
+                    } else {
+                        access = format!("{access}.idx({idx}).as_vector()");
                     }
                 }
+
+                instance_fields = format!("{}\n   {}: {},", instance_fields, field.name, access);
             }
         } else {
             // ?? field does not exist on model or content definition
@@ -227,12 +218,12 @@ struct {}<'a> {{{}
     (def_fields, instance_fields, additional_structs)
 }
 
-/// returns (struct_defs, instantiation/runtime parse)
+/// returns (`struct_defs`, instantiation/runtime parse)
 fn build_content_struct_for_ref(
     template_name: &str,
     template_ref: &TemplateRef,
     content_def: &ContentDefinition,
-    idx_chain: Vec<u8>,
+    idx_chain: &[u8],
     base_access: &str,
 ) -> (String, String, String) {
     let mut str_struct_defs = String::new();
@@ -264,20 +255,19 @@ fn build_content_struct_for_ref(
         };
 
     for struct_def in additional_struct_defs {
-        str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+        str_struct_defs = format!("{str_struct_defs}\n{struct_def}");
     }
 
     let struct_def = format!(
-        r#"#[derive(Serialize)]
-struct {}<'a> {{{}
-}}"#,
-        struct_name, struct_def_fields,
+        r"#[derive(Serialize)]
+struct {struct_name}<'a> {{{struct_def_fields}
+}}",
     );
 
     let struct_instantiation = match &template_ref.all {
         Some(name) => format!(
-            r#" {}: {}.iter().map(|{}| {} {{{}
-}}).collect(),"#,
+            r" {}: {}.iter().map(|{}| {} {{{}
+}}).collect(),",
             name,
             base_access,
             &template_ref.name,
@@ -285,15 +275,15 @@ struct {}<'a> {{{}
             struct_instance_fields
         ),
         None => format!(
-            r#" {}: {} {{{}
-}},"#,
+            r" {}: {} {{{}
+}},",
             template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields
         ),
     };
 
-    str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+    str_struct_defs = format!("{str_struct_defs}\n{struct_def}");
 
     (struct_name, str_struct_defs, struct_instantiation)
 }
@@ -303,7 +293,7 @@ fn build_model_struct_for_ref(
     template_ref: &TemplateRef,
     model_config: &ModelConfig,
     model_config_map: &BTreeMap<String, ModelConfig>,
-    idx_chain: Vec<u8>,
+    idx_chain: &[u8],
     base_access: &str,
     is_multi: bool,
 ) -> (String, String, String) {
@@ -329,61 +319,62 @@ fn build_model_struct_for_ref(
         compressed: None,
     });
 
-    let (struct_def_fields, struct_instance_fields, additional_struct_defs) = match is_multi {
-        true => build_ref_fields(
+    let (struct_def_fields, struct_instance_fields, additional_struct_defs) = if is_multi {
+        build_ref_fields(
             &struct_name,
             &template_ref.fields,
             &model_fields,
             idx_chain,
             &format!("{}.as_vector()", &template_ref.name),
             model_config_map,
-        ),
-        false => build_ref_fields(
+        )
+    } else {
+        build_ref_fields(
             &struct_name,
             &template_ref.fields,
             &model_fields,
             idx_chain,
             base_access,
             model_config_map,
-        ),
+        )
     };
 
     for struct_def in additional_struct_defs {
-        str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+        str_struct_defs = format!("{str_struct_defs}\n{struct_def}");
     }
 
     let struct_def = format!(
-        r#"#[derive(Serialize)]
-struct {}<'a> {{{}
-}}"#,
-        struct_name, struct_def_fields
+        r"#[derive(Serialize)]
+struct {struct_name}<'a> {{{struct_def_fields}
+}}"
     );
 
-    let struct_instantiation = match is_multi {
-        true => format!(
-            r#" {}s: {}.iter().map(|{}| {} {{{}
-}}).collect(),"#,
+    let struct_instantiation = if is_multi {
+        format!(
+            r" {}s: {}.iter().map(|{}| {} {{{}
+    }}).collect(),",
             &template_ref.name,
             base_access,
             &template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields,
-        ),
-        false => format!(
-            r#" {}: {} {{{}
-        }},"#,
+        )
+    } else {
+        format!(
+            r" {}: {} {{{}
+    }},",
             template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields,
-        ),
+        )
     };
 
-    str_struct_defs = format!("{}\n{}", str_struct_defs, struct_def);
+    str_struct_defs = format!("{str_struct_defs}\n{struct_def}");
 
     (struct_name, str_struct_defs, struct_instantiation)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::ref_option)]
 pub fn generate_template_renderers(
     domain: &String,
     version: &String,
@@ -391,7 +382,7 @@ pub fn generate_template_renderers(
     template_config: TemplateConfig,
     content_def_map: &BTreeMap<String, ContentDefinition>,
     model_config_map: &BTreeMap<String, ModelConfig>,
-    global_vars: BTreeMap<String, String>,
+    global_vars: &BTreeMap<String, String>,
     error_config: &Option<ErrorConfig>,
     auth_config: &Option<AuthConfig>,
 ) -> (String, String) {
@@ -406,9 +397,8 @@ pub fn generate_template_renderers(
     if let Some(params) = &template_config.params {
         let struct_name = format!("{}TemplateParams", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
-            struct_name
+            r"#[derive(Serialize)]
+struct {struct_name}<'a> {{"
         );
 
         let mut ref_instantiations = String::new();
@@ -434,26 +424,24 @@ struct {}<'a> {{"#,
             );
         }
 
-        base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\n}}");
 
         structs.push(base_struct_def);
 
         filled_structs.push(format!(
-            r#"let params = {} {{
-    {}
-}};"#,
-            struct_name, ref_instantiations
+            r"let params = {struct_name} {{
+    {ref_instantiations}
+}};"
         ));
 
-        top_level_fields.push(("params".into(), format!("{}<'a>", struct_name)));
+        top_level_fields.push(("params".into(), format!("{struct_name}<'a>")));
     }
 
     if let Some(flags) = &template_config.flags {
         let struct_name = format!("{}TemplateFlags", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
-            struct_name
+            r"#[derive(Serialize)]
+struct {struct_name}<'a> {{"
         );
 
         let mut ref_instantiations = String::new();
@@ -480,26 +468,24 @@ struct {}<'a> {{"#,
             );
         }
 
-        base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\n}}");
 
         structs.push(base_struct_def);
 
         filled_structs.push(format!(
-            r#"let flags = {} {{
-    {}
-}};"#,
-            struct_name, ref_instantiations
+            r"let flags = {struct_name} {{
+    {ref_instantiations}
+}};"
         ));
 
-        top_level_fields.push(("flags".into(), format!("{}<'a>", struct_name)));
+        top_level_fields.push(("flags".into(), format!("{struct_name}<'a>")));
     }
 
     if let Some(content_refs) = &template_config.content {
         let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
-            struct_name
+            r"#[derive(Serialize)]
+struct {struct_name}<'a> {{"
         );
 
         let mut content_ref_instantiations = String::new();
@@ -524,16 +510,16 @@ struct {}<'a> {{"#,
                         &template_config.name,
                         content_ref,
                         content_def,
-                        idx_chain,
+                        &idx_chain,
                         &base_access,
                     );
 
                 content_ref_instantiations =
-                    format!("{}\n{}", content_ref_instantiations, struct_instantiation);
+                    format!("{content_ref_instantiations}\n{struct_instantiation}");
 
                 if let Some(name) = &content_ref.all {
                     base_struct_def =
-                        format!("{}\n {}: Vec<{}<'a>>,", base_struct_def, name, struct_name);
+                        format!("{base_struct_def}\n {name}: Vec<{struct_name}<'a>>,");
                 } else {
                     base_struct_def = format!(
                         "{}\n {}: {}<'a>,",
@@ -544,26 +530,24 @@ struct {}<'a> {{"#,
             }
         }
 
-        base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\n}}");
 
         structs.push(base_struct_def);
 
         filled_structs.push(format!(
-            r#"let content = {} {{
-    {}
-}};"#,
-            struct_name, content_ref_instantiations
+            r"let content = {struct_name} {{
+    {content_ref_instantiations}
+}};"
         ));
 
-        top_level_fields.push(("content".into(), format!("{}<'a>", struct_name)));
+        top_level_fields.push(("content".into(), format!("{struct_name}<'a>")));
     }
 
     if let Some(model_refs) = &template_config.models {
         let struct_name = format!("{}TemplateModels", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
-            struct_name
+            r"#[derive(Serialize)]
+struct {struct_name}<'a> {{"
         );
 
         let mut model_ref_instantiations = String::new();
@@ -584,12 +568,12 @@ struct {}<'a> {{"#,
             for field in &model_ref.fields {
                 if let Some(bind) = &field.bind {
                     let exp = match bind {
-                        TemplateRefFieldBind::Segment {
-                            name: _,
-                            expression,
-                        } => expression,
                         TemplateRefFieldBind::Token {
                             field: _,
+                            expression,
+                        }
+                        | TemplateRefFieldBind::Segment {
+                            name: _,
                             expression,
                         } => expression,
                     };
@@ -610,13 +594,13 @@ struct {}<'a> {{"#,
                         model_ref,
                         model_def,
                         model_config_map,
-                        idx_chain,
+                        &idx_chain,
                         &base_access,
                         is_vec_of,
                     );
 
                 model_ref_instantiations =
-                    format!("{}\n{}", model_ref_instantiations, struct_instantiation);
+                    format!("{model_ref_instantiations}\n{struct_instantiation}");
 
                 if is_vec_of {
                     base_struct_def = format!(
@@ -634,56 +618,54 @@ struct {}<'a> {{"#,
             }
         }
 
-        base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\n}}");
 
         structs.push(base_struct_def);
 
         filled_structs.push(format!(
-            r#"let models = {} {{
-    {}
-}};"#,
-            struct_name, model_ref_instantiations
+            r"let models = {struct_name} {{
+    {model_ref_instantiations}
+}};"
         ));
 
-        top_level_fields.push(("models".into(), format!("{}<'a>", struct_name)));
+        top_level_fields.push(("models".into(), format!("{struct_name}<'a>")));
     }
 
     if let Some(globals) = template_config.globals {
         let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
 
-        top_level_fields.push(("globals".to_string(), format!("{}<'a>", prefix)));
+        top_level_fields.push(("globals".to_string(), format!("{prefix}<'a>")));
 
         let mut str_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
+            r"#[derive(Serialize)]
+struct {}<'a> {{",
             &prefix
         );
         let mut str_struct_fill = format!("let globals = {} {{", &prefix);
 
         for global in globals {
-            str_struct_def = format!("{}\n   {}: &'a str,", str_struct_def, global);
+            str_struct_def = format!("{str_struct_def}\n   {global}: &'a str,");
 
             if let Some(value) = global_vars.get(&global) {
-                str_struct_fill =
-                    format!("{}\n      {}: r#\"{}\"#,", str_struct_fill, global, value);
+                str_struct_fill = format!("{str_struct_fill}\n      {global}: r#\"{value}\"#,");
             }
         }
 
-        str_struct_def = format!("{}\n}}", str_struct_def);
-        str_struct_fill = format!("{}\n    }};", str_struct_fill);
+        str_struct_def = format!("{str_struct_def}\n}}");
+        str_struct_fill = format!("{str_struct_fill}\n    }};");
 
         structs.push(str_struct_def);
         filled_structs.push(str_struct_fill);
-    };
+    }
 
     if let Some(fields) = template_config.fields {
         let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
 
-        top_level_fields.push(("template".to_string(), format!("{}<'a>", prefix)));
+        top_level_fields.push(("template".to_string(), format!("{prefix}<'a>")));
 
         let mut str_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
+            r"#[derive(Serialize)]
+struct {}<'a> {{",
             &prefix
         );
         let mut str_struct_fill = format!("let template = {} {{", &prefix);
@@ -696,8 +678,8 @@ struct {}<'a> {{"#,
             );
         }
 
-        str_struct_def = format!("{}\n}}", str_struct_def);
-        str_struct_fill = format!("{}\n    }};", str_struct_fill);
+        str_struct_def = format!("{str_struct_def}\n}}");
+        str_struct_fill = format!("{str_struct_fill}\n    }};");
 
         structs.push(str_struct_def);
         filled_structs.push(str_struct_fill);
@@ -710,9 +692,8 @@ struct {}<'a> {{"#,
     {
         let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
-            struct_name
+            r"#[derive(Serialize)]
+struct {struct_name}<'a> {{"
         );
 
         if idx_set.contains(&special_param_idx) {
@@ -727,32 +708,26 @@ struct {}<'a> {{"#,
 
         let mut ref_instantiations = String::new();
 
-        let base_access = format!("root.as_vector().idx({}).as_vector()", special_param_idx);
+        let base_access = format!("root.as_vector().idx({special_param_idx}).as_vector()");
 
-        base_struct_def = format!("{}\nmessage: &'a str,", base_struct_def);
-        base_struct_def = format!("{}\ncode: u16,", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\nmessage: &'a str,");
+        base_struct_def = format!("{base_struct_def}\ncode: u16,");
 
-        ref_instantiations = format!(
-            "{}\nmessage: {}.idx(0).as_str(),",
-            ref_instantiations, base_access
-        );
-        ref_instantiations = format!(
-            "{}\ncode: {}.idx(1).as_u16(),",
-            ref_instantiations, base_access
-        );
+        ref_instantiations =
+            format!("{ref_instantiations}\nmessage: {base_access}.idx(0).as_str(),");
+        ref_instantiations = format!("{ref_instantiations}\ncode: {base_access}.idx(1).as_u16(),");
 
-        base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\n}}");
 
         structs.push(base_struct_def);
 
         filled_structs.push(format!(
-            r#"let error = {} {{
-    {}
-}};"#,
-            struct_name, ref_instantiations
+            r"let error = {struct_name} {{
+    {ref_instantiations}
+}};"
         ));
 
-        top_level_fields.push(("error".into(), format!("{}<'a>", struct_name)));
+        top_level_fields.push(("error".into(), format!("{struct_name}<'a>")));
 
         // ?? error always comes first if it exists
         special_param_idx += 1;
@@ -766,9 +741,8 @@ struct {}<'a> {{"#,
     {
         let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r#"#[derive(Serialize)]
-struct {}<'a> {{"#,
-            struct_name
+            r"#[derive(Serialize)]
+struct {struct_name}<'a> {{"
         );
 
         if idx_set.contains(&special_param_idx) {
@@ -783,57 +757,51 @@ struct {}<'a> {{"#,
 
         let mut ref_instantiations = String::new();
 
-        let base_access = format!("root.as_vector().idx({}).as_vector()", special_param_idx);
+        let base_access = format!("root.as_vector().idx({special_param_idx}).as_vector()");
 
-        base_struct_def = format!("{}\nqr_code: &'a str,", base_struct_def);
-        base_struct_def = format!("{}\naccount: &'a str,", base_struct_def);
-        base_struct_def = format!("{}\nrecovery_codes: Vec<&'a str>,", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\nqr_code: &'a str,");
+        base_struct_def = format!("{base_struct_def}\naccount: &'a str,");
+        base_struct_def = format!("{base_struct_def}\nrecovery_codes: Vec<&'a str>,");
 
+        ref_instantiations =
+            format!("{ref_instantiations}\nqr_code: {base_access}.idx(0).as_str(),");
+        ref_instantiations =
+            format!("{ref_instantiations}\naccount: {base_access}.idx(1).as_str(),");
         ref_instantiations = format!(
-            "{}\nqr_code: {}.idx(0).as_str(),",
-            ref_instantiations, base_access
-        );
-        ref_instantiations = format!(
-            "{}\naccount: {}.idx(1).as_str(),",
-            ref_instantiations, base_access
-        );
-        ref_instantiations = format!(
-            "{}\nrecovery_codes: {}.idx(2).as_vector().iter().map(|v| v.as_str()).collect(),",
-            ref_instantiations, base_access
+            "{ref_instantiations}\nrecovery_codes: {base_access}.idx(2).as_vector().iter().map(|v| v.as_str()).collect(),"
         );
 
-        base_struct_def = format!("{}\n}}", base_struct_def);
+        base_struct_def = format!("{base_struct_def}\n}}");
 
         structs.push(base_struct_def);
 
         filled_structs.push(format!(
-            r#"let totp = {} {{
-    {}
-}};"#,
-            struct_name, ref_instantiations
+            r"let totp = {struct_name} {{
+    {ref_instantiations}
+}};"
         ));
 
-        top_level_fields.push(("totp".into(), format!("{}<'a>", struct_name)));
+        top_level_fields.push(("totp".into(), format!("{struct_name}<'a>")));
     }
 
     let mut str_structs = String::new();
     let mut str_filled_structs = String::new();
 
     for str_struct in structs {
-        str_structs = format!("{}{}\n", str_structs, str_struct);
+        str_structs = format!("{str_structs}{str_struct}\n");
     }
 
     for str_filled_struct in filled_structs {
-        str_filled_structs = format!("  {}{}\n", str_filled_structs, str_filled_struct);
+        str_filled_structs = format!("  {str_filled_structs}{str_filled_struct}\n");
     }
 
     // todo: domain and version should be in here
     let mut top_level_interior = "\n    domain: &'a str,\n  version: &'a str,".to_string();
-    let mut guts = format!("    domain: \"{}\",\n   version: \"{}\",", domain, version);
+    let mut guts = format!("    domain: \"{domain}\",\n   version: \"{version}\",");
 
     for (field_name, struct_name) in top_level_fields {
-        top_level_interior = format!("{}  {}: {},\n", top_level_interior, field_name, struct_name);
-        guts = format!("{}        {},\n", guts, field_name);
+        top_level_interior = format!("{top_level_interior}  {field_name}: {struct_name},\n");
+        guts = format!("{guts}        {field_name},\n");
     }
 
     let server = format!(

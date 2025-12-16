@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use std::error::Error;
 use std::{io::Write, path::Path};
 
@@ -49,19 +52,21 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
     let mut file = std::fs::File::create(path.join("ordinary.json"))?;
     file.write_all(ordinary_json.as_bytes())?;
 
-    add_template(
-        &path.to_str().unwrap().into(),
-        &"index".into(),
-        &"/".into(),
-        &"text/html".into(),
-        &"Static".into(),
-    )?;
+    if let Some(path) = path.to_str() {
+        add_template(
+            &path.into(),
+            &"index".into(),
+            &"/".into(),
+            &"text/html".into(),
+            &"Static".into(),
+        )?;
+    }
 
     Ok(())
 }
 
 #[instrument(err)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::used_underscore_binding)]
 pub fn add_action(
     path: &String,
     name: &String,
@@ -85,7 +90,7 @@ pub fn add_action(
         let language = match lang.as_str() {
             "Rust" | "rs" => configinator::ActionLang::Rust,
             "JavaScript" | "JS" | "js" => configinator::ActionLang::JavaScript,
-            _ => return Err(format!("language {} not yet supported", lang).into()),
+            _ => return Err(format!("language {lang} not yet supported").into()),
         };
 
         let action_dir_path = proj_path.join("actions").join(name);
@@ -104,15 +109,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-ordinary = {{ path = "../../.ordinary/gen/actions/{}" }}
+ordinary = {{ path = "../../.ordinary/gen/actions/{name}" }}
 
 [profile.release]
 strip = true
 lto = true
 opt-level = 'z'
 codegen-units = 1
-"#,
-                    name
+"#
                 );
 
                 let main_rs = r#"use std::error::Error;
@@ -140,8 +144,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 main_rs_file.write_all(main_rs.as_bytes())?;
             }
             configinator::ActionLang::JavaScript => {
-                let gitignore = r#"/target
-node_modules"#;
+                let gitignore = r"/target
+node_modules";
 
                 let package_json = r#"{
   "name": "action",
@@ -178,8 +182,8 @@ node_modules"#;
         }
 
         actions.push(ActionConfig {
-            idx: next_idx as u8,
-            dir_path: format!("./actions/{}", name),
+            idx: u8::try_from(next_idx)?,
+            dir_path: format!("./actions/{name}"),
             name: name.clone(),
             lang: language,
             access: vec![],
@@ -197,7 +201,7 @@ node_modules"#;
         let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
-        tracing::error!("cannot support more than 255 actions for a single project.")
+        tracing::error!("cannot support more than 255 actions for a single project.");
     }
 
     Ok(())
@@ -242,7 +246,7 @@ pub fn add_template(
 
         std::fs::create_dir_all(proj_path.join("templates"))?;
 
-        let file_name = format!("{}.{}", name, file_ext);
+        let file_name = format!("{name}.{file_ext}");
 
         let mut file = std::fs::File::create(proj_path.join("templates").join(&file_name))?;
         // todo: have a default file for each extension/mime type
@@ -273,14 +277,14 @@ pub fn add_template(
         }
 
         templates.push(TemplateConfig {
-            idx: next_idx as u8,
+            idx: u8::try_from(next_idx)?,
             name: name.clone(),
             // todo: verify that route begins with "/" and is valid HTTP route
             route: route.clone(),
             // todo: check against valid mime types
             mime: mime.clone(),
             cache,
-            path: Some(format!("./templates/{}", file_name)),
+            path: Some(format!("./templates/{file_name}")),
             protected: None,
             globals: None,
             flags: None,
@@ -299,7 +303,7 @@ pub fn add_template(
         let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
-        tracing::error!("cannot support more than 255 templates for a single project.")
+        tracing::error!("cannot support more than 255 templates for a single project.");
     }
 
     Ok(())
@@ -323,8 +327,8 @@ pub fn add_integration(
         let next_idx = integrations.len();
 
         integrations.push(IntegrationConfig {
-            idx: next_idx as u8,
-            name: name.to_string(),
+            idx: u8::try_from(next_idx)?,
+            name: name.clone(),
             protocol: match protocol.as_str() {
                 "REST" | "rest" => IntegrationProtocol::Http {
                     method: "GET".to_string(),
@@ -334,7 +338,7 @@ pub fn add_integration(
                 },
                 _ => return Err("invalid protocol".into()),
             },
-            endpoint: endpoint.to_string(),
+            endpoint: endpoint.clone(),
             send: notatype::Kind::Json,
             recv: notatype::Kind::Json,
             secrets: None,
@@ -347,7 +351,7 @@ pub fn add_integration(
         let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
-        tracing::error!("cannot support more than 255 integrations for a single project.")
+        tracing::error!("cannot support more than 255 integrations for a single project.");
     }
 
     Ok(())
@@ -362,24 +366,21 @@ pub fn add_content_def(path: &String, name: &String) -> Result<(), Box<dyn Error
 
     let mut file_path = "./content.json".to_string();
 
-    let mut content_defs = match app_config.content {
-        Some(d) => {
-            file_path = d.file_path;
-            d.definitions
-        }
-        None => {
-            let mut file = std::fs::File::create(proj_path.join("content.json"))?;
-            file.write_all(b"[]")?;
+    let mut content_defs = if let Some(d) = app_config.content {
+        file_path = d.file_path;
+        d.definitions
+    } else {
+        let mut file = std::fs::File::create(proj_path.join("content.json"))?;
+        file.write_all(b"[]")?;
 
-            vec![]
-        }
+        vec![]
     };
 
     if content_defs.len() < 255 {
         let next_idx = content_defs.len();
 
         content_defs.push(ContentDefinition {
-            idx: next_idx as u8,
+            idx: u8::try_from(next_idx)?,
             name: name.clone(),
             fields: vec![],
         });
@@ -394,7 +395,7 @@ pub fn add_content_def(path: &String, name: &String) -> Result<(), Box<dyn Error
         let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
-        tracing::error!("cannot support more than 255 content definitions for a single project.")
+        tracing::error!("cannot support more than 255 content definitions for a single project.");
     }
 
     Ok(())
@@ -444,8 +445,8 @@ pub fn add_model(
         let next_idx = models.len();
 
         models.push(ModelConfig {
-            idx: next_idx as u8,
-            name: name.to_string(),
+            idx: u8::try_from(next_idx)?,
+            name: name.clone(),
             fields: vec![],
             uuid: match uuid {
                 Some(uuid) => match uuid.as_str() {
@@ -464,7 +465,7 @@ pub fn add_model(
         let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
-        tracing::error!("cannot support more than 255 models for a single project.")
+        tracing::error!("cannot support more than 255 models for a single project.");
     }
 
     Ok(())

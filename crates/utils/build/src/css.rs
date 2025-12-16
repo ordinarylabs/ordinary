@@ -10,5 +10,6 @@ pub fn minify(file_string: &str) -> Result<String, Box<dyn Error + '_>> {
         minify: true,
         ..PrinterOptions::default()
     })?;
+
     Ok(res.code)
 }

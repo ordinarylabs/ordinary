@@ -28,6 +28,7 @@ tauri-build = { version = "2", features = [] }
 configinator.workspace = true
 moar.workspace = true
 itsalive.workspace = true
+parking_lot.workspace = true
 
 godfather = { path = "../../../servers/admin", default-features = false, features = [
     "client",
@@ -46,3 +47,6 @@ tauri-plugin-dialog = "2"
 
 totp-rs = { version = "5.7.0", features = ["otpauth"] }
 qrcodegen.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"

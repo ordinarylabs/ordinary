@@ -27,7 +27,7 @@ pub fn server_start(
     }
 }
 
-/// password_file
+/// `password_file`
 #[cfg(feature = "core")]
 pub fn server_finish(client_finish: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let registration_upload = RegistrationUpload::<DefaultCipherSuite>::deserialize(client_finish)?;

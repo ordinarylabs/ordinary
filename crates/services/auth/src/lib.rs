@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use argon2::Argon2;
 use opaque_ke::ciphersuite::CipherSuite;
 

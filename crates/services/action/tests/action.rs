@@ -4,8 +4,8 @@ use cbwaw::Auth;
 use configinator::ActionConfig;
 use startmeup::Action;
 use stewball::{
-    Storage,
     saferlmdb::{self, EnvBuilder},
+    Storage,
 };
 use wasmtime::Engine;
 
@@ -45,7 +45,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         model_configs.clone(),
         content_defs.clone(),
         [0u8; 32],
-        env,
+        &env,
         store_dir.join("search"),
         false,
     )?);

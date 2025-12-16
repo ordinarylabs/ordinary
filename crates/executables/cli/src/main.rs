@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use clap::{Parser, Subcommand};
 use godfather::client::AdminClient;
 
@@ -463,6 +466,7 @@ pub enum UserSubcommands {
     Delete { app: String, account: String },
 }
 
+#[allow(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
@@ -477,14 +481,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
-    let ugly_layer = if !cli.pretty {
+    let ugly_layer = if cli.pretty {
+        None
+    } else {
         Some(
             tracing_subscriber::fmt::layer()
                 .with_span_events(FmtSpan::CLOSE)
                 .with_target(false),
         )
-    } else {
-        None
     };
 
     if cli.verbose || cli.pretty {
@@ -500,7 +504,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .init();
     }
 
-    let admin_domain = if cli.admin_domain.contains(".") {
+    let admin_domain = if cli.admin_domain.contains('.') {
         Some(cli.admin_domain.as_str())
     } else {
         None
@@ -580,11 +584,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             for y in -border..qr.size() + border {
                 for x in -border..qr.size() + border {
                     let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
-                    print!("{0}{0}", c);
+                    print!("{c}{c}");
                 }
                 println!();
             }
-            println!("{}", mfa_url);
+            println!("{mfa_url}");
 
             let mut recovery_code = String::new();
             let mut recovery_codes: Vec<String> = vec![];
@@ -604,7 +608,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("recovery codes:");
 
             for code in recovery_codes {
-                println!("- {}", code);
+                println!("- {code}");
             }
         }
 
@@ -624,7 +628,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             client.login(password, mfa_code).await?;
         }
-        Commands::Logout { domain: _ } => {}
+        Commands::Logout { domain: _ } => {
+            println!("todo: logout");
+        }
         Commands::ResetPassword {
             domain,
             account,
@@ -658,7 +664,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cli.danger_accept_invalid_certs,
             );
 
-            let permissions = permissions.iter().map(|v| v.as_u8()).collect::<Vec<u8>>();
+            let permissions = permissions
+                .iter()
+                .map(Permission::as_u8)
+                .collect::<Vec<u8>>();
 
             let invite_token = client
                 .invite_admin_account(invite_domain, invite_account, permissions)
@@ -713,7 +722,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             domain: _,
             account: _,
             app: _,
-        } => {}
+        } => {
+            println!("todo: migrate");
+        }
         Commands::Bridge {
             domain: _,
             account: _,
@@ -923,12 +934,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        Commands::ListAdminAccounts { .. } => {}
-        Commands::DeleteAdminAccount { .. } => {}
-        Commands::AdminLogs { .. } => {}
-        Commands::RootListApps { domain: _ } => {}
-        Commands::RootLogs { .. } => {}
-    };
+        Commands::ListAdminAccounts { .. } => {
+            println!("todo: list admin accounts");
+        }
+        Commands::DeleteAdminAccount { .. } => {
+            println!("todo: delete admin account");
+        }
+        Commands::AdminLogs { .. } => {
+            println!("todo: admin logs");
+        }
+        Commands::RootListApps { domain: _ } => {
+            println!("todo: root list apps");
+        }
+        Commands::RootLogs { .. } => {
+            println!("todo: root logs");
+        }
+    }
 
     Ok(())
 }

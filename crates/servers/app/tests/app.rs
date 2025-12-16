@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use sha2::{Digest, Sha256};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -86,7 +86,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
             vec![]
         },
         [0u8; 32],
-        env.clone(),
+        &env,
         store_dir.join("search"),
         false,
     )?);
@@ -145,7 +145,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     let (mfa_code, recovery_codes) = AuthClient::decrypt_totp_mfa_code(
-        reg_finish_res,
+        &reg_finish_res,
         private_key,
         "test".into(),
         "account".into(),
@@ -201,7 +201,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .bytes()
         .await?;
 
-    let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
+    let refresh_token = AuthClient::decrypt_token(&login_finish_res, &session_key)?;
 
     // !! get access (without cookies)
 
@@ -243,7 +243,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .bytes()
         .await?;
 
-    let password_reset_token = AuthClient::decrypt_token(res, &session_key)?;
+    let password_reset_token = AuthClient::decrypt_token(&res, &session_key)?;
     let b64_password_reset_token = b64.encode(password_reset_token);
 
     // re-register start
@@ -376,7 +376,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     let mfa_code2 = AuthClient::decrypt_reset_totp_mfa_code(
-        res,
+        &res,
         &session_key,
         "example.com".into(),
         "account".into(),
@@ -444,7 +444,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     let mfa_code3 = AuthClient::decrypt_lost_totp_mfa_code(
-        res,
+        &res,
         &session_key,
         "example.com".into(),
         "account".into(),
@@ -507,7 +507,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     // extract recovery code
-    let recovery_codes = AuthClient::decrypt_reset_recovery_codes(res, &session_key)?;
+    let recovery_codes = AuthClient::decrypt_reset_recovery_codes(&res, &session_key)?;
 
     let mut recovery_code3 = String::new();
 

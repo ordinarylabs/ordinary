@@ -2,8 +2,8 @@ use std::error::Error;
 use std::time::{Duration, SystemTime};
 
 use blake2::digest::{
-    FixedOutput, Mac,
-    generic_array::{GenericArray, typenum},
+    generic_array::{typenum, GenericArray}, FixedOutput,
+    Mac,
 };
 use bytes::{BufMut, Bytes, BytesMut};
 
@@ -18,9 +18,11 @@ pub fn check_exp(token: &[u8]) -> Result<bool, Box<dyn Error>> {
         return Err("no exp on token".into());
     };
 
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+    let now = u32::try_from(
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs(),
+    )?;
 
     Ok(exp >= now)
 }
@@ -30,12 +32,14 @@ pub fn generate_signed(
     from_now_secs: u32,
     secret_key: [u8; 32],
 ) -> Result<Bytes, Box<dyn Error>> {
-    match SystemTime::now().checked_add(Duration::from_secs(from_now_secs as u64)) {
+    match SystemTime::now().checked_add(Duration::from_secs(u64::from(from_now_secs))) {
         Some(future_time) => {
-            let exp_as_bytes = (future_time
-                .duration_since(SystemTime::UNIX_EPOCH)?
-                .as_secs() as u32)
-                .to_be_bytes();
+            let exp_as_bytes = u32::try_from(
+                future_time
+                    .duration_since(SystemTime::UNIX_EPOCH)?
+                    .as_secs(),
+            )?
+            .to_be_bytes();
 
             let singing_key: SigningKey = SigningKey::from_bytes(&secret_key);
 
@@ -79,9 +83,11 @@ pub fn verify_signed<'a>(
         return Err("no exp on token".into());
     };
 
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+    let now = u32::try_from(
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs(),
+    )?;
 
     if exp < now {
         return Err("token is expired".into());
@@ -107,18 +113,20 @@ pub fn verify_signed<'a>(
     }
 }
 
-#[inline(always)]
+#[inline]
 pub fn generate_hmac(
     claims: &[u8],
     from_now_secs: u32,
     key: [u8; 32],
 ) -> Result<Bytes, Box<dyn Error>> {
-    match SystemTime::now().checked_add(Duration::from_secs(from_now_secs as u64)) {
+    match SystemTime::now().checked_add(Duration::from_secs(u64::from(from_now_secs))) {
         Some(future_time) => {
-            let exp_as_bytes = (future_time
-                .duration_since(SystemTime::UNIX_EPOCH)?
-                .as_secs() as u32)
-                .to_be_bytes();
+            let exp_as_bytes = u32::try_from(
+                future_time
+                    .duration_since(SystemTime::UNIX_EPOCH)?
+                    .as_secs(),
+            )?
+            .to_be_bytes();
 
             let hmac = blake2::Blake2sMac256::new_from_slice(&key[..])?
                 .chain_update(exp_as_bytes)
@@ -147,7 +155,7 @@ pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Er
     }
 }
 
-#[inline(always)]
+#[inline]
 pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<dyn Error>> {
     let (exp, exp_as_bytes) = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
@@ -156,9 +164,11 @@ pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<d
         return Err("no exp on token".into());
     };
 
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+    let now = u32::try_from(
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs(),
+    )?;
 
     if exp < now {
         return Err("token is expired".into());
@@ -191,9 +201,11 @@ pub fn verify_client_signature(
     let client_exp_as_bytes = token[token.len() - (4 + 64)..token.len() - 64].try_into()?;
     let client_exp = u32::from_be_bytes(client_exp_as_bytes);
 
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+    let now = u32::try_from(
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs(),
+    )?;
 
     if client_exp < now {
         return Err("client exp exceeded".into());

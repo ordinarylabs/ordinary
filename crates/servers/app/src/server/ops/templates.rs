@@ -7,7 +7,7 @@ use axum::http::{HeaderName, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,
@@ -22,7 +22,7 @@ pub async fn get(
     );
 
     span.in_scope(|| {
-        let params = req.uri().query().map(|p| p.to_string());
+        let params = req.uri().query().map(ToString::to_string);
 
         let token: Vec<u8>;
         let mut claims = None;
@@ -135,14 +135,14 @@ pub async fn query(
                         );
                     }
                 }
-            };
+            }
 
-            let params = req.uri().query().map(|p| p.to_string());
+            let params = req.uri().query().map(ToString::to_string);
 
             match template.query(path, params, None, None, &claims) {
                 Ok(res) => return (StatusCode::OK, res),
                 Err(err) => {
-                    tracing::error!("{err}")
+                    tracing::error!("{err}");
                 }
             }
         } else {

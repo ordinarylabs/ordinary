@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use bytes::Bytes;
 use configinator::{IntegrationConfig, IntegrationProtocol, Secret};
 use notatype::{flexbuffer_reader_to_json, flexbuffer_reader_to_string, json_to_flexbuffer_vec};
@@ -69,11 +72,11 @@ impl Integration {
 
                 let body = match send_encoding {
                     configinator::IntegrationProtocolHttpEncoding::Json => {
-                        flexbuffer_reader_to_json(&self.config.send, root.as_vector().idx(0))?
+                        flexbuffer_reader_to_json(&self.config.send, &root.as_vector().idx(0))?
                             .to_string()
                     }
                     configinator::IntegrationProtocolHttpEncoding::Text => {
-                        flexbuffer_reader_to_string(&self.config.send, root.as_vector().idx(0))?
+                        flexbuffer_reader_to_string(&self.config.send, &root.as_vector().idx(0))?
                     }
                 };
 

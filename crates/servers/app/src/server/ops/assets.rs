@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::http::{HeaderValue, header};
+use axum::http::{header, HeaderValue};
 use axum::response::IntoResponse;
 
 pub async fn get(
@@ -13,6 +13,7 @@ pub async fn get(
     get_asset_to_res(state, path)
 }
 
+#[allow(clippy::needless_pass_by_value)]
 pub fn get_asset_to_res(state: Arc<crate::server::AppState>, path: String) -> impl IntoResponse {
     let span = tracing::info_span!("assets");
 

@@ -99,7 +99,7 @@ pub fn check_code(
 
     for code_pair in recovery_codes_root.as_vector().iter() {
         if let Ok(parsed_hash) = PasswordHash::new(code_pair.as_vector().idx(0).as_str())
-            && let Ok(_) = argon2.verify_password(hashed_recovery_code, &parsed_hash)
+            && let Ok(()) = argon2.verify_password(hashed_recovery_code, &parsed_hash)
         {
             is_valid_recovery_code = true;
             break;
@@ -125,26 +125,24 @@ pub fn consume_code(
     for code_pair in recovery_codes_root.as_vector().iter() {
         let code_pair_vec = code_pair.as_vector();
 
-        if !is_valid_recovery_code {
-            if let Ok(parsed_hash) = PasswordHash::new(code_pair_vec.idx(1).as_str()) {
-                if argon2.verify_password(recovery_code, &parsed_hash).is_ok() {
-                    is_valid_recovery_code = true;
-                } else {
-                    let mut pair = write_recovery_codes_vec.start_vector();
-
-                    pair.push(code_pair_vec.idx(0).as_str());
-                    pair.push(code_pair_vec.idx(1).as_str());
-
-                    pair.end_vector();
-                }
-            }
-        } else {
+        if is_valid_recovery_code {
             let mut pair = write_recovery_codes_vec.start_vector();
 
             pair.push(code_pair_vec.idx(0).as_str());
             pair.push(code_pair_vec.idx(1).as_str());
 
             pair.end_vector();
+        } else if let Ok(parsed_hash) = PasswordHash::new(code_pair_vec.idx(1).as_str()) {
+            if argon2.verify_password(recovery_code, &parsed_hash).is_ok() {
+                is_valid_recovery_code = true;
+            } else {
+                let mut pair = write_recovery_codes_vec.start_vector();
+
+                pair.push(code_pair_vec.idx(0).as_str());
+                pair.push(code_pair_vec.idx(1).as_str());
+
+                pair.end_vector();
+            }
         }
     }
 

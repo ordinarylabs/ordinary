@@ -1,6 +1,10 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use notatype::{Field, Kind};
 use serde::{Deserialize, Serialize};
 
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AdminCapabilities {
     pub accounts: bool,
@@ -159,7 +163,7 @@ impl Default for AccessTokenConfig {
 /// When javascript or WASM modes are enabled, passwords are
 /// hashed with the application name, and account, before transit
 /// (or in the case of WASM prior to the Opaque client operations
-/// if Opaque is selected for the PasswordProtocol).
+/// if Opaque is selected for the `PasswordProtocol`).
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ClientPasswordHash {
     /// Limited by what browsers can support, SHA-256 is
@@ -319,12 +323,12 @@ pub struct AuthConfig {
 impl Default for AuthConfig {
     fn default() -> AuthConfig {
         AuthConfig {
-            password: Default::default(),
-            mfa: Default::default(),
-            hmac_token: Default::default(),
-            signed_token: Default::default(),
-            refresh_token: Default::default(),
-            access_token: Default::default(),
+            password: PasswordConfig::default(),
+            mfa: MfaConfig::default(),
+            hmac_token: HmacTokenConfig::default(),
+            signed_token: SignedTokenConfig::default(),
+            refresh_token: RefreshTokenConfig::default(),
+            access_token: AccessTokenConfig::default(),
             cookies_enabled: false,
             client_hash: ClientPasswordHash::Sha256,
             invite: None,
@@ -570,7 +574,7 @@ pub struct AssetsConfig {
     pub minify_css: Option<bool>,
 }
 
-/// Global constant definitions, for use in [stencilr::Template]s.
+/// Global constant definitions, for use in [`stencilr::Template`]s.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Global {
     /// Name of the global constant.
@@ -896,7 +900,7 @@ pub enum ActionTrigger {
         /// redirect for after submission.
         ///
         /// note: it is allowed to use return values in the route
-        /// via {return} or {return.some_field_name}
+        /// via {return} or {`return.some_field_name`}
         redirect: String,
     },
     /// Login event from Auth

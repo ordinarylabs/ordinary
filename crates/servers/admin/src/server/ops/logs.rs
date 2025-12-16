@@ -20,7 +20,7 @@ pub async fn root(
 ) -> impl IntoResponse {
     let format = query.format.clone();
     let limit = query.limit;
-    let query = query.query.to_owned();
+    let query = query.query.clone();
 
     let span = tracing::info_span!("root_logs");
 
@@ -55,7 +55,7 @@ pub async fn admin(
 ) -> impl IntoResponse {
     let format = query.format.clone();
     let limit = query.limit;
-    let query = query.query.to_owned();
+    let query = query.query.clone();
 
     let span = tracing::info_span!("admin_logs", domain);
 
@@ -90,7 +90,7 @@ pub async fn app(
 ) -> impl IntoResponse {
     let format = query.format.clone();
     let limit = query.limit;
-    let query = query.query.to_owned();
+    let query = query.query.clone();
 
     let span = tracing::info_span!("app_logs", domain);
 

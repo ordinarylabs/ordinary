@@ -1,4 +1,4 @@
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -16,7 +16,7 @@ use tracing::instrument;
 
 use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
@@ -48,7 +48,7 @@ fn get_client(danger_accept_invalid_certs: bool) -> Result<Client, Box<dyn Error
     let mut client_builder = Client::builder().use_rustls_tls().zstd(true);
 
     if danger_accept_invalid_certs {
-        client_builder = client_builder.danger_accept_invalid_certs(true)
+        client_builder = client_builder.danger_accept_invalid_certs(true);
     }
 
     let client = client_builder.build()?;
@@ -63,6 +63,7 @@ fn get_client_dir(domain: &str, account: &str) -> PathBuf {
 }
 
 impl<'a> AdminClient<'a> {
+    #[must_use]
     pub fn new(
         addr: &'a str,
         account: &'a str,
@@ -77,10 +78,7 @@ impl<'a> AdminClient<'a> {
         }
     }
 
-    fn get_password_hash_and_domain(
-        &self,
-        password: &str,
-    ) -> Result<(Vec<u8>, &'a str), Box<dyn Error>> {
+    fn get_password_hash_and_domain(&self, password: &str) -> (Vec<u8>, &'a str) {
         let (mut input, domain) = match self.admin_domain {
             Some(domain) => (domain.as_bytes().to_vec(), domain),
             None => (
@@ -96,7 +94,7 @@ impl<'a> AdminClient<'a> {
         hasher.update(&input);
         let password = hasher.finalize().to_vec();
 
-        Ok((password, domain))
+        (password, domain)
     }
 
     /// register with deployment server
@@ -108,7 +106,7 @@ impl<'a> AdminClient<'a> {
     ) -> Result<(TOTP, String), Box<dyn Error>> {
         let client = get_client(self.danger_accept_invalid_certs)?;
 
-        let (password, domain) = self.get_password_hash_and_domain(password)?;
+        let (password, domain) = self.get_password_hash_and_domain(password);
 
         let decoded_invite_token = Bytes::copy_from_slice(&b64.decode(invite_code)?[..]);
 
@@ -148,7 +146,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("registration finished.");
 
         let (totp, recovery_codes_str) = AuthClient::decrypt_totp_mfa(
-            registration_finish_res,
+            &registration_finish_res,
             private_key,
             domain.into(),
             self.account.into(),
@@ -162,8 +160,8 @@ impl<'a> AdminClient<'a> {
     pub async fn login(&self, password: &str, mfa_code: &str) -> Result<(), Box<dyn Error>> {
         let client = get_client(self.danger_accept_invalid_certs)?;
 
-        let (password, _) = self.get_password_hash_and_domain(password)?;
-        let (mfa_code, domain) = self.get_password_hash_and_domain(mfa_code)?;
+        let (password, _) = self.get_password_hash_and_domain(password);
+        let (mfa_code, domain) = self.get_password_hash_and_domain(mfa_code);
 
         let signing_key: SigningKey = SigningKey::generate(&mut OsRng);
         let verifying_key = signing_key.verifying_key();
@@ -201,7 +199,7 @@ impl<'a> AdminClient<'a> {
             .await?;
 
         tracing::info!("login finished.");
-        let refresh_token = AuthClient::decrypt_token(login_finish_res, &session_key)?;
+        let refresh_token = AuthClient::decrypt_token(&login_finish_res, &session_key)?;
 
         tracing::info!("writing refresh token to ./.ordinary/clients...");
 
@@ -227,27 +225,28 @@ impl<'a> AdminClient<'a> {
         token: &mut BytesMut,
         signing_key: Option<SigningKey>,
     ) -> Result<(), Box<dyn Error>> {
-        let client_exp = match SystemTime::now().checked_add(Duration::from_secs(3)) {
-            Some(v) => v,
-            None => return Err("failed to add".into()),
-        }
-        .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+        let client_exp = u32::try_from(
+            match SystemTime::now().checked_add(Duration::from_secs(3)) {
+                Some(v) => v,
+                None => return Err("failed to add".into()),
+            }
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs(),
+        )?;
 
         token.put_u32(client_exp);
 
-        let mut signing_key = match signing_key {
-            Some(sk) => sk,
-            None => {
-                let signing_key_bytes: [u8; 32] =
-                    match std::fs::read(client_dir.join("signing_key"))?.try_into() {
-                        Ok(v) => v,
-                        Err(_) => return Err("failed to convert".into()),
-                    };
+        let mut signing_key = if let Some(sk) = signing_key {
+            sk
+        } else {
+            let signing_key_bytes: [u8; 32] =
+                match std::fs::read(client_dir.join("signing_key"))?.try_into() {
+                    Ok(v) => v,
+                    Err(_) => return Err("failed to convert".into()),
+                };
 
-                let signing_key: SigningKey = SigningKey::from_bytes(&signing_key_bytes);
-                signing_key
-            }
+            let signing_key: SigningKey = SigningKey::from_bytes(&signing_key_bytes);
+            signing_key
         };
 
         let signature = signing_key.sign(&token[..]);
@@ -299,7 +298,7 @@ impl<'a> AdminClient<'a> {
             let mut client_builder = Client::builder().use_rustls_tls().zstd(true);
 
             if self.danger_accept_invalid_certs {
-                client_builder = client_builder.danger_accept_invalid_certs(true)
+                client_builder = client_builder.danger_accept_invalid_certs(true);
             }
 
             let client = client_builder.build()?;
@@ -341,8 +340,8 @@ impl<'a> AdminClient<'a> {
     ) -> Result<(), Box<dyn Error>> {
         let client = get_client(self.danger_accept_invalid_certs)?;
 
-        let (old_password, domain) = self.get_password_hash_and_domain(old_password)?;
-        let (mfa_code, _) = self.get_password_hash_and_domain(mfa_code)?;
+        let (old_password, domain) = self.get_password_hash_and_domain(old_password);
+        let (mfa_code, _) = self.get_password_hash_and_domain(mfa_code);
 
         tracing::info!("resetting password...");
 
@@ -383,13 +382,13 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("reset login finished.");
         let mut reset_token: BytesMut =
-            AuthClient::decrypt_token(login_finish_res, &session_key)?.into();
+            AuthClient::decrypt_token(&login_finish_res, &session_key)?.into();
 
         let client_dir = get_client_dir(domain, self.account);
 
         Self::sign_token(&client_dir, &mut reset_token, Some(signing_key))?;
 
-        let (new_password, _) = self.get_password_hash_and_domain(new_password)?;
+        let (new_password, _) = self.get_password_hash_and_domain(new_password);
 
         let (state, registration_start_req) = AuthClient::password_reset_registration_start_req(
             self.account.as_bytes(),
@@ -513,7 +512,7 @@ impl<'a> AdminClient<'a> {
             tracing::info!("app deployed; running on port :{}.", port);
             Ok(port)
         } else {
-            Err(format!("response is not a port number. status: {}", deploy_status).into())
+            Err(format!("response is not a port number. status: {deploy_status}").into())
         }
     }
 
@@ -646,7 +645,7 @@ impl<'a> AdminClient<'a> {
             for claim_field in &admin_account_claims() {
                 let json_val = flexbuffer_reader_to_json(
                     &claim_field.kind,
-                    account.as_vector().idx(claim_field.idx as usize),
+                    &account.as_vector().idx(claim_field.idx as usize),
                 )?;
                 account_out.push(json_val);
             }
@@ -705,7 +704,7 @@ impl<'a> AdminClient<'a> {
                 for claim_field in &auth_config.access_token.claims {
                     let json_val = flexbuffer_reader_to_json(
                         &claim_field.kind,
-                        account.as_vector().idx(claim_field.idx as usize),
+                        &account.as_vector().idx(claim_field.idx as usize),
                     )?;
                     account_out.push(json_val);
                 }
@@ -750,7 +749,10 @@ impl<'a> AdminClient<'a> {
             .bytes()
             .await?;
 
-        if !res.is_empty() {
+        if res.is_empty() {
+            let vec: Vec<u8> = vec![];
+            Ok(serde_json::to_string(&vec)?)
+        } else {
             let root = flexbuffers::Reader::get_root(&res[..])?;
 
             let mut out = vec![];
@@ -764,7 +766,7 @@ impl<'a> AdminClient<'a> {
                     for field in &model.fields {
                         let json_val = flexbuffer_reader_to_json(
                             &field.kind,
-                            item.as_vector().idx(field.idx as usize),
+                            &item.as_vector().idx(field.idx as usize),
                         )?;
                         item_out.push(json_val);
                     }
@@ -776,9 +778,6 @@ impl<'a> AdminClient<'a> {
             tracing::info!("done.");
 
             Ok(serde_json::to_string(&out)?)
-        } else {
-            let vec: Vec<u8> = vec![];
-            Ok(serde_json::to_string(&vec)?)
         }
     }
 
@@ -825,13 +824,13 @@ impl<'a> AdminClient<'a> {
                 .bytes()
                 .await?;
 
-            tracing::info!("write complete.")
+            tracing::info!("write complete.");
         }
 
         Ok(())
     }
 
-    /// write all assets in assets dir_path
+    /// write all assets in assets `dir_path`
     #[instrument(skip(self), err)]
     pub async fn write_all(&self, proj_path: &str) -> Result<(), Box<dyn Error>> {
         let path = Path::new(proj_path).join("ordinary.json");
@@ -863,10 +862,10 @@ impl<'a> AdminClient<'a> {
                                 .join("gen")
                                 .join("assets")
                                 .join(path);
-                            paths.push((path.to_string(), real_path))
+                            paths.push((path.to_string(), real_path));
                         } else {
-                            paths.push((path.to_string(), entry.path().clone()))
-                        };
+                            paths.push((path.to_string(), entry.path().clone()));
+                        }
                     }
                 }
             })?;

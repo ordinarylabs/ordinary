@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use clap::Parser;
 use std::fmt::Display;
 use std::fs::{DirEntry, File};
@@ -17,8 +20,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -90,7 +93,7 @@ impl Display for LogLevel {
             Self::Debug => String::from("debug"),
             Self::Trace => String::from("trace"),
         };
-        write!(f, "{}", str)
+        write!(f, "{str}")
     }
 }
 
@@ -125,7 +128,7 @@ impl Display for LogFileRotation {
             Self::Minute => String::from("minute"),
             Self::Never => String::from("never"),
         };
-        write!(f, "{}", str)
+        write!(f, "{str}")
     }
 }
 
@@ -157,10 +160,11 @@ impl Display for ProvisionMode {
             Self::Staging => String::from("staging"),
             Self::Production => String::from("production"),
         };
-        write!(f, "{}", str)
+        write!(f, "{str}")
     }
 }
 
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
@@ -307,6 +311,7 @@ pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
@@ -410,7 +415,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut directives_string = format!("ordinaryd={}", &log_level_str);
 
     for (lib, lvl) in directives {
-        directives_string = format!("{},{}={}", directives_string, lib, lvl,);
+        directives_string = format!("{directives_string},{lib}={lvl}",);
     }
 
     let filter = tracing_subscriber::EnvFilter::builder()
@@ -426,7 +431,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .init();
 
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {
-        Ok(_) => {}
+        Ok(()) => {}
         Err(_self) => {
             tracing::error!("failed to install default crypto provider for rustls");
         }
@@ -545,7 +550,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 vec![]
             },
             storage_key,
-            env,
+            &env,
             store_path.join("search"),
             cli.log_size,
         )?);
@@ -654,14 +659,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             cli.port.unwrap_or(config.port.unwrap_or(443))
         };
 
-        let redirect_listener = if !cli.insecure {
+        let redirect_listener = if cli.insecure {
+            None
+        } else {
             let redirect_port = cli
                 .redirect_port
                 .unwrap_or(config.redirect_port.unwrap_or(80));
 
             Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
-        } else {
-            None
         };
 
         let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
@@ -700,16 +705,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
             cli.log_max_ttl_days,
             cli.log_max_lines,
             cli.log_cleanup_interval_s,
-        ));
+        )?);
 
-        let admin_domain = match cli.admin_domain {
-            Some(ad) => ad,
-            None => {
-                return Err(
-                    "`--admin-domain` not supplied; must be included for multi-domain environments."
-                        .into(),
-                );
-            }
+        let Some(admin_domain) = cli.admin_domain else {
+            return Err(
+                "`--admin-domain` not supplied; must be included for multi-domain environments."
+                    .into(),
+            );
         };
 
         if cli.init {
@@ -734,15 +736,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         for y in -border..qr.size() + border {
                             for x in -border..qr.size() + border {
                                 let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
-                                print!("{0}{0}", c);
+                                print!("{c}{c}");
                             }
                             println!();
                         }
-                        println!("{}", mfa_url);
+                        println!("{mfa_url}");
                     }
                 }
                 Err(err) => tracing::error!(err),
-            };
+            }
         }
 
         tracing::debug!("constructing admin...");
@@ -763,12 +765,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
 
-        let redirect_listener = if !cli.insecure {
+        let redirect_listener = if cli.insecure {
+            None
+        } else {
             let redirect_port = cli.redirect_port.unwrap_or(80);
 
             Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
-        } else {
-            None
         };
 
         if cli.log_index

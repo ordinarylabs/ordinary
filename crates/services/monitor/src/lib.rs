@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use parking_lot::RwLock;
 use serde::Deserialize;
 use std::{
@@ -12,13 +15,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tantivy::{
-    Document, Index, IndexReader, IndexWriter, TantivyDocument,
-    directory::MmapDirectory,
-    query::QueryParser,
-    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
+    directory::MmapDirectory, query::QueryParser, schema::{DateOptions, Schema, INDEXED, STORED, STRING, TEXT}, Document, Index,
+    IndexReader,
+    IndexWriter,
+    TantivyDocument,
 };
 use tokio::task::JoinHandle;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 #[derive(Deserialize)]
 struct LogSpan {
@@ -117,15 +120,14 @@ impl Manager {
         max_ttl_days: u16,
         max_lines: u32,
         cleanup_interval_s: u64,
-    ) -> Self {
+    ) -> Result<Self, Box<dyn Error>> {
         let start = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("failed to get time since unix epoch")
+            .duration_since(SystemTime::UNIX_EPOCH)?
             .as_millis();
 
         let span = tracing::info_span!("monitor", start, pid = process::id());
 
-        Manager {
+        Ok(Manager {
             span,
             dir,
 
@@ -135,7 +137,7 @@ impl Manager {
             cleanup_interval_s,
 
             domain_indexes: Arc::new(RwLock::new(BTreeMap::new())),
-        }
+        })
     }
 
     #[instrument(skip(self), err)]
@@ -181,9 +183,10 @@ impl Manager {
         format: QueryFormat,
         limit: Option<usize>,
     ) -> Result<String, Box<dyn Error>> {
-        match limit {
-            Some(limit) => tracing::info!(query, %format, limit),
-            None => tracing::info!(query, %format),
+        if let Some(limit) = limit {
+            tracing::info!(query, %format, limit);
+        } else {
+            tracing::info!(query, %format);
         }
 
         let di = self.domain_indexes.read();
@@ -206,7 +209,7 @@ impl Manager {
                         lines.push(line);
                     }
 
-                    out = format!("[{}]", lines.join(","))
+                    out = format!("[{}]", lines.join(","));
                 }
                 QueryFormat::Count => {
                     let count = searcher.search(&*query, &tantivy::collector::Count)?;
@@ -227,7 +230,7 @@ impl Manager {
                             lines.push(line);
                         }
 
-                        out = format!("[{}]", lines.join(","))
+                        out = format!("[{}]", lines.join(","));
                     }
                 }
             }
@@ -279,8 +282,6 @@ impl Manager {
                 continue;
             }
 
-            last_log_file = log_file.clone();
-
             let file = File::open(&log_file)?;
 
             let reader = BufReader::new(file);
@@ -312,6 +313,8 @@ impl Manager {
 
                 last_log_line = i;
             }
+
+            last_log_file = log_file;
         }
 
         let mut file_cursor = File::create(&file_cursor_path)?;
@@ -370,12 +373,10 @@ impl Manager {
             loop {
                 tokio::time::sleep(Duration::from_secs(index_interval_s)).await;
 
-                monitor_span.in_scope(|| {
-                    match Self::index(&dir, &domain_indexes) {
-                        Ok(()) => {}
-                        Err(err) => tracing::error!(%err),
-                    };
-                })
+                monitor_span.in_scope(|| match Self::index(&dir, &domain_indexes) {
+                    Ok(()) => {}
+                    Err(err) => tracing::error!(%err),
+                });
             }
         });
 

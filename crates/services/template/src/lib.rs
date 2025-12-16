@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
+
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::Auth;
 use configinator::{
@@ -16,8 +19,8 @@ use tracing::{info_span, instrument};
 use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -25,20 +28,21 @@ use wasmtime::{
 
 pub use wasmtime::Engine;
 
+#[inline]
 fn read_wasm_mem(
     caller: &mut Caller<'_, WasiCtx>,
     ptr: i32,
     buf: &mut [u8],
 ) -> Result<(), Box<dyn Error>> {
-    let mem = match caller.get_export("memory") {
-        Some(Extern::Memory(mem)) => mem,
-        _ => return Err("no mem".into()),
+    let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
+        return Err("no mem".into());
     };
 
     mem.read(caller.as_context_mut(), ptr as usize, buf)?;
     Ok(())
 }
 
+#[inline]
 fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64> {
     let alloc = match caller.get_export("alloc") {
         Some(Extern::Func(malloc)) => match malloc.typed::<i32, i32>(caller.as_context()) {
@@ -50,23 +54,28 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 
     let len = bytes.len();
 
-    let ptr = match alloc.call(caller.as_context_mut(), len as i32) {
-        Ok(ptr) => ptr,
-        _ => return None,
+    let Ok(params) = i32::try_from(len) else {
+        return None;
     };
 
-    let mem = match caller.get_export("memory") {
-        Some(Extern::Memory(mem)) => mem,
-        _ => return None,
+    let Ok(ptr) = alloc.call(caller.as_context_mut(), params) else {
+        return None;
+    };
+
+    let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
+        return None;
     };
 
     match mem.write(caller.as_context_mut(), ptr as usize, bytes) {
-        Ok(_) => {}
+        Ok(()) => {}
         Err(_) => return None,
+    }
+
+    let ptr64 = i64::from(ptr) << 32;
+    let Ok(len64) = i64::try_from(len) else {
+        return None;
     };
 
-    let ptr64 = (ptr as i64) << 32;
-    let len64 = len as i64;
     Some(ptr64 | len64)
 }
 
@@ -334,9 +343,9 @@ impl Template {
                                 } => {
                                     let mut path_pos = None;
 
-                                    for (i, segment) in config.route.split("/").enumerate() {
-                                        if segment == format!("{{{}}}", name) {
-                                            path_pos = Some((i, name.starts_with("*")));
+                                    for (i, segment) in config.route.split('/').enumerate() {
+                                        if segment == format!("{{{name}}}") {
+                                            path_pos = Some((i, name.starts_with('*')));
                                         }
                                     }
 
@@ -431,9 +440,9 @@ impl Template {
                                 TemplateRefFieldBind::Segment { name, expression } => {
                                     let mut path_pos = None;
 
-                                    for (i, segment) in config.route.split("/").enumerate() {
-                                        if segment == format!("{{{}}}", name) {
-                                            path_pos = Some((i, name.starts_with("*")));
+                                    for (i, segment) in config.route.split('/').enumerate() {
+                                        if segment == format!("{{{name}}}") {
+                                            path_pos = Some((i, name.starts_with('*')));
                                         }
                                     }
 
@@ -544,7 +553,9 @@ impl Template {
             module,
             storage,
 
-            queries: if !queries.is_empty() {
+            queries: if queries.is_empty() {
+                None
+            } else {
                 queries.sort_by(|a, b| a.0.cmp(&b.0));
                 Some(
                     queries
@@ -552,8 +563,6 @@ impl Template {
                         .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
                         .collect::<Vec<_>>(),
                 )
-            } else {
-                None
             },
         })
     }
@@ -574,7 +583,7 @@ impl Template {
         let mut vec_builder = builder.start_vector();
 
         if let Some(queries) = &self.queries {
-            let segments: Vec<&str> = path.split("/").collect();
+            let segments: Vec<&str> = path.split('/').collect();
 
             let _params_map = match params {
                 Some(_params) => {
@@ -591,8 +600,7 @@ impl Template {
 
             for (query, query_kind, includes) in queries {
                 let kind = match query {
-                    Query::Model(_, _, kind, _, _) => kind,
-                    Query::Content(_, _, kind) => kind,
+                    Query::Model(_, _, kind, _, _) | Query::Content(_, _, kind) => kind,
                     Query::ContentMulti(_) => &Kind::Void,
                 };
 
@@ -604,7 +612,7 @@ impl Template {
 
                                 for (i, segment) in segments.iter().enumerate() {
                                     if i == *pos {
-                                        out = segment.to_string();
+                                        out = (*segment).to_string();
                                     } else if i > *pos {
                                         out = format!("{out}/{segment}");
                                     }
@@ -620,7 +628,6 @@ impl Template {
                                     let uuid = uuid::Uuid::from_str(&val)?;
                                     Bytes::copy_from_slice(uuid.as_bytes())
                                 }
-                                Kind::String => Bytes::copy_from_slice(val.as_bytes()),
                                 _ => Bytes::copy_from_slice(val.as_bytes()),
                             }
                         } else {

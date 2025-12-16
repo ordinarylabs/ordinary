@@ -3,14 +3,14 @@ mod ops;
 use axum::http::Request;
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
+use axum::{extract::ConnectInfo, Extension};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::HeaderMap;
 use hyper::body::Incoming;
+use hyper::HeaderMap;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -22,18 +22,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::{fmt, process};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
+use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -49,13 +49,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{AcmeConfig, caches::DirCache};
+use rustls_acme::{caches::DirCache, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -70,13 +70,14 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use configinator::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
     MfaConfig, PasswordConfig, RefreshTokenConfig, SignedTokenAlgorithm, TotpConfig,
 };
 use std::error::Error;
 use std::fmt::Display;
+use tokio_rustls::rustls::server::Acceptor;
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
 pub fn check_ordinary_auth(
@@ -117,7 +118,7 @@ pub fn check_ordinary_auth(
                 }
             }
             Err(err) => {
-                tracing::error!("{err}")
+                tracing::error!("{err}");
             }
         }
     }
@@ -132,11 +133,11 @@ impl Display for LatencyDisplay {
 
         for unit in ["ns", "µs", "ms", "s"] {
             if t < 10.0 {
-                return write!(f, "{:.2}{}", t, unit);
+                return write!(f, "{t:.2}{unit}");
             } else if t < 100.0 {
-                return write!(f, "{:.1}{}", t, unit);
+                return write!(f, "{t:.1}{unit}");
             } else if t < 1000.0 {
-                return write!(f, "{:.0}{}", t, unit);
+                return write!(f, "{t:.0}{unit}");
             }
             t /= 1000.0;
         }
@@ -152,9 +153,7 @@ fn rustls_server_config(
 ) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
     let key = PrivateKeyDer::from_pem_file(key)?;
 
-    let certs = CertificateDer::pem_file_iter(cert)?
-        .map(|cert| cert.expect("bad cert"))
-        .collect();
+    let certs = CertificateDer::pem_file_iter(cert)?.flatten().collect();
 
     let mut config = ServerConfig::builder()
         .with_no_client_auth()
@@ -172,6 +171,9 @@ pub struct WrappedApp {
     stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
 }
 
+type Dbs = HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>;
+
+#[allow(clippy::struct_excessive_bools)]
 pub struct ServerState {
     pub domain: String,
     pub secure: bool,
@@ -182,8 +184,7 @@ pub struct ServerState {
     pub auth: Arc<Auth>,
     pub apps: Arc<RwLock<HashMap<String, WrappedApp>>>,
     pub apps_dir: PathBuf,
-    #[allow(clippy::type_complexity)]
-    pub dbs: Arc<Mutex<HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>,
+    pub dbs: Arc<Mutex<Dbs>>,
     pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
@@ -226,6 +227,7 @@ pub struct AdminConfig {
 
 #[cfg(feature = "server")]
 impl Admin {
+    #[allow(clippy::similar_names)]
     pub fn init(
         env_name: &str,
         domain: &str,
@@ -281,7 +283,7 @@ impl Admin {
             let (reg_finish_res, ..) = admin.auth.registration_finish(reg_finish_req, None)?;
 
             let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
-                reg_finish_res,
+                &reg_finish_res,
                 private_key,
                 env_name.to_string(),
                 "root".into(),
@@ -331,15 +333,13 @@ impl Admin {
             });
 
             let keys_dir = environment_dir_path.join("keys");
-            fs::create_dir_all(&keys_dir).expect("couldn't create dir for keys");
+            fs::create_dir_all(&keys_dir)?;
 
             let auth_key_path = keys_dir.join("auth");
 
             let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
-                let auth_key = fs::read(&auth_key_path).expect("failed to read auth key");
-                let auth_key: [u8; 32] = auth_key[..]
-                    .try_into()
-                    .expect("failed to get fixed auth key");
+                let auth_key = fs::read(&auth_key_path)?;
+                let auth_key: [u8; 32] = auth_key[..].try_into()?;
                 auth_key
             } else {
                 let mut auth_key = [0u8; 32];
@@ -347,11 +347,8 @@ impl Admin {
 
                 rng.fill_bytes(&mut auth_key[..]);
 
-                let mut auth_key_file =
-                    File::create(auth_key_path).expect("failed to create auth key file");
-                auth_key_file
-                    .write_all(&auth_key)
-                    .expect("failed to write auth key");
+                let mut auth_key_file = File::create(auth_key_path)?;
+                auth_key_file.write_all(&auth_key)?;
 
                 auth_key
             };
@@ -410,7 +407,11 @@ impl Admin {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        clippy::too_many_lines
+    )]
     pub async fn start<P>(
         &self,
         mode: SecurityMode<P>,
@@ -441,6 +442,9 @@ impl Admin {
 
         let admin_domain_clone = admin_domain.clone();
 
+        let capabilities = serde_json::to_string(&self.config.capabilities)?;
+        let limits = serde_json::to_string(&self.config.limits)?;
+
         let state = start_span.in_scope(|| {
             Arc::new(ServerState {
                 domain: admin_domain.clone(),
@@ -462,19 +466,18 @@ impl Admin {
                 server_span,
                 log_manager: self.log_manager.clone(),
                 log_index,
-                capabilities: serde_json::to_string(&self.config.capabilities)
-                    .expect("failed to parse capabilities"),
-                limits: serde_json::to_string(&self.config.limits).expect("failed to parse limits"),
+                capabilities,
+                limits,
                 config: self.config.clone(),
             })
         });
 
         let state_clone = state.clone();
 
-        start_span.in_scope(|| {
+        start_span.in_scope(|| -> Result<(), Box<dyn Error>> {
             let mut apps = state_clone.apps.write();
 
-            for entry in fs::read_dir(&self.apps_dir).expect("apps dir doesn't exist").flatten() {
+            for entry in fs::read_dir(&self.apps_dir)?.flatten() {
                 let config_path = entry.path().join("config.json");
 
                 match fs::read_to_string(&config_path) {
@@ -535,7 +538,7 @@ impl Admin {
                                         tracing::error!(%err, domain, "failed to init dbs");
                                     }
                                 }
-                            })
+                            });
                         }
                         Err(err) => {
                             if let Some(path_str) = config_path.to_str() {
@@ -554,7 +557,9 @@ impl Admin {
                     }
                 }
             }
-        });
+
+            Ok(())
+        })?;
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
@@ -753,7 +758,7 @@ impl Admin {
                                     uri = %req.uri(),
                                     headers,
                                     "req"
-                                )
+                                );
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
                                 let headers = log_headers.then(|| {
@@ -773,11 +778,11 @@ impl Admin {
                                 let latency = LatencyDisplay(latency.as_nanos() as f64);
 
                                 if status >= 500 {
-                                    tracing::error!(status, headers, %latency, "res")
+                                    tracing::error!(status, headers, %latency, "res");
                                 } else if status >= 400 {
-                                    tracing::warn!(status, headers, %latency, "res")
+                                    tracing::warn!(status, headers, %latency, "res");
                                 } else {
-                                    tracing::info!(status, headers, %latency, "res")
+                                    tracing::info!(status, headers, %latency, "res");
                                 }
                             })
                             .on_failure(
@@ -788,7 +793,7 @@ impl Admin {
                                         err = %error,
                                         %latency,
                                         "fail"
-                                    )
+                                    );
                                 },
                             ),
                     )
@@ -800,12 +805,13 @@ impl Admin {
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
+            let local_addr = listener.local_addr()?;
+
             tokio::spawn(async move {
                 use axum::extract::State;
                 use axum_extra::extract::Host;
 
                 let span = server_span_clone3;
-                let local_addr = listener.local_addr().expect("no local addr for listener");
 
                 span.in_scope(|| tracing::info!("listening on {}", local_addr));
 
@@ -906,7 +912,7 @@ impl Admin {
                                         uri = %req.uri(),
                                         headers,
                                         "req"
-                                    )
+                                    );
                                 })
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
@@ -927,11 +933,11 @@ impl Admin {
                                         let latency = LatencyDisplay(latency.as_nanos() as f64);
 
                                         if status >= 500 {
-                                            tracing::error!(status, headers, %latency, "res")
+                                            tracing::error!(status, headers, %latency, "res");
                                         } else if status >= 400 {
-                                            tracing::warn!(status, headers, %latency, "res")
+                                            tracing::warn!(status, headers, %latency, "res");
                                         } else {
-                                            tracing::info!(status, headers, %latency, "res")
+                                            tracing::info!(status, headers, %latency, "res");
                                         }
                                     },
                                 )
@@ -945,19 +951,21 @@ impl Admin {
                                             err = %error,
                                             %latency,
                                             "fail"
-                                        )
+                                        );
                                     },
                                 ),
                         )
                         .layer(PropagateRequestIdLayer::new(request_id_header)),
                 );
 
-                axum::serve(
+                if let Err(err) = axum::serve(
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
                 .await
-                .expect("server closed");
+                {
+                    tracing::error!(%err, "server closed");
+                }
             });
         }
 
@@ -1121,7 +1129,7 @@ impl Admin {
 
                         tokio::spawn(async move {
                             let start_handshake = match LazyConfigAcceptor::new(
-                                Default::default(),
+                                Acceptor::default(),
                                 cnx,
                             )
                             .await
@@ -1163,7 +1171,7 @@ impl Admin {
                                                 .in_scope(|| tracing::error!(%err, "shutdown")),
                                         },
                                         Err(err) => {
-                                            tls_span.in_scope(|| tracing::error!(%err, "stream"))
+                                            tls_span.in_scope(|| tracing::error!(%err, "stream"));
                                         }
                                     }
                                 } else {
@@ -1189,15 +1197,16 @@ impl Admin {
                                             .await
                                             {
                                                 Ok(()) => {
-                                                    tls_span.in_scope(|| tracing::info!("shutdown"))
+                                                    tls_span
+                                                        .in_scope(|| tracing::info!("shutdown"));
                                                 }
                                                 Err(err) => tls_span.in_scope(
                                                     || tracing::warn!(%err, "disconnected"),
                                                 ),
-                                            };
+                                            }
                                         }
                                         Err(err) => {
-                                            tls_span.in_scope(|| tracing::warn!(%err, "handshake"))
+                                            tls_span.in_scope(|| tracing::warn!(%err, "handshake"));
                                         }
                                     }
                                 }
@@ -1212,20 +1221,20 @@ impl Admin {
                                             Err(err) => {
                                                 if log_ips {
                                                     span
-                                                        .in_scope(|| tracing::error!(sni, ip = %addr.ip(), port = addr.port(), %err, "handoff"))
+                                                        .in_scope(|| tracing::error!(sni, ip = %addr.ip(), port = addr.port(), %err, "handoff"));
                                                 } else {
                                                     span.in_scope(
                                                         || tracing::error!(sni, %err, "handoff"),
-                                                    )
+                                                    );
                                                 }
                                             }
                                         }
                                     }
                                     None => {
                                         if log_ips {
-                                            span.in_scope(|| tracing::warn!(sni, ip = %addr.ip(), port = addr.port(), "no match"))
+                                            span.in_scope(|| tracing::warn!(sni, ip = %addr.ip(), port = addr.port(), "no match"));
                                         } else {
-                                            span.in_scope(|| tracing::warn!(sni, "no match"))
+                                            span.in_scope(|| tracing::warn!(sni, "no match"));
                                         }
                                     }
                                 }

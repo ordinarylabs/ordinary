@@ -190,7 +190,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         model_configs,
         content_defs,
         [0u8; 32],
-        env,
+        &env,
         store_dir.join("search"),
         false,
     )?;

@@ -1,11 +1,11 @@
 use blake2::{
-    Blake2bVar,
     digest::{Update, VariableOutput},
+    Blake2bVar,
 };
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
-    XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit, OsRng},
+    aead::{Aead, AeadCore, KeyInit, OsRng}, XChaCha20Poly1305,
+    XNonce,
 };
 use qrcodegen::QrCode;
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -13,12 +13,13 @@ use x25519_dalek::{PublicKey, StaticSecret};
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use std::error::Error;
+use std::fmt::Write;
 
 pub struct AuthClient {}
 
 impl AuthClient {
-    /// account_len.account.client_start
-    /// (client_state, payload)
+    /// `account_len.account.client_start`
+    /// (`client_state`, payload)
     pub fn registration_start_req(
         account: &[u8],
         password: &[u8],
@@ -33,7 +34,7 @@ impl AuthClient {
 
         let mut buf = BytesMut::with_capacity(1 + account_len + 32);
 
-        buf.put_u8(account_len as u8);
+        buf.put_u8(u8::try_from(account_len)?);
         buf.put(account);
         buf.put(&client_start[..]);
 
@@ -44,7 +45,7 @@ impl AuthClient {
         Ok((client_state, buf.into()))
     }
 
-    /// account_len.account.client_finish
+    /// `account_len.account.client_finish`
     /// payload
     pub fn registration_finish_req(
         account: &[u8],
@@ -67,7 +68,7 @@ impl AuthClient {
 
         let mut buf = BytesMut::with_capacity(1 + account_len + client_finish.len());
 
-        buf.put_u8(account_len as u8);
+        buf.put_u8(u8::try_from(account_len)?);
         buf.put(account);
         buf.put(&public_key.as_bytes()[..]);
         buf.put(&client_finish[..]);
@@ -76,7 +77,7 @@ impl AuthClient {
     }
 
     pub fn decrypt_totp_mfa(
-        response: Bytes,
+        response: &Bytes,
         private_key: [u8; 32],
         app_name: String,
         account: String,
@@ -112,7 +113,7 @@ impl AuthClient {
     }
 
     pub fn decrypt_totp_mfa_code(
-        response: Bytes,
+        response: &Bytes,
         private_key: [u8; 32],
         app_name: String,
         account: String,
@@ -124,7 +125,7 @@ impl AuthClient {
     }
 
     pub fn decrypt_totp_mfa_to_qr_svg(
-        response: Bytes,
+        response: &Bytes,
         private_key: [u8; 32],
         app_name: String,
         account: String,
@@ -133,12 +134,12 @@ impl AuthClient {
             Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
 
-        let svg = to_svg_string(&qr, 4);
+        let svg = to_svg_string(&qr, 4)?;
         Ok((svg, recovery_codes))
     }
 
-    /// account_len.account.client_start
-    /// (client_state, payload)
+    /// `account_len.account.client_start`
+    /// (`client_state`, payload)
     pub fn login_start_req(
         account: &[u8],
         password: &[u8],
@@ -152,14 +153,14 @@ impl AuthClient {
 
         let mut buf = BytesMut::with_capacity(1 + account_len + client_start.len());
 
-        buf.put_u8(account_len as u8);
+        buf.put_u8(u8::try_from(account_len)?);
         buf.put(account);
         buf.put(&client_start[..]);
 
         Ok((client_state, buf.into()))
     }
 
-    /// account_len.account.client_finish
+    /// `account_len.account.client_finish`
     /// payload
     pub fn login_finish_req(
         account: &[u8],
@@ -179,7 +180,7 @@ impl AuthClient {
 
         let mut buf = BytesMut::with_capacity(1 + account_len + 32 + 32 + 16 + 24 + 64);
 
-        buf.put_u8(account_len as u8);
+        buf.put_u8(u8::try_from(account_len)?);
         buf.put(account);
 
         let mut key = [0u8; 32];
@@ -215,8 +216,8 @@ impl AuthClient {
         Ok((buf.into(), session_key))
     }
 
-    pub fn decrypt_token(response: Bytes, session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
-        crate::login::decrypt_token(&response, session_key)
+    pub fn decrypt_token(response: &Bytes, session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+        crate::login::decrypt_token(response, session_key)
     }
 
     pub fn reset_password_login_start_req(
@@ -317,14 +318,14 @@ impl AuthClient {
     }
 
     pub fn decrypt_reset_totp_mfa(
-        response: Bytes,
+        response: &Bytes,
         session_key: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
-        crate::login::decrypt_token(&response, session_key)
+        crate::login::decrypt_token(response, session_key)
     }
 
     pub fn decrypt_reset_totp_mfa_code(
-        response: Bytes,
+        response: &Bytes,
         session_key: &[u8],
         app_name: String,
         account: String,
@@ -347,7 +348,7 @@ impl AuthClient {
     }
 
     pub fn decrypt_reset_totp_mfa_to_qr_svg(
-        response: Bytes,
+        response: &Bytes,
         session_key: &[u8],
         app_name: String,
         account: String,
@@ -365,7 +366,7 @@ impl AuthClient {
         )?;
 
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
-        let svg = to_svg_string(&qr, 4);
+        let svg = to_svg_string(&qr, 4)?;
 
         Ok(svg)
     }
@@ -406,14 +407,14 @@ impl AuthClient {
     }
 
     pub fn decrypt_lost_totp_mfa(
-        response: Bytes,
+        response: &Bytes,
         session_key: &[u8],
     ) -> Result<Bytes, Box<dyn Error>> {
         Self::decrypt_reset_totp_mfa(response, session_key)
     }
 
     pub fn decrypt_lost_totp_mfa_code(
-        response: Bytes,
+        response: &Bytes,
         session_key: &[u8],
         app_name: String,
         account: String,
@@ -422,7 +423,7 @@ impl AuthClient {
     }
 
     pub fn decrypt_lost_totp_mfa_to_qr_svg(
-        response: Bytes,
+        response: &Bytes,
         session_key: &[u8],
         app_name: String,
         account: String,
@@ -455,16 +456,17 @@ impl AuthClient {
     }
 
     pub fn decrypt_reset_recovery_codes(
-        response: Bytes,
+        response: &Bytes,
         session_key: &[u8],
     ) -> Result<String, Box<dyn Error>> {
-        let codes = crate::login::decrypt_token(&response, session_key)?;
+        let codes = crate::login::decrypt_token(response, session_key)?;
         let codes_str = std::str::from_utf8(&codes)?.to_string();
 
         Ok(codes_str)
     }
 
-    /// refresh_token
+    /// `refresh_token`
+    #[must_use]
     pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
         Bytes::copy_from_slice(refresh_token)
     }
@@ -497,7 +499,7 @@ impl AuthClient {
 }
 
 // copied from qrcodegen examples https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L169
-fn to_svg_string(qr: &QrCode, border: u8) -> String {
+fn to_svg_string(qr: &QrCode, border: u8) -> Result<String, Box<dyn Error>> {
     let border: i32 = border.into();
     let mut result = String::new();
     // result += "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
@@ -506,10 +508,10 @@ fn to_svg_string(qr: &QrCode, border: u8) -> String {
     if let Some(border) = border.checked_mul(2)
         && let Some(dimension) = qr.size().checked_add(border)
     {
-        result += &format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {0} {0}\" stroke=\"none\">\n",
-            dimension
-        );
+        writeln!(
+            result,
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {dimension} {dimension}\" stroke=\"none\">"
+        )?;
         result += "\t<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
         result += "\t<path d=\"";
         for y in 0..qr.size() {
@@ -518,7 +520,7 @@ fn to_svg_string(qr: &QrCode, border: u8) -> String {
                     if x != 0 || y != 0 {
                         result += " ";
                     }
-                    result += &format!("M{},{}h1v1h-1z", x + border, y + border);
+                    write!(result, "M{},{}h1v1h-1z", x + border, y + border)?;
                 }
             }
         }
@@ -526,5 +528,5 @@ fn to_svg_string(qr: &QrCode, border: u8) -> String {
         result += "</svg>\n";
     }
 
-    result
+    Ok(result)
 }

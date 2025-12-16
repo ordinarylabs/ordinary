@@ -1,3 +1,10 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(
+    clippy::missing_errors_doc,
+    clippy::cast_precision_loss,
+    clippy::match_wildcard_for_single_variants
+)]
+
 /// Client components for facilitating interaction with [`App`]
 #[cfg(feature = "client")]
 pub mod client;

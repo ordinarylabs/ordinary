@@ -8,7 +8,7 @@ use std::{
 use bytes::{BufMut, BytesMut};
 use cbwaw::{Auth, AuthClient, OsRng};
 use configinator::{AuthConfig, InviteConfig, InviteMode};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
 use saferlmdb::EnvBuilder;
 use sha2::{Digest, Sha256};
 
@@ -53,7 +53,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let (res, ..) = auth.registration_finish(req, None)?;
 
     let (mfa_code, recovery_codes) = AuthClient::decrypt_totp_mfa_code(
-        res,
+        &res,
         private_key,
         "example.com".into(),
         "account".into(),
@@ -101,7 +101,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     )?;
     let (res, _, _) = auth.login_finish(req, true)?;
 
-    let mut refresh_token: BytesMut = AuthClient::decrypt_token(res, &session_key)?.into();
+    let mut refresh_token: BytesMut = AuthClient::decrypt_token(&res, &session_key)?.into();
 
     // !! tokens with client signature
 
@@ -149,7 +149,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         AuthClient::login_finish_req(b"account", b"password", &mfa_hash, &state, &res, None)?;
     let (res, _, _) = auth.login_finish(req, true)?;
 
-    let refresh_token = AuthClient::decrypt_token(res, &session_key)?;
+    let refresh_token = AuthClient::decrypt_token(&res, &session_key)?;
 
     // get access
     let access_token = auth.access_get(refresh_token)?;
@@ -175,7 +175,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     )?;
     let res = auth.reset_password_login_finish(req)?;
 
-    let password_reset_token = AuthClient::decrypt_token(res, &session_key)?;
+    let password_reset_token = AuthClient::decrypt_token(&res, &session_key)?;
 
     // reset re-register start
     let (state, req) = AuthClient::password_reset_registration_start_req(b"account", b"password2")?;
@@ -237,7 +237,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let res = auth.reset_totp_mfa_finish(req)?;
 
     let mfa_code2 = AuthClient::decrypt_reset_totp_mfa_code(
-        res,
+        &res,
         &session_key,
         "example.com".into(),
         "account".into(),
@@ -282,7 +282,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let res = auth.lost_totp_mfa_finish(req)?;
 
     let mfa_code3 = AuthClient::decrypt_lost_totp_mfa_code(
-        res,
+        &res,
         &session_key,
         "example.com".into(),
         "account".into(),
@@ -322,7 +322,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let res = auth.reset_recovery_codes_finish(req)?;
 
     // extract recovery code
-    let recovery_codes = AuthClient::decrypt_reset_recovery_codes(res, &session_key)?;
+    let recovery_codes = AuthClient::decrypt_reset_recovery_codes(&res, &session_key)?;
 
     let mut recovery_code3 = String::new();
 
@@ -406,7 +406,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
     let (res, ..) = auth.registration_finish(req, None)?;
 
-    AuthClient::decrypt_totp_mfa_code(res, private_key, "example.com".into(), "account".into())?;
+    AuthClient::decrypt_totp_mfa_code(&res, private_key, "example.com".into(), "account".into())?;
 
     Ok(())
 }

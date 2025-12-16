@@ -3,8 +3,8 @@ use std::{sync::Arc, time::SystemTime};
 use blake2::digest::{FixedOutput, Mac};
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
-    XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, AeadCore, OsRng}, XChaCha20Poly1305,
+    XNonce,
 };
 use configinator::{
     AccessTokenConfig, AuthConfig, ClientPasswordHash, HmacTokenAlgorithm, HmacTokenConfig,
@@ -18,7 +18,7 @@ use uuid::Uuid;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 
 pub use opaque_ke::ServerSetup;
@@ -26,13 +26,13 @@ pub use opaque_ke::ServerSetup;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::{
-    DefaultCipherSuite,
     keys::decrypt_256_bit_key,
     recovery::{check_code, consume_code},
     token::generate_hmac,
+    DefaultCipherSuite,
 };
 use crate::{
-    keys::{KeyAlg, decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair},
+    keys::{decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair, KeyAlg},
     token::extract_signed_no_check,
 };
 
@@ -52,33 +52,34 @@ pub struct Auth {
     token_signing_key: [u8; 32],
     pub token_verifying_key: [u8; 32],
 
-    auth_encryption_key: [u8; 32],
+    encryption_key: [u8; 32],
 
     /// DB env
     env: Arc<Environment>,
 
-    /// account -> encrypted_opaque.encrypted_mfa_secret.password_file.token_claims
+    /// account -> `encrypted_opaque.encrypted_mfa_secret.password_file.token_claims`
     /// [u8..255] -> [u8; 128][u8; 16][u8; 24],[u8; 20][u8; 16][u8; 24],[u8; 192],[u8; ..]
     account_db: Arc<Database<'static>>,
 
     /// account -> state | opaque
-    auth_db: Arc<Database<'static>>,
+    state_db: Arc<Database<'static>>,
 
-    /// token_id -> []
+    /// `token_id` -> []
     invite_db: Arc<Database<'static>>,
 
-    /// account -> recovery_codes
+    /// account -> `recovery_codes`
     recovery_db: Arc<Database<'static>>,
 }
 
-type InviteClaimsValidator = fn(&str, VectorReader<&[u8]>) -> Result<bool, Box<dyn Error>>;
+type InviteClaimsValidator = fn(&str, &VectorReader<&[u8]>) -> Result<bool, Box<dyn Error>>;
 
 impl Auth {
+    #[allow(clippy::too_many_lines)]
     pub fn new(
         domain: String,
         config: Option<AuthConfig>,
 
-        auth_encryption_key: [u8; 32],
+        encryption_key: [u8; 32],
 
         env: Arc<Environment>,
     ) -> Result<Self, Box<dyn Error>> {
@@ -88,7 +89,7 @@ impl Auth {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        let auth_db = Arc::new(Database::open(
+        let state_db = Arc::new(Database::open(
             env.clone(),
             Some("auth"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
@@ -149,87 +150,66 @@ impl Auth {
         let txn = WriteTransaction::new(env.clone())?;
 
         let (token_hmac_key, token_signing_key, token_verifying_key) = {
+            use chacha20poly1305::aead::KeyInit;
+
             let mut access = txn.access();
             let mut rng = OsRng;
 
-            use chacha20poly1305::aead::KeyInit;
-            let cipher = XChaCha20Poly1305::new(&auth_encryption_key.into());
+            let cipher = XChaCha20Poly1305::new(&encryption_key.into());
 
-            let hmac_key = match access
-                .get::<[u8], [u8]>(&key_db, &[KeyAlg::Blake2SMac256.as_byte()])
+            let hmac_key = if let Ok(kid_key) =
+                access.get::<[u8], [u8]>(&key_db, &[KeyAlg::Blake2SMac256.as_byte()])
             {
-                Ok(kid_key) => {
-                    let (kid, curr_key) = decrypt_256_bit_key(&cipher, kid_key)?;
+                let (kid, curr_key) = decrypt_256_bit_key(&cipher, kid_key)?;
 
-                    if let Some(timestamp) = kid.get_timestamp() {
-                        if (timestamp.to_unix().0 + config.hmac_token.rotation as u64)
-                            < SystemTime::now()
-                                .duration_since(SystemTime::UNIX_EPOCH)?
-                                .as_secs()
-                        {
-                            let (kid_key, new_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
+                if let Some(timestamp) = kid.get_timestamp() {
+                    if (timestamp.to_unix().0 + u64::from(config.hmac_token.rotation))
+                        < SystemTime::now()
+                            .duration_since(SystemTime::UNIX_EPOCH)?
+                            .as_secs()
+                    {
+                        let (kid_key, new_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
 
-                            access.put(
-                                &key_db,
-                                &[KeyAlg::Blake2SMac256.as_byte()],
-                                &kid_key,
-                                put::Flags::empty(),
-                            )?;
+                        access.put(
+                            &key_db,
+                            &[KeyAlg::Blake2SMac256.as_byte()],
+                            &kid_key,
+                            put::Flags::empty(),
+                        )?;
 
-                            new_key
-                        } else {
-                            curr_key
-                        }
+                        new_key
                     } else {
                         curr_key
                     }
+                } else {
+                    curr_key
                 }
-                Err(_) => {
-                    let (kid_key, hmac_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
+            } else {
+                let (kid_key, hmac_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
 
-                    access.put(
-                        &key_db,
-                        &[KeyAlg::Blake2SMac256.as_byte()],
-                        &kid_key,
-                        put::Flags::empty(),
-                    )?;
+                access.put(
+                    &key_db,
+                    &[KeyAlg::Blake2SMac256.as_byte()],
+                    &kid_key,
+                    put::Flags::empty(),
+                )?;
 
-                    hmac_key
-                }
+                hmac_key
             };
 
-            let (signing_key, verifying_key) =
-                match access.get::<[u8], [u8]>(&key_db, &[KeyAlg::Ed25519Pair.as_byte()]) {
-                    Ok(kid_keys) => {
-                        let (kid, curr_signing_key, curr_verifying_key) =
-                            decrypt_ed25519_pair(&cipher, kid_keys)?;
+            let (signing_key, verifying_key) = if let Ok(kid_keys) =
+                access.get::<[u8], [u8]>(&key_db, &[KeyAlg::Ed25519Pair.as_byte()])
+            {
+                let (kid, curr_signing_key, curr_verifying_key) =
+                    decrypt_ed25519_pair(&cipher, kid_keys)?;
 
-                        if let Some(timestamp) = kid.get_timestamp() {
-                            if (timestamp.to_unix().0 + config.signed_token.rotation as u64)
-                                < SystemTime::now()
-                                    .duration_since(SystemTime::UNIX_EPOCH)?
-                                    .as_secs()
-                            {
-                                let (kid_keys, new_signing_key, new_verifying_key, _kid) =
-                                    generate_ed25519_pair(&cipher, &mut rng)?;
-
-                                access.put(
-                                    &key_db,
-                                    &[KeyAlg::Ed25519Pair.as_byte()],
-                                    &kid_keys,
-                                    put::Flags::empty(),
-                                )?;
-
-                                (new_signing_key, new_verifying_key)
-                            } else {
-                                (curr_signing_key, curr_verifying_key)
-                            }
-                        } else {
-                            (curr_signing_key, curr_verifying_key)
-                        }
-                    }
-                    Err(_) => {
-                        let (kid_keys, signing_key, verifying_key, _kid) =
+                if let Some(timestamp) = kid.get_timestamp() {
+                    if (timestamp.to_unix().0 + u64::from(config.signed_token.rotation))
+                        < SystemTime::now()
+                            .duration_since(SystemTime::UNIX_EPOCH)?
+                            .as_secs()
+                    {
+                        let (kid_keys, new_signing_key, new_verifying_key, _kid) =
                             generate_ed25519_pair(&cipher, &mut rng)?;
 
                         access.put(
@@ -239,9 +219,26 @@ impl Auth {
                             put::Flags::empty(),
                         )?;
 
-                        (signing_key, verifying_key)
+                        (new_signing_key, new_verifying_key)
+                    } else {
+                        (curr_signing_key, curr_verifying_key)
                     }
-                };
+                } else {
+                    (curr_signing_key, curr_verifying_key)
+                }
+            } else {
+                let (kid_keys, signing_key, verifying_key, _kid) =
+                    generate_ed25519_pair(&cipher, &mut rng)?;
+
+                access.put(
+                    &key_db,
+                    &[KeyAlg::Ed25519Pair.as_byte()],
+                    &kid_keys,
+                    put::Flags::empty(),
+                )?;
+
+                (signing_key, verifying_key)
+            };
 
             (hmac_key, signing_key, verifying_key)
         };
@@ -287,17 +284,17 @@ impl Auth {
             token_signing_key,
             token_verifying_key,
 
-            auth_encryption_key,
+            encryption_key,
 
             env,
-            auth_db,
+            state_db,
             account_db,
             invite_db,
             recovery_db,
         })
     }
 
-    /// (account, client_start)
+    /// (account, `client_start`)
     #[allow(clippy::type_complexity)]
     #[instrument(skip(self, payload, existing_account, invite_claims_validator), err)]
     pub fn registration_start(
@@ -313,7 +310,7 @@ impl Auth {
                 return Err("invalid format".into());
             }
 
-            let account = &payload[1..account_len + 1];
+            let account = &payload[1..=account_len];
             let account_str = std::str::from_utf8(account)?;
 
             if let Some(existing_account) = existing_account
@@ -329,7 +326,7 @@ impl Auth {
                 let (claims_vec, claims) = self.invite_check(invite_token)?;
 
                 if let Some(validator) = invite_claims_validator {
-                    let res = validator(account_str, claims_vec)?;
+                    let res = validator(account_str, &claims_vec)?;
 
                     if !res {
                         return Err("failed to validate invite token claims".into());
@@ -351,7 +348,7 @@ impl Auth {
                         return Err("account has already been registered.".into());
                     }
 
-                    if access.get::<[u8], [u8]>(&self.auth_db, account).is_ok() {
+                    if access.get::<[u8], [u8]>(&self.state_db, account).is_ok() {
                         return Err("account has already been registered.".into());
                     }
                 }
@@ -372,7 +369,7 @@ impl Auth {
                 }
 
                 // todo: `stored` should be encrypted
-                access.put(&self.auth_db, account, &stored[..], put::Flags::empty())?;
+                access.put(&self.state_db, account, &stored[..], put::Flags::empty())?;
 
                 out
             };
@@ -385,7 +382,8 @@ impl Auth {
         Err("invalid payload of len 0".into())
     }
 
-    /// (account, public_key, client_finish)
+    #[allow(clippy::type_complexity)]
+    /// (account, `public_key`, `client_finish`)
     #[instrument(skip(self, payload, existing_account), err)]
     pub fn registration_finish(
         &self,
@@ -393,13 +391,15 @@ impl Auth {
         existing_account: Option<&str>,
     ) -> Result<(Bytes, Vec<u8>, Option<Bytes>), Box<dyn Error>> {
         if let Some(account_len) = payload.first() {
+            use chacha20poly1305::aead::KeyInit;
+
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - 2 {
                 return Err("invalid format".into());
             }
 
-            let account = &payload[1..account_len + 1];
+            let account = &payload[1..=account_len];
             let account_str = std::str::from_utf8(account)?;
 
             if let Some(existing_account) = existing_account
@@ -417,8 +417,7 @@ impl Auth {
             // todo: `password_file` should be encrypted
             let mut password_file = crate::registration::server_finish(client_finish)?;
 
-            use chacha20poly1305::aead::KeyInit;
-            let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
+            let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
             let totp_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
             let opaque_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
@@ -444,10 +443,10 @@ impl Auth {
                         };
                     encrypted_totp_mfa_secret.extend_from_slice(&totp_nonce);
 
-                    password_file.splice(0..0, encrypted_totp_mfa_secret.iter().cloned());
+                    password_file.splice(0..0, encrypted_totp_mfa_secret.iter().copied());
 
                     let serialized_opaque_and_invite_claims =
-                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
+                        access.get::<[u8], [u8]>(&self.state_db, account)?;
 
                     if serialized_opaque_and_invite_claims.len() > 128 {
                         invite_claims = Some(Bytes::copy_from_slice(
@@ -463,7 +462,7 @@ impl Auth {
                     };
                     encrypted_opaque.extend_from_slice(&opaque_nonce);
 
-                    password_file.splice(0..0, encrypted_opaque.iter().cloned());
+                    password_file.splice(0..0, encrypted_opaque.iter().copied());
 
                     let mut empty_claims_builder =
                         flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -486,10 +485,10 @@ impl Auth {
                 } else {
                     let account_record: &[u8] = access.get(&self.account_db, account)?;
 
-                    password_file.splice(0..0, account_record[168..228].iter().cloned());
+                    password_file.splice(0..0, account_record[168..228].iter().copied());
 
                     let serialized_opaque_and_invite_claims =
-                        access.get::<[u8], [u8]>(&self.auth_db, account)?;
+                        access.get::<[u8], [u8]>(&self.state_db, account)?;
 
                     if serialized_opaque_and_invite_claims.len() > 128 {
                         invite_claims = Some(Bytes::copy_from_slice(
@@ -505,7 +504,7 @@ impl Auth {
                     };
                     encrypted_opaque.extend_from_slice(&opaque_nonce);
 
-                    password_file.splice(0..0, encrypted_opaque.iter().cloned());
+                    password_file.splice(0..0, encrypted_opaque.iter().copied());
 
                     password_file.extend_from_slice(&account_record[420..]);
 
@@ -519,7 +518,7 @@ impl Auth {
                     put::Flags::empty(),
                 )?;
 
-                access.del_key(&self.auth_db, account)?;
+                access.del_key(&self.state_db, account)?;
 
                 (totp_mfa_secret, recovery_codes, invite_claims)
             };
@@ -558,7 +557,7 @@ impl Auth {
         Err("invalid payload of len 0".into())
     }
 
-    /// (account, client_start)
+    /// (account, `client_start`)
     #[instrument(skip(self, payload), err)]
     pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
         if let Some(account_len) = payload.first() {
@@ -568,7 +567,7 @@ impl Auth {
                 return Err("invalid format".into());
             }
 
-            let account = &payload[1..account_len + 1];
+            let account = &payload[1..=account_len];
             tracing::info!(account = std::str::from_utf8(account)?);
 
             let client_start = &payload[account_len + 1..];
@@ -576,12 +575,13 @@ impl Auth {
             let txn = WriteTransaction::new(self.env.clone())?;
 
             let message = {
+                use chacha20poly1305::aead::KeyInit;
+
                 let mut access = txn.access();
 
                 let account_record: &[u8] = access.get(&self.account_db, account)?;
 
-                use chacha20poly1305::aead::KeyInit;
-                let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
+                let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
                 let nonce = XNonce::from_slice(&account_record[144..168]);
                 let serialized_opaque = match cipher.decrypt(nonce, &account_record[0..144]) {
@@ -602,7 +602,7 @@ impl Auth {
                     client_start,
                 )?;
 
-                access.put(&self.auth_db, account, &state[..], put::Flags::empty())?;
+                access.put(&self.state_db, account, &state[..], put::Flags::empty())?;
 
                 message
             };
@@ -615,7 +615,7 @@ impl Auth {
         Err("invalid payload of size 0".into())
     }
 
-    /// (account, client_finish)
+    /// (account, `client_finish`)
     #[instrument(skip(self, payload, check_mfa), err)]
     #[allow(clippy::type_complexity)]
     pub fn login_finish(
@@ -630,7 +630,7 @@ impl Auth {
                 return Err("invalid format".into());
             }
 
-            let account = &payload[1..account_len + 1];
+            let account = &payload[1..=account_len];
             tracing::info!(account = std::str::from_utf8(account)?);
 
             let payload_len = payload.len();
@@ -654,7 +654,7 @@ impl Auth {
 
                 let cipher = {
                     use chacha20poly1305::aead::KeyInit;
-                    XChaCha20Poly1305::new(&self.auth_encryption_key.into())
+                    XChaCha20Poly1305::new(&self.encryption_key.into())
                 };
 
                 let nonce = XNonce::from_slice(&account_record[204..228]);
@@ -690,7 +690,7 @@ impl Auth {
                     vec![0u8; 32]
                 };
 
-                let server_start: &[u8] = access.get(&self.auth_db, account)?;
+                let server_start: &[u8] = access.get(&self.state_db, account)?;
 
                 let (encrypted_refresh_token, key, verifier) = crate::login::server_finish(
                     self,
@@ -702,14 +702,14 @@ impl Auth {
                     server_start,
                 )?;
 
-                access.del_key(&self.auth_db, account)?;
+                access.del_key(&self.state_db, account)?;
 
                 (encrypted_refresh_token, key, verifier)
             };
 
             txn.commit()?;
             return Ok((encrypted_refresh_token, key, verifier));
-        };
+        }
 
         Err("invalid payload size 0".into())
     }
@@ -721,10 +721,12 @@ impl Auth {
 
     #[instrument(skip(self, payload), err)]
     pub fn reset_password_login_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        use chacha20poly1305::aead::KeyInit;
+
         let (_, key, verifier) = self.login_finish(payload.clone(), true)?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
-        let account_str = std::str::from_utf8(&payload[1..account_len + 1])?;
+        let account_str = std::str::from_utf8(&payload[1..=account_len])?;
 
         let mut reset_password_claims =
             flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
@@ -748,8 +750,6 @@ impl Auth {
             60 * 15,
             self.reset_password_token_key,
         )?;
-
-        use chacha20poly1305::aead::KeyInit;
 
         let cipher = XChaCha20Poly1305::new(&key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -800,7 +800,7 @@ impl Auth {
             return Err("invalid format".into());
         }
 
-        let account = Bytes::copy_from_slice(&payload[1..account_len + 1]);
+        let account = Bytes::copy_from_slice(&payload[1..=account_len]);
         let account_str = std::str::from_utf8(&account[..])?;
 
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -832,7 +832,7 @@ impl Auth {
             return Err("invalid format".into());
         }
 
-        let account = Bytes::copy_from_slice(&payload[1..account_len + 1]);
+        let account = Bytes::copy_from_slice(&payload[1..=account_len]);
         let account_str = std::str::from_utf8(&account[..])?;
 
         let txn = WriteTransaction::new(self.env.clone())?;
@@ -876,7 +876,7 @@ impl Auth {
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
-        let account = &payload[1..account_len + 1];
+        let account = &payload[1..=account_len];
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -886,7 +886,7 @@ impl Auth {
             let mfa_secret = Secret::generate_secret().to_bytes()?;
 
             let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-            let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
+            let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
             let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
                 Ok(v) => v,
@@ -935,7 +935,7 @@ impl Auth {
         let server_message = self.login_start(payload.clone())?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
-        let account = &payload[1..account_len + 1];
+        let account = &payload[1..=account_len];
 
         let txn = ReadTransaction::new(self.env.clone())?;
 
@@ -966,7 +966,7 @@ impl Auth {
         let (_, key, _) = self.login_finish(payload.clone(), false)?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
-        let account = &payload[1..account_len + 1];
+        let account = &payload[1..=account_len];
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -989,7 +989,7 @@ impl Auth {
                 let mfa_secret = Secret::generate_secret().to_bytes()?;
 
                 let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-                let cipher = XChaCha20Poly1305::new(&self.auth_encryption_key.into());
+                let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
                 let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
                     Ok(v) => v,
@@ -1036,10 +1036,12 @@ impl Auth {
 
     #[instrument(skip(self, payload), err)]
     pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+        use chacha20poly1305::aead::KeyInit;
+
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
-        let account = &payload[1..account_len + 1];
+        let account = &payload[1..=account_len];
 
         let (stored_recovery_codes, recovery_codes) = crate::recovery::generate_codes()?;
 
@@ -1057,8 +1059,6 @@ impl Auth {
         }
 
         txn.commit()?;
-
-        use chacha20poly1305::aead::KeyInit;
 
         let cipher = XChaCha20Poly1305::new(&key.into());
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -1082,7 +1082,7 @@ impl Auth {
         self.login_finish(payload.clone(), true)?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
-        let account = &payload[1..account_len + 1];
+        let account = &payload[1..=account_len];
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -1096,7 +1096,7 @@ impl Auth {
         Ok(())
     }
 
-    /// returns flexbuffer that is a vector of account.claim_field.claim_field...
+    /// returns flexbuffer that is a vector of `account.claim_field.claim_field`...
     #[instrument(skip(self), err)]
     pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -1291,6 +1291,7 @@ impl Auth {
         }
     }
 
+    #[allow(clippy::type_complexity)]
     #[instrument(skip(self, invite_token), err)]
     pub fn invite_check<'a>(
         &self,
@@ -1311,11 +1312,11 @@ impl Auth {
                     .fold([0u8; 16], |mut acc, v| {
                         let pos = acc[15];
 
-                        if pos != 15 {
-                            acc[pos as usize] = v.as_u8();
-                            acc[15] += 1
-                        } else {
+                        if pos == 15 {
                             acc[15] = v.as_u8();
+                        } else {
+                            acc[pos as usize] = v.as_u8();
+                            acc[15] += 1;
                         }
 
                         acc
@@ -1351,8 +1352,7 @@ impl Auth {
                 Ok((claims_vec, claims))
             } else {
                 Err(format!(
-                    "domain {} does not match for invite {} from user {}",
-                    claims_domain, claims_uuid_str, claims_account
+                    "domain {claims_domain} does not match for invite {claims_uuid_str} from user {claims_account}"
                 )
                 .into())
             }
@@ -1432,11 +1432,11 @@ impl Auth {
                 .fold([0u8; 16], |mut acc, v| {
                     let pos = acc[15];
 
-                    if pos != 15 {
-                        acc[pos as usize] = v.as_u8();
-                        acc[15] += 1
-                    } else {
+                    if pos == 15 {
                         acc[15] = v.as_u8();
+                    } else {
+                        acc[pos as usize] = v.as_u8();
+                        acc[15] += 1;
                     }
 
                     acc
@@ -1449,15 +1449,17 @@ impl Auth {
         if claims_domain == self.domain {
             let claims_verifier = system_claims.idx(3).as_vector();
 
-            if !claims_verifier.is_empty() {
+            if claims_verifier.is_empty() {
+                crate::token::verify_hmac(token, self.access_token_key)?;
+            } else {
                 let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
                     let pos = acc[31];
 
-                    if pos != 31 {
-                        acc[pos as usize] = v.as_u8();
-                        acc[31] += 1
-                    } else {
+                    if pos == 31 {
                         acc[31] = v.as_u8();
+                    } else {
+                        acc[pos as usize] = v.as_u8();
+                        acc[31] += 1;
                     }
 
                     acc
@@ -1465,8 +1467,6 @@ impl Auth {
 
                 crate::token::verify_client_signature(token, verifying_key_bytes)?;
                 crate::token::verify_hmac(&token[..token.len() - (4 + 64)], self.access_token_key)?;
-            } else {
-                crate::token::verify_hmac(token, self.access_token_key)?;
             }
 
             tracing::info!(
@@ -1478,8 +1478,7 @@ impl Auth {
             Ok((claims_account, claims_vec))
         } else {
             Err(format!(
-                "domain {} does not match for user {} with token {}",
-                claims_domain, claims_account, claims_uuid_str
+                "domain {claims_domain} does not match for user {claims_account} with token {claims_uuid_str}"
             )
             .into())
         }
@@ -1544,11 +1543,11 @@ impl Auth {
                 .fold([0u8; 16], |mut acc, v| {
                     let pos = acc[15];
 
-                    if pos != 15 {
-                        acc[pos as usize] = v.as_u8();
-                        acc[15] += 1
-                    } else {
+                    if pos == 15 {
                         acc[15] = v.as_u8();
+                    } else {
+                        acc[pos as usize] = v.as_u8();
+                        acc[15] += 1;
                     }
 
                     acc
@@ -1562,15 +1561,18 @@ impl Auth {
 
         let mut client_verifying_key = None;
 
-        if !claims_verifier.is_empty() {
+        if claims_verifier.is_empty() {
+            // todo: use verifying key based on claims_domain (for 3rd party access)
+            crate::token::verify_signed(token, self.token_verifying_key)?;
+        } else {
             let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
                 let pos = acc[31];
 
-                if pos != 31 {
-                    acc[pos as usize] = v.as_u8();
-                    acc[31] += 1
-                } else {
+                if pos == 31 {
                     acc[31] = v.as_u8();
+                } else {
+                    acc[pos as usize] = v.as_u8();
+                    acc[31] += 1;
                 }
 
                 acc
@@ -1585,9 +1587,6 @@ impl Auth {
                 &token[..token.len() - (4 + 64)],
                 self.token_verifying_key,
             )?;
-        } else {
-            // todo: use verifying key based on claims_domain (for 3rd party access)
-            crate::token::verify_signed(token, self.token_verifying_key)?;
         }
 
         tracing::info!(
@@ -1622,11 +1621,11 @@ impl Auth {
                 .fold([0u8; 16], |mut acc, v| {
                     let pos = acc[15];
 
-                    if pos != 15 {
-                        acc[pos as usize] = v.as_u8();
-                        acc[15] += 1
-                    } else {
+                    if pos == 15 {
                         acc[15] = v.as_u8();
+                    } else {
+                        acc[pos as usize] = v.as_u8();
+                        acc[15] += 1;
                     }
 
                     acc
@@ -1639,15 +1638,17 @@ impl Auth {
         if claims_domain == self.domain {
             let claims_verifier = claims_vec.idx(3).as_vector();
 
-            if !claims_verifier.is_empty() {
+            if claims_verifier.is_empty() {
+                crate::token::verify_hmac(token, self.reset_password_token_key)?;
+            } else {
                 let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
                     let pos = acc[31];
 
-                    if pos != 31 {
-                        acc[pos as usize] = v.as_u8();
-                        acc[31] += 1
-                    } else {
+                    if pos == 31 {
                         acc[31] = v.as_u8();
+                    } else {
+                        acc[pos as usize] = v.as_u8();
+                        acc[31] += 1;
                     }
 
                     acc
@@ -1658,8 +1659,6 @@ impl Auth {
                     &token[..token.len() - (4 + 64)],
                     self.reset_password_token_key,
                 )?;
-            } else {
-                crate::token::verify_hmac(token, self.reset_password_token_key)?;
             }
 
             tracing::info!(
@@ -1671,8 +1670,7 @@ impl Auth {
             Ok(claims_account)
         } else {
             Err(format!(
-                "domain {} does not match for user {} with token {}",
-                claims_domain, claims_account, claims_uuid_str
+                "domain {claims_domain} does not match for user {claims_account} with token {claims_uuid_str}"
             )
             .into())
         }

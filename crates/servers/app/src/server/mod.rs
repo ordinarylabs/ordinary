@@ -4,14 +4,14 @@ use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum::Extension;
+use axum::Router;
 use axum_extra::extract::Host;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -23,10 +23,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
 use bytes::Bytes;
@@ -58,16 +58,17 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
 use std::error::Error;
 use std::fmt::Display;
+use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 
 struct LatencyDisplay(f64);
@@ -77,11 +78,11 @@ impl Display for LatencyDisplay {
 
         for unit in ["ns", "µs", "ms", "s"] {
             if t < 10.0 {
-                return write!(f, "{:.2}{}", t, unit);
+                return write!(f, "{t:.2}{unit}");
             } else if t < 100.0 {
-                return write!(f, "{:.1}{}", t, unit);
+                return write!(f, "{t:.1}{unit}");
             } else if t < 1000.0 {
-                return write!(f, "{:.0}{}", t, unit);
+                return write!(f, "{t:.0}{unit}");
             }
             t /= 1000.0;
         }
@@ -98,9 +99,7 @@ fn rustls_server_config(
 ) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
     let key = PrivateKeyDer::from_pem_file(key)?;
 
-    let certs = CertificateDer::pem_file_iter(cert)?
-        .map(|cert| cert.expect("bad cert"))
-        .collect();
+    let certs = CertificateDer::pem_file_iter(cert)?.flatten().collect();
 
     let mut config = ServerConfig::builder()
         .with_no_client_auth()
@@ -168,7 +167,7 @@ struct AppState {
 }
 
 impl App {
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub fn new(
         config: AppConfig,
         _capabilities: AdminCapabilities,
@@ -245,10 +244,8 @@ impl App {
                         ActionTrigger::Registration => {
                             registration_actions.push(action_config.idx);
                         }
-                        ActionTrigger::Rest { route, method: _ } => {
-                            action_route_map.insert(route.clone(), action_config.idx as usize);
-                        }
-                        ActionTrigger::Form {
+                        ActionTrigger::Rest { route, method: _ }
+                        | ActionTrigger::Form {
                             route,
                             method: _,
                             redirect: _,
@@ -375,7 +372,7 @@ impl App {
                     if let Err(err) = deflater.read_to_string(&mut json) {
                         tracing::error!(%err);
                         return StatusCode::INTERNAL_SERVER_ERROR;
-                    };
+                    }
 
                     let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
                         Ok(parsed) => parsed,
@@ -460,7 +457,7 @@ impl App {
                                     flags,
                                     "{msg}"
                                 ),
-                            };
+                            }
                         }
                     });
 
@@ -555,30 +552,30 @@ impl App {
                             redirect: _,
                         } => match method {
                             HttpMethod::GET => {
-                                router = router.route(route, get(ops::actions::form))
+                                router = router.route(route, get(ops::actions::form));
                             }
                             HttpMethod::PUT => {
-                                router = router.route(route, put(ops::actions::form))
+                                router = router.route(route, put(ops::actions::form));
                             }
                             HttpMethod::POST => {
-                                router = router.route(route, post(ops::actions::form))
+                                router = router.route(route, post(ops::actions::form));
                             }
                             HttpMethod::DELETE => {
-                                router = router.route(route, delete(ops::actions::form))
+                                router = router.route(route, delete(ops::actions::form));
                             }
                         },
                         ActionTrigger::Rest { route, method } => match method {
                             HttpMethod::GET => {
-                                router = router.route(route, get(ops::actions::rest))
+                                router = router.route(route, get(ops::actions::rest));
                             }
                             HttpMethod::PUT => {
-                                router = router.route(route, put(ops::actions::rest))
+                                router = router.route(route, put(ops::actions::rest));
                             }
                             HttpMethod::POST => {
-                                router = router.route(route, post(ops::actions::rest))
+                                router = router.route(route, post(ops::actions::rest));
                             }
                             HttpMethod::DELETE => {
-                                router = router.route(route, delete(ops::actions::rest))
+                                router = router.route(route, delete(ops::actions::rest));
                             }
                         },
                         _ => {}
@@ -730,7 +727,7 @@ impl App {
                                     uri = %req.uri(),
                                     headers,
                                     "req"
-                                )
+                                );
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
                                 let headers = log_headers.then(|| {
@@ -750,11 +747,11 @@ impl App {
                                 let latency = LatencyDisplay(latency.as_nanos() as f64);
 
                                 if status >= 500 {
-                                    tracing::error!(status, headers, %latency, "res")
+                                    tracing::error!(status, headers, %latency, "res");
                                 } else if status >= 400 {
-                                    tracing::warn!(status, headers, %latency, "res")
+                                    tracing::warn!(status, headers, %latency, "res");
                                 } else {
-                                    tracing::info!(status, headers, %latency, "res")
+                                    tracing::info!(status, headers, %latency, "res");
                                 }
                             })
                             .on_failure(
@@ -765,7 +762,7 @@ impl App {
                                         err = %error,
                                         %latency,
                                         "fail"
-                                    )
+                                    );
                                 },
                             ),
                     )
@@ -773,8 +770,8 @@ impl App {
             );
 
         Ok(App {
-            state,
             config,
+            state,
             service,
             log_ips,
             log_headers,
@@ -821,7 +818,7 @@ impl App {
                 Some("png") => mime::IMAGE_PNG,
                 Some("gif") => mime::IMAGE_GIF,
                 Some("svg") => mime::IMAGE_SVG,
-                Some("jpg") | Some("jpeg") => mime::IMAGE_JPEG,
+                Some("jpg" | "jpeg") => mime::IMAGE_JPEG,
                 Some("pdf") => mime::APPLICATION_PDF,
                 Some("json") => mime::APPLICATION_JSON,
                 Some("wasm") => mime::Mime::from_str("application/wasm")?,
@@ -862,7 +859,7 @@ impl App {
 
                 Ok(template.config.name.clone())
             } else {
-                Err(format!("no template with idx: {}", pos).into())
+                Err(format!("no template with idx: {pos}").into())
             }
         })
     }
@@ -883,7 +880,7 @@ impl App {
 
                 Ok(action.config.name.clone())
             } else {
-                Err(format!("no action with idx: {}", pos).into())
+                Err(format!("no action with idx: {pos}").into())
             }
         })
     }
@@ -905,7 +902,7 @@ impl App {
         {
             Ok(()) => span.in_scope(|| tracing::info!("shutdown")),
             Err(err) => span.in_scope(|| tracing::warn!(%err, "disconnected")),
-        };
+        }
 
         Ok(())
     }
@@ -936,6 +933,7 @@ impl App {
         Ok(())
     }
 
+    #[allow(clippy::too_many_lines)]
     pub async fn start<P>(
         &self,
         listener: TcpListener,
@@ -957,9 +955,9 @@ impl App {
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
-            tokio::spawn(async move {
-                let local_addr = listener.local_addr().expect("no local addr for listener");
+            let local_addr = listener.local_addr()?;
 
+            tokio::spawn(async move {
                 span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
 
                 let service = get(
@@ -1045,7 +1043,7 @@ impl App {
                                         uri = %req.uri(),
                                         headers,
                                         "req"
-                                    )
+                                    );
                                 })
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
@@ -1066,11 +1064,11 @@ impl App {
                                         let latency = LatencyDisplay(latency.as_nanos() as f64);
 
                                         if status >= 500 {
-                                            tracing::error!(status, headers, %latency, "res")
+                                            tracing::error!(status, headers, %latency, "res");
                                         } else if status >= 400 {
-                                            tracing::warn!(status, headers, %latency, "res")
+                                            tracing::warn!(status, headers, %latency, "res");
                                         } else {
-                                            tracing::info!(status, headers, %latency, "res")
+                                            tracing::info!(status, headers, %latency, "res");
                                         }
                                     },
                                 )
@@ -1084,19 +1082,21 @@ impl App {
                                             err = %error,
                                             %latency,
                                             "fail"
-                                        )
+                                        );
                                     },
                                 ),
                         )
                         .layer(PropagateRequestIdLayer::new(request_id_header)),
                 );
 
-                axum::serve(
+                if let Err(err) = axum::serve(
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
                 .await
-                .expect("server stopped");
+                {
+                    tracing::error!(%err, "server closed");
+                }
             });
         }
 
@@ -1176,9 +1176,10 @@ impl App {
                     }
                 }
                 ProvisionMode::Staging | ProvisionMode::Production => {
-                    let (state, (challenge_rustls_config, default_rustls_config)) = match configs {
-                        Some(configs) => (None, configs),
-                        None => {
+                    let (state, (challenge_rustls_config, default_rustls_config)) =
+                        if let Some(configs) = configs {
+                            (None, configs)
+                        } else {
                             let contacts = self
                                 .config
                                 .contacts
@@ -1211,8 +1212,7 @@ impl App {
                                 Some(state),
                                 (challenge_rustls_config, default_rustls_config),
                             )
-                        }
-                    };
+                        };
 
                     let provision_str = match provision {
                         ProvisionMode::Production => "production",
@@ -1262,7 +1262,7 @@ impl App {
 
                         tokio::spawn(async move {
                             let start_handshake = match LazyConfigAcceptor::new(
-                                Default::default(),
+                                Acceptor::default(),
                                 cnx,
                             )
                             .await

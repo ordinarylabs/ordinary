@@ -1,16 +1,18 @@
 use std::{error::Error, sync::Arc};
 
 use anyhow::Context;
-use swc::{BoolOrDataConfig, JsMinifyExtras, config::JsMinifyOptions, try_with_handler};
-use swc_common::{FileName, GLOBALS, SourceMap};
+use swc::{
+    config::JsMinifyOptions, try_with_handler, BoolOrDataConfig, HandlerOpts, JsMinifyExtras,
+};
+use swc_common::{FileName, Globals, SourceMap, GLOBALS};
 use swc_ecma_minifier::option::SimpleMangleCache;
 
 pub fn minify(file_string: &str) -> Result<String, Box<dyn Error>> {
     let cm = Arc::<SourceMap>::default();
 
     let c = swc::Compiler::new(cm.clone());
-    let output = match GLOBALS.set(&Default::default(), move || {
-        try_with_handler(cm.clone(), Default::default(), |handler| {
+    let output = match GLOBALS.set(&Globals::default(), move || {
+        try_with_handler(cm.clone(), HandlerOpts::default(), |handler| {
             let fm = cm.new_source_file(FileName::Anon.into(), file_string.to_string());
 
             c.minify(

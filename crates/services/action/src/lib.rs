@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
+
 use hashbrown::{HashMap, HashSet};
 use std::sync::Arc;
 use std::vec;
@@ -17,8 +20,8 @@ use configinator::{
 use stewball::{ArtifactKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -26,22 +29,21 @@ use wasmtime::{
 
 pub use wasmtime::Engine;
 
-#[inline(always)]
+#[inline]
 fn read_wasm_mem(
     caller: &mut Caller<'_, WasiCtx>,
     ptr: i32,
     buf: &mut [u8],
 ) -> Result<(), Box<dyn Error>> {
-    let mem = match caller.get_export("memory") {
-        Some(Extern::Memory(mem)) => mem,
-        _ => return Err("no mem".into()),
+    let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
+        return Err("no mem".into());
     };
 
     mem.read(caller.as_context_mut(), ptr as usize, buf)?;
     Ok(())
 }
 
-#[inline(always)]
+#[inline]
 fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64> {
     let alloc = match caller.get_export("alloc") {
         Some(Extern::Func(malloc)) => match malloc.typed::<i32, i32>(caller.as_context()) {
@@ -53,23 +55,28 @@ fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64>
 
     let len = bytes.len();
 
-    let ptr = match alloc.call(caller.as_context_mut(), len as i32) {
-        Ok(ptr) => ptr,
-        _ => return None,
+    let Ok(params) = i32::try_from(len) else {
+        return None;
     };
 
-    let mem = match caller.get_export("memory") {
-        Some(Extern::Memory(mem)) => mem,
-        _ => return None,
+    let Ok(ptr) = alloc.call(caller.as_context_mut(), params) else {
+        return None;
+    };
+
+    let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
+        return None;
     };
 
     match mem.write(caller.as_context_mut(), ptr as usize, bytes) {
-        Ok(_) => {}
+        Ok(()) => {}
         Err(_) => return None,
+    }
+
+    let ptr64 = i64::from(ptr) << 32;
+    let Ok(len64) = i64::try_from(len) else {
+        return None;
     };
 
-    let ptr64 = (ptr as i64) << 32;
-    let len64 = len as i64;
     Some(ptr64 | len64)
 }
 
@@ -82,6 +89,7 @@ enum TxCall {
     Search(u8, u8, Bytes, RefDepth),
 }
 
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone)]
 pub struct Action {
     pub idx: u8,
@@ -228,7 +236,7 @@ impl Action {
                         });
                         fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
-                        allowed_model_ops.insert(model_config.idx, (ops.to_vec(), fields));
+                        allowed_model_ops.insert(model_config.idx, (ops.clone(), fields));
                     }
                 }
                 ActionAccessPermission::Content { name } => {
@@ -440,14 +448,14 @@ impl Action {
                                     ) {
                                         tracing::error!(%err);
                                         return 0;
-                                    };
+                                    }
                                 }
 
                                 claims_builder.end_vector();
 
                                 return auth_span.in_scope(|| {
                                     match auth.set_claims(account, builder.view()) {
-                                        Ok(_) => 1,
+                                        Ok(()) => 1,
                                         Err(err) => {
                                             tracing::error!(%err);
                                             0
@@ -854,11 +862,11 @@ impl Action {
                                                 |mut acc, v| {
                                                     let pos = acc[15];
 
-                                                    if pos != 15 {
-                                                        acc[pos as usize] = v.as_u8();
-                                                        acc[15] += 1
-                                                    } else {
+                                                    if pos == 15 {
                                                         acc[15] = v.as_u8();
+                                                    } else {
+                                                        acc[pos as usize] = v.as_u8();
+                                                        acc[15] += 1;
                                                     }
 
                                                     acc
@@ -893,7 +901,7 @@ impl Action {
                                                         builder.view(),
                                                         None,
                                                     ) {
-                                                        Ok(_) => {
+                                                        Ok(()) => {
                                                             return 1;
                                                         }
                                                         Err(err) => tracing::error!(%err),
@@ -941,11 +949,11 @@ impl Action {
                                                 |mut acc, v| {
                                                     let pos = acc[15];
 
-                                                    if pos != 15 {
-                                                        acc[pos as usize] = v.as_u8();
-                                                        acc[15] += 1
-                                                    } else {
+                                                    if pos == 15 {
                                                         acc[15] = v.as_u8();
+                                                    } else {
+                                                        acc[pos as usize] = v.as_u8();
+                                                        acc[15] += 1;
                                                     }
 
                                                     acc
@@ -972,7 +980,7 @@ impl Action {
                                                     match storage
                                                         .delete_model(model_idx, uuid, None)
                                                     {
-                                                        Ok(_) => {
+                                                        Ok(()) => {
                                                             return 1;
                                                         }
                                                         Err(err) => tracing::error!(%err),
@@ -1377,9 +1385,8 @@ impl Action {
 
                                             0
                                         });
-                                    } else {
-                                        tracing::error!("no integration at index {}", idx);
                                     }
+                                    tracing::error!("no integration at index {}", idx);
                                 } else {
                                     tracing::error!(
                                         "attempted to access integration not in perms."
@@ -1444,9 +1451,8 @@ impl Action {
                                             }
                                             0
                                         });
-                                    } else {
-                                        tracing::error!("action does not exist at index {}", &idx);
                                     }
+                                    tracing::error!("action does not exist at index {}", &idx);
                                 } else {
                                     tracing::error!(
                                         "attempted to access action at index {} not in perms",

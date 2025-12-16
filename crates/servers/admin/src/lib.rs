@@ -1,3 +1,10 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(
+    clippy::missing_errors_doc,
+    clippy::cast_precision_loss,
+    clippy::match_wildcard_for_single_variants
+)]
+
 /// Client components for facilitating interaction with [`Admin`]
 #[cfg(feature = "client")]
 pub mod client;
@@ -61,6 +68,7 @@ fn permissions_field(idx: u8) -> notatype::Field {
     }
 }
 
+#[must_use]
 pub fn admin_invite_claims() -> Vec<notatype::Field> {
     vec![
         notatype::Field {
@@ -79,6 +87,7 @@ pub fn admin_invite_claims() -> Vec<notatype::Field> {
     ]
 }
 
+#[must_use]
 pub fn admin_account_claims() -> Vec<notatype::Field> {
     vec![
         notatype::Field {

@@ -1,3 +1,6 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc, clippy::needless_pass_by_value)]
+
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -9,16 +12,19 @@ pub struct FingerprintResult {
 #[wasm_bindgen]
 impl FingerprintResult {
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn fingerprint(&self) -> Vec<u8> {
         self.fingerprint.clone()
     }
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn verifier(&self) -> Vec<u8> {
         self.verifier.clone()
     }
 }
 
 #[wasm_bindgen]
+#[must_use]
 pub fn generate_fingerprint() -> FingerprintResult {
     let (fingerprint, verifier) = rgp::generate_fingerprint();
 
@@ -37,16 +43,19 @@ pub struct DhKeysResult {
 #[wasm_bindgen]
 impl DhKeysResult {
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn private(&self) -> Vec<u8> {
         self.private.clone()
     }
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn public(&self) -> Vec<u8> {
         self.public.clone()
     }
 }
 
 #[wasm_bindgen]
+#[must_use]
 pub fn generate_dh_keys() -> DhKeysResult {
     let (private, public) = rgp::generate_dh_keys();
 

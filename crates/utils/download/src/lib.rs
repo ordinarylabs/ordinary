@@ -1,6 +1,9 @@
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use std::{
     collections::BTreeMap,
-    fs::{File, read_to_string},
+    fs::{read_to_string, File},
     io::Write,
     path::{Path, PathBuf},
 };
@@ -8,6 +11,7 @@ use std::{
 use configinator::{AppConfig, TemplateRefFieldBind};
 use serde_json::Value;
 
+#[allow(clippy::too_many_lines)]
 pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(path);
 
@@ -31,7 +35,7 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
         for object in objects {
             if let Some(def) = def_map.get(&object.instance_of) {
                 for def_field in &def.fields {
-                    if def_field.indexed.is_some() && def_field.indexed.unwrap() {
+                    if def_field.indexed == Some(true) {
                         for obj_field in &object.fields {
                             if def_field.name == obj_field.name {
                                 if let Some(vec) = indexed_vals.get_mut(&def.name) {
@@ -85,7 +89,7 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
                                                 request_routes.push(
                                                     template_config
                                                         .route
-                                                        .replace(&format!("{{{}}}", name), val),
+                                                        .replace(&format!("{{{name}}}"), val),
                                                 );
                                             }
                                         }
@@ -97,7 +101,7 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
                                 } => {
                                     tracing::warn!(
                                         "cannot generate for templates whose content binds to token fields"
-                                    )
+                                    );
                                 }
                             }
                         }
@@ -119,17 +123,17 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
                 tracing::info!("route: \"{}\"", request_route);
 
                 let res = client
-                    .get(format!("{}{}", url, request_route))
+                    .get(format!("{url}{request_route}"))
                     .send()
                     .await?
                     .bytes()
                     .await?;
 
-                let mut path: PathBuf = Path::new(&format!("{dest}{}", request_route)).into();
+                let mut path: PathBuf = Path::new(&format!("{dest}{request_route}")).into();
 
                 path.set_extension("");
 
-                let file_path = if request_route.ends_with("/") {
+                let file_path = if request_route.ends_with('/') {
                     std::fs::create_dir_all(&path)?;
 
                     match template_config.mime.as_str() {
@@ -139,19 +143,20 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
                         "text/plain" => path.join("index.txt"),
                         _ => path.join("unknown"),
                     }
-                } else {
-                    let file_name = path.file_name().unwrap().to_str().unwrap();
-                    let path = path.parent().unwrap();
-
+                } else if let Some(file_name) = path.file_name()
+                    && let Some(file_name) = file_name.to_str()
+                    && let Some(path) = path.parent()
+                {
                     std::fs::create_dir_all(path)?;
 
                     match template_config.mime.as_str() {
-                        "text/html" => path.join(format!("{}.html", file_name)),
-                        "text/xml" => path.join(format!("{}.xml", file_name)),
-                        "application/rss+xml" => path.join(format!("{}.xml", file_name)),
-                        "text/plain" => path.join(format!("{}.txt", file_name)),
+                        "text/html" => path.join(format!("{file_name}.html")),
+                        "text/xml" | "application/rss+xml" => path.join(format!("{file_name}.xml")),
+                        "text/plain" => path.join(format!("{file_name}.txt")),
                         _ => path.join(file_name),
                     }
+                } else {
+                    return Err("no file_name or path".into());
                 };
 
                 tracing::info!("output: {:?}", file_path);

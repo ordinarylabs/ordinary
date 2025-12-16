@@ -3,15 +3,16 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 
 use flexbuffers::VectorReader;
 use std::error::Error;
 use std::sync::Arc;
 
+#[allow(clippy::unnecessary_wraps)]
 fn invite_claims_validator(
     account: &str,
-    claims: VectorReader<&[u8]>,
+    claims: &VectorReader<&[u8]>,
 ) -> Result<bool, Box<dyn Error>> {
     let claims_account = claims.idx(1).as_str();
 
@@ -64,7 +65,7 @@ pub async fn registration_finish(
                     for claim in &state.auth.config.access_token.claims {
                         if claim.idx == 1 {
                             let asdf = invite_claims_vec.idx(2).as_str();
-                            builder_vec.push(asdf)
+                            builder_vec.push(asdf);
                         } else if claim.idx == 2
                             && let Err(err) = claim
                                 .kind
@@ -233,7 +234,7 @@ pub async fn password_reset_registration_finish(
         }
 
         match state.auth.reset_password_registration_finish(body, &token) {
-            Ok(_) => StatusCode::OK,
+            Ok(()) => StatusCode::OK,
             Err(e) => {
                 tracing::error!("{e}");
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -264,7 +265,7 @@ pub async fn password_forgot_finish(
     let span = tracing::info_span!("auth");
 
     span.in_scope(|| match state.auth.forgot_password_finish(body) {
-        Ok(_) => StatusCode::OK,
+        Ok(()) => StatusCode::OK,
         Err(e) => {
             tracing::error!("{e}");
             StatusCode::INTERNAL_SERVER_ERROR
@@ -384,7 +385,7 @@ pub async fn account_delete_finish(
     let span = tracing::info_span!("auth");
 
     span.in_scope(|| match state.auth.delete_account_finish(body) {
-        Ok(_) => StatusCode::OK,
+        Ok(()) => StatusCode::OK,
         Err(e) => {
             tracing::error!("{e}");
             StatusCode::INTERNAL_SERVER_ERROR

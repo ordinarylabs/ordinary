@@ -27,7 +27,7 @@ pub async fn delete_finish(
     let span = tracing::info_span!("auth", flv = "wasm");
 
     span.in_scope(|| match state.auth.delete_account_finish(body) {
-        Ok(_) => StatusCode::OK,
+        Ok(()) => StatusCode::OK,
         Err(e) => {
             tracing::error!("{e}");
             StatusCode::INTERNAL_SERVER_ERROR
