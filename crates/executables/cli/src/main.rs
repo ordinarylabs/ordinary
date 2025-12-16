@@ -82,6 +82,27 @@ pub enum Commands {
     },
     /// log out of the Ordinary server
     Logout { domain: String },
+    /// reset your account password
+    ResetPassword {
+        domain: String,
+        account: String,
+        old_password: String,
+        new_password: String,
+        mfa_code: String,
+    },
+
+    /// generate an invite code for an admin account
+    InviteAdminAccount {
+        domain: String,
+        account: String,
+
+        /// domain the invited account will be assigned to
+        invite_domain: String,
+        /// name of the new admin account
+        invite_account: String,
+
+        permissions: Vec<Permission>,
+    },
 
     /// deploy an app config to an Ordinary Server
     Deploy {
@@ -378,6 +399,23 @@ pub enum Permission {
     Erase,
 }
 
+impl Permission {
+    fn as_u8(&self) -> u8 {
+        match self {
+            Self::Admin => 0,
+            Self::Read => 1,
+            Self::Write => 2,
+            Self::Update => 3,
+            Self::Upload => 4,
+            Self::Install => 5,
+            Self::Deploy => 6,
+            Self::Bridge => 7,
+            Self::Kill => 8,
+            Self::Erase => 9,
+        }
+    }
+}
+
 impl clap::ValueEnum for Permission {
     fn value_variants<'a>() -> &'a [Self] {
         &[
@@ -587,6 +625,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             client.login(password, mfa_code).await?;
         }
         Commands::Logout { domain: _ } => {}
+        Commands::ResetPassword {
+            domain,
+            account,
+            old_password,
+            new_password,
+            mfa_code,
+        } => {
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            client
+                .reset_password(old_password, mfa_code, new_password)
+                .await?;
+        }
+
+        Commands::InviteAdminAccount {
+            domain,
+            account,
+            invite_domain,
+            invite_account,
+            permissions,
+        } => {
+            let client = AdminClient::new(
+                domain,
+                account,
+                admin_domain,
+                cli.danger_accept_invalid_certs,
+            );
+
+            let permissions = permissions.iter().map(|v| v.as_u8()).collect::<Vec<u8>>();
+
+            let invite_token = client
+                .invite_admin_account(invite_domain, invite_account, permissions)
+                .await?;
+
+            println!("invite token: {invite_token}");
+        }
 
         Commands::Deploy {
             domain,
