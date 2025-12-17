@@ -93,37 +93,61 @@ pub fn check_ordinary_auth(
     {
         match state.auth.verify_access_token(&token) {
             Ok((account, claims)) => {
-                if account == "root" {
-                    return Ok(account.into());
-                }
+                let span = tracing::info_span!("permissions", account);
 
-                if domain == "root" {
-                    tracing::error!("root-only operation disallowed");
-                    return Err(StatusCode::UNAUTHORIZED);
-                }
-
-                let check_domain = claims.idx(1).as_str();
-
-                if check_domain != domain {
-                    tracing::error!("token domain '{check_domain}' does not match '{domain}'");
-                    return Err(StatusCode::UNAUTHORIZED);
-                }
-
-                let permissions = claims.idx(2).as_vector();
-
-                for claim_permission in permissions.iter() {
-                    if claim_permission.as_u8() == 0 || claim_permission.as_u8() == permission {
-                        return Ok(account.into());
+                span.in_scope(|| {
+                    if account == "root" {
+                        return Ok(account.to_string());
                     }
-                }
+
+                    if domain == "root" {
+                        tracing::error!("root-only operation disallowed");
+                        return Err(StatusCode::UNAUTHORIZED);
+                    }
+
+                    let check_domain = claims.idx(1).as_str();
+
+                    if check_domain != domain {
+                        tracing::error!(domain, "token domain '{check_domain}' does not match");
+                        return Err(StatusCode::UNAUTHORIZED);
+                    }
+
+                    let permissions = claims.idx(2).as_vector();
+
+                    for claim_permission in permissions.iter() {
+                        if claim_permission.as_u8() == 0 || claim_permission.as_u8() == permission {
+                            return Ok(account.to_string());
+                        }
+                    }
+
+                    tracing::error!(
+                        permission = match permission {
+                            0 => "admin",
+                            1 => "read",
+                            2 => "write",
+                            3 => "update",
+                            4 => "upload",
+                            5 => "install",
+                            6 => "deploy",
+                            7 => "bridge",
+                            8 => "kill",
+                            9 => "erase",
+                            _ => "invalid",
+                        },
+                        "not in token permissions"
+                    );
+                    Err(StatusCode::UNAUTHORIZED)
+                })
             }
             Err(err) => {
-                tracing::error!("{err}");
+                tracing::error!(%err, "access denied");
+                Err(StatusCode::UNAUTHORIZED)
             }
         }
+    } else {
+        tracing::error!("invalid token");
+        Err(StatusCode::UNAUTHORIZED)
     }
-
-    Err(StatusCode::UNAUTHORIZED)
 }
 
 struct LatencyDisplay(f64);
