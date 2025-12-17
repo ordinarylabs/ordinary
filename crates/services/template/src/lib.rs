@@ -19,8 +19,8 @@ use tracing::{info_span, instrument};
 use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,

@@ -227,8 +227,8 @@
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("ordinaryd-0.5.34")) {
-            componentsToInstallSet.add("ordinaryd-0.5.34");
+        if (!installedComponents.components.has("ordinaryd-0.5.35")) {
+            componentsToInstallSet.add("ordinaryd-0.5.35");
         }
 
         if (!installedComponents.components.has("wasm-bindgen-0.2.105")) {
@@ -245,7 +245,7 @@
             // todo: rust needs to be installed regardless
             if (action.lang == "Rust") {
                 // todo: versions probably shouldn't be hard coded
-                component = "cargo-1.91.1";
+                component = "cargo-1.92.0";
             } else if (action.lang == "JavaScript") {
                 // todo: versions probably shouldn't be hard coded
                 component = "pnpm-10.24.0";

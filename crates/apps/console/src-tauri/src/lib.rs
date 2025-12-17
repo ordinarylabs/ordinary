@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use configinator::AppConfig;
 use qrcodegen::{QrCode, QrCodeEcc};
 use totp_rs::{Algorithm, Secret, TOTP};

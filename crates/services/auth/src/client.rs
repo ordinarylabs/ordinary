@@ -1,11 +1,11 @@
 use blake2::{
-    digest::{Update, VariableOutput},
     Blake2bVar,
+    digest::{Update, VariableOutput},
 };
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
-    aead::{Aead, AeadCore, KeyInit, OsRng}, XChaCha20Poly1305,
-    XNonce,
+    XChaCha20Poly1305, XNonce,
+    aead::{Aead, AeadCore, KeyInit, OsRng},
 };
 use qrcodegen::QrCode;
 use x25519_dalek::{PublicKey, StaticSecret};

@@ -2,8 +2,8 @@ use std::error::Error;
 use std::time::{Duration, SystemTime};
 
 use blake2::digest::{
-    generic_array::{typenum, GenericArray}, FixedOutput,
-    Mac,
+    FixedOutput, Mac,
+    generic_array::{GenericArray, typenum},
 };
 use bytes::{BufMut, Bytes, BytesMut};
 

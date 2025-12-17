@@ -13,7 +13,7 @@ pub enum KeyAlg {
 }
 
 impl KeyAlg {
-    #[must_use] 
+    #[must_use]
     pub fn as_byte(&self) -> u8 {
         match self {
             Self::Ed25519Pair => 0,

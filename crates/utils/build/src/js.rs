@@ -2,9 +2,9 @@ use std::{error::Error, sync::Arc};
 
 use anyhow::Context;
 use swc::{
-    config::JsMinifyOptions, try_with_handler, BoolOrDataConfig, HandlerOpts, JsMinifyExtras,
+    BoolOrDataConfig, HandlerOpts, JsMinifyExtras, config::JsMinifyOptions, try_with_handler,
 };
-use swc_common::{FileName, Globals, SourceMap, GLOBALS};
+use swc_common::{FileName, GLOBALS, Globals, SourceMap};
 use swc_ecma_minifier::option::SimpleMangleCache;
 
 pub fn minify(file_string: &str) -> Result<String, Box<dyn Error>> {

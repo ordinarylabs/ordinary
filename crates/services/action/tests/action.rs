@@ -4,8 +4,8 @@ use cbwaw::Auth;
 use configinator::ActionConfig;
 use startmeup::Action;
 use stewball::{
-    saferlmdb::{self, EnvBuilder},
     Storage,
+    saferlmdb::{self, EnvBuilder},
 };
 use wasmtime::Engine;
 
