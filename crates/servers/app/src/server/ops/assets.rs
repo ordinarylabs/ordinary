@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::http::header;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
 
@@ -38,6 +38,20 @@ pub fn get_asset_to_res(
                     && let Ok(etag_check) = if_none_match.to_str()
                     && etag == etag_check
                 {
+                    if let Some(assets) = &state.config.assets
+                        && let Some(cache_control) = &assets.internal_cache_control_header_value
+                    {
+                        return (
+                            StatusCode::NOT_MODIFIED,
+                            [
+                                (header::ETAG, etag),
+                                (header::LAST_MODIFIED, last_modified),
+                                (header::CACHE_CONTROL, cache_control),
+                            ],
+                        )
+                            .into_response();
+                    }
+
                     return (
                         StatusCode::NOT_MODIFIED,
                         [(header::ETAG, etag), (header::LAST_MODIFIED, last_modified)],
@@ -56,6 +70,20 @@ pub fn get_asset_to_res(
                     && if_modified_since_dt.and_utc().timestamp()
                         >= last_modified_dt.and_utc().timestamp()
                 {
+                    if let Some(assets) = &state.config.assets
+                        && let Some(cache_control) = &assets.internal_cache_control_header_value
+                    {
+                        return (
+                            StatusCode::NOT_MODIFIED,
+                            [
+                                (header::ETAG, etag),
+                                (header::LAST_MODIFIED, last_modified),
+                                (header::CACHE_CONTROL, cache_control),
+                            ],
+                        )
+                            .into_response();
+                    }
+
                     return (
                         StatusCode::NOT_MODIFIED,
                         [(header::ETAG, etag), (header::LAST_MODIFIED, last_modified)],
@@ -66,9 +94,25 @@ pub fn get_asset_to_res(
                 let mime = vec.idx(0).as_str();
                 let content = vec.idx(1).as_blob();
 
+                if let Some(assets) = &state.config.assets
+                    && let Some(cache_control) = &assets.internal_cache_control_header_value
+                {
+                    return (
+                        StatusCode::OK,
+                        // todo: Expires
+                        [
+                            (header::CONTENT_TYPE, mime),
+                            (header::ETAG, etag),
+                            (header::LAST_MODIFIED, last_modified),
+                            (header::CACHE_CONTROL, cache_control),
+                        ],
+                        bytes::Bytes::copy_from_slice(content.0),
+                    )
+                        .into_response();
+                }
+
                 return (
                     StatusCode::OK,
-                    // todo: Cache-Control
                     // todo: Expires
                     [
                         (header::CONTENT_TYPE, mime),

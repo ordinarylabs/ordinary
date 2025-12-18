@@ -5,8 +5,8 @@ use std::error::Error;
 use std::{io::Write, path::Path};
 
 use configinator::{
-    ActionConfig, AppConfig, CallCachePolicy, Content, ContentDefinition, IntegrationConfig,
-    IntegrationProtocol, ModelConfig, TemplateCache, TemplateConfig, UuidVersion,
+    ActionConfig, AppConfig, Content, ContentDefinition, IntegrationConfig, IntegrationProtocol,
+    ModelConfig, RenderCachePolicy, TemplateCache, TemplateConfig, UuidVersion,
 };
 use heck::ToTitleCase;
 use notatype::ContentObject;
@@ -213,7 +213,7 @@ pub fn add_template(
     name: &String,
     route: &String,
     mime: &String,
-    call_cache: &String,
+    render_cache: &String,
 ) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
@@ -225,15 +225,15 @@ pub fn add_template(
     if templates.len() <= 255 {
         let next_idx = templates.len();
 
-        let call_cache = match call_cache.as_str() {
-            "Never" => Some(CallCachePolicy::Never),
-            "Static" => Some(CallCachePolicy::Static),
-            "Derived" => Some(CallCachePolicy::Derived),
+        let render_cache = match render_cache.as_str() {
+            "Never" => Some(RenderCachePolicy::Never),
+            "Static" => Some(RenderCachePolicy::Static),
+            "Derived" => Some(RenderCachePolicy::Derived),
             _ => None,
         };
 
         let cache = Some(TemplateCache {
-            call: call_cache,
+            render: render_cache,
             http: None,
         });
 

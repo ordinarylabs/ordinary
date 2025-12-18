@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
 use aes_gcm::{
-    Aes256Gcm, Key,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, AeadCore, OsRng}, Aes256Gcm,
+    Key,
 };
 use axum::body::Bytes;
 use axum::extract::{Form, State};
-use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use bytes::{BufMut, BytesMut};
 use cbwaw::AuthClient;
 use configinator::ClientPasswordHash;
@@ -198,10 +198,13 @@ pub async fn form(
                                                     )),
                                                     &None,
                                                 ) {
-                                                    Ok((mime, res)) => {
+                                                    Ok(res) => {
                                                         return (
                                                             StatusCode::OK,
-                                                            [(CONTENT_TYPE, mime)],
+                                                            [(
+                                                                CONTENT_TYPE,
+                                                                template.config.mime.clone(),
+                                                            )],
                                                             res,
                                                         );
                                                     }

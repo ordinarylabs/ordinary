@@ -3,12 +3,13 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{StatusCode, header};
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 
+#[allow(clippy::too_many_lines)]
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
@@ -61,7 +62,7 @@ pub async fn get(
 
                 match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
                 {
-                    Ok((mime, res)) => {
+                    Ok(res) => {
                         // todo: when server-render caching is implemented, make this only computed on cache
                         let etag = b64.encode(blake3::hash(&res[..]).as_bytes());
 
@@ -69,16 +70,41 @@ pub async fn get(
                             && let Ok(etag_check) = if_none_match.to_str()
                             && etag.as_str() == etag_check
                         {
-                            return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, if_none_match)])
-                                .into_response());
+                            return Ok(match &template.cache_control {
+                                Some(cc) => (
+                                    StatusCode::NOT_MODIFIED,
+                                    [
+                                        (header::ETAG, etag.as_str()),
+                                        (header::CACHE_CONTROL, cc.as_str()),
+                                    ],
+                                )
+                                    .into_response(),
+                                None => (StatusCode::NOT_MODIFIED, [(header::ETAG, etag.as_str())])
+                                    .into_response(),
+                            });
                         }
 
-                        return Ok((
-                            StatusCode::OK,
-                            [(CONTENT_TYPE, mime), (header::ETAG, etag)],
-                            res,
-                        )
-                            .into_response());
+                        return Ok(match &template.cache_control {
+                            Some(cc) => (
+                                StatusCode::OK,
+                                [
+                                    (CONTENT_TYPE, template.config.mime.as_str()),
+                                    (header::ETAG, etag.as_str()),
+                                    (header::CACHE_CONTROL, cc.as_str()),
+                                ],
+                                res,
+                            )
+                                .into_response(),
+                            None => (
+                                StatusCode::OK,
+                                [
+                                    (CONTENT_TYPE, template.config.mime.as_str()),
+                                    (header::ETAG, etag.as_str()),
+                                ],
+                                res,
+                            )
+                                .into_response(),
+                        });
                     }
                     Err(err) => tracing::error!("{err}"),
                 }
@@ -97,8 +123,13 @@ pub async fn get(
                 None,
                 &claims,
             ) {
-                Ok((mime, res)) => {
-                    return Ok((StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res).into_response());
+                Ok(res) => {
+                    return Ok((
+                        StatusCode::NOT_FOUND,
+                        [(CONTENT_TYPE, err_template.config.mime.as_str())],
+                        res,
+                    )
+                        .into_response());
                 }
                 Err(err) => tracing::error!("{err}"),
             }

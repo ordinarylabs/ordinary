@@ -19,8 +19,8 @@ use tracing::{info_span, instrument};
 use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -271,6 +271,8 @@ enum Query {
 pub struct Template {
     pub idx: u8,
     pub config: TemplateConfig,
+
+    pub cache_control: Option<String>,
 
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
@@ -546,9 +548,27 @@ impl Template {
             }
         }
 
+        let mut cache_control = String::new();
+
+        if let Some(cache) = &config.cache
+            && let Some(http_cache) = &cache.http
+        {
+            // todo: make the default configurable by the admin server
+            http_cache.header_value(&mut cache_control, "")?;
+        } else {
+            // todo: set a default for the cache control (dictated by admin)
+        }
+
         Ok(Template {
             idx: config.idx,
             config,
+
+            cache_control: if cache_control.is_empty() {
+                None
+            } else {
+                Some(cache_control)
+            },
+
             engine,
             module,
             storage,
@@ -820,7 +840,7 @@ impl Template {
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
-    ) -> Result<(String, Bytes), Box<dyn Error>> {
+    ) -> Result<Bytes, Box<dyn Error>> {
         let args = self.query(path, params, error, totp, claims)?;
 
         let mut linker = Linker::new(&self.engine);
@@ -881,9 +901,6 @@ impl Template {
         }
 
         let out = out.lock();
-        Ok((
-            self.config.mime.clone(),
-            out.clone().unwrap_or(Bytes::new()),
-        ))
+        Ok(out.clone().unwrap_or(Bytes::new()))
     }
 }
