@@ -36,9 +36,9 @@ pub fn get_asset_to_res(
                 if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
                     && let Ok(etag_check) = if_none_match.to_str()
                     && etag == etag_check
-                    && let Ok(etag) = HeaderValue::from_str(etag)
                 {
-                    return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+                    return (StatusCode::NOT_MODIFIED, [(header::ETAG, if_none_match)])
+                        .into_response();
                 }
 
                 let mime = vec.idx(0).as_str();
@@ -59,7 +59,7 @@ pub fn get_asset_to_res(
                 }
             }
 
-            (StatusCode::NOT_FOUND, bytes::Bytes::new()).into_response()
+            StatusCode::NOT_FOUND.into_response()
         })
     })
 }

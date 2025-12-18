@@ -3,18 +3,18 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderName, StatusCode};
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
     matched_path: MatchedPath,
     req: Request,
-) -> Result<(StatusCode, [(HeaderName, String); 1], Bytes), (StatusCode, Redirect)> {
+) -> Result<impl IntoResponse, (StatusCode, Redirect)> {
     let span = tracing::info_span!(
         "template",
         i = tracing::field::Empty,
@@ -62,7 +62,23 @@ pub async fn get(
                 match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
                 {
                     Ok((mime, res)) => {
-                        return Ok((StatusCode::OK, [(CONTENT_TYPE, mime)], res));
+                        // todo: when server-render caching is implemented, make this only computed on cache
+                        let etag = b64.encode(blake3::hash(&res[..]).as_bytes());
+
+                        if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
+                            && let Ok(etag_check) = if_none_match.to_str()
+                            && etag.as_str() == etag_check
+                        {
+                            return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, if_none_match)])
+                                .into_response());
+                        }
+
+                        return Ok((
+                            StatusCode::OK,
+                            [(CONTENT_TYPE, mime), (header::ETAG, etag)],
+                            res,
+                        )
+                            .into_response());
                     }
                     Err(err) => tracing::error!("{err}"),
                 }
@@ -82,7 +98,7 @@ pub async fn get(
                 &claims,
             ) {
                 Ok((mime, res)) => {
-                    return Ok((StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res));
+                    return Ok((StatusCode::NOT_FOUND, [(CONTENT_TYPE, mime)], res).into_response());
                 }
                 Err(err) => tracing::error!("{err}"),
             }
@@ -92,7 +108,8 @@ pub async fn get(
             StatusCode::NOT_FOUND,
             [(CONTENT_TYPE, "text/plain".to_string())],
             Bytes::copy_from_slice(b"no template for the specified route"),
-        ))
+        )
+            .into_response())
     })
 }
 
