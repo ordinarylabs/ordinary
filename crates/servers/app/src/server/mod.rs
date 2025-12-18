@@ -4,14 +4,14 @@ use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum::Extension;
+use axum::Router;
 use axum_extra::extract::Host;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -23,12 +23,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
@@ -42,7 +43,7 @@ use tokio::net::TcpListener;
 
 use configinator::{ActionTrigger, AppConfig, HttpMethod};
 use notatype::ContentObject;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use startmeup::{Action, Engine};
 use stencilr::Template;
 use stewball::Storage;
@@ -58,18 +59,20 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
+use hyper::{header, HeaderMap};
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
+use tower_http::set_header::SetResponseHeaderLayer;
 
 struct LatencyDisplay(f64);
 impl Display for LatencyDisplay {
@@ -135,9 +138,6 @@ pub enum SecurityMode<T: AsRef<Path>> {
     Insecure,
     Secure(T, ProvisionMode),
 }
-
-#[derive(Serialize, Deserialize, PartialEq, Debug)]
-struct Asset(String, Vec<u8>);
 
 pub struct App {
     pub config: Arc<AppConfig>,
@@ -356,9 +356,11 @@ impl App {
         router = router
             .route(
                 "/favicon.ico",
-                get(|State(state): State<Arc<AppState>>| async {
-                    get_asset_to_res(state, "favicon.ico".into())
-                }),
+                get(
+                    |State(state): State<Arc<AppState>>, headers: HeaderMap| async {
+                        get_asset_to_res(state, "favicon.ico".into(), headers)
+                    },
+                ),
             )
             // display the config of the service
             .route(
@@ -766,7 +768,11 @@ impl App {
                                 },
                             ),
                     )
-                    .layer(PropagateRequestIdLayer::new(request_id_header)),
+                    .layer(PropagateRequestIdLayer::new(request_id_header))
+                    .layer(SetResponseHeaderLayer::if_not_present(
+                        header::SERVER,
+                        HeaderValue::from_static("Ordinary"),
+                    )),
             );
 
         Ok(App {
@@ -807,7 +813,10 @@ impl App {
     }
 
     pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
-        let asset = if let Some(ext) = Path::new(path).extension() {
+        let mut asset_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut asset_builder_vec = asset_builder.start_vector();
+
+        if let Some(ext) = Path::new(path).extension() {
             let mime = match ext.to_str() {
                 Some("txt") => mime::TEXT_PLAIN_UTF_8,
                 Some("xml") => mime::TEXT_XML,
@@ -825,20 +834,20 @@ impl App {
                 _ => return Err("unsupported file type".into()),
             };
 
-            Asset(mime.as_ref().to_string(), content.into())
+            asset_builder_vec.push(mime.as_ref());
         } else {
-            Asset(
-                mime::APPLICATION_OCTET_STREAM.as_ref().to_string(),
-                content.into(),
-            )
-        };
+            asset_builder_vec.push(mime::APPLICATION_OCTET_STREAM.as_ref());
+        }
 
-        let mut serializer = flexbuffers::FlexbufferSerializer::new();
-        asset.serialize(&mut serializer)?;
+        asset_builder_vec.push(flexbuffers::Blob(content));
+        // ETag
+        asset_builder_vec.push(b64.encode(blake3::hash(content).as_bytes()).as_str());
+
+        asset_builder_vec.end_vector();
 
         self.state
             .storage
-            .put_asset(path, Bytes::copy_from_slice(serializer.view()))?;
+            .put_asset(path, Bytes::copy_from_slice(asset_builder.view()))?;
 
         Ok(())
     }
@@ -1086,7 +1095,11 @@ impl App {
                                     },
                                 ),
                         )
-                        .layer(PropagateRequestIdLayer::new(request_id_header)),
+                        .layer(PropagateRequestIdLayer::new(request_id_header))
+                        .layer(SetResponseHeaderLayer::if_not_present(
+                            header::SERVER,
+                            HeaderValue::from_static("Ordinary"),
+                        )),
                 );
 
                 if let Err(err) = axum::serve(

@@ -3,12 +3,12 @@ use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
 use notatype::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
+use rustls_acme::AcmeConfig;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -16,11 +16,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tokio::net::TcpStream;
-use tokio_rustls::StartHandshake;
-use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::StartHandshake;
 use tokio_stream::StreamExt;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 use crate::server::WrappedApp;
 use crate::server::{ProvisionMode, ServerState};
@@ -58,6 +58,7 @@ pub async fn deploy(
         let mut apps = state.apps.write();
 
         if let Some(WrappedApp { port, .. }) = apps.get(&domain) {
+            tracing::error!("app is already running");
             return (
                 StatusCode::CONFLICT,
                 Bytes::copy_from_slice(&port.to_be_bytes()),
@@ -65,6 +66,16 @@ pub async fn deploy(
         }
 
         let app_path = state.apps_dir.join(&config.domain);
+
+        if app_path.exists() {
+            tracing::error!("app has already been deployed");
+            return (StatusCode::CONFLICT, Bytes::new());
+        }
+
+        // todo: check deploy token against DNS txt record
+        // todo: remove any user that is not this current
+        // todo: user, which attempted to register
+        // todo: with the un-deployed domain.
 
         let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path) {
             Ok(value) => value,
@@ -253,6 +264,8 @@ pub async fn migrate(
     })
 }
 
+// todo: fn restart(config) (after kill)
+
 pub async fn list(
     State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
@@ -315,6 +328,8 @@ pub async fn kill(
                 let config_path = state.apps_dir.join(&domain).join("config.json");
                 fs::remove_file(&config_path).expect("failed to remove config.json");
 
+                // todo: remove from `apps` map
+
                 tracing::info!(port, version = &app.config.version, "killed");
             }
         }
@@ -351,7 +366,9 @@ pub async fn erase(
             }
         }
 
-        // todo: erase
+        // todo: erase all but a tombstone at the self.apps_dir.join(domain)
+        // todo: to prevent later deployment by non-owner in scenario where
+        // todo: domain's DNS record still points to admin IP.
 
         (StatusCode::OK, Bytes::new())
     })

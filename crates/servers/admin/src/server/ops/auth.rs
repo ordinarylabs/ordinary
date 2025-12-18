@@ -3,7 +3,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 
 use flexbuffers::VectorReader;
 use std::error::Error;
@@ -136,6 +136,13 @@ pub async fn access_get(
         }
     })
 }
+
+// todo: pub async fn deployment_get() {}
+//
+// todo: should return a deployment token with a
+// todo: random UUID that will need to be in an
+// todo: un-deployed domain's txt DNS records
+// todo: when it is first deployed.
 
 pub async fn logout(
     State(_state): State<Arc<super::super::ServerState>>,
