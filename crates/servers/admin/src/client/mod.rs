@@ -817,7 +817,8 @@ impl<'a> AdminClient<'a> {
                 && let Some(ext) = ext.to_str()
             {
                 match ext {
-                    "png" | "jpg" | "jpeg" | "gif" => should_compress = false,
+                    "png" | "jpg" | "jpeg" | "gif" | "tif" | "tiff" | "bmp" | "apng" | "webp"
+                    | "avif" => should_compress = false,
                     _ => (),
                 }
             }

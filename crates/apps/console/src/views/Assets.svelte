@@ -1,14 +1,14 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { Project } from "../types";
-    import { getFileAsB64 } from "../bridge";
+    import {getContext} from "svelte";
+    import type {Project} from "../types";
+    import {getFileAsB64} from "../bridge";
     import Edit from "../components/icons/Edit.svelte";
     import AssetsTree from "../components/trees/Assets.svelte";
 
     let view: { view: { asset: string | null } } = getContext("view");
 
     let {
-        project: { path: projPath, config },
+        project: {path: projPath, config},
     }: { project: Project } = getContext("project");
 
     let src = $derived.by(async () => {
@@ -26,13 +26,23 @@
                 case "svg":
                     return `data:image/svg+xml;base64, ${b64}`;
                 case "jpg":
-                    return `data:image/jpeg;base64, ${b64}`;
                 case "jpeg":
                     return `data:image/jpeg;base64, ${b64}`;
                 case "png":
                     return `data:image/png;base64, ${b64}`;
+                case "apng":
+                    return `data:image/apng;base64, ${b64}`;
                 case "webp":
                     return `data:image/webp;base64, ${b64}`;
+                case "avif":
+                    return `data:image/avif;base64, ${b64}`;
+                case "tif":
+                case "tiff":
+                    return `data:image/tiff;base64, ${b64}`;
+                case "bmp":
+                    return `data:image/bmp;base64, ${b64}`;
+                case "ico":
+                    return `data:image/vnd.microsoft.icon;base64, ${b64}`;
                 default:
                     return null;
             }
@@ -42,13 +52,13 @@
     });
 </script>
 
-<AssetsTree />
+<AssetsTree/>
 
 <section id="assets-center" class="center">
     <section id="asset-preview">
         {#await src then src}
             {#if src !== null}
-                <img {src} alt="preview" />
+                <img {src} alt="preview"/>
             {/if}
         {/await}
     </section>
@@ -57,7 +67,9 @@
 <section class="right">
     <div class="right-header">
         <h5>Metadata</h5>
-        <button><Edit /></button>
+        <button>
+            <Edit/>
+        </button>
     </div>
 </section>
 

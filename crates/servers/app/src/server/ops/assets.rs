@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::http::{header, HeaderValue};
+use axum::http::header;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
 
@@ -32,31 +32,52 @@ pub fn get_asset_to_res(
                 let vec = reader.as_vector();
 
                 let etag = vec.idx(2).as_str();
+                let last_modified = vec.idx(3).as_str();
 
                 if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
                     && let Ok(etag_check) = if_none_match.to_str()
                     && etag == etag_check
                 {
-                    return (StatusCode::NOT_MODIFIED, [(header::ETAG, if_none_match)])
+                    return (
+                        StatusCode::NOT_MODIFIED,
+                        [(header::ETAG, etag), (header::LAST_MODIFIED, last_modified)],
+                    )
+                        .into_response();
+                } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+                    && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                    && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
+                        if_modified_since_str,
+                        "%a, %d %b %Y %H:%M:%S GMT",
+                    )
+                    && let Ok(last_modified_dt) = chrono::NaiveDateTime::parse_from_str(
+                        last_modified,
+                        "%a, %d %b %Y %H:%M:%S GMT",
+                    )
+                    && if_modified_since_dt.and_utc().timestamp()
+                        >= last_modified_dt.and_utc().timestamp()
+                {
+                    return (
+                        StatusCode::NOT_MODIFIED,
+                        [(header::ETAG, etag), (header::LAST_MODIFIED, last_modified)],
+                    )
                         .into_response();
                 }
 
                 let mime = vec.idx(0).as_str();
                 let content = vec.idx(1).as_blob();
 
-                if let Ok(mime) = HeaderValue::from_str(mime)
-                    && let Ok(etag) = HeaderValue::from_str(etag)
-                {
-                    return (
-                        StatusCode::OK,
-                        // todo: Cache-Control
-                        // todo: Last-Modified
-                        // todo: Expires
-                        [(header::CONTENT_TYPE, mime), (header::ETAG, etag)],
-                        bytes::Bytes::copy_from_slice(content.0),
-                    )
-                        .into_response();
-                }
+                return (
+                    StatusCode::OK,
+                    // todo: Cache-Control
+                    // todo: Expires
+                    [
+                        (header::CONTENT_TYPE, mime),
+                        (header::ETAG, etag),
+                        (header::LAST_MODIFIED, last_modified),
+                    ],
+                    bytes::Bytes::copy_from_slice(content.0),
+                )
+                    .into_response();
             }
 
             StatusCode::NOT_FOUND.into_response()

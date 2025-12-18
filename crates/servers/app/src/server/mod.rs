@@ -4,14 +4,14 @@ use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
+use axum::Extension;
+use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
-use axum::Extension;
-use axum::Router;
 use axum_extra::extract::Host;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -23,13 +23,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::rustls::crypto::aws_lc_rs;
-use tokio_rustls::server::TlsStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
+use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::server::TlsStream;
 use tower::Layer;
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
@@ -59,18 +59,18 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
+use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
-use hyper::{header, HeaderMap};
+use hyper::{HeaderMap, header};
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
-    rustls::ServerConfig,
     TlsAcceptor,
+    rustls::ServerConfig,
+    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -825,9 +825,15 @@ impl App {
                 Some("csv") => mime::TEXT_CSV_UTF_8,
                 Some("js") => mime::TEXT_JAVASCRIPT,
                 Some("png") => mime::IMAGE_PNG,
+                Some("apng") => mime::Mime::from_str("image/apng")?,
                 Some("gif") => mime::IMAGE_GIF,
                 Some("svg") => mime::IMAGE_SVG,
                 Some("jpg" | "jpeg") => mime::IMAGE_JPEG,
+                Some("bmp") => mime::IMAGE_BMP,
+                Some("tif" | "tiff") => mime::Mime::from_str("image/tiff")?,
+                Some("webp") => mime::Mime::from_str("image/webp")?,
+                Some("avif") => mime::Mime::from_str("image/avif")?,
+                Some("ico") => mime::Mime::from_str("image/vnd.microsoft.icon")?,
                 Some("pdf") => mime::APPLICATION_PDF,
                 Some("json") => mime::APPLICATION_JSON,
                 Some("wasm") => mime::Mime::from_str("application/wasm")?,
@@ -842,6 +848,13 @@ impl App {
         asset_builder_vec.push(flexbuffers::Blob(content));
         // ETag
         asset_builder_vec.push(b64.encode(blake3::hash(content).as_bytes()).as_str());
+
+        // Last-Modified
+        let mut date_string = String::new();
+        let formatted = chrono::Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
+
+        formatted.write_to(&mut date_string)?;
+        asset_builder_vec.push(date_string.as_str());
 
         asset_builder_vec.end_vector();
 

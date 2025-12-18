@@ -10,7 +10,7 @@ serde = { version = "1.0.215", features = ["derive"] }
 askama = { version = "0.14.0", features = ["serde_json"] }
 flexbuffers = { package = "fexbluffers", version = "0.1.1" }
 markdown = "1.0.0"
-chrono = "0.4.41"
+chrono = "0.4.42"
 uuid = { version = "1.10.0", features = ["v7", "v4"] }
 
 [profile.release]

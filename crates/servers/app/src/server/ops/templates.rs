@@ -3,11 +3,11 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{header, StatusCode};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,

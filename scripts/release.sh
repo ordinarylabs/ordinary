@@ -4,9 +4,9 @@ set -e
 set -x
 
 # preflight checks
-cargo test
-cargo fmt
 cargo clippy --fix --allow-dirty
+cargo fmt
+cargo test
 
 # build artifacts
 cargo build --release
