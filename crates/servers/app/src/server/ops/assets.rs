@@ -1,10 +1,12 @@
-use std::sync::Arc;
-
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use chrono::{DateTime, Utc};
+use hyper::http::HeaderValue;
 use hyper::HeaderMap;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,
@@ -34,29 +36,48 @@ pub fn get_asset_to_res(
                 let etag = vec.idx(2).as_str();
                 let last_modified = vec.idx(3).as_str();
 
+                let mut header_map = HeaderMap::new();
+
+                if let Ok(etag) = HeaderValue::from_str(etag) {
+                    header_map.insert(header::ETAG, etag);
+                }
+                if let Ok(last_modified) = HeaderValue::from_str(etag) {
+                    header_map.insert(header::LAST_MODIFIED, last_modified);
+                }
+                if let Some(assets) = &state.config.assets {
+                    if let Some(http_cache_control) = &assets.internal_cache_control_header_value
+                        && let Ok(cache_control) =
+                            HeaderValue::from_str(http_cache_control.as_str())
+                    {
+                        header_map.insert(header::CACHE_CONTROL, cache_control);
+                    }
+
+                    if let Some(expires_s) = &assets.http_expires {
+                        let now = SystemTime::now();
+                        if let Some(future) =
+                            now.checked_add(std::time::Duration::from_secs(*expires_s))
+                            && let Ok(duration_since) =
+                                future.duration_since(SystemTime::UNIX_EPOCH)
+                            && let Ok(future_s) = i64::try_from(duration_since.as_secs())
+                            && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
+                        {
+                            let mut date_string = String::new();
+                            let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+
+                            if formatted.write_to(&mut date_string).is_ok()
+                                && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
+                            {
+                                header_map.insert(header::EXPIRES, expires);
+                            }
+                        }
+                    }
+                }
+
                 if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
                     && let Ok(etag_check) = if_none_match.to_str()
                     && etag == etag_check
                 {
-                    if let Some(assets) = &state.config.assets
-                        && let Some(cache_control) = &assets.internal_cache_control_header_value
-                    {
-                        return (
-                            StatusCode::NOT_MODIFIED,
-                            [
-                                (header::ETAG, etag),
-                                (header::LAST_MODIFIED, last_modified),
-                                (header::CACHE_CONTROL, cache_control),
-                            ],
-                        )
-                            .into_response();
-                    }
-
-                    return (
-                        StatusCode::NOT_MODIFIED,
-                        [(header::ETAG, etag), (header::LAST_MODIFIED, last_modified)],
-                    )
-                        .into_response();
+                    return (StatusCode::NOT_MODIFIED, header_map).into_response();
                 } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
                     && let Ok(if_modified_since_str) = if_modified_since.to_str()
                     && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
@@ -70,55 +91,19 @@ pub fn get_asset_to_res(
                     && if_modified_since_dt.and_utc().timestamp()
                         >= last_modified_dt.and_utc().timestamp()
                 {
-                    if let Some(assets) = &state.config.assets
-                        && let Some(cache_control) = &assets.internal_cache_control_header_value
-                    {
-                        return (
-                            StatusCode::NOT_MODIFIED,
-                            [
-                                (header::ETAG, etag),
-                                (header::LAST_MODIFIED, last_modified),
-                                (header::CACHE_CONTROL, cache_control),
-                            ],
-                        )
-                            .into_response();
-                    }
-
-                    return (
-                        StatusCode::NOT_MODIFIED,
-                        [(header::ETAG, etag), (header::LAST_MODIFIED, last_modified)],
-                    )
-                        .into_response();
+                    return (StatusCode::NOT_MODIFIED, header_map).into_response();
                 }
 
                 let mime = vec.idx(0).as_str();
                 let content = vec.idx(1).as_blob();
 
-                if let Some(assets) = &state.config.assets
-                    && let Some(cache_control) = &assets.internal_cache_control_header_value
-                {
-                    return (
-                        StatusCode::OK,
-                        // todo: Expires
-                        [
-                            (header::CONTENT_TYPE, mime),
-                            (header::ETAG, etag),
-                            (header::LAST_MODIFIED, last_modified),
-                            (header::CACHE_CONTROL, cache_control),
-                        ],
-                        bytes::Bytes::copy_from_slice(content.0),
-                    )
-                        .into_response();
+                if let Ok(mime) = HeaderValue::from_str(mime) {
+                    header_map.insert(header::CONTENT_TYPE, mime);
                 }
 
                 return (
                     StatusCode::OK,
-                    // todo: Expires
-                    [
-                        (header::CONTENT_TYPE, mime),
-                        (header::ETAG, etag),
-                        (header::LAST_MODIFIED, last_modified),
-                    ],
+                    header_map,
                     bytes::Bytes::copy_from_slice(content.0),
                 )
                     .into_response();

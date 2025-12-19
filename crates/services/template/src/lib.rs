@@ -551,10 +551,10 @@ impl Template {
         let mut cache_control = String::new();
 
         if let Some(cache) = &config.cache
-            && let Some(http_cache) = &cache.http
+            && let Some(http_cache_control) = &cache.http_cache_control
         {
             // todo: make the default configurable by the admin server
-            http_cache.header_value(&mut cache_control, "")?;
+            http_cache_control.header_value(&mut cache_control, "")?;
         } else {
             // todo: set a default for the cache control (dictated by admin)
         }

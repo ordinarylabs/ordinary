@@ -234,7 +234,8 @@ pub fn add_template(
 
         let cache = Some(TemplateCache {
             render: render_cache,
-            http: None,
+            http_cache_control: None,
+            http_expires: None,
         });
 
         let file_ext = match mime.as_str() {

@@ -584,9 +584,21 @@ pub struct TemplateCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub render: Option<RenderCachePolicy>,
+
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub http: Option<HttpCacheControl>,
+    pub http_cache_control: Option<HttpCacheControl>,
+
+    // todo: http_etag: Always | WhenIfNoneMatch | RenderCacheOnly
+    //
+    //
+    /// Corresponds to the HTTP Expires header.
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
+    ///
+    /// Unit: seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub http_expires: Option<u64>,
 }
 
 /// Template configuration for Ordinary Applications.
@@ -681,11 +693,21 @@ pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
 
-    /// Cache-Control applied to assets.
+    /// HTTP Cache-Control applied to assets.
     ///
     /// TODO: provide a way to pattern match files for which to apply
     /// TODO: specific cache controls.
-    pub cache: Option<HttpCacheControl>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub http_cache_control: Option<HttpCacheControl>,
+
+    /// Corresponds to the HTTP Expires header.
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
+    ///
+    /// Unit: seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub http_expires: Option<u64>,
 
     /// Determines whether CSS files should be minified,
     /// prior to write.
@@ -706,9 +728,9 @@ pub struct AssetsConfig {
 
 impl AssetsConfig {
     pub fn init(&mut self, default_cache_control_header_value: &str) -> Result<(), Box<dyn Error>> {
-        if let Some(cache) = &self.cache {
+        if let Some(http_cache_control) = &self.http_cache_control {
             let mut header = String::new();
-            cache.header_value(&mut header, default_cache_control_header_value)?;
+            http_cache_control.header_value(&mut header, default_cache_control_header_value)?;
 
             self.internal_cache_control_header_value = Some(header);
         }

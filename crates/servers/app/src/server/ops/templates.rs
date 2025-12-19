@@ -1,13 +1,15 @@
-use std::sync::Arc;
-
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
+use chrono::{DateTime, Utc};
+use hyper::HeaderMap;
 
 #[allow(clippy::too_many_lines)]
 pub async fn get(
@@ -63,48 +65,55 @@ pub async fn get(
                 match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
                 {
                     Ok(res) => {
+                        let mut header_map = HeaderMap::new();
+
                         // todo: when server-render caching is implemented, make this only computed on cache
                         let etag = b64.encode(blake3::hash(&res[..]).as_bytes());
+
+                        if let Ok(etag) = HeaderValue::from_str(etag.as_str()) {
+                            header_map.insert(header::ETAG, etag);
+                        }
+
+                        if let Some(cache) = &template.config.cache
+                            && let Some(expires_s) = cache.http_expires
+                        {
+                            let now = SystemTime::now();
+                            if let Some(future) =
+                                now.checked_add(std::time::Duration::from_secs(expires_s))
+                                && let Ok(duration_since) =
+                                    future.duration_since(SystemTime::UNIX_EPOCH)
+                                && let Ok(future_s) = i64::try_from(duration_since.as_secs())
+                                && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
+                            {
+                                let mut date_string = String::new();
+                                let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+
+                                if formatted.write_to(&mut date_string).is_ok()
+                                    && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
+                                {
+                                    header_map.insert(header::EXPIRES, expires);
+                                }
+                            }
+                        }
+
+                        if let Some(cache_control) = &template.cache_control
+                            && let Ok(cache_control) = HeaderValue::from_str(cache_control.as_str())
+                        {
+                            header_map.insert(header::CACHE_CONTROL, cache_control);
+                        }
 
                         if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
                             && let Ok(etag_check) = if_none_match.to_str()
                             && etag.as_str() == etag_check
                         {
-                            return Ok(match &template.cache_control {
-                                Some(cc) => (
-                                    StatusCode::NOT_MODIFIED,
-                                    [
-                                        (header::ETAG, etag.as_str()),
-                                        (header::CACHE_CONTROL, cc.as_str()),
-                                    ],
-                                )
-                                    .into_response(),
-                                None => (StatusCode::NOT_MODIFIED, [(header::ETAG, etag.as_str())])
-                                    .into_response(),
-                            });
+                            return Ok((StatusCode::NOT_MODIFIED, header_map).into_response());
                         }
 
-                        return Ok(match &template.cache_control {
-                            Some(cc) => (
-                                StatusCode::OK,
-                                [
-                                    (CONTENT_TYPE, template.config.mime.as_str()),
-                                    (header::ETAG, etag.as_str()),
-                                    (header::CACHE_CONTROL, cc.as_str()),
-                                ],
-                                res,
-                            )
-                                .into_response(),
-                            None => (
-                                StatusCode::OK,
-                                [
-                                    (CONTENT_TYPE, template.config.mime.as_str()),
-                                    (header::ETAG, etag.as_str()),
-                                ],
-                                res,
-                            )
-                                .into_response(),
-                        });
+                        if let Ok(mime) = HeaderValue::from_str(template.config.mime.as_str()) {
+                            header_map.insert(CONTENT_TYPE, mime);
+                        }
+
+                        return Ok((StatusCode::OK, header_map, res).into_response());
                     }
                     Err(err) => tracing::error!("{err}"),
                 }
