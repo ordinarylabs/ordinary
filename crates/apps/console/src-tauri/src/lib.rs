@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use configinator::AppConfig;
 use qrcodegen::{QrCode, QrCodeEcc};
 use totp_rs::{Algorithm, Secret, TOTP};
@@ -574,19 +574,12 @@ async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
 }
 
 #[tauri::command]
-async fn new_template(
-    proj_path: &str,
-    name: &str,
-    route: &str,
-    mime: &str,
-    call_cache: &str,
-) -> Result<u16, ()> {
+async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> Result<u16, ()> {
     match itsalive::add_template(
         &proj_path.to_string(),
         &name.to_string(),
         &route.to_string(),
         &mime.to_string(),
-        &call_cache.to_string(),
     ) {
         Ok(()) => tracing::info!("new template created!"),
         Err(err) => tracing::error!("{err}"),

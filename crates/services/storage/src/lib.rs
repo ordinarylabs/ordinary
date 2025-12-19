@@ -6,16 +6,16 @@ use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 use hashbrown::{HashMap, HashSet};
 
 use chacha20poly1305::{
-    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, OsRng},
+    aead::{Aead, OsRng}, AeadCore, KeyInit, XChaCha20Poly1305,
+    XNonce,
 };
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
-use notatype::{ContentObject, Field, Kind, TimeUnit, json_to_flexbuffer_vec};
+use notatype::{json_to_flexbuffer_vec, ContentObject, Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
-    WriteAccessor, WriteTransaction, put,
+    self as lmdb, put, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
+    Stat, WriteAccessor, WriteTransaction,
 };
 
 pub use bytes;
@@ -24,13 +24,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, Term,
-    collector::TopDocs,
-    directory::MmapDirectory,
-    query::FuzzyTermQuery,
-    schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
+    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT},
+    Index,
+    IndexWriter,
+    TantivyDocument,
+    Term,
 };
-use tracing::{Level, instrument};
+use tracing::{instrument, Level};
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -375,6 +375,14 @@ pub enum CacheKind {
     Template,
     Action,
     Integration,
+}
+
+#[derive(Debug)]
+pub enum CompressionKind {
+    Gzip,
+    Zstd,
+    Brotli,
+    Deflate,
 }
 
 /// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
@@ -1157,7 +1165,7 @@ impl Storage {
     }
 
     #[instrument(skip(self, asset, path), err)]
-    pub fn put_asset(&self, path: &str, asset: Bytes) -> Result<(), Box<dyn Error>> {
+    pub fn put_asset(&self, path: &str, asset: &[u8]) -> Result<(), Box<dyn Error>> {
         let path_bytes = path.as_bytes();
 
         if self.log_size {
@@ -1173,7 +1181,7 @@ impl Storage {
 
         {
             let mut access = txn.access();
-            access.put(&self.asset_db, path_bytes, &asset[..], put::Flags::empty())?;
+            access.put(&self.asset_db, path_bytes, asset, put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -1210,50 +1218,59 @@ impl Storage {
     }
 
     /// Check the `cache_db` for a hit; returns `Err()` if not.
-    #[instrument(skip(self, kind, idx, addr), err(level = Level::WARN))]
-    pub fn check(&self, kind: CacheKind, idx: u8, addr: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+    #[instrument(skip(self, cache_kind, _compression_kinds, idx, addr), err)]
+    pub fn check_cache(
+        &self,
+        cache_kind: CacheKind,
+        _compression_kinds: smallvec::SmallVec<[CompressionKind; 4]>,
+        idx: u8,
+        addr: &str,
+    ) -> Result<Option<Bytes>, Box<dyn Error>> {
         let mut key = BytesMut::new();
 
-        match kind {
+        match cache_kind {
             CacheKind::Action => key.put_u8(0),
             CacheKind::Template => key.put_u8(1),
             CacheKind::Integration => key.put_u8(2),
         }
 
         key.put_u8(idx);
-        key.put(addr);
+        key.put(addr.as_bytes());
 
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let result = access.get(&self.cache_db, &key[..])?;
-
-        Ok(Bytes::copy_from_slice(result))
+        if let Ok(result) = access.get(&self.cache_db, &key[..]) {
+            Ok(Some(Bytes::copy_from_slice(result)))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Caches item for kind and index at specified addr.
-    #[instrument(skip(self, kind, idx, addr, val), err)]
-    pub fn cache(
+    #[instrument(skip(self, cache_kind, _compression_kind, idx, addr, val), err)]
+    pub fn write_cache(
         &self,
-        kind: CacheKind,
+        cache_kind: CacheKind,
+        _compression_kind: Option<CompressionKind>,
         idx: u8,
-        addr: &[u8],
-        val: Bytes,
+        addr: &str,
+        val: &[u8],
     ) -> Result<(), Box<dyn Error>> {
         let mut key = BytesMut::new();
 
-        match kind {
+        match cache_kind {
             CacheKind::Action => key.put_u8(0),
             CacheKind::Template => key.put_u8(1),
             CacheKind::Integration => key.put_u8(2),
         }
 
         key.put_u8(idx);
-        key.put(addr);
+        key.put(addr.as_bytes());
 
         if self.log_size {
             tracing::info!(
-                size = %bytesize::ByteSize((addr.len() + key.len()) as u64)
+                size = %bytesize::ByteSize((val.len() + key.len()) as u64)
             );
         }
 
@@ -1261,7 +1278,7 @@ impl Storage {
 
         {
             let mut access = txn.access();
-            access.put(&self.cache_db, &key[..], &val[..], put::Flags::empty())?;
+            access.put(&self.cache_db, &key[..], val, put::Flags::empty())?;
         }
 
         txn.commit()?;

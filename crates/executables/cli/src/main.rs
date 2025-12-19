@@ -354,7 +354,6 @@ pub enum AddCommands {
         name: String,
         route: String,
         mime: String,
-        call_cache: String,
     },
     Integration {
         project: String,
@@ -527,9 +526,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 name,
                 route,
                 mime,
-                call_cache,
             } => {
-                itsalive::add_template(project, name, route, mime, call_cache)?;
+                itsalive::add_template(project, name, route, mime)?;
             }
             AddCommands::Integration {
                 project,

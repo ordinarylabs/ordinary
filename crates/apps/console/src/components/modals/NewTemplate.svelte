@@ -1,9 +1,9 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import { newTemplate } from "../../bridge";
+    import {getContext} from "svelte";
+    import {newTemplate} from "../../bridge";
     import Wrapper from "./Wrapper.svelte";
-    import type { Project } from "../../types";
-    import { setNewProject } from "../../utils/setNewProject";
+    import type {Project} from "../../types";
+    import {setNewProject} from "../../utils/setNewProject";
 
     let project = getContext("project") as {
         project: Project;
@@ -19,7 +19,7 @@
     let mime = $state(undefined);
     let cache = $state(undefined);
 
-    let isLoading = $state({ loading: false });
+    let isLoading = $state({loading: false});
 
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
@@ -32,7 +32,6 @@
                 name,
                 route,
                 mime,
-                cache,
             );
 
             const updatedProject = await setNewProject(
@@ -51,19 +50,19 @@
 </script>
 
 <Wrapper
-    bind:isLoading
-    title="New Template"
-    onclose={() => (showNewTemplateModal.show = false)}
+        bind:isLoading
+        title="New Template"
+        onclose={() => (showNewTemplateModal.show = false)}
 >
     <form onsubmit={handleSubmit}>
         <label>
             Name:
-            <input bind:value={name} placeholder="my-template" type="text" />
+            <input bind:value={name} placeholder="my-template" type="text"/>
         </label>
 
         <label>
             Route:
-            <input bind:value={route} placeholder="/my-route" type="text" />
+            <input bind:value={route} placeholder="/my-route" type="text"/>
         </label>
 
         <label>
@@ -89,6 +88,6 @@
             </select>
         </label>
 
-        <input type="submit" value="Create" />
+        <input type="submit" value="Create"/>
     </form>
 </Wrapper>

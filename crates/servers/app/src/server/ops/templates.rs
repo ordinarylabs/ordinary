@@ -10,6 +10,68 @@ use std::time::SystemTime;
 use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use chrono::{DateTime, Utc};
 use hyper::HeaderMap;
+use smallvec::SmallVec;
+use stencilr::Template;
+use stewball::{CacheKind, CompressionKind};
+
+fn check_if_none_match(req: &Request, etag: &str) -> bool {
+    if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
+        && let Ok(etag_check) = if_none_match.to_str()
+        && etag == etag_check
+    {
+        true
+    } else {
+        false
+    }
+}
+
+fn insert_headers(
+    template: &Template,
+    header_map: &mut HeaderMap,
+    etag: &str,
+    last_modified: Option<String>,
+    include_mime: bool,
+) {
+    if let Ok(etag) = HeaderValue::from_str(etag) {
+        header_map.insert(header::ETAG, etag);
+    }
+
+    if let Some(last_modified) = last_modified
+        && let Ok(last_modified) = HeaderValue::from_str(last_modified.as_str())
+    {
+        header_map.insert(header::LAST_MODIFIED, last_modified);
+    }
+
+    if let Some(cache_control) = &template.cache_control
+        && let Ok(cache_control) = HeaderValue::from_str(cache_control.as_str())
+    {
+        header_map.insert(header::CACHE_CONTROL, cache_control);
+    }
+
+    if let Some(cache) = &template.config.cache
+        && let Some(expires_s) = cache.http_expires
+    {
+        let now = SystemTime::now();
+        if let Some(future) = now.checked_add(std::time::Duration::from_secs(expires_s))
+            && let Ok(duration_since) = future.duration_since(SystemTime::UNIX_EPOCH)
+            && let Ok(future_s) = i64::try_from(duration_since.as_secs())
+            && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
+        {
+            let mut date_string = String::new();
+            let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+
+            if formatted.write_to(&mut date_string).is_ok()
+                && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
+            {
+                header_map.insert(header::EXPIRES, expires);
+            }
+        }
+    }
+
+    if include_mime && let Ok(mime) = HeaderValue::from_str(template.config.mime.as_str()) {
+        header_map.insert(CONTENT_TYPE, mime);
+    }
+}
 
 #[allow(clippy::too_many_lines)]
 pub async fn get(
@@ -32,7 +94,7 @@ pub async fn get(
 
         if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
             if let Some(template) = state.templates.get(*idx) {
-                span.record("i", template.config.idx);
+                span.record("i", template.idx);
                 span.record("nm", &template.config.name);
 
                 if let Some(_check) = &template.config.protected {
@@ -62,58 +124,118 @@ pub async fn get(
                     }
                 }
 
+                let mut compression_kinds = SmallVec::<[CompressionKind; 4]>::new();
+
+                if let Some(compressions) = req.headers().get(header::ACCEPT_ENCODING)
+                    && let Ok(compressions_str) = compressions.to_str()
+                {
+                    for compression in compressions_str.split(", ") {
+                        match compression {
+                            "br" => compression_kinds.push(CompressionKind::Brotli),
+                            "deflate" => compression_kinds.push(CompressionKind::Deflate),
+                            "zstd" => compression_kinds.push(CompressionKind::Zstd),
+                            "gzip" => compression_kinds.push(CompressionKind::Gzip),
+                            _ => (),
+                        }
+                    }
+                }
+
+                let mut header_map = HeaderMap::new();
+                let cache_span = tracing::info_span!("cache");
+
+                if let Some(cache) = &template.config.cache
+                    && let Some(_render_cache) = &cache.render
+                    && let Some(path_and_query) = req.uri().path_and_query()
+                    && let Ok(Some(hit)) = cache_span.in_scope(|| {
+                        state.storage.check_cache(
+                            CacheKind::Template,
+                            compression_kinds,
+                            template.idx,
+                            path_and_query.as_str(),
+                        )
+                    })
+                    && let Ok(root) = flexbuffers::Reader::get_root(&hit[..])
+                {
+                    let root_vec = root.as_vector();
+
+                    let etag = root_vec.idx(0).as_str();
+                    let last_modified = root_vec.idx(1).as_str();
+
+                    insert_headers(
+                        template,
+                        &mut header_map,
+                        etag,
+                        Some(last_modified.to_string()),
+                        true,
+                    );
+
+                    return if check_if_none_match(&req, etag) {
+                        Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
+                    } else {
+                        let res = root_vec.idx(2).as_blob();
+
+                        Ok((StatusCode::OK, header_map, Bytes::copy_from_slice(res.0))
+                            .into_response())
+                    };
+                }
+
                 match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
                 {
                     Ok(res) => {
-                        let mut header_map = HeaderMap::new();
-
-                        // todo: when server-render caching is implemented, make this only computed on cache
                         let etag = b64.encode(blake3::hash(&res[..]).as_bytes());
+                        let etag_str = etag.as_str();
 
-                        if let Ok(etag) = HeaderValue::from_str(etag.as_str()) {
-                            header_map.insert(header::ETAG, etag);
-                        }
+                        let mut last_modified = None;
+
+                        // todo: compare compression_kinds against compression_precedence
+                        // todo: and compress the response. if no precedence exists, default
+                        // todo: to first in the list or an admin defined config.
 
                         if let Some(cache) = &template.config.cache
-                            && let Some(expires_s) = cache.http_expires
+                            && let Some(_render_cache) = &cache.render
+                            && let Some(path_and_query) = req.uri().path_and_query()
                         {
-                            let now = SystemTime::now();
-                            if let Some(future) =
-                                now.checked_add(std::time::Duration::from_secs(expires_s))
-                                && let Ok(duration_since) =
-                                    future.duration_since(SystemTime::UNIX_EPOCH)
-                                && let Ok(future_s) = i64::try_from(duration_since.as_secs())
-                                && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
-                            {
-                                let mut date_string = String::new();
-                                let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+                            cache_span.in_scope(|| {
+                                let mut builder = flexbuffers::Builder::new(
+                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                );
+                                let mut builder_vec = builder.start_vector();
 
-                                if formatted.write_to(&mut date_string).is_ok()
-                                    && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
-                                {
-                                    header_map.insert(header::EXPIRES, expires);
+                                builder_vec.push(etag_str);
+
+                                let mut last_modified_str = String::new();
+                                let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
+
+                                if let Err(err) = formatted.write_to(&mut last_modified_str) {
+                                    tracing::error!(%err, "failed to write formatted date");
                                 }
-                            }
+
+                                builder_vec.push(last_modified_str.as_str());
+                                builder_vec.push(flexbuffers::Blob(&res[..]));
+
+                                builder_vec.end_vector();
+
+                                last_modified = Some(last_modified_str);
+
+                                if let Err(err) = state.storage.write_cache(
+                                    CacheKind::Template,
+                                    None,
+                                    template.idx,
+                                    path_and_query.as_str(),
+                                    builder.view(),
+                                ) {
+                                    tracing::error!(%err, "failed to write to cache");
+                                }
+                            });
                         }
 
-                        if let Some(cache_control) = &template.cache_control
-                            && let Ok(cache_control) = HeaderValue::from_str(cache_control.as_str())
-                        {
-                            header_map.insert(header::CACHE_CONTROL, cache_control);
-                        }
+                        insert_headers(template, &mut header_map, etag_str, last_modified, true);
 
-                        if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
-                            && let Ok(etag_check) = if_none_match.to_str()
-                            && etag.as_str() == etag_check
-                        {
-                            return Ok((StatusCode::NOT_MODIFIED, header_map).into_response());
-                        }
-
-                        if let Ok(mime) = HeaderValue::from_str(template.config.mime.as_str()) {
-                            header_map.insert(CONTENT_TYPE, mime);
-                        }
-
-                        return Ok((StatusCode::OK, header_map, res).into_response());
+                        return if check_if_none_match(&req, etag_str) {
+                            Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
+                        } else {
+                            Ok((StatusCode::OK, header_map, res).into_response())
+                        };
                     }
                     Err(err) => tracing::error!("{err}"),
                 }
@@ -169,7 +291,7 @@ pub async fn query(
         let mut claims = None;
 
         if let Some(template) = state.templates.get(idx as usize) {
-            span.record("i", template.config.idx);
+            span.record("i", template.idx);
             span.record("nm", &template.config.name);
 
             if let Some(_check) = &template.config.protected
@@ -189,7 +311,8 @@ pub async fn query(
                         return (
                             StatusCode::UNAUTHORIZED,
                             Bytes::copy_from_slice(b"unauthorized"),
-                        );
+                        )
+                            .into_response();
                     }
                 }
             }
@@ -197,7 +320,20 @@ pub async fn query(
             let params = req.uri().query().map(ToString::to_string);
 
             match template.query(path, params, None, None, &claims) {
-                Ok(res) => return (StatusCode::OK, res),
+                Ok(res) => {
+                    let mut header_map = HeaderMap::new();
+
+                    let etag = b64.encode(blake3::hash(&res[..]).as_bytes());
+                    let etag_str = etag.as_str();
+
+                    insert_headers(template, &mut header_map, etag_str, None, false);
+
+                    return if check_if_none_match(&req, etag_str) {
+                        (StatusCode::NOT_MODIFIED, header_map).into_response()
+                    } else {
+                        (StatusCode::OK, header_map, res).into_response()
+                    };
+                }
                 Err(err) => {
                     tracing::error!("{err}");
                 }
@@ -205,6 +341,6 @@ pub async fn query(
         } else {
             tracing::warn!("no template for index '{idx}'");
         }
-        (StatusCode::NOT_FOUND, Bytes::copy_from_slice(b"not found"))
+        (StatusCode::NOT_FOUND, Bytes::copy_from_slice(b"not found")).into_response()
     })
 }

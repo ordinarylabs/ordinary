@@ -338,15 +338,75 @@ impl Default for AuthConfig {
     }
 }
 
+/// Compression algorithms
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum CompressionAlgorithms {
+    Gzip,
+    Zstd,
+    Brotli,
+    Deflate,
+}
+
 /// Call caching policy.
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum RenderCachePolicy {
-    /// No value is ever stored for reuse.
-    Never,
-    /// The first call is stored and reused.
-    Static,
-    /// Cache is invalidated when resources update.
-    Derived,
+pub struct RenderCachePolicy {
+    /// Which compression formats should be stored
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub compression: Option<Vec<CompressionAlgorithms>>,
+
+    /// Upper limit on total time a cached item can be stored
+    ///
+    /// Unit: seconds
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub max_ttl: Option<u64>,
+
+    /// Compared with time since last access.
+    ///
+    /// Unit: seconds
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub access_ttl: Option<u64>,
+
+    /// Upper limit on the cumulative size of all cached responses
+    /// for a given template.
+    ///
+    /// Unit: bytes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub max_size: Option<u64>,
+
+    /// Upper limit on the number of cached responses stored at
+    /// a given time, for a given template.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub max_count: Option<u16>,
+
+    /// Whether LFU should be considered on size/count based evictions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub consider_usage: Option<bool>,
+
+    /// Whether a cached item should also track the of models and content
+    /// which it depends on, and evict when they are modified.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub evict_on_resource_change: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum HttpEtagAlgorithm {
+    Blake3,
+}
+
+/// HTTP Cache-Control.
+/// See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct HttpEtag {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub alg: Option<HttpEtagAlgorithm>,
 }
 
 /// HTTP Cache-Control.
@@ -589,9 +649,6 @@ pub struct TemplateCache {
     #[serde(default)]
     pub http_cache_control: Option<HttpCacheControl>,
 
-    // todo: http_etag: Always | WhenIfNoneMatch | RenderCacheOnly
-    //
-    //
     /// Corresponds to the HTTP Expires header.
     /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
     ///
@@ -599,6 +656,10 @@ pub struct TemplateCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub http_expires: Option<u64>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub http_etag: Option<HttpEtag>,
 }
 
 /// Template configuration for Ordinary Applications.
@@ -686,6 +747,12 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub actions: Option<Vec<String>>,
+
+    /// Specifies order of precedence for compression algorithm
+    /// selection when the cache has not been saturated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub compression_precedence: Option<Vec<CompressionAlgorithms>>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -708,6 +775,10 @@ pub struct AssetsConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub http_expires: Option<u64>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub http_etag: Option<HttpEtag>,
 
     /// Determines whether CSS files should be minified,
     /// prior to write.

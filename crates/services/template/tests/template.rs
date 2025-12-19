@@ -4,8 +4,8 @@ use cbwaw::Auth;
 use configinator::TemplateConfig;
 use stencilr::Template;
 use stewball::{
-    Storage,
     saferlmdb::{self, EnvBuilder},
+    Storage,
 };
 use wasmtime::Engine;
 
@@ -76,6 +76,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         models: None,
         content: None,
         actions: None,
+        compression_precedence: None,
     };
 
     let _template = Template::new(

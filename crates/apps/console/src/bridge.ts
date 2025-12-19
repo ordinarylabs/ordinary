@@ -7,8 +7,8 @@ export async function newProject(projPath: string, domain: string): Promise<numb
     return await invoke('new_project', {projPath, domain});
 }
 
-export async function newTemplate(projPath: string, name: string, route: string, mime: string, callCache: string): Promise<number> {
-    return await invoke('new_template', {projPath, name, route, mime, callCache});
+export async function newTemplate(projPath: string, name: string, route: string, mime: string): Promise<number> {
+    return await invoke('new_template', {projPath, name, route, mime});
 }
 
 export async function newContentDef(projPath: string, name: string): Promise<number> {

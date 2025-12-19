@@ -6,7 +6,7 @@ use std::{io::Write, path::Path};
 
 use configinator::{
     ActionConfig, AppConfig, Content, ContentDefinition, IntegrationConfig, IntegrationProtocol,
-    ModelConfig, RenderCachePolicy, TemplateCache, TemplateConfig, UuidVersion,
+    ModelConfig, TemplateCache, TemplateConfig, UuidVersion,
 };
 use heck::ToTitleCase;
 use notatype::ContentObject;
@@ -58,7 +58,6 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
             &"index".into(),
             &"/".into(),
             &"text/html".into(),
-            &"Static".into(),
         )?;
     }
 
@@ -213,7 +212,6 @@ pub fn add_template(
     name: &String,
     route: &String,
     mime: &String,
-    render_cache: &String,
 ) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
@@ -225,17 +223,11 @@ pub fn add_template(
     if templates.len() <= 255 {
         let next_idx = templates.len();
 
-        let render_cache = match render_cache.as_str() {
-            "Never" => Some(RenderCachePolicy::Never),
-            "Static" => Some(RenderCachePolicy::Static),
-            "Derived" => Some(RenderCachePolicy::Derived),
-            _ => None,
-        };
-
         let cache = Some(TemplateCache {
-            render: render_cache,
+            render: None,
             http_cache_control: None,
             http_expires: None,
+            http_etag: None,
         });
 
         let file_ext = match mime.as_str() {
@@ -295,6 +287,7 @@ pub fn add_template(
             models: None,
             actions: None,
             minify: None,
+            compression_precedence: None,
         });
 
         app_config.templates = Some(templates);
