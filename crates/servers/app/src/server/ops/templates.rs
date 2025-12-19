@@ -1,13 +1,13 @@
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use chrono::{DateTime, Utc};
 use hyper::HeaderMap;
 use smallvec::SmallVec;
@@ -144,7 +144,7 @@ pub async fn get(
                 let cache_span = tracing::info_span!("cache");
 
                 if let Some(cache) = &template.config.cache
-                    && let Some(_render_cache) = &cache.render
+                    && let Some(_persistent_cache) = &cache.persistent
                     && let Some(path_and_query) = req.uri().path_and_query()
                     && let Ok(Some(hit)) = cache_span.in_scope(|| {
                         state.storage.check_cache(
@@ -192,7 +192,7 @@ pub async fn get(
                         // todo: to first in the list or an admin defined config.
 
                         if let Some(cache) = &template.config.cache
-                            && let Some(_render_cache) = &cache.render
+                            && let Some(_persistent_cache) = &cache.persistent
                             && let Some(path_and_query) = req.uri().path_and_query()
                         {
                             cache_span.in_scope(|| {

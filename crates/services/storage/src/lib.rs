@@ -6,16 +6,16 @@ use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 use hashbrown::{HashMap, HashSet};
 
 use chacha20poly1305::{
-    aead::{Aead, OsRng}, AeadCore, KeyInit, XChaCha20Poly1305,
-    XNonce,
+    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, OsRng},
 };
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
-use notatype::{json_to_flexbuffer_vec, ContentObject, Field, Kind, TimeUnit};
+use notatype::{ContentObject, Field, Kind, TimeUnit, json_to_flexbuffer_vec};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, put, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
-    Stat, WriteAccessor, WriteTransaction,
+    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
+    WriteAccessor, WriteTransaction, put,
 };
 
 pub use bytes;
@@ -24,13 +24,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT},
-    Index,
-    IndexWriter,
-    TantivyDocument,
-    Term,
+    Index, IndexWriter, TantivyDocument, Term,
+    collector::TopDocs,
+    directory::MmapDirectory,
+    query::FuzzyTermQuery,
+    schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
 };
-use tracing::{instrument, Level};
+use tracing::{Level, instrument};
 use uuid::Uuid;
 
 fn build_schema_for_fields(

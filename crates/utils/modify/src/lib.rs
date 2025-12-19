@@ -224,7 +224,7 @@ pub fn add_template(
         let next_idx = templates.len();
 
         let cache = Some(TemplateCache {
-            render: None,
+            persistent: None,
             http_cache_control: None,
             http_expires: None,
             http_etag: None,

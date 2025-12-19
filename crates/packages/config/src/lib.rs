@@ -349,7 +349,7 @@ pub enum CompressionAlgorithms {
 
 /// Call caching policy.
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct RenderCachePolicy {
+pub struct PersistentCache {
     /// Which compression formats should be stored
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -643,7 +643,7 @@ pub struct TemplateParamRef {
 pub struct TemplateCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub render: Option<RenderCachePolicy>,
+    pub persistent: Option<PersistentCache>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
