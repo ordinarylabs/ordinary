@@ -23,7 +23,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir to str"),
-            saferlmdb::open::Flags::empty(),
+            &saferlmdb::open::Flags::empty(),
             0o600,
         )?
     });
@@ -198,7 +198,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mut user_uuids = vec![];
 
     for username in ["first_user", "second_user", "third_user"] {
-        let mut user_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut user_buffer = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut user_buffer_vec = user_buffer.start_vector();
 
         user_buffer_vec.push(username);
@@ -218,7 +218,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let mut chat_uuids = vec![];
 
     for chat in ["chat_1", "chat_2", "chat_3", "chat_4"] {
-        let mut chat_buffer = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut chat_buffer = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut chat_buffer_vec = chat_buffer.start_vector();
 
         chat_buffer_vec.push(chat);
@@ -273,7 +273,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
             for chat_uuid in curr_chat_uuids {
                 let mut message_buffer =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut message_buffer_vec = message_buffer.start_vector();
 
                 message_buffer_vec.push(message);

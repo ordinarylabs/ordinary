@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
@@ -83,7 +84,7 @@ impl Integration {
                 let res = self.rest(method, headers, body)?;
 
                 let mut builder =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut builder_vec = builder.start_vector();
 
                 match recv_encoding {

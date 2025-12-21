@@ -30,7 +30,7 @@ pub async fn invite(
             return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
         };
 
-        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
 
         let Ok(claims_reader) = flexbuffers::Reader::get_root(&body[..]) else {

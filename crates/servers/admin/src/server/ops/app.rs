@@ -484,7 +484,7 @@ pub fn dbs(
                 Some(v) => v,
                 None => return Err("data_dir not a str".into()),
             },
-            saferlmdb::open::Flags::empty(),
+            &saferlmdb::open::Flags::empty(),
             0o600,
         )?
     });

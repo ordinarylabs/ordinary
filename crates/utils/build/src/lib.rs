@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_precision_loss)]
 
@@ -5,7 +6,7 @@ use std::ffi::OsStr;
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir},
-    fs::{DirEntry, File, create_dir_all},
+    fs::{create_dir_all, DirEntry, File},
     io::Write,
     path::Path,
     process::Command,
@@ -21,7 +22,7 @@ use configinator::{ActionLang, AppConfig};
 use parking_lot::Mutex;
 use swc_common::{FileName, FilePathMapping, SourceMap};
 use swc_html_codegen::writer::basic::BasicHtmlWriterConfig;
-use swc_html_codegen::{Emit, writer::basic::BasicHtmlWriter};
+use swc_html_codegen::{writer::basic::BasicHtmlWriter, Emit};
 use swc_html_minifier::{minify_document, option::MinifyOptions};
 use swc_html_parser::parse_file_as_document;
 use swc_html_parser::parser::ParserConfig;

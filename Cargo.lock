@@ -1010,9 +1010,9 @@ checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
 
 [[package]]
 name = "bytes"
-version = "1.10.1"
+version = "1.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d71b6127be86fdcfddb610f7182ac57211d4b18a3e9c82eb2d17662f2227ad6a"
+checksum = "b35204fbdc0b3f4446b89fc1ac2cf84a8a68971995d0bf2e925ec7cd960f9cb3"
 dependencies = [
  "serde",
 ]
@@ -2419,9 +2419,9 @@ dependencies = [
 
 [[package]]
 name = "fexbluffers"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc683b8f7e15a4c9a5909ceabc0c3d7f70ba39e7727ac468ed4db103d8b00bc8"
+checksum = "c16a6a15acca23a96e0a9debb669afe5107b9fd35157ea20f094ea905e3df1ad"
 dependencies = [
  "bitflags 2.10.0",
  "bytes",
@@ -3040,7 +3040,7 @@ dependencies = [
  "configinator",
  "ed25519-dalek",
  "fexbluffers",
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
  "hyper",
  "hyper-util",
  "insightful",
@@ -3202,9 +3202,9 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.16.0"
+version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5419bdc4f6a9207fbeba6d11b604d481addf78ecd10c11ad51e76c2f6482748d"
+checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
 dependencies = [
  "allocator-api2",
  "equivalent",
@@ -3644,7 +3644,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6717a8d2a5a929a1a2eb43a12812498ed141a0bcfb7e8f7844fbdbe4303bba9f"
 dependencies = [
  "equivalent",
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
  "serde",
  "serde_core",
 ]
@@ -4107,9 +4107,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.177"
+version = "0.2.178"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2874a2af47a2325c2001a6e6fad9b16a53b802102b528163885171cf92b15976"
+checksum = "37c93d8daa9d8a012fd8ab92f088405fb202ea0b6ab73ee2482ae66af4f42091"
 
 [[package]]
 name = "liblmdb"
@@ -4226,11 +4226,10 @@ checksum = "23fb14cb19457329c82206317a5663005a4d404783dc74f4252769b0d5f42856"
 
 [[package]]
 name = "lock_api"
-version = "0.4.13"
+version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96936507f153605bddfcda068dd804796c84324ed2510809e5b2a624c81da765"
+checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
 dependencies = [
- "autocfg",
  "scopeguard",
 ]
 
@@ -4255,7 +4254,7 @@ version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96051b46fc183dc9cd4a223960ef37b9af631b55191852a8274bfef064cda20f"
 dependencies = [
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
 ]
 
 [[package]]
@@ -5112,9 +5111,9 @@ checksum = "f38d5652c16fde515bb1ecef450ab0f6a219d619a7274976324d5e377f7dceba"
 
 [[package]]
 name = "parking_lot"
-version = "0.12.4"
+version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70d58bf43669b5795d1576d0641cfb6fbb2057bf629506267a92807158584a13"
+checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
  "lock_api",
  "parking_lot_core",
@@ -5122,15 +5121,15 @@ dependencies = [
 
 [[package]]
 name = "parking_lot_core"
-version = "0.9.11"
+version = "0.9.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc838d2a56b5b1a6c25f55575dfc605fabb63bb2365f6c2353ef9159aa69e4a5"
+checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",
  "redox_syscall",
  "smallvec",
- "windows-targets 0.52.6",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -6308,12 +6307,12 @@ checksum = "dd29631678d6fb0903b69223673e122c32e9ae559d0960a38d574695ebc0ea15"
 
 [[package]]
 name = "saferlmdb"
-version = "0.2.1"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3397674527be15f2f88da0d352b65114ed558067d3105f2770de7405f2811850"
+checksum = "38d399c046d48f97e5e5bde60d06ed2b7bb05470ccb5a4fec6d447612750ced9"
 dependencies = [
  "bitflags 2.10.0",
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
  "libc",
  "liblmdb",
  "parking_lot",
@@ -6778,7 +6777,7 @@ dependencies = [
  "fexbluffers",
  "flate2",
  "gobetween",
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
  "hyper",
  "hyper-util",
  "mime",
@@ -6925,7 +6924,7 @@ dependencies = [
  "configinator",
  "fexbluffers",
  "gobetween",
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
  "notatype",
  "oneshot",
  "parking_lot",
@@ -6960,7 +6959,7 @@ dependencies = [
  "cbwaw",
  "configinator",
  "fexbluffers",
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
  "notatype",
  "parking_lot",
  "stewball",
@@ -6979,7 +6978,7 @@ dependencies = [
  "chacha20poly1305",
  "configinator",
  "fexbluffers",
- "hashbrown 0.16.0",
+ "hashbrown 0.16.1",
  "notatype",
  "parking_lot",
  "saferlmdb",

@@ -3,7 +3,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 
 use flexbuffers::VectorReader;
 use std::error::Error;
@@ -53,7 +53,7 @@ pub async fn registration_finish(
         Ok((v, account_bytes, invite_claims)) => {
             if let Some(invite_claims) = invite_claims {
                 let mut builder =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut builder_vec = builder.start_vector();
 
                 let system_claims_gap = builder_vec.start_vector();

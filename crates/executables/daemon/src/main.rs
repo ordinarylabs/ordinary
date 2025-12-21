@@ -20,8 +20,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -476,7 +476,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             env_builder.set_maxdbs(13)?;
             env_builder.open(
                 store_path.to_str().expect("store_path not a str"),
-                saferlmdb::open::Flags::empty(),
+                &saferlmdb::open::Flags::empty(),
                 0o600,
             )?
         });

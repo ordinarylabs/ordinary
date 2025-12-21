@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
@@ -19,8 +20,8 @@ use tracing::{info_span, instrument};
 use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -223,7 +224,7 @@ impl Include {
                 let reader = reader.idx(*idx as usize).as_vector();
 
                 if *is_list {
-                    for list_reader in reader.iter() {
+                    for list_reader in &reader {
                         let mut builder = nested.start_vector();
 
                         for field in fields {
@@ -599,7 +600,7 @@ impl Template {
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
         if let Some(queries) = &self.queries {
@@ -661,7 +662,7 @@ impl Template {
                             match kind {
                                 Kind::Uuid => {
                                     let mut uuid = BytesMut::new();
-                                    for byte in reader.as_vector().iter() {
+                                    for byte in &reader.as_vector() {
                                         uuid.put_u8(byte.as_u8());
                                     }
 
@@ -707,7 +708,7 @@ impl Template {
                         for object in objects {
                             let mut obj_bytes = BytesMut::new();
 
-                            for byte in object.as_vector().iter() {
+                            for byte in &object.as_vector() {
                                 obj_bytes.put_u8(byte.as_u8());
                             }
 
@@ -741,7 +742,7 @@ impl Template {
 
                             let mut item_builder = vec_builder.start_vector();
 
-                            for item in root.as_vector().iter() {
+                            for item in &root.as_vector() {
                                 let mut fields_builder = item_builder.start_vector();
 
                                 for include in includes {

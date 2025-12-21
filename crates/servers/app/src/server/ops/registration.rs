@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
 use aes_gcm::{
-    Aes256Gcm, Key,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, AeadCore, OsRng}, Aes256Gcm,
+    Key,
 };
 use axum::body::Bytes;
 use axum::extract::{Form, State};
-use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use bytes::{BufMut, BytesMut};
 use cbwaw::AuthClient;
 use configinator::ClientPasswordHash;
@@ -42,7 +42,7 @@ pub async fn finish(
         Ok((v, account_bytes, _invite_claims)) => {
             if let Ok(account) = std::str::from_utf8(&account_bytes) {
                 let mut builder =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut vec_builder = builder.start_vector();
                 vec_builder.push(account);
 
@@ -150,7 +150,7 @@ pub async fn form(
                         Ok((res, account_bytes, _invite_claims)) => {
                             if let Ok(account) = std::str::from_utf8(&account_bytes) {
                                 let mut builder = flexbuffers::Builder::new(
-                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut vec_builder = builder.start_vector();
                                 vec_builder.push(account);
@@ -291,7 +291,7 @@ pub async fn hash_only(
                                 Ok((res, account_bytes, _invite_claims)) => {
                                     if let Ok(account) = std::str::from_utf8(&account_bytes) {
                                         let mut builder = flexbuffers::Builder::new(
-                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                            &flexbuffers::BuilderOptions::SHARE_NONE,
                                         );
                                         let mut vec_builder = builder.start_vector();
                                         vec_builder.push(account);

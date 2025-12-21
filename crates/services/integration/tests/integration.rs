@@ -4,8 +4,8 @@ use configinator::{IntegrationConfig, IntegrationProtocol};
 use gobetween::Integration;
 use notatype::Kind;
 use stewball::{
-    Storage,
     saferlmdb::{self, EnvBuilder},
+    Storage,
 };
 
 #[test]
@@ -25,7 +25,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),
-            saferlmdb::open::Flags::empty(),
+            &saferlmdb::open::Flags::empty(),
             0o600,
         )?
     });
@@ -63,7 +63,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         &BTreeMap::new(),
     )?;
 
-    let mut send_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut send_builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut send_builder_vec = send_builder.start_vector();
 
     send_builder_vec.push("one");

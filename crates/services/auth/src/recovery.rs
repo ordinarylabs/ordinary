@@ -1,6 +1,6 @@
 use argon2::{
+    password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Argon2,
-    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
 use bytes::Bytes;
 use sha2::{Digest, Sha256};
@@ -11,7 +11,7 @@ pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
     let mut recovery_codes = String::new();
 
     let mut recovery_code_hashes_builder =
-        flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut recovery_code_hashes_builder_vec = recovery_code_hashes_builder.start_vector();
 
     let argon2 = Argon2::default();
@@ -97,7 +97,7 @@ pub fn check_code(
     let argon2 = Argon2::default();
     let mut is_valid_recovery_code = false;
 
-    for code_pair in recovery_codes_root.as_vector().iter() {
+    for code_pair in &recovery_codes_root.as_vector() {
         if let Ok(parsed_hash) = PasswordHash::new(code_pair.as_vector().idx(0).as_str())
             && let Ok(()) = argon2.verify_password(hashed_recovery_code, &parsed_hash)
         {
@@ -116,13 +116,13 @@ pub fn consume_code(
     let recovery_codes_root = flexbuffers::Reader::get_root(stored_codes)?;
 
     let mut write_recovery_codes =
-        flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut write_recovery_codes_vec = write_recovery_codes.start_vector();
 
     let argon2 = Argon2::default();
     let mut is_valid_recovery_code = false;
 
-    for code_pair in recovery_codes_root.as_vector().iter() {
+    for code_pair in &recovery_codes_root.as_vector() {
         let code_pair_vec = code_pair.as_vector();
 
         if is_valid_recovery_code {

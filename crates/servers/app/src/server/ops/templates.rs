@@ -1,13 +1,13 @@
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
 use chrono::{DateTime, Utc};
 use hyper::HeaderMap;
 use smallvec::SmallVec;
@@ -197,7 +197,7 @@ pub async fn get(
                         {
                             cache_span.in_scope(|| {
                                 let mut builder = flexbuffers::Builder::new(
-                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut builder_vec = builder.start_vector();
 

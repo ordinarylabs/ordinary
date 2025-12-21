@@ -967,7 +967,7 @@ declare namespace Ordinary {
 
     let block = format!(
         r#"pub fn send_out<'a>(output: {returns_name}) -> Result<(), Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 
     {returns_builder}
 
@@ -990,7 +990,7 @@ declare namespace Ordinary {
     block_defs.push(block);
 
     let block = r#"pub fn trace(level: u8, val: &str) -> Result<(), Box<dyn Error>> {
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut log = builder.start_vector();
 
     log.push(level);
@@ -1296,7 +1296,7 @@ impl Search {
                                 let block = format!(
                                     r"
     pub fn set_claims(account: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
-        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut req = builder.start_vector();
     
         req.push(account);
@@ -1418,7 +1418,7 @@ impl Search {
                                 block = format!(
                                     r#"{}
 pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -1566,7 +1566,7 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                 block = format!(
                                     r#"{}
 pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> Result<(), Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -1674,7 +1674,7 @@ pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> Result<(), Box<dyn Error>> {{
                                 block = format!(
                                     r#"{}
 pub fn delete_{}_model(uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -1789,7 +1789,7 @@ pub fn delete_{}_model(uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {{
                                 block = format!(
                                     r#"{}
 pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -1957,7 +1957,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
                                 block = format!(
                                     r#"{}
 pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Result<Vec<{}>, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -2160,7 +2160,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                                 block = format!(
                                     r#"{}
 pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -2335,7 +2335,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
                     block = format!(
                         r#"{}
 pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -2373,7 +2373,7 @@ pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
 }}
 
 pub fn get_{}_content(field: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -2407,7 +2407,7 @@ pub fn get_{}_content(field: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
 }}
 
 pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
     req.push({});
@@ -2674,7 +2674,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
                     let block = format!(
                         r#"pub fn {}<'a>(send: {}) -> Result<{}, Box<dyn Error>> {{
-    let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 
     {}
 

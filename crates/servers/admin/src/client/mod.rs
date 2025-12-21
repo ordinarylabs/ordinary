@@ -1,4 +1,4 @@
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::STANDARD as b64, Engine};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -16,7 +16,7 @@ use tracing::instrument;
 
 use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
@@ -449,7 +449,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("inviting admin account...");
 
-        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
 
         builder_vec.push(account_name);
@@ -628,7 +628,7 @@ impl<'a> AdminClient<'a> {
 
         let mut out = vec![];
 
-        for account in root.as_vector().iter() {
+        for account in &root.as_vector() {
             let mut account_out = vec![];
 
             let account_name_bytes = account
@@ -686,7 +686,7 @@ impl<'a> AdminClient<'a> {
 
         let mut out = vec![];
 
-        for account in root.as_vector().iter() {
+        for account in &root.as_vector() {
             let mut account_out = vec![];
 
             let account_name_bytes = account
@@ -760,7 +760,7 @@ impl<'a> AdminClient<'a> {
             if let Some(models) = &config.models
                 && let Some(model) = models.iter().find(|m| m.idx == model_idx)
             {
-                for item in root.as_vector().iter() {
+                for item in &root.as_vector() {
                     let mut item_out = vec![];
 
                     for field in &model.fields {

@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(
     clippy::missing_errors_doc,
@@ -268,11 +269,11 @@ impl Kind {
                 if many == &Some(true) {
                     let mut ref_ids = dest.start_vector();
 
-                    for ref_id in src.as_vector().iter() {
+                    for ref_id in &src.as_vector() {
                         let mut id_bytes = [0u8; 16];
                         let mut len = 0;
 
-                        for id_byte in ref_id.as_vector().iter() {
+                        for id_byte in &ref_id.as_vector() {
                             if len == 16 {
                                 break;
                             }
@@ -287,7 +288,7 @@ impl Kind {
                     let mut id_bytes = [0u8; 16];
                     let mut len = 0;
 
-                    for id_byte in src.as_vector().iter() {
+                    for id_byte in &src.as_vector() {
                         if len == 16 {
                             break;
                         }
@@ -378,7 +379,7 @@ impl Kind {
             Self::List { kind } => {
                 let mut list = dest.start_vector();
 
-                for item in src.as_vector().iter() {
+                for item in &src.as_vector() {
                     kind.copy_to(&item, &mut list)?;
                 }
 
@@ -824,7 +825,7 @@ pub fn flexbuffer_reader_to_string(
         Kind::List { kind } => Value::Array({
             let mut out = vec![];
 
-            for v in val.as_vector().iter() {
+            for v in &val.as_vector() {
                 out.push(flexbuffer_reader_to_json(kind, &v)?);
             }
 
@@ -935,7 +936,7 @@ pub fn flexbuffer_reader_to_json(
         Kind::List { kind } => Value::Array({
             let mut out = vec![];
 
-            for v in val.as_vector().iter() {
+            for v in &val.as_vector() {
                 out.push(flexbuffer_reader_to_json(kind, &v)?);
             }
 

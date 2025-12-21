@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
@@ -20,8 +21,8 @@ use configinator::{
 use stewball::{ArtifactKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -435,7 +436,7 @@ impl Action {
                                 let src_claims = root.as_vector().idx(1).as_vector();
 
                                 let mut builder = flexbuffers::Builder::new(
-                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut claims_builder = builder.start_vector();
                                 let system_claims_gap = claims_builder.start_vector();
@@ -493,7 +494,7 @@ impl Action {
                                 if allowed_content_defs.contains(&def_idx) {
                                     let mut key_or_idx_value = BytesMut::new();
 
-                                    for byte in root_vec.idx(1).as_vector().iter() {
+                                    for byte in &root_vec.idx(1).as_vector() {
                                         key_or_idx_value.put_u8(byte.as_u8());
                                     }
 
@@ -576,7 +577,7 @@ impl Action {
                                 if allowed_content_defs.contains(&def_idx) {
                                     let mut value = BytesMut::new();
 
-                                    for byte in root_vec.idx(2).as_vector().iter() {
+                                    for byte in &root_vec.idx(2).as_vector() {
                                         value.put_u8(byte.as_u8());
                                     }
 
@@ -734,7 +735,7 @@ impl Action {
                                             let payload = root_vec.idx(1).as_vector();
 
                                             let mut builder = flexbuffers::Builder::new(
-                                                flexbuffers::BuilderOptions::SHARE_NONE,
+                                                &flexbuffers::BuilderOptions::SHARE_NONE,
                                             );
                                             let mut item = builder.start_vector();
 
@@ -839,7 +840,7 @@ impl Action {
                                             let payload = root_vec.idx(1).as_vector();
 
                                             let mut builder = flexbuffers::Builder::new(
-                                                flexbuffers::BuilderOptions::SHARE_NONE,
+                                                &flexbuffers::BuilderOptions::SHARE_NONE,
                                             );
                                             let mut item = builder.start_vector();
 
@@ -1043,7 +1044,7 @@ impl Action {
 
                                             let mut key_or_idx_value = BytesMut::new();
 
-                                            for byte in root_vec.idx(2).as_vector().iter() {
+                                            for byte in &root_vec.idx(2).as_vector() {
                                                 key_or_idx_value.put_u8(byte.as_u8());
                                             }
 
@@ -1156,7 +1157,7 @@ impl Action {
 
                                             let mut value = BytesMut::new();
 
-                                            for byte in root_vec.idx(3).as_vector().iter() {
+                                            for byte in &root_vec.idx(3).as_vector() {
                                                 value.put_u8(byte.as_u8());
                                             }
 
@@ -1268,7 +1269,7 @@ impl Action {
 
                                             let mut value = BytesMut::new();
 
-                                            for byte in root_vec.idx(2).as_vector().iter() {
+                                            for byte in &root_vec.idx(2).as_vector() {
                                                 value.put_u8(byte.as_u8());
                                             }
 
@@ -1360,7 +1361,7 @@ impl Action {
                                         let payload = root_vec.idx(1);
 
                                         let mut builder = flexbuffers::Builder::new(
-                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                            &flexbuffers::BuilderOptions::SHARE_NONE,
                                         );
                                         let mut item = builder.start_vector();
 
@@ -1425,7 +1426,7 @@ impl Action {
                                         let payload = root_vec.idx(1);
 
                                         let mut builder = flexbuffers::Builder::new(
-                                            flexbuffers::BuilderOptions::SHARE_NONE,
+                                            &flexbuffers::BuilderOptions::SHARE_NONE,
                                         );
                                         let mut accepts = builder.start_vector();
 

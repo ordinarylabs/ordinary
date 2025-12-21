@@ -3,8 +3,8 @@ use std::{sync::Arc, time::SystemTime};
 use blake2::digest::{FixedOutput, Mac};
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
-    XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, AeadCore, OsRng}, XChaCha20Poly1305,
+    XNonce,
 };
 use configinator::{
     AccessTokenConfig, AuthConfig, ClientPasswordHash, HmacTokenAlgorithm, HmacTokenConfig,
@@ -18,7 +18,7 @@ use uuid::Uuid;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 
 pub use opaque_ke::ServerSetup;
@@ -26,13 +26,13 @@ pub use opaque_ke::ServerSetup;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::{
-    DefaultCipherSuite,
     keys::decrypt_256_bit_key,
     recovery::{check_code, consume_code},
     token::generate_hmac,
+    DefaultCipherSuite,
 };
 use crate::{
-    keys::{KeyAlg, decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair},
+    keys::{decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair, KeyAlg},
     token::extract_signed_no_check,
 };
 
@@ -174,7 +174,7 @@ impl Auth {
                             &key_db,
                             &[KeyAlg::Blake2SMac256.as_byte()],
                             &kid_key,
-                            put::Flags::empty(),
+                            &put::Flags::empty(),
                         )?;
 
                         new_key
@@ -191,7 +191,7 @@ impl Auth {
                     &key_db,
                     &[KeyAlg::Blake2SMac256.as_byte()],
                     &kid_key,
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
 
                 hmac_key
@@ -216,7 +216,7 @@ impl Auth {
                             &key_db,
                             &[KeyAlg::Ed25519Pair.as_byte()],
                             &kid_keys,
-                            put::Flags::empty(),
+                            &put::Flags::empty(),
                         )?;
 
                         (new_signing_key, new_verifying_key)
@@ -234,7 +234,7 @@ impl Auth {
                     &key_db,
                     &[KeyAlg::Ed25519Pair.as_byte()],
                     &kid_keys,
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
 
                 (signing_key, verifying_key)
@@ -369,7 +369,7 @@ impl Auth {
                 }
 
                 // todo: `stored` should be encrypted
-                access.put(&self.state_db, account, &stored[..], put::Flags::empty())?;
+                access.put(&self.state_db, account, &stored[..], &put::Flags::empty())?;
 
                 out
             };
@@ -465,7 +465,7 @@ impl Auth {
                     password_file.splice(0..0, encrypted_opaque.iter().copied());
 
                     let mut empty_claims_builder =
-                        flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                     let empty_claims_vec = empty_claims_builder.start_vector();
                     empty_claims_vec.end_vector();
 
@@ -478,7 +478,7 @@ impl Auth {
                         &self.recovery_db,
                         account,
                         &stored_recovery_codes[..],
-                        put::Flags::empty(),
+                        &put::Flags::empty(),
                     )?;
 
                     (totp_mfa_secret, recovery_codes)
@@ -515,7 +515,7 @@ impl Auth {
                     &self.account_db,
                     account,
                     &password_file,
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
 
                 access.del_key(&self.state_db, account)?;
@@ -602,7 +602,7 @@ impl Auth {
                     client_start,
                 )?;
 
-                access.put(&self.state_db, account, &state[..], put::Flags::empty())?;
+                access.put(&self.state_db, account, &state[..], &put::Flags::empty())?;
 
                 message
             };
@@ -729,7 +729,7 @@ impl Auth {
         let account_str = std::str::from_utf8(&payload[1..=account_len])?;
 
         let mut reset_password_claims =
-            flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut reset_password_claims_vec = reset_password_claims.start_vector();
 
         let token_uuid = Uuid::now_v7();
@@ -850,7 +850,7 @@ impl Auth {
                     &self.recovery_db,
                     &account[..],
                     &stored_codes[..],
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
             } else {
                 return Err("invalid recovery code".into());
@@ -903,7 +903,7 @@ impl Auth {
                 &self.account_db,
                 account,
                 &account_record,
-                put::Flags::empty(),
+                &put::Flags::empty(),
             )?;
 
             mfa_secret
@@ -983,7 +983,7 @@ impl Auth {
                     &self.recovery_db,
                     account,
                     &stored_codes[..],
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
 
                 let mfa_secret = Secret::generate_secret().to_bytes()?;
@@ -1006,7 +1006,7 @@ impl Auth {
                     &self.account_db,
                     account,
                     &account_record,
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
 
                 mfa_secret
@@ -1054,7 +1054,7 @@ impl Auth {
                 &self.recovery_db,
                 account,
                 &stored_recovery_codes[..],
-                put::Flags::empty(),
+                &put::Flags::empty(),
             )?;
         }
 
@@ -1106,7 +1106,7 @@ impl Auth {
 
         let (first_account, first_user) = cursor.first::<[u8], [u8]>(&access)?;
 
-        let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
 
         let mut first_user_vec = builder_vec.start_vector();
@@ -1156,7 +1156,8 @@ impl Auth {
 
         let claims_root = flexbuffers::Reader::get_root(claims)?;
 
-        let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut claims_builder =
+            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut dest = claims_builder.start_vector();
 
         let system_claims_gap = dest.start_vector();
@@ -1189,7 +1190,7 @@ impl Auth {
                 &self.account_db,
                 account,
                 &account_record[..],
-                put::Flags::empty(),
+                &put::Flags::empty(),
             )?;
         }
 
@@ -1206,7 +1207,7 @@ impl Auth {
         account: &str,
         custom_claims: Option<&[u8]>,
     ) -> Result<Result<Bytes, Box<dyn Error>>, Box<dyn Error>> {
-        let mut invite_claims = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut invite_claims = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut dest = invite_claims.start_vector();
 
         let mut invite_claims_vec = dest.start_vector();
@@ -1252,7 +1253,7 @@ impl Auth {
                         &self.invite_db,
                         &token_uuid_bytes[..],
                         &[] as &[u8],
-                        put::Flags::empty(),
+                        &put::Flags::empty(),
                     )?;
                 }
 
@@ -1365,7 +1366,8 @@ impl Auth {
     pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
         let (account, client_verifying_key) = self.verify_refresh_token(&refresh_token[..])?;
 
-        let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut claims_builder =
+            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut dest = claims_builder.start_vector();
 
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -1493,7 +1495,8 @@ impl Auth {
     ) -> Result<Bytes, Box<dyn Error>> {
         let str_account = std::str::from_utf8(account)?;
 
-        let mut claims_builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut claims_builder =
+            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut system_claims = claims_builder.start_vector();
 
         let token_id = Uuid::new_v4();

@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
@@ -15,13 +16,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tantivy::{
-    Document, Index, IndexReader, IndexWriter, TantivyDocument,
-    directory::MmapDirectory,
-    query::QueryParser,
-    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
+    directory::MmapDirectory, query::QueryParser, schema::{DateOptions, Schema, INDEXED, STORED, STRING, TEXT}, Document, Index,
+    IndexReader,
+    IndexWriter,
+    TantivyDocument,
 };
 use tokio::task::JoinHandle;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 #[derive(Deserialize)]
 struct LogSpan {

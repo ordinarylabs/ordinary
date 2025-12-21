@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
@@ -6,16 +7,16 @@ use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 use hashbrown::{HashMap, HashSet};
 
 use chacha20poly1305::{
-    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, OsRng},
+    aead::{Aead, OsRng}, AeadCore, KeyInit, XChaCha20Poly1305,
+    XNonce,
 };
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
-use notatype::{ContentObject, Field, Kind, TimeUnit, json_to_flexbuffer_vec};
+use notatype::{json_to_flexbuffer_vec, ContentObject, Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
-    WriteAccessor, WriteTransaction, put,
+    self as lmdb, put, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
+    Stat, WriteAccessor, WriteTransaction,
 };
 
 pub use bytes;
@@ -24,13 +25,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, Term,
-    collector::TopDocs,
-    directory::MmapDirectory,
-    query::FuzzyTermQuery,
-    schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
+    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT},
+    Index,
+    IndexWriter,
+    TantivyDocument,
+    Term,
 };
-use tracing::{Level, instrument};
+use tracing::{instrument, Level};
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -277,7 +278,7 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
 
     match &field.kind {
         Kind::Uuid => {
-            for byte in reader.as_vector().iter() {
+            for byte in &reader.as_vector() {
                 out.put_u8(byte.as_u8());
             }
         }
@@ -463,7 +464,7 @@ pub struct Storage {
     model_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
     content_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
 
-    /// whether or not to log storage sizes
+    /// whether to log storage sizes
     log_size: bool,
 }
 
@@ -880,7 +881,7 @@ impl Storage {
                 });
 
                 let mut object_builder =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut object_vector = object_builder.start_vector();
 
                 for field in sorted_fields {
@@ -901,7 +902,7 @@ impl Storage {
                 for key in keys {
                     let object = object_builder.view();
 
-                    access.put(&self.content_db, &key, object, put::Flags::empty())?;
+                    access.put(&self.content_db, &key, object, &put::Flags::empty())?;
 
                     inserts += 1;
 
@@ -989,7 +990,7 @@ impl Storage {
             let mut count = 0;
 
             let mut objects_builder =
-                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut objects_vec = objects_builder.start_vector();
 
             let txn = ReadTransaction::new(self.env.clone())?;
@@ -1054,7 +1055,7 @@ impl Storage {
                             let docs = searcher.search(&query, &TopDocs::with_limit(255))?;
 
                             let mut objects_builder =
-                                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut objects_vec = objects_builder.start_vector();
 
                             let txn = ReadTransaction::new(self.env.clone())?;
@@ -1111,7 +1112,7 @@ impl Storage {
 
         {
             let mut access = txn.access();
-            access.put(&self.artifact_db, &key, content, put::Flags::empty())?;
+            access.put(&self.artifact_db, &key, content, &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -1181,7 +1182,7 @@ impl Storage {
 
         {
             let mut access = txn.access();
-            access.put(&self.asset_db, path_bytes, asset, put::Flags::empty())?;
+            access.put(&self.asset_db, path_bytes, asset, &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -1278,7 +1279,7 @@ impl Storage {
 
         {
             let mut access = txn.access();
-            access.put(&self.cache_db, &key[..], val, put::Flags::empty())?;
+            access.put(&self.cache_db, &key[..], val, &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -1306,7 +1307,7 @@ impl Storage {
                         &self.secrets_db,
                         name.as_bytes(),
                         &encrypted,
-                        put::Flags::empty(),
+                        &put::Flags::empty(),
                     )?;
                 }
                 Err(err) => {
@@ -1407,7 +1408,7 @@ impl Storage {
 
             let root_vec = Reader::get_root(payload)?.as_vector();
 
-            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
             let uuid = if let Some(uuid_version) = &model.uuid {
@@ -1493,7 +1494,7 @@ impl Storage {
                     &self.index_db,
                     &model_prefixed_uuid[..],
                     &item_key[..],
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
                 inserts += 1;
                 size +=
@@ -1516,13 +1517,13 @@ impl Storage {
                                 let mut refs = item.start_vector();
                                 let mut seen_uuids = HashSet::new();
 
-                                for uuid in reader.as_vector().iter() {
+                                for uuid in &reader.as_vector() {
                                     let mut lookup = BytesMut::new();
 
                                     lookup.put_u8(*ref_model_idx);
                                     lookup.put_u8(0);
 
-                                    for uuid_byte in uuid.as_vector().iter() {
+                                    for uuid_byte in &uuid.as_vector() {
                                         lookup.put_u8(uuid_byte.as_u8());
                                     }
 
@@ -1543,7 +1544,7 @@ impl Storage {
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
+                                        &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut builder_vec = builder.start_vector();
 
@@ -1556,14 +1557,13 @@ impl Storage {
                                             // pushes self ref to front of foreign's refs
                                             curr_refs.push(&item_key[..]);
 
-                                            for curr_ref in root_vec
+                                            for curr_ref in &root_vec
                                                 .idx(ref_field.idx as usize)
                                                 .as_vector()
-                                                .iter()
                                             {
                                                 let mut curr_ref_bytes = BytesMut::new();
 
-                                                for byte in curr_ref.as_vector().iter() {
+                                                for byte in &curr_ref.as_vector() {
                                                     curr_ref_bytes.put_u8(byte.as_u8());
                                                 }
 
@@ -1590,7 +1590,7 @@ impl Storage {
                                         &self.item_db,
                                         &ref_item_id[..],
                                         updated_ref_item,
-                                        put::Flags::empty(),
+                                        &put::Flags::empty(),
                                     )?;
 
                                     inserts += 1;
@@ -1605,7 +1605,7 @@ impl Storage {
                                 lookup.put_u8(*ref_model_idx);
                                 lookup.put_u8(0);
 
-                                for uuid_byte in reader.as_vector().iter() {
+                                for uuid_byte in &reader.as_vector() {
                                     lookup.put_u8(uuid_byte.as_u8());
                                 }
 
@@ -1621,7 +1621,7 @@ impl Storage {
 
                                 let root_vec = Reader::get_root(ref_item)?.as_vector();
                                 let mut builder = flexbuffers::Builder::new(
-                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut builder_vec = builder.start_vector();
 
@@ -1635,11 +1635,11 @@ impl Storage {
                                         curr_refs.push(&item_key[..]);
 
                                         for curr_ref in
-                                            root_vec.idx(ref_field.idx as usize).as_vector().iter()
+                                            &root_vec.idx(ref_field.idx as usize).as_vector()
                                         {
                                             let mut curr_ref_bytes = BytesMut::new();
 
-                                            for byte in curr_ref.as_vector().iter() {
+                                            for byte in &curr_ref.as_vector() {
                                                 curr_ref_bytes.put_u8(byte.as_u8());
                                             }
 
@@ -1666,7 +1666,7 @@ impl Storage {
                                     &self.item_db,
                                     &ref_item_id[..],
                                     updated_ref_item,
-                                    put::Flags::empty(),
+                                    &put::Flags::empty(),
                                 )?;
 
                                 inserts += 1;
@@ -1689,7 +1689,7 @@ impl Storage {
                                     key.put(reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in reader.as_vector().iter() {
+                                    for uuid_byte in &reader.as_vector() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
@@ -1706,7 +1706,7 @@ impl Storage {
                                 &self.index_db,
                                 &key[..],
                                 &item_key[..],
-                                put::Flags::empty(),
+                                &put::Flags::empty(),
                             )?;
                             inserts += 1;
                             size += isize::try_from(key.len())? + isize::try_from(item_key.len())?;
@@ -1727,7 +1727,7 @@ impl Storage {
                                 }
                                 Kind::String | Kind::Url => key.put(reader.as_str().as_bytes()),
                                 Kind::Uuid => {
-                                    for uuid_byte in reader.as_vector().iter() {
+                                    for uuid_byte in &reader.as_vector() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
@@ -1750,7 +1750,7 @@ impl Storage {
                             }
 
                             let mut builder =
-                                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut builder_vec = builder.start_vector();
 
                             builder_vec.push(&item_key[..]);
@@ -1759,7 +1759,7 @@ impl Storage {
                                 access.get::<[u8], [u8]>(&self.query_db, &key[..])
                             {
                                 let root = Reader::get_root(list)?;
-                                for val in root.as_vector().iter() {
+                                for val in &root.as_vector() {
                                     builder_vec.push(
                                         &val.as_vector()
                                             .iter()
@@ -1781,7 +1781,7 @@ impl Storage {
                                 &self.query_db,
                                 &key[..],
                                 updated_list,
-                                put::Flags::empty(),
+                                &put::Flags::empty(),
                             )?;
                             inserts += 1;
                             size +=
@@ -1803,7 +1803,7 @@ impl Storage {
 
                 let item = builder.view();
 
-                access.put(&self.item_db, &item_key[..], item, put::Flags::empty())?;
+                access.put(&self.item_db, &item_key[..], item, &put::Flags::empty())?;
 
                 inserts += 1;
                 size += isize::try_from(item_key.len() + item.len())?;
@@ -1853,7 +1853,7 @@ impl Storage {
 
             let root_vec = Reader::get_root(payload)?.as_vector();
 
-            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
             item.push(&uuid[..]);
@@ -1916,7 +1916,7 @@ impl Storage {
                                 let mut existing_ref_item_ids = HashSet::new();
                                 let mut seen_ref_item_ids = HashSet::new();
 
-                                for ref_reader in existing_reader.as_vector().iter() {
+                                for ref_reader in &existing_reader.as_vector() {
                                     let ref_item_id = ref_reader
                                         .as_vector()
                                         .iter()
@@ -1930,13 +1930,13 @@ impl Storage {
                                 let mut refs = item.start_vector();
                                 let mut seen_uuids = HashSet::new();
 
-                                for uuid in reader.as_vector().iter() {
+                                for uuid in &reader.as_vector() {
                                     let mut lookup = BytesMut::new();
 
                                     lookup.put_u8(*ref_model_idx);
                                     lookup.put_u8(0);
 
-                                    for uuid_byte in uuid.as_vector().iter() {
+                                    for uuid_byte in &uuid.as_vector() {
                                         lookup.put_u8(uuid_byte.as_u8());
                                     }
 
@@ -1962,7 +1962,7 @@ impl Storage {
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
+                                        &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut builder_vec = builder.start_vector();
 
@@ -1975,14 +1975,13 @@ impl Storage {
                                             // pushes self ref to front of foreign's refs
                                             curr_refs.push(&item_key[..]);
 
-                                            for curr_ref in root_vec
+                                            for curr_ref in &root_vec
                                                 .idx(ref_field.idx as usize)
                                                 .as_vector()
-                                                .iter()
                                             {
                                                 let mut curr_ref_bytes = BytesMut::new();
 
-                                                for byte in curr_ref.as_vector().iter() {
+                                                for byte in &curr_ref.as_vector() {
                                                     curr_ref_bytes.put_u8(byte.as_u8());
                                                 }
 
@@ -2007,7 +2006,7 @@ impl Storage {
                                         &self.item_db,
                                         &ref_item_id[..],
                                         updated_ref_item,
-                                        put::Flags::empty(),
+                                        &put::Flags::empty(),
                                     )?;
                                 }
 
@@ -2026,7 +2025,7 @@ impl Storage {
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
+                                        &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut builder_vec = builder.start_vector();
 
@@ -2043,14 +2042,13 @@ impl Storage {
                                         if &ref_field.idx == ref_field_idx {
                                             let mut curr_refs = builder_vec.start_vector();
 
-                                            for curr_ref in root_vec
+                                            for curr_ref in &root_vec
                                                 .idx(ref_field.idx as usize)
                                                 .as_vector()
-                                                .iter()
                                             {
                                                 let mut curr_ref_bytes = BytesMut::new();
 
-                                                for byte in curr_ref.as_vector().iter() {
+                                                for byte in &curr_ref.as_vector() {
                                                     curr_ref_bytes.put_u8(byte.as_u8());
                                                 }
 
@@ -2075,7 +2073,7 @@ impl Storage {
                                         &self.item_db,
                                         &cleanup_id[..],
                                         updated_ref_item,
-                                        put::Flags::empty(),
+                                        &put::Flags::empty(),
                                     )?;
                                 }
 
@@ -2089,7 +2087,7 @@ impl Storage {
                                 lookup.put_u8(*ref_model_idx);
                                 lookup.put_u8(0);
 
-                                for uuid_byte in reader.as_vector().iter() {
+                                for uuid_byte in &reader.as_vector() {
                                     lookup.put_u8(uuid_byte.as_u8());
                                     uuid_bytes.put_u8(uuid_byte.as_u8());
                                 }
@@ -2118,7 +2116,7 @@ impl Storage {
                                     let existing_root_vec =
                                         Reader::get_root(existing_ref_item)?.as_vector();
                                     let mut existing_builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
+                                        &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut existing_builder_vec = existing_builder.start_vector();
                                     existing_builder_vec.push(
@@ -2132,7 +2130,7 @@ impl Storage {
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
+                                        &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut builder_vec = builder.start_vector();
                                     builder_vec.push(&uuid_bytes[..]);
@@ -2142,14 +2140,13 @@ impl Storage {
                                             let mut existing_curr_refs =
                                                 existing_builder_vec.start_vector();
 
-                                            for curr_ref in existing_root_vec
+                                            for curr_ref in &existing_root_vec
                                                 .idx(ref_field.idx as usize)
                                                 .as_vector()
-                                                .iter()
                                             {
                                                 let mut curr_ref_bytes = BytesMut::new();
 
-                                                for byte in curr_ref.as_vector().iter() {
+                                                for byte in &curr_ref.as_vector() {
                                                     curr_ref_bytes.put_u8(byte.as_u8());
                                                 }
 
@@ -2165,14 +2162,13 @@ impl Storage {
                                             // pushes self ref to front of foreign's refs
                                             curr_refs.push(&item_key[..]);
 
-                                            for curr_ref in root_vec
+                                            for curr_ref in &root_vec
                                                 .idx(ref_field.idx as usize)
                                                 .as_vector()
-                                                .iter()
                                             {
                                                 let mut curr_ref_bytes = BytesMut::new();
 
-                                                for byte in curr_ref.as_vector().iter() {
+                                                for byte in &curr_ref.as_vector() {
                                                     curr_ref_bytes.put_u8(byte.as_u8());
                                                 }
 
@@ -2204,13 +2200,13 @@ impl Storage {
                                         &self.item_db,
                                         &existing_ref_item_id[..],
                                         updated_existing_ref_item,
-                                        put::Flags::empty(),
+                                        &put::Flags::empty(),
                                     )?;
                                     access.put(
                                         &self.item_db,
                                         &ref_item_id[..],
                                         updated_ref_item,
-                                        put::Flags::empty(),
+                                        &put::Flags::empty(),
                                     )?;
                                 }
 
@@ -2220,7 +2216,7 @@ impl Storage {
 
                                 let mut ref_ids = item.start_vector();
 
-                                for ref_id_bytes in existing_reader.as_vector().iter() {
+                                for ref_id_bytes in &existing_reader.as_vector() {
                                     let ref_id = ref_id_bytes
                                         .as_vector()
                                         .iter()
@@ -2248,10 +2244,10 @@ impl Storage {
                                     existing_key.put(existing_reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in reader.as_vector().iter() {
+                                    for uuid_byte in &reader.as_vector() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
-                                    for uuid_byte in existing_reader.as_vector().iter() {
+                                    for uuid_byte in &existing_reader.as_vector() {
                                         existing_key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
@@ -2269,7 +2265,7 @@ impl Storage {
                                     &self.index_db,
                                     &key[..],
                                     &item_key[..],
-                                    put::Flags::empty(),
+                                    &put::Flags::empty(),
                                 )?;
 
                                 access.del_key(&self.index_db, &existing_key[..])?;
@@ -2304,10 +2300,10 @@ impl Storage {
                                     existing_key.put(existing_reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in reader.as_vector().iter() {
+                                    for uuid_byte in &reader.as_vector() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
-                                    for uuid_byte in existing_reader.as_vector().iter() {
+                                    for uuid_byte in &existing_reader.as_vector() {
                                         existing_key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
@@ -2365,7 +2361,7 @@ impl Storage {
                             if key != existing_key {
                                 // remove existing
                                 let mut builder = flexbuffers::Builder::new(
-                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut builder_vec = builder.start_vector();
 
@@ -2374,7 +2370,7 @@ impl Storage {
                                 {
                                     let root = Reader::get_root(list)?;
 
-                                    for val in root.as_vector().iter() {
+                                    for val in &root.as_vector() {
                                         let key = val
                                             .as_vector()
                                             .iter()
@@ -2395,12 +2391,12 @@ impl Storage {
                                     &self.query_db,
                                     &existing_key[..],
                                     updated_list,
-                                    put::Flags::empty(),
+                                    &put::Flags::empty(),
                                 )?;
 
                                 // add to new
                                 let mut builder = flexbuffers::Builder::new(
-                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut builder_vec = builder.start_vector();
 
@@ -2409,7 +2405,7 @@ impl Storage {
                                 if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..])
                                 {
                                     let root = Reader::get_root(list)?;
-                                    for val in root.as_vector().iter() {
+                                    for val in &root.as_vector() {
                                         builder_vec.push(
                                             &val.as_vector()
                                                 .iter()
@@ -2427,7 +2423,7 @@ impl Storage {
                                     &self.query_db,
                                     &key[..],
                                     updated_list,
-                                    put::Flags::empty(),
+                                    &put::Flags::empty(),
                                 )?;
                             }
                         }
@@ -2455,7 +2451,7 @@ impl Storage {
                     &self.item_db,
                     &item_key[..],
                     builder.view(),
-                    put::Flags::empty(),
+                    &put::Flags::empty(),
                 )?;
             }
 
@@ -2493,7 +2489,7 @@ impl Storage {
 
         let mut item_uuid = BytesMut::new();
 
-        for uuid_byte in root_vec.idx(0).as_vector().iter() {
+        for uuid_byte in &root_vec.idx(0).as_vector() {
             item_uuid.put_u8(uuid_byte.as_u8());
         }
 
@@ -2537,14 +2533,14 @@ impl Storage {
                                 let mut limit = *limit as usize;
                                 let mut ref_list_vec = item_vec.start_vector();
 
-                                for ref_id in root_vec.idx(*field_idx as usize).as_vector().iter() {
+                                for ref_id in &root_vec.idx(*field_idx as usize).as_vector() {
                                     if limit == 0 {
                                         break;
                                     }
 
                                     let mut ref_id_bytes = BytesMut::new();
 
-                                    for ref_id_byte in ref_id.as_vector().iter() {
+                                    for ref_id_byte in &ref_id.as_vector() {
                                         ref_id_bytes.put_u8(ref_id_byte.as_u8());
                                     }
 
@@ -2577,7 +2573,7 @@ impl Storage {
                                 let mut ref_id_bytes = BytesMut::new();
 
                                 for ref_id_byte in
-                                    root_vec.idx(*field_idx as usize).as_vector().iter()
+                                    &root_vec.idx(*field_idx as usize).as_vector()
                                 {
                                     ref_id_bytes.put_u8(ref_id_byte.as_u8());
                                 }
@@ -2714,7 +2710,7 @@ impl Storage {
             index_key.put(index_val);
 
             let mut result_builder =
-                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item_vec = result_builder.start_vector();
 
             let txn = match &txn {
@@ -2773,10 +2769,10 @@ impl Storage {
     ) -> Result<usize, Box<dyn Error>> {
         let root = Reader::get_root(keys)?;
 
-        for key in root.as_vector().iter() {
+        for key in &root.as_vector() {
             let mut item_key = BytesMut::new();
 
-            for item_key_byte in key.as_vector().iter() {
+            for item_key_byte in &key.as_vector() {
                 item_key.put_u8(item_key_byte.as_u8());
             }
 
@@ -2950,7 +2946,7 @@ impl Storage {
 
             let mut count = 0;
 
-            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut result = builder.start_vector();
 
             let txn = match &txn {
@@ -3369,7 +3365,7 @@ impl Storage {
                 tracing::info!(docs = docs.len());
 
                 let mut results_builder =
-                    flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut results_vec = results_builder.start_vector();
 
                 let txn = match &txn {
@@ -3457,7 +3453,7 @@ impl Storage {
 
             let mut count = 0;
 
-            let mut builder = flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut result = builder.start_vector();
 
             let txn = ReadTransaction::new(self.env.clone())?;
@@ -3563,7 +3559,7 @@ impl Storage {
                         {
                             // many-to-many
                             if many == &Some(true) && *ref_is_many {
-                                for ref_reader in reader.as_vector().iter() {
+                                for ref_reader in &reader.as_vector() {
                                     let ref_item_id = ref_reader
                                         .as_vector()
                                         .iter()
@@ -3576,7 +3572,7 @@ impl Storage {
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
-                                        flexbuffers::BuilderOptions::SHARE_NONE,
+                                        &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut builder_vec = builder.start_vector();
 
@@ -3593,14 +3589,13 @@ impl Storage {
                                         if &ref_field.idx == ref_field_idx {
                                             let mut curr_refs = builder_vec.start_vector();
 
-                                            for curr_ref in root_vec
+                                            for curr_ref in &root_vec
                                                 .idx(ref_field.idx as usize)
                                                 .as_vector()
-                                                .iter()
                                             {
                                                 let mut curr_ref_bytes = BytesMut::new();
 
-                                                for byte in curr_ref.as_vector().iter() {
+                                                for byte in &curr_ref.as_vector() {
                                                     curr_ref_bytes.put_u8(byte.as_u8());
                                                 }
 
@@ -3625,7 +3620,7 @@ impl Storage {
                                         &self.item_db,
                                         &ref_item_id[..],
                                         updated_ref_item,
-                                        put::Flags::empty(),
+                                        &put::Flags::empty(),
                                     )?;
                                 }
 
@@ -3642,7 +3637,7 @@ impl Storage {
 
                                 let root_vec = Reader::get_root(ref_item)?.as_vector();
                                 let mut builder = flexbuffers::Builder::new(
-                                    flexbuffers::BuilderOptions::SHARE_NONE,
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut builder_vec = builder.start_vector();
                                 builder_vec.push(
@@ -3659,11 +3654,11 @@ impl Storage {
                                         let mut curr_refs = builder_vec.start_vector();
 
                                         for curr_ref in
-                                            root_vec.idx(ref_field.idx as usize).as_vector().iter()
+                                            &root_vec.idx(ref_field.idx as usize).as_vector()
                                         {
                                             let mut curr_ref_bytes = BytesMut::new();
 
-                                            for byte in curr_ref.as_vector().iter() {
+                                            for byte in &curr_ref.as_vector() {
                                                 curr_ref_bytes.put_u8(byte.as_u8());
                                             }
 
@@ -3688,7 +3683,7 @@ impl Storage {
                                     &self.item_db,
                                     &ref_item_id[..],
                                     updated_ref_item,
-                                    put::Flags::empty(),
+                                    &put::Flags::empty(),
                                 )?;
 
                             // many-to-one
@@ -3710,7 +3705,7 @@ impl Storage {
                                     key.put(reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in reader.as_vector().iter() {
+                                    for uuid_byte in &reader.as_vector() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
@@ -3728,7 +3723,7 @@ impl Storage {
                             match field.kind {
                                 Kind::String => key.put(reader.as_str().as_bytes()),
                                 Kind::Uuid => {
-                                    for uuid_byte in reader.as_vector().iter() {
+                                    for uuid_byte in &reader.as_vector() {
                                         key.put_u8(uuid_byte.as_u8());
                                     }
                                 }
@@ -3738,13 +3733,13 @@ impl Storage {
                             }
 
                             let mut builder =
-                                flexbuffers::Builder::new(flexbuffers::BuilderOptions::SHARE_NONE);
+                                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut builder_vec = builder.start_vector();
 
                             if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..]) {
                                 let root = Reader::get_root(list)?;
 
-                                for val in root.as_vector().iter() {
+                                for val in &root.as_vector() {
                                     let key = val
                                         .as_vector()
                                         .iter()
@@ -3765,7 +3760,7 @@ impl Storage {
                                 &self.query_db,
                                 &key[..],
                                 updated_list,
-                                put::Flags::empty(),
+                                &put::Flags::empty(),
                             )?;
                         }
                     }
