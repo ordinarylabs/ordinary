@@ -17,6 +17,7 @@ const BASE_JAVASCRIPT_TOML: &str = include_str!(concat!(
 const BINDINGS: &str = r#"
 /// generated
 
+use bytes::Bytes;
 use std::error::Error;
 use serde::{Serialize, Deserialize};
 
@@ -79,7 +80,7 @@ fn struct_to_vec_push(
                             let mut {}_vec = {}_vec.start_vector();
     
                             for uuid in {}.{} {{
-                                {}_vec.push(&uuid[..]);
+                                {}_vec.push(flexbuffers::Blob(&uuid[..]));
                             }}
                             
                             {}_vec.end_vector();
@@ -88,16 +89,16 @@ fn struct_to_vec_push(
                         );
                     } else {
                         block = format!(
-                            "{}\n   {}_vec.push(&{}.{}[..]);",
+                            "{}\n   {}_vec.push(flexbuffers::Blob(&{}.{}[..]));",
                             block, name, name, field.name
                         );
                     }
                 }
             }
             Kind::Object { name: _, fields: _ } | Kind::List { kind: _ } => {}
-            Kind::Uuid => {
+            Kind::Uuid | Kind::Blob => {
                 block = format!(
-                    "{}\n   {}_vec.push(&{}.{}[..]);",
+                    "{}\n   {}_vec.push(flexbuffers::Blob(&{}.{}[..]));",
                     block, name, name, field.name
                 );
             }
@@ -1023,10 +1024,10 @@ declare namespace Ordinary {
 }
 
 impl Get {
-    pub fn as_bytes(&self) -> Vec<u8> {
+    pub fn as_bytes(&self) -> Bytes {
         match self {
-            Self::Uuid(v) => v.to_vec(),
-            Self::String(v) | Self::Url(v) => v.as_bytes().to_vec(),
+            Self::Uuid(v) => Bytes::copy_from_slice(&v[..]),
+            Self::String(v) | Self::Url(v) => Bytes::copy_from_slice(v.as_bytes()),
         }
     }
 }
@@ -1054,29 +1055,29 @@ pub enum Query {
 }
 
 impl Query {
-    pub fn as_bytes(&self) -> Vec<u8> {
+    pub fn as_bytes(&self) -> Bytes {
         match self {
             Self::Bool(v) => {
                 if *v {
-                    vec![1]
+                    Bytes::copy_from_slice(&[1])
                 } else {
-                    vec![0]
+                    Bytes::copy_from_slice(&[0])
                 }
             }
-            Self::Uuid(v) => v.to_vec(),
-            Self::F32(v) => v.to_be_bytes().to_vec(),
-            Self::F64(v) => v.to_be_bytes().to_vec(),
-            Self::U8(v) => v.to_be_bytes().to_vec(),
-            Self::U16(v) => v.to_be_bytes().to_vec(),
-            Self::U32(v) => v.to_be_bytes().to_vec(),
-            Self::U64(v) => v.to_be_bytes().to_vec(),
-            Self::I8(v) => v.to_be_bytes().to_vec(),
-            Self::I16(v) => v.to_be_bytes().to_vec(),
-            Self::I32(v) => v.to_be_bytes().to_vec(),
-            Self::I64(v) => v.to_be_bytes().to_vec(),
-            Self::String(v) | Self::Url(v) => v.as_bytes().to_vec(),
+            Self::Uuid(v) => Bytes::copy_from_slice(&v[..]),
+            Self::F32(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::F64(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U8(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U16(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U32(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U64(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I8(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I16(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I32(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I64(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::String(v) | Self::Url(v) => Bytes::copy_from_slice(v.as_bytes()),
             Self::Timestamp(v) => match v {
-                TimeUnit::Seconds(v) => v.to_be_bytes().to_vec(),
+                TimeUnit::Seconds(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
             },
         }
     }
@@ -1125,31 +1126,29 @@ pub enum Search {
 }
 
 impl Search {
-    pub fn as_bytes(&self) -> Vec<u8> {
+    pub fn as_bytes(&self) -> Bytes {
         match self {
             Self::Bool(v) => {
                 if *v {
-                    vec![1]
+                    Bytes::copy_from_slice(&[1])
                 } else {
-                    vec![0]
+                    Bytes::copy_from_slice(&[0])
                 }
             }
-            Self::Uuid(v) => v.to_vec(),
-            Self::F32(v) => v.to_be_bytes().to_vec(),
-            Self::F64(v) => v.to_be_bytes().to_vec(),
-            Self::U8(v) => v.to_be_bytes().to_vec(),
-            Self::U16(v) => v.to_be_bytes().to_vec(),
-            Self::U32(v) => v.to_be_bytes().to_vec(),
-            Self::U64(v) => v.to_be_bytes().to_vec(),
-            Self::I8(v) => v.to_be_bytes().to_vec(),
-            Self::I16(v) => v.to_be_bytes().to_vec(),
-            Self::I32(v) => v.to_be_bytes().to_vec(),
-            Self::I64(v) => v.to_be_bytes().to_vec(),
-            Self::String(v) | Self::Markdown(v) | Self::Json(v) | Self::Url(v) => {
-                v.as_bytes().to_vec()
-            }
+            Self::Uuid(v) => Bytes::copy_from_slice(&v[..]),
+            Self::F32(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::F64(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U8(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U16(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U32(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::U64(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I8(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I16(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I32(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::I64(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
+            Self::String(v) | Self::Markdown(v) | Self::Json(v) | Self::Url(v) => Bytes::copy_from_slice(v.as_bytes()),
             Self::Timestamp(v) => match v {
-                TimeUnit::Seconds(v) => v.to_be_bytes().to_vec(),
+                TimeUnit::Seconds(v) => Bytes::copy_from_slice(&v.to_be_bytes()[..]),
             },
         }
     }
@@ -1177,7 +1176,7 @@ impl Search {
             //     }
             // },
             ActionTrigger::Ordinary => {
-                println!("todo: Ordinary");
+                // todo: Ordinary
             }
             ActionTrigger::Form {
                 route: _,
@@ -1570,7 +1569,7 @@ pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> Result<(), Box<dyn Error>> {{
     let mut req = builder.start_vector();
 
     req.push({});
-    req.push(&uuid[..]);
+    req.push(flexbuffers::Blob(&uuid[..]));
     
     {}
     
@@ -1678,7 +1677,7 @@ pub fn delete_{}_model(uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {{
     let mut req = builder.start_vector();
 
     req.push({});
-    req.push(&uuid[..]);
+    req.push(flexbuffers::Blob(&uuid[..]));
     
     req.end_vector();
 
@@ -1794,7 +1793,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
 
     req.push({});
     req.push(field_idx);
-    req.push(&value.as_bytes());
+    req.push(flexbuffers::Blob(&value.as_bytes()[..]));
     
     req.end_vector();
 
@@ -1963,7 +1962,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
     req.push({});
     req.push(field_idx);
     req.push(expression.as_byte());
-    req.push(&value.as_bytes());
+    req.push(flexbuffers::Blob(&value.as_bytes()[..]));
     
     req.end_vector();
 
@@ -2165,7 +2164,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
 
     req.push({});
     req.push(field_idx);
-    req.push(&value.as_bytes());
+    req.push(flexbuffers::Blob(&value.as_bytes()[..]));
     
     req.end_vector();
 
@@ -2363,8 +2362,7 @@ pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
     let root = flexbuffers::Reader::get_root(&objects[..])?;
 
     let out = root.as_vector().iter().map(|obj| {{
-        let object = obj.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>();
-        let args = flexbuffers::Reader::get_root(&object[..]).unwrap();
+        let args = flexbuffers::Reader::get_root(obj.as_blob().0).unwrap();
 
         {}
     }}).collect::<Vec<{}>>();
@@ -2377,7 +2375,7 @@ pub fn get_{}_content(field: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
     let mut req = builder.start_vector();
 
     req.push({});
-    req.push(&value.as_bytes());
+    req.push(flexbuffers::Blob(&value.as_bytes()[..]));
     req.push(field);
 
     req.end_vector();
@@ -2412,7 +2410,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
     req.push({});
     req.push(field);
-    req.push(&value.as_bytes());
+    req.push(flexbuffers::Blob(&value.as_bytes()[..]));
 
     req.end_vector();
 
@@ -2438,8 +2436,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
     let root = flexbuffers::Reader::get_root(&objects[..])?;
 
     let out = root.as_vector().iter().map(|obj| {{
-        let object = obj.as_vector().iter().map(|v| v.as_u8()).collect::<Vec<u8>>();
-        let args = flexbuffers::Reader::get_root(&object[..]).unwrap();
+        let args = flexbuffers::Reader::get_root(obj.as_blob().0).unwrap();
 
         {}
     }}).collect::<Vec<{}>>();
@@ -2618,7 +2615,8 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                                 req.push({});\n{}\n{}",
                                 integration_config.idx,
                                 match &integration_config.send {
-                                    Kind::Uuid => "req.push(&send[..]);".to_string(),
+                                    Kind::Uuid | Kind::Blob =>
+                                        "req.push(flexbuffers::Blob(&send[..]);".to_string(),
                                     _ => "req.push(send);".to_string(),
                                 },
                                 "req.end_vector();"

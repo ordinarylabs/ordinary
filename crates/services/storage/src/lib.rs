@@ -103,14 +103,7 @@ fn add_field_to_doc_flexbuffer(
 ) {
     match &field.kind {
         Kind::Uuid => {
-            doc.add_bytes(
-                tantivy_field,
-                &reader
-                    .as_vector()
-                    .iter()
-                    .map(|v| v.as_u8())
-                    .collect::<smallvec::SmallVec<[u8; 16]>>(),
-            );
+            doc.add_bytes(tantivy_field, reader.as_blob().0);
         }
         Kind::Bool => {
             doc.add_bool(tantivy_field, reader.as_bool());
@@ -278,9 +271,7 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
 
     match &field.kind {
         Kind::Uuid => {
-            for byte in &reader.as_vector() {
-                out.put_u8(byte.as_u8());
-            }
+            out.put(reader.as_blob().0);
         }
         Kind::Bool => {
             if reader.as_bool() {
@@ -318,31 +309,31 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
 
 fn push_field_from_bytes(
     field: &Field,
-    bytes: &Vec<u8>,
+    bytes: &[u8],
     dest: &mut flexbuffers::VectorBuilder,
 ) -> Result<(), Box<dyn Error>> {
     match &field.kind {
-        Kind::Uuid => dest.push(bytes),
+        Kind::Uuid => dest.push(flexbuffers::Blob(bytes)),
         Kind::Bool => dest.push(if bytes.len() == 1 {
             bytes[0] == 1
         } else {
             false
         }),
-        Kind::F32 => dest.push(f32::from_be_bytes(bytes[..].try_into()?)),
-        Kind::F64 => dest.push(f64::from_be_bytes(bytes[..].try_into()?)),
-        Kind::U8 => dest.push(u8::from_be_bytes(bytes[..].try_into()?)),
-        Kind::U16 => dest.push(u16::from_be_bytes(bytes[..].try_into()?)),
-        Kind::U32 => dest.push(u32::from_be_bytes(bytes[..].try_into()?)),
-        Kind::U64 => dest.push(u64::from_be_bytes(bytes[..].try_into()?)),
-        Kind::I8 => dest.push(i8::from_be_bytes(bytes[..].try_into()?)),
-        Kind::I16 => dest.push(i16::from_be_bytes(bytes[..].try_into()?)),
-        Kind::I32 => dest.push(i32::from_be_bytes(bytes[..].try_into()?)),
-        Kind::I64 => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
+        Kind::F32 => dest.push(f32::from_be_bytes(bytes.try_into()?)),
+        Kind::F64 => dest.push(f64::from_be_bytes(bytes.try_into()?)),
+        Kind::U8 => dest.push(u8::from_be_bytes(bytes.try_into()?)),
+        Kind::U16 => dest.push(u16::from_be_bytes(bytes.try_into()?)),
+        Kind::U32 => dest.push(u32::from_be_bytes(bytes.try_into()?)),
+        Kind::U64 => dest.push(u64::from_be_bytes(bytes.try_into()?)),
+        Kind::I8 => dest.push(i8::from_be_bytes(bytes.try_into()?)),
+        Kind::I16 => dest.push(i16::from_be_bytes(bytes.try_into()?)),
+        Kind::I32 => dest.push(i32::from_be_bytes(bytes.try_into()?)),
+        Kind::I64 => dest.push(i64::from_be_bytes(bytes.try_into()?)),
         Kind::String | Kind::Markdown | Kind::Json | Kind::Url => {
             dest.push(std::str::from_utf8(bytes)?);
         }
         Kind::Timestamp { unit } => match unit {
-            TimeUnit::Seconds => dest.push(i64::from_be_bytes(bytes[..].try_into()?)),
+            TimeUnit::Seconds => dest.push(i64::from_be_bytes(bytes.try_into()?)),
         },
         _ => {
             tracing::error!(
@@ -743,7 +734,7 @@ impl Storage {
 
             loop {
                 if let Ok((k, _)) = object_cursor.get_current::<[u8], [u8]>(&access) {
-                    del_keys.push(k.to_vec());
+                    del_keys.push(Bytes::copy_from_slice(k));
                 }
 
                 if object_cursor.next::<[u8], [u8]>(&access).is_err() {
@@ -752,7 +743,7 @@ impl Storage {
             }
 
             for del_key in del_keys {
-                access.del_key(&self.content_db, &del_key)?;
+                access.del_key(&self.content_db, &del_key[..])?;
             }
 
             let mut seen_instances = HashSet::new();
@@ -774,6 +765,7 @@ impl Storage {
                         self.content_search_indexes.get(content_def.idx as usize)
                         && let Some((schema, index, _reader)) = searchable
                     {
+                        // todo: see if this is reusable so it doesn't have to be allocated on every write
                         let writer: IndexWriter = index.writer(15_000_000)?;
 
                         if !seen_instances.contains(&object.instance_of) {
@@ -1001,7 +993,7 @@ impl Storage {
             let (k, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[def_idx])?;
 
             count += 1;
-            objects_vec.push(v);
+            objects_vec.push(flexbuffers::Blob(v));
 
             let initial_field = k[1];
 
@@ -1012,7 +1004,7 @@ impl Storage {
 
                 if k[0] == def_idx {
                     count += 1;
-                    objects_vec.push(v);
+                    objects_vec.push(flexbuffers::Blob(v));
                 } else {
                     break;
                 }
@@ -1072,7 +1064,7 @@ impl Storage {
                                     let v =
                                         access.get::<[u8], [u8]>(&self.content_db, indexed_val)?;
 
-                                    objects_vec.push(v);
+                                    objects_vec.push(flexbuffers::Blob(v));
                                 }
                             }
 
@@ -1373,7 +1365,7 @@ impl Storage {
             match cipher.encrypt(&nonce, &plaintext[..]) {
                 Ok(mut v) => {
                     v.extend_from_slice(&nonce);
-                    item.push(&v);
+                    item.push(flexbuffers::Blob(&v[..]));
                 }
                 Err(err) => {
                     tracing::error!(%err);
@@ -1383,7 +1375,7 @@ impl Storage {
             let bytes = field_to_bytes(field, reader);
             let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?;
 
-            item.push(&compressed);
+            item.push(flexbuffers::Blob(&compressed[..]));
         } else {
             field.kind.copy_to(reader, item)?;
         }
@@ -1468,7 +1460,7 @@ impl Storage {
                 }
             }
 
-            item.push(&uuid[..]);
+            item.push(flexbuffers::Blob(&uuid[..]));
 
             let mut search = None;
 
@@ -1518,25 +1510,25 @@ impl Storage {
                                 let mut seen_uuids = HashSet::new();
 
                                 for uuid in &reader.as_vector() {
+                                    let uuid = uuid.as_blob();
+                                    let uuid_bytes = uuid.0;
                                     let mut lookup = BytesMut::new();
 
                                     lookup.put_u8(*ref_model_idx);
                                     lookup.put_u8(0);
 
-                                    for uuid_byte in &uuid.as_vector() {
-                                        lookup.put_u8(uuid_byte.as_u8());
-                                    }
+                                    lookup.put(uuid_bytes);
 
-                                    if seen_uuids.contains(&lookup[2..18]) {
+                                    if seen_uuids.contains(uuid_bytes) {
                                         continue;
                                     }
-                                    seen_uuids.insert(Bytes::copy_from_slice(&lookup[2..18]));
+                                    seen_uuids.insert(Bytes::copy_from_slice(uuid_bytes));
 
                                     let ref_item_id =
                                         access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
 
-                                    refs.push(&ref_item_id[..]);
+                                    refs.push(flexbuffers::Blob(&ref_item_id[..]));
 
                                     // update foreign
                                     let ref_item = access
@@ -1548,27 +1540,23 @@ impl Storage {
                                     );
                                     let mut builder_vec = builder.start_vector();
 
-                                    builder_vec.push(&lookup[2..18]);
+                                    builder_vec.push(uuid);
 
                                     for ref_field in ref_model_fields {
                                         if &ref_field.idx == ref_field_idx {
                                             let mut curr_refs = builder_vec.start_vector();
 
                                             // pushes self ref to front of foreign's refs
-                                            curr_refs.push(&item_key[..]);
+                                            curr_refs.push(flexbuffers::Blob(&item_key[..]));
 
-                                            for curr_ref in &root_vec
-                                                .idx(ref_field.idx as usize)
-                                                .as_vector()
+                                            for curr_ref in
+                                                &root_vec.idx(ref_field.idx as usize).as_vector()
                                             {
-                                                let mut curr_ref_bytes = BytesMut::new();
-
-                                                for byte in &curr_ref.as_vector() {
-                                                    curr_ref_bytes.put_u8(byte.as_u8());
-                                                }
+                                                let curr_ref = curr_ref.as_blob();
+                                                let curr_ref_bytes = curr_ref.0;
 
                                                 if curr_ref_bytes != item_key {
-                                                    curr_refs.push(&curr_ref_bytes[..]);
+                                                    curr_refs.push(curr_ref);
                                                 }
                                             }
 
@@ -1600,20 +1588,20 @@ impl Storage {
                                 refs.end_vector();
                             // one-of-many (on another record)
                             } else if *ref_is_many {
+                                let uuid = reader.as_blob();
+                                let uuid_bytes = uuid.0;
                                 let mut lookup = BytesMut::new();
 
                                 lookup.put_u8(*ref_model_idx);
                                 lookup.put_u8(0);
 
-                                for uuid_byte in &reader.as_vector() {
-                                    lookup.put_u8(uuid_byte.as_u8());
-                                }
+                                lookup.put(uuid_bytes);
 
                                 let ref_item_id =
                                     access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
 
                                 let ref_item_id = Bytes::copy_from_slice(ref_item_id);
-                                item.push(&ref_item_id[..]);
+                                item.push(flexbuffers::Blob(&ref_item_id[..]));
 
                                 // update foreign
                                 let ref_item =
@@ -1625,26 +1613,23 @@ impl Storage {
                                 );
                                 let mut builder_vec = builder.start_vector();
 
-                                builder_vec.push(&lookup[2..18]);
+                                builder_vec.push(uuid);
 
                                 for ref_field in ref_model_fields {
                                     if &ref_field.idx == ref_field_idx {
                                         let mut curr_refs = builder_vec.start_vector();
 
                                         // pushes self ref to front of foreign's refs
-                                        curr_refs.push(&item_key[..]);
+                                        curr_refs.push(flexbuffers::Blob(&item_key[..]));
 
                                         for curr_ref in
                                             &root_vec.idx(ref_field.idx as usize).as_vector()
                                         {
-                                            let mut curr_ref_bytes = BytesMut::new();
-
-                                            for byte in &curr_ref.as_vector() {
-                                                curr_ref_bytes.put_u8(byte.as_u8());
-                                            }
+                                            let curr_ref = curr_ref.as_blob();
+                                            let curr_ref_bytes = curr_ref.0;
 
                                             if curr_ref_bytes != item_key {
-                                                curr_refs.push(&curr_ref_bytes[..]);
+                                                curr_refs.push(curr_ref);
                                             }
                                         }
 
@@ -1689,9 +1674,7 @@ impl Storage {
                                     key.put(reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in &reader.as_vector() {
-                                        key.put_u8(uuid_byte.as_u8());
-                                    }
+                                    key.put(reader.as_blob().0);
                                 }
                                 _ => {
                                     return Err(format!("cannot index on {:?}", field.kind).into());
@@ -1726,11 +1709,7 @@ impl Storage {
                                     }
                                 }
                                 Kind::String | Kind::Url => key.put(reader.as_str().as_bytes()),
-                                Kind::Uuid => {
-                                    for uuid_byte in &reader.as_vector() {
-                                        key.put_u8(uuid_byte.as_u8());
-                                    }
-                                }
+                                Kind::Uuid => key.put(reader.as_blob().0),
                                 Kind::Timestamp { unit } => match &unit {
                                     TimeUnit::Seconds => key.put_i64(reader.as_i64()),
                                 },
@@ -1753,19 +1732,14 @@ impl Storage {
                                 flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut builder_vec = builder.start_vector();
 
-                            builder_vec.push(&item_key[..]);
+                            builder_vec.push(flexbuffers::Blob(&item_key[..]));
 
                             let list_len = if let Ok(list) =
                                 access.get::<[u8], [u8]>(&self.query_db, &key[..])
                             {
                                 let root = Reader::get_root(list)?;
                                 for val in &root.as_vector() {
-                                    builder_vec.push(
-                                        &val.as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec<[u8; 9]>>()[..],
-                                    );
+                                    builder_vec.push(val.as_blob());
                                 }
 
                                 list.len()
@@ -1825,6 +1799,7 @@ impl Storage {
             }
 
             if let Some((doc, _schema, index)) = search {
+                // todo: see if this is reusable so it doesn't have to be allocated on every write
                 let mut index_writer: IndexWriter = index.writer(15_000_000)?;
                 index_writer.add_document(doc)?;
 
@@ -1856,7 +1831,7 @@ impl Storage {
             let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
-            item.push(&uuid[..]);
+            item.push(flexbuffers::Blob(&uuid[..]));
 
             let mut index_key = BytesMut::new();
 
@@ -1917,39 +1892,35 @@ impl Storage {
                                 let mut seen_ref_item_ids = HashSet::new();
 
                                 for ref_reader in &existing_reader.as_vector() {
-                                    let ref_item_id = ref_reader
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
+                                    let ref_item_id_bytes = ref_reader.as_blob().0;
 
                                     existing_ref_item_ids
-                                        .insert(Bytes::copy_from_slice(&ref_item_id[..]));
+                                        .insert(Bytes::copy_from_slice(ref_item_id_bytes));
                                 }
 
                                 let mut refs = item.start_vector();
                                 let mut seen_uuids = HashSet::new();
 
                                 for uuid in &reader.as_vector() {
+                                    let uuid = uuid.as_blob();
+                                    let uuid_bytes = uuid.0;
                                     let mut lookup = BytesMut::new();
 
                                     lookup.put_u8(*ref_model_idx);
                                     lookup.put_u8(0);
 
-                                    for uuid_byte in &uuid.as_vector() {
-                                        lookup.put_u8(uuid_byte.as_u8());
-                                    }
+                                    lookup.put(uuid_bytes);
 
-                                    if seen_uuids.contains(&lookup[2..18]) {
+                                    if seen_uuids.contains(uuid_bytes) {
                                         continue;
                                     }
-                                    seen_uuids.insert(Bytes::copy_from_slice(&lookup[2..18]));
+                                    seen_uuids.insert(Bytes::copy_from_slice(uuid_bytes));
 
                                     let ref_item_id =
                                         access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
 
-                                    refs.push(&ref_item_id[..]);
+                                    refs.push(flexbuffers::Blob(&ref_item_id[..]));
                                     seen_ref_item_ids.insert(ref_item_id.clone());
 
                                     if existing_ref_item_ids.contains(&ref_item_id) {
@@ -1966,27 +1937,23 @@ impl Storage {
                                     );
                                     let mut builder_vec = builder.start_vector();
 
-                                    builder_vec.push(&lookup[2..18]);
+                                    builder_vec.push(uuid);
 
                                     for ref_field in ref_model_fields {
                                         if &ref_field.idx == ref_field_idx {
                                             let mut curr_refs = builder_vec.start_vector();
 
                                             // pushes self ref to front of foreign's refs
-                                            curr_refs.push(&item_key[..]);
+                                            curr_refs.push(flexbuffers::Blob(&item_key[..]));
 
-                                            for curr_ref in &root_vec
-                                                .idx(ref_field.idx as usize)
-                                                .as_vector()
+                                            for curr_ref in
+                                                &root_vec.idx(ref_field.idx as usize).as_vector()
                                             {
-                                                let mut curr_ref_bytes = BytesMut::new();
-
-                                                for byte in &curr_ref.as_vector() {
-                                                    curr_ref_bytes.put_u8(byte.as_u8());
-                                                }
+                                                let curr_ref = curr_ref.as_blob();
+                                                let curr_ref_bytes = curr_ref.0;
 
                                                 if curr_ref_bytes != item_key {
-                                                    curr_refs.push(&curr_ref_bytes[..]);
+                                                    curr_refs.push(curr_ref);
                                                 }
                                             }
 
@@ -2029,31 +1996,20 @@ impl Storage {
                                     );
                                     let mut builder_vec = builder.start_vector();
 
-                                    builder_vec.push(
-                                        &*root_vec
-                                            .idx(0)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec<[u8; 16]>>(),
-                                    );
+                                    builder_vec.push(root_vec.idx(0).as_blob());
 
                                     for ref_field in ref_model_fields {
                                         if &ref_field.idx == ref_field_idx {
                                             let mut curr_refs = builder_vec.start_vector();
 
-                                            for curr_ref in &root_vec
-                                                .idx(ref_field.idx as usize)
-                                                .as_vector()
+                                            for curr_ref in
+                                                &root_vec.idx(ref_field.idx as usize).as_vector()
                                             {
-                                                let mut curr_ref_bytes = BytesMut::new();
-
-                                                for byte in &curr_ref.as_vector() {
-                                                    curr_ref_bytes.put_u8(byte.as_u8());
-                                                }
+                                                let curr_ref = curr_ref.as_blob();
+                                                let curr_ref_bytes = curr_ref.0;
 
                                                 if curr_ref_bytes != item_key {
-                                                    curr_refs.push(&curr_ref_bytes[..]);
+                                                    curr_refs.push(curr_ref);
                                                 }
                                             }
 
@@ -2081,34 +2037,29 @@ impl Storage {
 
                             // one-of-many (on another record)
                             } else if *ref_is_many {
-                                let mut uuid_bytes = BytesMut::new();
+                                let uuid = reader.as_blob();
+                                let uuid_bytes = uuid.0;
                                 let mut lookup = BytesMut::new();
 
                                 lookup.put_u8(*ref_model_idx);
                                 lookup.put_u8(0);
 
-                                for uuid_byte in &reader.as_vector() {
-                                    lookup.put_u8(uuid_byte.as_u8());
-                                    uuid_bytes.put_u8(uuid_byte.as_u8());
-                                }
+                                lookup.put(uuid_bytes);
 
                                 let ref_item_id =
                                     access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
 
-                                let existing_ref_item_id = existing_reader
-                                    .as_vector()
-                                    .iter()
-                                    .map(|v| v.as_u8())
-                                    .collect::<smallvec::SmallVec<[u8; 9]>>();
+                                let existing_ref_item_id = existing_reader.as_blob();
+                                let existing_ref_item_id_bytes = existing_ref_item_id.0;
 
-                                if ref_item_id == &*existing_ref_item_id {
-                                    item.push(&existing_ref_item_id[..]);
+                                if ref_item_id == existing_ref_item_id_bytes {
+                                    item.push(existing_ref_item_id);
                                 } else {
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
 
                                     let existing_ref_item = access.get::<[u8], [u8]>(
                                         &self.item_db,
-                                        &existing_ref_item_id[..],
+                                        existing_ref_item_id_bytes,
                                     )?;
                                     let ref_item = access
                                         .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
@@ -2119,21 +2070,14 @@ impl Storage {
                                         &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut existing_builder_vec = existing_builder.start_vector();
-                                    existing_builder_vec.push(
-                                        &*existing_root_vec
-                                            .idx(0)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec<[u8; 16]>>(),
-                                    );
+                                    existing_builder_vec.push(existing_root_vec.idx(0).as_blob());
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
                                         &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
                                     let mut builder_vec = builder.start_vector();
-                                    builder_vec.push(&uuid_bytes[..]);
+                                    builder_vec.push(uuid);
 
                                     for ref_field in ref_model_fields {
                                         if &ref_field.idx == ref_field_idx {
@@ -2144,14 +2088,11 @@ impl Storage {
                                                 .idx(ref_field.idx as usize)
                                                 .as_vector()
                                             {
-                                                let mut curr_ref_bytes = BytesMut::new();
-
-                                                for byte in &curr_ref.as_vector() {
-                                                    curr_ref_bytes.put_u8(byte.as_u8());
-                                                }
+                                                let curr_ref = curr_ref.as_blob();
+                                                let curr_ref_bytes = curr_ref.0;
 
                                                 if curr_ref_bytes != item_key {
-                                                    existing_curr_refs.push(&curr_ref_bytes[..]);
+                                                    existing_curr_refs.push(curr_ref);
                                                 }
                                             }
 
@@ -2160,20 +2101,16 @@ impl Storage {
                                             let mut curr_refs = builder_vec.start_vector();
 
                                             // pushes self ref to front of foreign's refs
-                                            curr_refs.push(&item_key[..]);
+                                            curr_refs.push(flexbuffers::Blob(&item_key[..]));
 
-                                            for curr_ref in &root_vec
-                                                .idx(ref_field.idx as usize)
-                                                .as_vector()
+                                            for curr_ref in
+                                                &root_vec.idx(ref_field.idx as usize).as_vector()
                                             {
-                                                let mut curr_ref_bytes = BytesMut::new();
-
-                                                for byte in &curr_ref.as_vector() {
-                                                    curr_ref_bytes.put_u8(byte.as_u8());
-                                                }
+                                                let curr_ref = curr_ref.as_blob();
+                                                let curr_ref_bytes = curr_ref.0;
 
                                                 if curr_ref_bytes != item_key {
-                                                    curr_refs.push(&curr_ref_bytes[..]);
+                                                    curr_refs.push(curr_ref);
                                                 }
                                             }
 
@@ -2198,7 +2135,7 @@ impl Storage {
 
                                     access.put(
                                         &self.item_db,
-                                        &existing_ref_item_id[..],
+                                        existing_ref_item_id_bytes,
                                         updated_existing_ref_item,
                                         &put::Flags::empty(),
                                     )?;
@@ -2216,13 +2153,9 @@ impl Storage {
 
                                 let mut ref_ids = item.start_vector();
 
-                                for ref_id_bytes in &existing_reader.as_vector() {
-                                    let ref_id = ref_id_bytes
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
-                                    ref_ids.push(&*ref_id);
+                                for ref_id in &existing_reader.as_vector() {
+                                    let ref_id = ref_id.as_blob();
+                                    ref_ids.push(ref_id);
                                 }
 
                                 ref_ids.end_vector();
@@ -2244,12 +2177,8 @@ impl Storage {
                                     existing_key.put(existing_reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in &reader.as_vector() {
-                                        key.put_u8(uuid_byte.as_u8());
-                                    }
-                                    for uuid_byte in &existing_reader.as_vector() {
-                                        existing_key.put_u8(uuid_byte.as_u8());
-                                    }
+                                    key.put(reader.as_blob().0);
+                                    existing_key.put(existing_reader.as_blob().0);
                                 }
                                 _ => {
                                     return Err(format!("cannot index on {:?}", field.kind).into());
@@ -2300,12 +2229,8 @@ impl Storage {
                                     existing_key.put(existing_reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in &reader.as_vector() {
-                                        key.put_u8(uuid_byte.as_u8());
-                                    }
-                                    for uuid_byte in &existing_reader.as_vector() {
-                                        existing_key.put_u8(uuid_byte.as_u8());
-                                    }
+                                    key.put(reader.as_blob().0);
+                                    existing_key.put(existing_reader.as_blob().0);
                                 }
                                 Kind::Timestamp { unit } => match &unit {
                                     TimeUnit::Seconds => {
@@ -2371,14 +2296,11 @@ impl Storage {
                                     let root = Reader::get_root(list)?;
 
                                     for val in &root.as_vector() {
-                                        let key = val
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec<[u8; 9]>>();
+                                        let key = val.as_blob();
+                                        let key_bytes = key.0;
 
-                                        if key[..] != item_key[..] {
-                                            builder_vec.push(&key[..]);
+                                        if key_bytes != item_key {
+                                            builder_vec.push(key);
                                         }
                                     }
                                 }
@@ -2400,18 +2322,13 @@ impl Storage {
                                 );
                                 let mut builder_vec = builder.start_vector();
 
-                                builder_vec.push(&item_key[..]);
+                                builder_vec.push(flexbuffers::Blob(&item_key[..]));
 
                                 if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..])
                                 {
                                     let root = Reader::get_root(list)?;
                                     for val in &root.as_vector() {
-                                        builder_vec.push(
-                                            &val.as_vector()
-                                                .iter()
-                                                .map(|v| v.as_u8())
-                                                .collect::<smallvec::SmallVec<[u8; 9]>>()[..],
-                                        );
+                                        builder_vec.push(val.as_blob());
                                     }
                                 }
 
@@ -2458,6 +2375,7 @@ impl Storage {
             txn.commit()?;
 
             if has_search_field_changes && let Some((doc, _schema, index, del_term)) = search {
+                // todo: see if this is reusable so it doesn't have to be allocated on every write
                 let mut index_writer: IndexWriter = index.writer(15_000_000)?;
 
                 index_writer.delete_term(del_term);
@@ -2487,13 +2405,8 @@ impl Storage {
 
         let root_vec = Reader::get_root(item)?.as_vector();
 
-        let mut item_uuid = BytesMut::new();
-
-        for uuid_byte in &root_vec.idx(0).as_vector() {
-            item_uuid.put_u8(uuid_byte.as_u8());
-        }
-
-        item_vec.push(&item_uuid[..]);
+        let item_uuid = root_vec.idx(0).as_blob();
+        item_vec.push(item_uuid);
 
         for field in &model_config.fields {
             match &field.kind {
@@ -2538,14 +2451,10 @@ impl Storage {
                                         break;
                                     }
 
-                                    let mut ref_id_bytes = BytesMut::new();
-
-                                    for ref_id_byte in &ref_id.as_vector() {
-                                        ref_id_bytes.put_u8(ref_id_byte.as_u8());
-                                    }
+                                    let ref_id_bytes = ref_id.as_blob().0;
 
                                     if let Some(sk) = skip_key {
-                                        if sk == &ref_id_bytes[..] {
+                                        if sk == ref_id_bytes {
                                             skip_key = None;
                                         }
 
@@ -2557,7 +2466,7 @@ impl Storage {
                                     count = self.build_item(
                                         model_config,
                                         access,
-                                        &ref_id_bytes[..],
+                                        ref_id_bytes,
                                         &mut ref_vec,
                                         ref_depth,
                                         count,
@@ -2570,20 +2479,14 @@ impl Storage {
 
                                 ref_list_vec.end_vector();
                             } else if *limit > 0 {
-                                let mut ref_id_bytes = BytesMut::new();
-
-                                for ref_id_byte in
-                                    &root_vec.idx(*field_idx as usize).as_vector()
-                                {
-                                    ref_id_bytes.put_u8(ref_id_byte.as_u8());
-                                }
+                                let ref_id_bytes = root_vec.idx(*field_idx as usize).as_blob().0;
 
                                 let mut ref_vec = item_vec.start_vector();
 
                                 count = self.build_item(
                                     model_config,
                                     access,
-                                    &ref_id_bytes[..],
+                                    ref_id_bytes,
                                     &mut ref_vec,
                                     ref_depth,
                                     count,
@@ -2601,23 +2504,14 @@ impl Storage {
                 _ => {
                     if field.encrypted == Some(true) {
                         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
-                        let bytes = root_vec.idx(field.idx as usize).as_vector().iter();
+                        let bytes = root_vec.idx(field.idx as usize).as_blob().0;
                         let len = bytes.len() - 24;
 
-                        let mut ciphertext = Vec::with_capacity(len);
-                        let mut nonce = smallvec::SmallVec::<[u8; 24]>::new();
-
-                        for (i, byte) in bytes.enumerate() {
-                            if i < len {
-                                ciphertext.push(byte.as_u8());
-                            } else {
-                                nonce.push(byte.as_u8());
-                            }
-                        }
-
+                        let ciphertext = &bytes[..len - 24];
+                        let nonce: [u8; 24] = bytes[len - 24..].try_into()?;
                         let nonce = XNonce::from_slice(&nonce[..]);
 
-                        match cipher.decrypt(nonce, &ciphertext[..]) {
+                        match cipher.decrypt(nonce, ciphertext) {
                             Ok(plaintext) => {
                                 if field.compressed == Some(true) {
                                     let decompressed =
@@ -2630,12 +2524,8 @@ impl Storage {
                             Err(err) => tracing::error!(%err),
                         }
                     } else if field.compressed == Some(true) {
-                        let bytes = root_vec
-                            .idx(field.idx as usize)
-                            .as_vector()
-                            .iter()
-                            .map(|v| v.as_u8())
-                            .collect::<Vec<u8>>();
+                        let bytes = root_vec.idx(field.idx as usize).as_blob().0;
+
                         let decompressed = zstd::stream::decode_all(std::io::Cursor::new(bytes))?;
 
                         push_field_from_bytes(field, &decompressed, item_vec)?;
@@ -2770,17 +2660,13 @@ impl Storage {
         let root = Reader::get_root(keys)?;
 
         for key in &root.as_vector() {
-            let mut item_key = BytesMut::new();
-
-            for item_key_byte in &key.as_vector() {
-                item_key.put_u8(item_key_byte.as_u8());
-            }
+            let item_key_bytes = key.as_blob().0;
 
             let mut item_vec = result.start_vector();
             count = self.build_item(
                 model_config,
                 access,
-                &item_key[..],
+                item_key_bytes,
                 &mut item_vec,
                 ref_depth,
                 count,
@@ -3560,15 +3446,11 @@ impl Storage {
                             // many-to-many
                             if many == &Some(true) && *ref_is_many {
                                 for ref_reader in &reader.as_vector() {
-                                    let ref_item_id = ref_reader
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
+                                    let ref_item_id_bytes = ref_reader.as_blob().0;
 
                                     // update foreign
                                     let ref_item = access
-                                        .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
+                                        .get::<[u8], [u8]>(&self.item_db, ref_item_id_bytes)?;
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
@@ -3576,31 +3458,20 @@ impl Storage {
                                     );
                                     let mut builder_vec = builder.start_vector();
 
-                                    builder_vec.push(
-                                        &*root_vec
-                                            .idx(0)
-                                            .as_vector()
-                                            .iter()
-                                            .map(|v| v.as_u8())
-                                            .collect::<smallvec::SmallVec<[u8; 16]>>(),
-                                    );
+                                    builder_vec.push(root_vec.idx(0).as_blob());
 
                                     for ref_field in ref_model_fields {
                                         if &ref_field.idx == ref_field_idx {
                                             let mut curr_refs = builder_vec.start_vector();
 
-                                            for curr_ref in &root_vec
-                                                .idx(ref_field.idx as usize)
-                                                .as_vector()
+                                            for curr_ref in
+                                                &root_vec.idx(ref_field.idx as usize).as_vector()
                                             {
-                                                let mut curr_ref_bytes = BytesMut::new();
-
-                                                for byte in &curr_ref.as_vector() {
-                                                    curr_ref_bytes.put_u8(byte.as_u8());
-                                                }
+                                                let curr_ref = curr_ref.as_blob();
+                                                let curr_ref_bytes = curr_ref.0;
 
                                                 if curr_ref_bytes != item_key {
-                                                    curr_refs.push(&curr_ref_bytes[..]);
+                                                    curr_refs.push(curr_ref);
                                                 }
                                             }
 
@@ -3618,7 +3489,7 @@ impl Storage {
 
                                     access.put(
                                         &self.item_db,
-                                        &ref_item_id[..],
+                                        ref_item_id_bytes,
                                         updated_ref_item,
                                         &put::Flags::empty(),
                                     )?;
@@ -3626,28 +3497,17 @@ impl Storage {
 
                             // one-of-many (on another record)
                             } else if *ref_is_many {
-                                let ref_item_id = reader
-                                    .as_vector()
-                                    .iter()
-                                    .map(|v| v.as_u8())
-                                    .collect::<smallvec::SmallVec<[u8; 9]>>();
+                                let ref_item_id_bytes = reader.as_blob().0;
 
                                 let ref_item =
-                                    access.get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
+                                    access.get::<[u8], [u8]>(&self.item_db, ref_item_id_bytes)?;
 
                                 let root_vec = Reader::get_root(ref_item)?.as_vector();
                                 let mut builder = flexbuffers::Builder::new(
                                     &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut builder_vec = builder.start_vector();
-                                builder_vec.push(
-                                    &*root_vec
-                                        .idx(0)
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec<[u8; 16]>>(),
-                                );
+                                builder_vec.push(root_vec.idx(0).as_blob());
 
                                 for ref_field in ref_model_fields {
                                     if &ref_field.idx == ref_field_idx {
@@ -3656,14 +3516,11 @@ impl Storage {
                                         for curr_ref in
                                             &root_vec.idx(ref_field.idx as usize).as_vector()
                                         {
-                                            let mut curr_ref_bytes = BytesMut::new();
-
-                                            for byte in &curr_ref.as_vector() {
-                                                curr_ref_bytes.put_u8(byte.as_u8());
-                                            }
+                                            let curr_ref = curr_ref.as_blob();
+                                            let curr_ref_bytes = curr_ref.0;
 
                                             if curr_ref_bytes != item_key {
-                                                curr_refs.push(&curr_ref_bytes[..]);
+                                                curr_refs.push(curr_ref);
                                             }
                                         }
 
@@ -3681,7 +3538,7 @@ impl Storage {
 
                                 access.put(
                                     &self.item_db,
-                                    &ref_item_id[..],
+                                    ref_item_id_bytes,
                                     updated_ref_item,
                                     &put::Flags::empty(),
                                 )?;
@@ -3705,9 +3562,7 @@ impl Storage {
                                     key.put(reader.as_str().as_bytes());
                                 }
                                 Kind::Uuid => {
-                                    for uuid_byte in &reader.as_vector() {
-                                        key.put_u8(uuid_byte.as_u8());
-                                    }
+                                    key.put(reader.as_blob().0);
                                 }
                                 _ => {}
                             }
@@ -3723,9 +3578,7 @@ impl Storage {
                             match field.kind {
                                 Kind::String => key.put(reader.as_str().as_bytes()),
                                 Kind::Uuid => {
-                                    for uuid_byte in &reader.as_vector() {
-                                        key.put_u8(uuid_byte.as_u8());
-                                    }
+                                    key.put(reader.as_blob().0);
                                 }
                                 _ => {
                                     return Err(format!("cannot query on {:?}", field.kind).into());
@@ -3740,14 +3593,11 @@ impl Storage {
                                 let root = Reader::get_root(list)?;
 
                                 for val in &root.as_vector() {
-                                    let key = val
-                                        .as_vector()
-                                        .iter()
-                                        .map(|v| v.as_u8())
-                                        .collect::<smallvec::SmallVec<[u8; 9]>>();
+                                    let key = val.as_blob();
+                                    let key_bytes = key.0;
 
-                                    if key[..] != item_key[..] {
-                                        builder_vec.push(&key[..]);
+                                    if key_bytes != item_key {
+                                        builder_vec.push(key);
                                     }
                                 }
                             }
@@ -3772,6 +3622,7 @@ impl Storage {
                     let id_field = schema.get_field("0")?;
                     let del_term = Term::from_field_bytes(id_field, &item_key[..]);
 
+                    // todo: see if this is reusable so it doesn't have to be allocated on every write
                     let mut index_writer: IndexWriter = index.writer(15_000_000)?;
                     index_writer.delete_term(del_term);
 

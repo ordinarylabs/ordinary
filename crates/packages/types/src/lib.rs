@@ -6,12 +6,12 @@
     clippy::cast_sign_loss
 )]
 
-use std::{error::Error, str::FromStr};
-
+use bytes::{BufMut, BytesMut};
 use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::{error::Error, str::FromStr};
 use url::Url;
 use uuid::Uuid;
 
@@ -270,34 +270,10 @@ impl Kind {
                     let mut ref_ids = dest.start_vector();
 
                     for ref_id in &src.as_vector() {
-                        let mut id_bytes = [0u8; 16];
-                        let mut len = 0;
-
-                        for id_byte in &ref_id.as_vector() {
-                            if len == 16 {
-                                break;
-                            }
-
-                            id_bytes[len] = id_byte.as_u8();
-                            len += 1;
-                        }
-
-                        ref_ids.push(&id_bytes[..len]);
+                        ref_ids.push(ref_id.as_blob());
                     }
                 } else {
-                    let mut id_bytes = [0u8; 16];
-                    let mut len = 0;
-
-                    for id_byte in &src.as_vector() {
-                        if len == 16 {
-                            break;
-                        }
-
-                        id_bytes[len] = id_byte.as_u8();
-                        len += 1;
-                    }
-
-                    dest.push(&id_bytes[..len]);
+                    dest.push(src.as_blob());
                 }
             }
             Self::Void => (),
@@ -352,18 +328,16 @@ impl Kind {
                 }
             },
             Self::Uuid => {
-                let mut uuid_bytes = [0u8; 16];
-                for (i, byte) in src.as_vector().iter().enumerate() {
-                    if i < 16 {
-                        uuid_bytes[i] = byte.as_u8();
-                    }
+                let uuid = src.as_blob();
+
+                if uuid.0.len() != 16 {
+                    return Err("uuid is not len 16".into());
                 }
 
-                dest.push(&uuid_bytes[..]);
+                dest.push(uuid);
             }
             Self::Blob => {
-                let val = src.as_blob();
-                dest.push(val);
+                dest.push(src.as_blob());
             }
             Self::Url => {
                 let val = src.as_str();
@@ -522,24 +496,8 @@ impl Kind {
             Self::Timestamp { unit } => match unit {
                 TimeUnit::Seconds => Some(".as_i64()"),
             },
-            Self::Uuid => Some(
-                ".as_vector().iter().fold(
-                        [0u8; 16],
-                        |mut acc, v| {
-                            let pos = acc[15];
-
-                            if pos != 15 {
-                                acc[pos as usize] = v.as_u8();
-                                acc[15] += 1
-                            } else {
-                                acc[15] = v.as_u8();
-                            }
-
-                            acc
-                        },
-                    )",
-            ),
-            Self::Blob => Some(".as_blob()"),
+            Self::Uuid => Some(".as_blob().0.try_into().unwrap_or([0u8; 16])"),
+            Self::Blob => Some(".as_blob().0"),
             Self::String | Self::Json | Self::Markdown | Self::Url => Some(".as_str()"),
         }
     }
@@ -674,7 +632,7 @@ pub fn json_to_flexbuffer_vec(
             }
             Kind::Uuid => {
                 let uuid = Uuid::from_str(v.as_str())?;
-                vec.push(&uuid.as_bytes()[..]);
+                vec.push(flexbuffers::Blob(&uuid.as_bytes()[..]));
             }
             Kind::Enum { name: _, opts } => {
                 for opt in opts {
@@ -697,17 +655,16 @@ pub fn json_to_flexbuffer_vec(
                 vec.end_vector();
             }
             Kind::Blob => {
-                // todo: switch to use bytes crate
-                let mut blob = vec![];
+                let mut blob = BytesMut::new();
 
                 for value in v {
                     if let Some(val) = value.as_u64() {
                         let byte = val as u8;
-                        blob.push(byte);
+                        blob.put_u8(byte);
                     }
                 }
 
-                vec.push(&blob);
+                vec.push(flexbuffers::Blob(&blob[..]));
             }
             Kind::Uuid => {
                 let mut uuid_bytes = [0u8; 16];
@@ -721,7 +678,7 @@ pub fn json_to_flexbuffer_vec(
                     }
                 }
 
-                vec.push(&uuid_bytes[..]);
+                vec.push(flexbuffers::Blob(&uuid_bytes[..]));
             }
             Kind::Json => {
                 if let Kind::Json = &kind {
@@ -783,24 +740,13 @@ pub fn flexbuffer_reader_to_string(
         },
         Kind::F32 => format!("{}", val.as_f32()),
         Kind::F64 => format!("{}", val.as_f64()),
-        Kind::Uuid => Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
-            let pos = acc[15];
-
-            if pos == 15 {
-                acc[15] = v.as_u8();
-            } else {
-                acc[pos as usize] = v.as_u8();
-                acc[15] += 1;
-            }
-
-            acc
-        }))
-        .to_string(),
-
+        Kind::Uuid => Uuid::from_bytes(val.as_blob().0.try_into().unwrap_or([0u8; 16])).to_string(),
         Kind::Blob => Value::Array(
-            val.as_vector()
+            // todo: b64 encode
+            val.as_blob()
+                .0
                 .iter()
-                .map(|v| Value::Number(v.as_u8().into()))
+                .map(|v| Value::Number((*v).into()))
                 .collect(),
         )
         .to_string(),
@@ -891,24 +837,13 @@ pub fn flexbuffer_reader_to_json(
             None => return Err("not a number".into()),
         }),
         Kind::Uuid => Value::String(
-            Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
-                let pos = acc[15];
-
-                if pos == 15 {
-                    acc[15] = v.as_u8();
-                } else {
-                    acc[pos as usize] = v.as_u8();
-                    acc[15] += 1;
-                }
-
-                acc
-            }))
-            .to_string(),
+            Uuid::from_bytes(val.as_blob().0.try_into().unwrap_or([0u8; 16])).to_string(),
         ),
         Kind::Blob => Value::Array(
-            val.as_vector()
+            val.as_blob()
+                .0
                 .iter()
-                .map(|v| Value::Number(v.as_u8().into()))
+                .map(|v| Value::Number((*v).into()))
                 .collect(),
         ),
         Kind::Url => {
@@ -1004,19 +939,7 @@ pub fn flexbuffer_reader_to_path_component(
                 None => return Err("not a number".into()),
             }
         ),
-        Kind::Uuid => Uuid::from_bytes(val.as_vector().iter().fold([0u8; 16], |mut acc, v| {
-            let pos = acc[15];
-
-            if pos == 15 {
-                acc[15] = v.as_u8();
-            } else {
-                acc[pos as usize] = v.as_u8();
-                acc[15] += 1;
-            }
-
-            acc
-        }))
-        .to_string(),
+        Kind::Uuid => Uuid::from_bytes(val.as_blob().0.try_into().unwrap_or([0u8; 16])).to_string(),
         Kind::Blob => "TODO_BASE_64".to_string(),
         Kind::Url => "URI_INVALID_PATH_COMPONENT".to_string(),
         Kind::String | Kind::Markdown => val.as_str().into(),

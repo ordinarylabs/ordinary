@@ -50,13 +50,8 @@ pub async fn invoke(
                 }
 
                 if let Some(_check) = &action.config.protected {
-                    let token = payload
-                        .idx(2)
-                        .as_vector()
-                        .iter()
-                        .map(|v| v.as_u8())
-                        .collect::<Vec<u8>>();
-                    match state.auth.verify_access_token(&token) {
+                    let token = payload.idx(2).as_blob().0;
+                    match state.auth.verify_access_token(token) {
                         Ok((_account, claims_root)) => {
                             let mut claims_vec = payload_vec.start_vector();
 

@@ -735,12 +735,12 @@ impl Auth {
         let token_uuid = Uuid::now_v7();
         let token_uuid_bytes = token_uuid.as_bytes();
 
-        reset_password_claims_vec.push(&token_uuid_bytes[..]);
+        reset_password_claims_vec.push(flexbuffers::Blob(&token_uuid_bytes[..]));
         reset_password_claims_vec.push(self.domain.as_str());
         reset_password_claims_vec.push(account_str);
 
         if let Some(verifier) = verifier {
-            reset_password_claims_vec.push(&verifier[..]);
+            reset_password_claims_vec.push(flexbuffers::Blob(&verifier[..]));
         }
 
         reset_password_claims_vec.end_vector();
@@ -1217,7 +1217,7 @@ impl Auth {
 
         tracing::info!(account = account, token = token_uuid.to_string());
 
-        invite_claims_vec.push(&token_uuid_bytes[..]);
+        invite_claims_vec.push(flexbuffers::Blob(&token_uuid_bytes[..]));
         invite_claims_vec.push(self.domain.as_str());
         invite_claims_vec.push(account);
 
@@ -1305,23 +1305,7 @@ impl Auth {
             let claims_vec = claims_root.as_vector();
             let system_claims = claims_vec.idx(0).as_vector();
 
-            let token_uuid_bytes =
-                system_claims
-                    .idx(0)
-                    .as_vector()
-                    .iter()
-                    .fold([0u8; 16], |mut acc, v| {
-                        let pos = acc[15];
-
-                        if pos == 15 {
-                            acc[15] = v.as_u8();
-                        } else {
-                            acc[pos as usize] = v.as_u8();
-                            acc[15] += 1;
-                        }
-
-                        acc
-                    });
+            let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
 
             let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
             let claims_domain = system_claims.idx(1).as_str();
@@ -1381,12 +1365,12 @@ impl Auth {
 
         let token_id = Uuid::new_v4();
 
-        system_claims.push(&token_id.as_bytes()[..]);
+        system_claims.push(flexbuffers::Blob(&token_id.as_bytes()[..]));
         system_claims.push(self.domain.as_str());
         system_claims.push(account);
 
         if let Some(client_verifying_key) = client_verifying_key {
-            system_claims.push(&client_verifying_key[..]);
+            system_claims.push(flexbuffers::Blob(&client_verifying_key[..]));
         }
 
         system_claims.end_vector();
@@ -1426,48 +1410,19 @@ impl Auth {
 
         let system_claims = claims_vec.idx(0).as_vector();
 
-        let token_uuid_bytes =
-            system_claims
-                .idx(0)
-                .as_vector()
-                .iter()
-                .fold([0u8; 16], |mut acc, v| {
-                    let pos = acc[15];
-
-                    if pos == 15 {
-                        acc[15] = v.as_u8();
-                    } else {
-                        acc[pos as usize] = v.as_u8();
-                        acc[15] += 1;
-                    }
-
-                    acc
-                });
+        let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
 
         let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
         let claims_domain = system_claims.idx(1).as_str();
         let claims_account = system_claims.idx(2).as_str();
 
         if claims_domain == self.domain {
-            let claims_verifier = system_claims.idx(3).as_vector();
+            let claims_verifier = system_claims.idx(3).as_blob().0;
 
             if claims_verifier.is_empty() {
                 crate::token::verify_hmac(token, self.access_token_key)?;
             } else {
-                let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
-                    let pos = acc[31];
-
-                    if pos == 31 {
-                        acc[31] = v.as_u8();
-                    } else {
-                        acc[pos as usize] = v.as_u8();
-                        acc[31] += 1;
-                    }
-
-                    acc
-                });
-
-                crate::token::verify_client_signature(token, verifying_key_bytes)?;
+                crate::token::verify_client_signature(token, claims_verifier.try_into()?)?;
                 crate::token::verify_hmac(&token[..token.len() - (4 + 64)], self.access_token_key)?;
             }
 
@@ -1501,12 +1456,12 @@ impl Auth {
 
         let token_id = Uuid::new_v4();
 
-        system_claims.push(&token_id.as_bytes()[..]);
+        system_claims.push(flexbuffers::Blob(&token_id.as_bytes()[..]));
         system_claims.push(self.domain.as_str());
         system_claims.push(str_account);
 
         if let Some(verifier_claim) = verifier_claim {
-            system_claims.push(verifier_claim);
+            system_claims.push(flexbuffers::Blob(verifier_claim));
         }
 
         system_claims.end_vector();
@@ -1538,29 +1493,13 @@ impl Auth {
             Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
         };
 
-        let token_uuid_bytes =
-            claims_vec
-                .idx(0)
-                .as_vector()
-                .iter()
-                .fold([0u8; 16], |mut acc, v| {
-                    let pos = acc[15];
-
-                    if pos == 15 {
-                        acc[15] = v.as_u8();
-                    } else {
-                        acc[pos as usize] = v.as_u8();
-                        acc[15] += 1;
-                    }
-
-                    acc
-                });
+        let token_uuid_bytes: [u8; 16] = claims_vec.idx(0).as_blob().0.try_into()?;
 
         let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
         let claims_domain = claims_vec.idx(1).as_str();
         let claims_account = claims_vec.idx(2).as_str();
 
-        let claims_verifier = claims_vec.idx(3).as_vector();
+        let claims_verifier = claims_vec.idx(3).as_blob().0;
 
         let mut client_verifying_key = None;
 
@@ -1568,18 +1507,7 @@ impl Auth {
             // todo: use verifying key based on claims_domain (for 3rd party access)
             crate::token::verify_signed(token, self.token_verifying_key)?;
         } else {
-            let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
-                let pos = acc[31];
-
-                if pos == 31 {
-                    acc[31] = v.as_u8();
-                } else {
-                    acc[pos as usize] = v.as_u8();
-                    acc[31] += 1;
-                }
-
-                acc
-            });
+            let verifying_key_bytes = claims_verifier.try_into()?;
 
             client_verifying_key = Some(verifying_key_bytes);
 
@@ -1616,48 +1544,19 @@ impl Auth {
             Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
         };
 
-        let token_uuid_bytes =
-            claims_vec
-                .idx(0)
-                .as_vector()
-                .iter()
-                .fold([0u8; 16], |mut acc, v| {
-                    let pos = acc[15];
-
-                    if pos == 15 {
-                        acc[15] = v.as_u8();
-                    } else {
-                        acc[pos as usize] = v.as_u8();
-                        acc[15] += 1;
-                    }
-
-                    acc
-                });
+        let token_uuid_bytes: [u8; 16] = claims_vec.idx(0).as_blob().0.try_into()?;
 
         let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
         let claims_domain = claims_vec.idx(1).as_str();
         let claims_account = claims_vec.idx(2).as_str();
 
         if claims_domain == self.domain {
-            let claims_verifier = claims_vec.idx(3).as_vector();
+            let claims_verifier = claims_vec.idx(3).as_blob().0;
 
             if claims_verifier.is_empty() {
                 crate::token::verify_hmac(token, self.reset_password_token_key)?;
             } else {
-                let verifying_key_bytes = claims_verifier.iter().fold([0u8; 32], |mut acc, v| {
-                    let pos = acc[31];
-
-                    if pos == 31 {
-                        acc[31] = v.as_u8();
-                    } else {
-                        acc[pos as usize] = v.as_u8();
-                        acc[31] += 1;
-                    }
-
-                    acc
-                });
-
-                crate::token::verify_client_signature(token, verifying_key_bytes)?;
+                crate::token::verify_client_signature(token, claims_verifier.try_into()?)?;
                 crate::token::verify_hmac(
                     &token[..token.len() - (4 + 64)],
                     self.reset_password_token_key,

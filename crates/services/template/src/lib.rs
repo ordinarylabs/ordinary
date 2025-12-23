@@ -2,7 +2,7 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 use cbwaw::Auth;
 use configinator::{
     ContentDefinition, ModelConfig, QueryExpression, TemplateConfig, TemplateRef, TemplateRefField,
@@ -660,14 +660,7 @@ impl Template {
                             let reader = claims.idx(*field_idx as usize);
 
                             match kind {
-                                Kind::Uuid => {
-                                    let mut uuid = BytesMut::new();
-                                    for byte in &reader.as_vector() {
-                                        uuid.put_u8(byte.as_u8());
-                                    }
-
-                                    uuid.into()
-                                }
+                                Kind::Uuid => Bytes::copy_from_slice(reader.as_blob().0),
                                 Kind::String => Bytes::copy_from_slice(reader.as_str().as_bytes()),
                                 _ => Bytes::new(),
                             }
@@ -701,18 +694,12 @@ impl Template {
 
                         let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 
-                        let objects = root.as_vector().iter();
-
                         let mut object_vector = vec_builder.start_vector();
 
-                        for object in objects {
-                            let mut obj_bytes = BytesMut::new();
+                        for object in &root.as_vector() {
+                            let obj_bytes = object.as_blob().0;
 
-                            for byte in &object.as_vector() {
-                                obj_bytes.put_u8(byte.as_u8());
-                            }
-
-                            let object = flexbuffers::Reader::get_root(&obj_bytes[..])?;
+                            let object = flexbuffers::Reader::get_root(obj_bytes)?;
 
                             let mut fields_builder = object_vector.start_vector();
 

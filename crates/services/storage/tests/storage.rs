@@ -1,9 +1,8 @@
-use std::{collections::BTreeMap, path::Path, sync::Arc};
-
-use bytes::{BufMut, BytesMut};
 use configinator::{ModelConfig, UuidVersion};
 use notatype::{Field, Kind};
 use saferlmdb::EnvBuilder;
+use std::collections::BTreeMap;
+use std::{path::Path, sync::Arc};
 use stewball::{RefDepth, Storage};
 
 #[test]
@@ -227,21 +226,21 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
         match chat {
             "chat_1" => {
-                users_vec.push(&user_uuids[0][..]);
-                users_vec.push(&user_uuids[1][..]);
+                users_vec.push(flexbuffers::Blob(&user_uuids[0][..]));
+                users_vec.push(flexbuffers::Blob(&user_uuids[1][..]));
             }
             "chat_2" => {
-                users_vec.push(&user_uuids[0][..]);
-                users_vec.push(&user_uuids[2][..]);
+                users_vec.push(flexbuffers::Blob(&user_uuids[0][..]));
+                users_vec.push(flexbuffers::Blob(&user_uuids[2][..]));
             }
             "chat_3" => {
-                users_vec.push(&user_uuids[1][..]);
-                users_vec.push(&user_uuids[2][..]);
+                users_vec.push(flexbuffers::Blob(&user_uuids[1][..]));
+                users_vec.push(flexbuffers::Blob(&user_uuids[2][..]));
             }
             "chat_4" => {
-                users_vec.push(&user_uuids[0][..]);
-                users_vec.push(&user_uuids[1][..]);
-                users_vec.push(&user_uuids[2][..]);
+                users_vec.push(flexbuffers::Blob(&user_uuids[0][..]));
+                users_vec.push(flexbuffers::Blob(&user_uuids[1][..]));
+                users_vec.push(flexbuffers::Blob(&user_uuids[2][..]));
             }
             _ => {}
         }
@@ -277,8 +276,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
                 let mut message_buffer_vec = message_buffer.start_vector();
 
                 message_buffer_vec.push(message);
-                message_buffer_vec.push(&user_uuid[..]);
-                message_buffer_vec.push(&chat_uuid[..]);
+                message_buffer_vec.push(flexbuffers::Blob(&user_uuid[..]));
+                message_buffer_vec.push(flexbuffers::Blob(&chat_uuid[..]));
 
                 message_buffer_vec.end_vector();
 
@@ -361,13 +360,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
             match i {
                 0 => {
                     // uuid
-                    let mut uuid = BytesMut::new();
-
-                    for uuid_byte in user_field.as_vector().iter() {
-                        uuid.put_u8(uuid_byte.as_u8());
-                    }
-
-                    assert_eq!(&user_uuid[..], &uuid[..]);
+                    let uuid = user_field.as_blob().0;
+                    assert_eq!(&user_uuid[..], uuid);
                 }
                 1 => {
                     // username
@@ -447,13 +441,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
             match i {
                 0 => {
                     // uuid
-                    let mut uuid = BytesMut::new();
-
-                    for uuid_byte in chat_field.as_vector().iter() {
-                        uuid.put_u8(uuid_byte.as_u8());
-                    }
-
-                    assert_eq!(&chat_uuid[..], &uuid[..]);
+                    let uuid = chat_field.as_blob().0;
+                    assert_eq!(&chat_uuid[..], uuid);
                 }
                 1 => {
                     // name

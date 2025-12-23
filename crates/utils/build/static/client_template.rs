@@ -173,7 +173,7 @@ pub fn decrypt_totp_mfa(
     };
 
     match AuthClient::decrypt_totp_mfa_to_qr_svg(
-        Bytes::from(response),
+        &Bytes::from(response),
         private_key,
         app_name,
         account,
@@ -257,7 +257,7 @@ pub fn login_finish_req(
 
 #[wasm_bindgen]
 pub fn decrypt_token(response: Vec<u8>, session_key: Vec<u8>) -> Result<Vec<u8>, String> {
-    match AuthClient::decrypt_token(Bytes::from(response), &session_key) {
+    match AuthClient::decrypt_token(&Bytes::from(response), &session_key) {
         Ok(token) => Ok(token.to_vec()),
         Err(err) => Err(err.to_string()),
     }
@@ -285,7 +285,7 @@ fn invoke_req_from_json_and_kind_str(
     json_to_flexbuffer_vec(&kind, &value, &mut builder_vec)?;
 
     if token.len() > 0 {
-        builder_vec.push(&token[..]);
+        builder_vec.push(flexbuffers::Blob(&token[..]));
     }
 
     builder_vec.end_vector();
@@ -310,7 +310,7 @@ fn invoke_res_from_kind_str(kind_str: &str, payload: Vec<u8>) -> Result<String, 
     let kind: Kind = serde_json::from_str(kind_str)?;
     let root = flexbuffers::Reader::get_root(&payload[..])?;
 
-    let json_res = flexbuffer_reader_to_json(&kind, root)?;
+    let json_res = flexbuffer_reader_to_json(&kind, &root)?;
 
     Ok(json_res.to_string())
 }

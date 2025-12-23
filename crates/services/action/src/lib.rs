@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::vec;
 use std::{collections::BTreeMap, error::Error};
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 use cbwaw::Auth;
 use gobetween::Integration;
 use notatype::{Field, Kind};
@@ -492,11 +492,7 @@ impl Action {
                                 let def_idx = root_vec.idx(0).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
-                                    let mut key_or_idx_value = BytesMut::new();
-
-                                    for byte in &root_vec.idx(1).as_vector() {
-                                        key_or_idx_value.put_u8(byte.as_u8());
-                                    }
+                                    let key_or_idx_value = root_vec.idx(1).as_blob().0;
 
                                     let field_idx = root_vec.idx(2).as_u8();
 
@@ -504,7 +500,7 @@ impl Action {
                                         if let Ok(val) = storage.get_content(
                                             def_idx,
                                             field_idx,
-                                            &key_or_idx_value[..],
+                                            key_or_idx_value,
                                         ) && let Some(res) = write_wasm_mem(&mut caller, &val)
                                         {
                                             return res;
@@ -575,15 +571,11 @@ impl Action {
                                 let field_idx = root_vec.idx(1).as_u8();
 
                                 if allowed_content_defs.contains(&def_idx) {
-                                    let mut value = BytesMut::new();
-
-                                    for byte in &root_vec.idx(2).as_vector() {
-                                        value.put_u8(byte.as_u8());
-                                    }
+                                    let value = root_vec.idx(2).as_blob().0;
 
                                     return storage_span_clone.in_scope(|| {
                                         if let Ok(val) =
-                                            storage.search_content(def_idx, field_idx, &value[..])
+                                            storage.search_content(def_idx, field_idx, value)
                                             && let Some(res) = write_wasm_mem(&mut caller, &val)
                                         {
                                             return res;
@@ -858,21 +850,12 @@ impl Action {
 
                                             item.end_vector();
 
-                                            let uuid = root_vec.idx(1).as_vector().iter().fold(
-                                                [0u8; 16],
-                                                |mut acc, v| {
-                                                    let pos = acc[15];
-
-                                                    if pos == 15 {
-                                                        acc[15] = v.as_u8();
-                                                    } else {
-                                                        acc[pos as usize] = v.as_u8();
-                                                        acc[15] += 1;
-                                                    }
-
-                                                    acc
-                                                },
-                                            );
+                                            let uuid = root_vec
+                                                .idx(1)
+                                                .as_blob()
+                                                .0
+                                                .try_into()
+                                                .unwrap_or([0u8; 16]);
 
                                             return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
@@ -945,21 +928,12 @@ impl Action {
                                 if let Some((ops, _)) = allowed_model_ops.get(&model_idx) {
                                     for op in ops {
                                         if let ActionAccessModelOps::Delete = op {
-                                            let uuid = root_vec.idx(1).as_vector().iter().fold(
-                                                [0u8; 16],
-                                                |mut acc, v| {
-                                                    let pos = acc[15];
-
-                                                    if pos == 15 {
-                                                        acc[15] = v.as_u8();
-                                                    } else {
-                                                        acc[pos as usize] = v.as_u8();
-                                                        acc[15] += 1;
-                                                    }
-
-                                                    acc
-                                                },
-                                            );
+                                            let uuid = root_vec
+                                                .idx(1)
+                                                .as_blob()
+                                                .0
+                                                .try_into()
+                                                .unwrap_or([0u8; 16]);
 
                                             return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
@@ -1042,11 +1016,7 @@ impl Action {
                                                 return 0;
                                             }
 
-                                            let mut key_or_idx_value = BytesMut::new();
-
-                                            for byte in &root_vec.idx(2).as_vector() {
-                                                key_or_idx_value.put_u8(byte.as_u8());
-                                            }
+                                            let key_or_idx_value = root_vec.idx(2).as_blob().0;
 
                                             return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
@@ -1056,7 +1026,9 @@ impl Action {
                                                         TxCall::Get(
                                                             model_idx,
                                                             field_idx,
-                                                            key_or_idx_value.into(),
+                                                            Bytes::copy_from_slice(
+                                                                key_or_idx_value,
+                                                            ),
                                                             RefDepth(vec![]), // todo
                                                         ),
                                                         tx,
@@ -1084,7 +1056,7 @@ impl Action {
                                                     match storage.get_model(
                                                         model_idx,
                                                         field_idx,
-                                                        &key_or_idx_value[..],
+                                                        key_or_idx_value,
                                                         &RefDepth(vec![]), // todo
                                                         None,
                                                     ) {
@@ -1155,11 +1127,7 @@ impl Action {
 
                                             let expression = root_vec.idx(2).as_u8();
 
-                                            let mut value = BytesMut::new();
-
-                                            for byte in &root_vec.idx(3).as_vector() {
-                                                value.put_u8(byte.as_u8());
-                                            }
+                                            let value = root_vec.idx(3).as_blob().0;
 
                                             return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
@@ -1170,7 +1138,7 @@ impl Action {
                                                             model_idx,
                                                             queryable_field,
                                                             expression,
-                                                            value.into(),
+                                                            Bytes::copy_from_slice(value),
                                                             RefDepth(vec![]), // todo
                                                         ),
                                                         tx,
@@ -1199,7 +1167,7 @@ impl Action {
                                                         model_idx,
                                                         queryable_field,
                                                         expression,
-                                                        &value[..],
+                                                        value,
                                                         &RefDepth(vec![]), // todo
                                                         None,
                                                     ) {
@@ -1267,11 +1235,7 @@ impl Action {
                                                 return 0;
                                             }
 
-                                            let mut value = BytesMut::new();
-
-                                            for byte in &root_vec.idx(2).as_vector() {
-                                                value.put_u8(byte.as_u8());
-                                            }
+                                            let value = root_vec.idx(2).as_blob().0;
 
                                             return storage_span_clone.in_scope(|| {
                                                 if let Some(call_tx) = &*call_tx {
@@ -1281,7 +1245,7 @@ impl Action {
                                                         TxCall::Search(
                                                             model_idx,
                                                             searchable_field,
-                                                            value.into(),
+                                                            Bytes::copy_from_slice(value),
                                                             RefDepth(vec![]), // todo
                                                         ),
                                                         tx,
@@ -1309,7 +1273,7 @@ impl Action {
                                                     match storage.search_model(
                                                         model_idx,
                                                         searchable_field,
-                                                        &value[..],
+                                                        value,
                                                         &RefDepth(vec![]), // todo
                                                         None,
                                                     ) {

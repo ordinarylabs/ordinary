@@ -136,7 +136,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     let (_account, claims) = auth.verify_access_token(&access_token[..])?;
 
-    assert_eq!(claims.idx(0).as_vector().idx(0).as_vector().len(), 16);
+    assert_eq!(claims.idx(0).as_vector().idx(0).as_blob().0.len(), 16);
 
     // !! tokens without client signature
 
@@ -156,7 +156,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     let (_account, claims) = auth.verify_access_token(&access_token[..])?;
 
-    assert_eq!(claims.idx(0).as_vector().idx(0).as_vector().len(), 16);
+    assert_eq!(claims.idx(0).as_vector().idx(0).as_blob().0.len(), 16);
 
     // !! reset password
 
