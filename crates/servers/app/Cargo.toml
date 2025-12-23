@@ -52,7 +52,7 @@ aes-gcm.workspace = true
 sha2.workspace = true
 blake3.workspace = true
 
-axum-extra = { version = "0.12.1", features = ["cookie"] }
+axum-extra = { version = "0.12.3", features = ["cookie"] }
 
 mime = "0.3.17"
 
@@ -60,7 +60,7 @@ cookie = "0.18.1"
 certifiably.workspace = true
 rustls-acme.workspace = true
 tokio-stream.workspace = true
-flate2 = "1.1.2"
+flate2 = "1.1.5"
 
 [dev-dependencies]
 reqwest.workspace = true

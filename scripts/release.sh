@@ -3,15 +3,15 @@
 set -e
 set -x
 
-## preflight checks
-#cargo clippy --fix --allow-dirty
-#cargo fmt
-#cargo test
-#
-## build artifacts
-#cargo build --release
-#cross build --release --target x86_64-unknown-linux-gnu -p ordinaryd
-#cross build --release --target aarch64-unknown-linux-gnu -p ordinaryd
+# preflight checks
+cargo clippy --fix --allow-dirty
+cargo fmt
+cargo test
+
+# build artifacts
+cargo build --release
+cross build --release --target x86_64-unknown-linux-gnu -p ordinaryd
+cross build --release --target aarch64-unknown-linux-gnu -p ordinaryd
 
 # copy artifacts to ./release
 platform=$(rustc -vV | sed -n 's|host: ||p')

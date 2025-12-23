@@ -7,7 +7,10 @@ use axum_extra::extract::CookieJar;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
+use base64::{
+    engine::general_purpose::{STANDARD as b64, STANDARD_NO_PAD as b64np},
+    Engine as B64Engine,
+};
 use chrono::{DateTime, Utc};
 use hyper::HeaderMap;
 use smallvec::SmallVec;
@@ -182,7 +185,8 @@ pub async fn get(
                 match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
                 {
                     Ok(res) => {
-                        let etag = b64.encode(blake3::hash(&res[..]).as_bytes());
+                        let etag =
+                            cache_span.in_scope(|| b64np.encode(blake3::hash(&res[..]).as_bytes()));
                         let etag_str = etag.as_str();
 
                         let mut last_modified = None;
@@ -323,7 +327,7 @@ pub async fn query(
                 Ok(res) => {
                     let mut header_map = HeaderMap::new();
 
-                    let etag = b64.encode(blake3::hash(&res[..]).as_bytes());
+                    let etag = b64np.encode(blake3::hash(&res[..]).as_bytes());
                     let etag_str = etag.as_str();
 
                     insert_headers(template, &mut header_map, etag_str, None, false);

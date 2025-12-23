@@ -21,16 +21,16 @@ tracing.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true
 
-swc_html_minifier = "38.0.0"
+swc_html_minifier = "40.0.0"
 swc_html_parser = "18.0.0"
-swc_common = "18.0.0"
+swc_common = "18.0.1"
 swc_html_codegen = "19.0.0"
-swc_ecma_minifier = "38.0.0"
-swc = "48.0.0"
+swc_ecma_minifier = "40.0.0"
+swc = "50.0.0"
 
 lightningcss = "1.0.0-alpha.68"
 
-anyhow = "1.0.98"
+anyhow = "1.0.100"
 
 [lints.clippy]
 unwrap_used = "deny"

@@ -29,7 +29,7 @@ use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use base64::{engine::general_purpose::STANDARD as b64, Engine as B64Engine};
+use base64::{engine::general_purpose::STANDARD_NO_PAD as b64np, Engine as B64Engine};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
@@ -856,7 +856,7 @@ impl App {
 
         asset_builder_vec.push(flexbuffers::Blob(content));
         // ETag
-        asset_builder_vec.push(b64.encode(blake3::hash(content).as_bytes()).as_str());
+        asset_builder_vec.push(b64np.encode(blake3::hash(content).as_bytes()).as_str());
 
         // Last-Modified
         let mut date_string = String::new();

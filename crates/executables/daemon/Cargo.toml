@@ -19,7 +19,7 @@ mimalloc = ["dep:mimalloc"]
 
 [dependencies]
 mimalloc = { version = "0.1.48", optional = true }
-tikv-jemallocator = { version = "0.6.0", optional = true }
+tikv-jemallocator = { version = "0.6.1", optional = true }
 
 clap.workspace = true
 tokio.workspace = true
@@ -34,7 +34,7 @@ qrcodegen.workspace = true
 
 godfather = { path = "../../servers/admin", default-features = false, features = [
     "server",
-], version = "0.5.36" }
+], version = "0.5.37" }
 
 skyhook.workspace = true
 configinator.workspace = true

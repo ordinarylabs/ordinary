@@ -10,7 +10,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.5.36"
+version = "0.5.37"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -20,39 +20,39 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 ## internal
-notatype = { path = "./crates/packages/types", version = "0.5.36" }
-configinator = { path = "./crates/packages/config", version = "0.5.36" }
+notatype = { path = "./crates/packages/types", version = "0.5.37" }
+configinator = { path = "./crates/packages/config", version = "0.5.37" }
 
-skyhook = { path = "./crates/servers/app", version = "0.5.36" }
-godfather = { path = "./crates/servers/admin", version = "0.5.36" }
+skyhook = { path = "./crates/servers/app", version = "0.5.37" }
+godfather = { path = "./crates/servers/admin", version = "0.5.37" }
 
-cbwaw = { path = "./crates/services/auth", version = "0.5.36" }
-stewball = { path = "./crates/services/storage", version = "0.5.36" }
-startmeup = { path = "./crates/services/action", version = "0.5.36" }
-stencilr = { path = "./crates/services/template", version = "0.5.36" }
-gobetween = { path = "./crates/services/integration", version = "0.5.36" }
-insightful = { path = "./crates/services/monitor", version = "0.5.36" }
+cbwaw = { path = "./crates/services/auth", version = "0.5.37" }
+stewball = { path = "./crates/services/storage", version = "0.5.37" }
+startmeup = { path = "./crates/services/action", version = "0.5.37" }
+stencilr = { path = "./crates/services/template", version = "0.5.37" }
+gobetween = { path = "./crates/services/integration", version = "0.5.37" }
+insightful = { path = "./crates/services/monitor", version = "0.5.37" }
 
-hammertime = { path = "./crates/utils/build", version = "0.5.36" }
-moar = { path = "./crates/utils/download", version = "0.5.36" }
-itsalive = { path = "./crates/utils/modify", version = "0.5.36" }
-certifiably = { path = "./crates/utils/certs", version = "0.5.36" }
+hammertime = { path = "./crates/utils/build", version = "0.5.37" }
+moar = { path = "./crates/utils/download", version = "0.5.37" }
+itsalive = { path = "./crates/utils/modify", version = "0.5.37" }
+certifiably = { path = "./crates/utils/certs", version = "0.5.37" }
 
 ## external
 base64 = "0.22.1"
 blake2 = "0.10.6"
 bytes = "1.11.0"
-bytesize = "2.0.1"
+bytesize = "2.3.1"
 chacha20poly1305 = "0.10.1"
 saferlmdb = "0.2.3"
-serde = { version = "1.0.215", features = ["derive"] }
+serde = { version = "1.0.228", features = ["derive"] }
 argon2 = "0.5.3"
-parking_lot = "0.12.3"
-uuid = { version = "1.10.0", features = ["v7", "v4"] }
+parking_lot = "0.12.5"
+uuid = { version = "1.19.0", features = ["v7", "v4"] }
 oneshot = { version = "0.1.8", default-features = false, features = ["std"] }
 flexbuffers = { package = "fexbluffers", version = "0.1.2" }
-serde_json = "1.0.140"
-reqwest = { version = "0.12.22", default-features = false, features = [
+serde_json = "1.0.146"
+reqwest = { version = "0.12.28", default-features = false, features = [
     "rustls-tls",
     "zstd",
     "json",
@@ -61,16 +61,16 @@ reqwest = { version = "0.12.22", default-features = false, features = [
     "system-proxy",
 ] }
 heck = "0.5.0"
-tokio = { version = "1.45.0", features = ["full"] }
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tracing-appender = "0.2.3"
-ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
+tokio = { version = "1.48.0", features = ["full"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
+tracing-appender = "0.2.4"
+ed25519-dalek = { version = "2.2.0", features = ["rand_core"] }
 qrcodegen = "1.8.0"
-axum = { version = "0.8.4", features = ["macros", "ws", "http2"] }
-tokio-rustls = "0.26"
-hyper = { version = "1.6.0", features = ["full"] }
-hyper-util = { version = "0.1.16", features = ["http2"] }
+axum = { version = "0.8.8", features = ["macros", "ws", "http2"] }
+tokio-rustls = "0.26.4"
+hyper = { version = "1.8.1", features = ["full"] }
+hyper-util = { version = "0.1.19", features = ["http2"] }
 tower-service = "0.3.2"
 tower = "0.5.2"
 tower-http = { version = "0.6.8", features = [
@@ -80,17 +80,17 @@ tower-http = { version = "0.6.8", features = [
     "decompression-full",
     "set-header"
 ] }
-wasi-common = "39.0.1"
-wasmtime = "39.0.1"
-rustls = { version = "0.23.29", features = ["aws-lc-rs"] }
-clap = { version = "4.5.35", features = ["derive"] }
-zstd = "0.13"
-x25519-dalek = { version = "2.0.0", features = ["static_secrets"] }
-rustls-acme = "0.14.0"
+wasi-common = "40.0.0"
+wasmtime = "40.0.0"
+rustls = { version = "0.23.35", features = ["aws-lc-rs"] }
+clap = { version = "4.5.53", features = ["derive"] }
+zstd = "0.13.3"
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+rustls-acme = "0.14.1"
 tokio-stream = "0.1.17"
 tantivy = "0.25.0"
 rand_chacha = { version = "0.9.0", features = ["os_rng"] }
-hashbrown = "0.16.0"
+hashbrown = "0.16.1"
 smallvec = "1.15.1"
 aes-gcm = "0.10.3"
 sha2 = "0.10.9"
