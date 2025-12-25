@@ -6,6 +6,7 @@ mod stores;
 
 pub use stores::{
     artifact::{ArtifactKind, ArtifactStore},
+    asset::AssetStore,
     content::ContentStore,
 };
 
@@ -38,7 +39,7 @@ use tantivy::{
     query::FuzzyTermQuery,
     schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
 };
-use tracing::{Level, instrument};
+use tracing::instrument;
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -415,6 +416,7 @@ pub struct Storage {
 
     pub content: ContentStore,
     pub artifact: ArtifactStore,
+    pub asset: AssetStore,
 
     /// Vec of auto incrementing ints per-model
     auto_ints: Vec<Arc<Mutex<usize>>>,
@@ -425,9 +427,6 @@ pub struct Storage {
     index_db: Arc<Database<'static>>,
     /// key([`model_idx`][field_idx][`indexed_value`]) -> value(Vec<[kind][int_id]>)
     query_db: Arc<Database<'static>>,
-
-    /// stores static assets to be served by web server
-    asset_db: Arc<Database<'static>>,
 
     /// stores cached results
     cache_db: Arc<Database<'static>>,
@@ -481,11 +480,6 @@ impl Storage {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        let asset_db = Arc::new(Database::open(
-            env.clone(),
-            Some("asset"),
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
         let cache_db = Arc::new(Database::open(
             env.clone(),
             Some("cache"),
@@ -634,6 +628,7 @@ impl Storage {
 
             content: ContentStore::new(content_defs, env, search_dir, log_size)?,
             artifact: ArtifactStore::new(env, log_size)?,
+            asset: AssetStore::new(env, log_size)?,
 
             auto_ints,
             encryption_key,
@@ -642,7 +637,6 @@ impl Storage {
             index_db,
             query_db,
 
-            asset_db,
             cache_db,
             secrets_db,
 
@@ -665,59 +659,6 @@ impl Storage {
     pub fn write_txn(&self) -> Result<WriteTransaction<'_>, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
         Ok(txn)
-    }
-
-    #[instrument(skip(self, asset, path), err)]
-    pub fn put_asset(&self, path: &str, asset: &[u8]) -> Result<(), Box<dyn Error>> {
-        let path_bytes = path.as_bytes();
-
-        if self.log_size {
-            tracing::info!(
-                path,
-                size = %bytesize::ByteSize((path_bytes.len() + asset.len()) as u64)
-            );
-        } else {
-            tracing::info!(path);
-        }
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-            access.put(&self.asset_db, path_bytes, asset, &put::Flags::empty())?;
-        }
-
-        txn.commit()?;
-
-        Ok(())
-    }
-
-    #[instrument(skip(self, path), err(level = Level::WARN))]
-    pub fn get_asset(&self, path: &str) -> Result<Bytes, Box<dyn Error>> {
-        tracing::info!(path);
-
-        let txn = ReadTransaction::new(self.env.clone())?;
-
-        let access = txn.access();
-        let result = access.get(&self.asset_db, path.as_bytes())?;
-
-        Ok(Bytes::copy_from_slice(result))
-    }
-
-    #[instrument(skip(self, path), err)]
-    pub fn del_asset(&self, path: &str) -> Result<(), Box<dyn Error>> {
-        tracing::info!(path);
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-            access.del_key(&self.asset_db, path.as_bytes())?;
-        }
-
-        txn.commit()?;
-
-        Ok(())
     }
 
     /// Check the `cache_db` for a hit; returns `Err()` if not.

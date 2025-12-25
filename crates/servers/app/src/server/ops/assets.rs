@@ -28,7 +28,7 @@ pub fn get_asset_to_res(
         let span = tracing::info_span!("storage");
 
         span.in_scope(|| {
-            if let Ok(asset) = state.storage.get_asset(&path)
+            if let Ok(asset) = state.storage.asset.get_asset(&path)
                 && let Ok(reader) = flexbuffers::Reader::get_root(&asset[..])
             {
                 let vec = reader.as_vector();

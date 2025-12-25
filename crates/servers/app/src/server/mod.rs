@@ -873,7 +873,10 @@ impl App {
 
         asset_builder_vec.end_vector();
 
-        self.state.storage.put_asset(path, asset_builder.view())?;
+        self.state
+            .storage
+            .asset
+            .put_asset(path, asset_builder.view())?;
 
         Ok(())
     }
