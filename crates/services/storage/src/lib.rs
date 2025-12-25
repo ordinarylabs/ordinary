@@ -31,6 +31,7 @@ use saferlmdb::{
 pub use bytes;
 use bytes::{BufMut, Bytes, BytesMut};
 
+use crate::stores::secrets::SecretsStore;
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
@@ -404,6 +405,7 @@ pub struct Storage {
     pub artifact: ArtifactStore,
     pub asset: AssetStore,
     pub cache: CacheStore,
+    pub secrets: SecretsStore,
 
     /// Vec of auto incrementing ints per-model
     auto_ints: Vec<Arc<Mutex<usize>>>,
@@ -414,9 +416,6 @@ pub struct Storage {
     index_db: Arc<Database<'static>>,
     /// key([`model_idx`][field_idx][`indexed_value`]) -> value(Vec<[kind][int_id]>)
     query_db: Arc<Database<'static>>,
-
-    /// stores application secrets.
-    secrets_db: Arc<Database<'static>>,
 
     /// used for server-side field encryption
     encryption_key: [u8; 32],
@@ -461,12 +460,6 @@ impl Storage {
         let query_db = Arc::new(Database::open(
             env.clone(),
             Some("query"),
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
-
-        let secrets_db = Arc::new(Database::open(
-            env.clone(),
-            Some("secrets"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
@@ -609,6 +602,7 @@ impl Storage {
             artifact: ArtifactStore::new(env, log_size)?,
             asset: AssetStore::new(env, log_size)?,
             cache: CacheStore::new(env, log_size)?,
+            secrets: SecretsStore::new(env, encryption_key)?,
 
             auto_ints,
             encryption_key,
@@ -616,8 +610,6 @@ impl Storage {
             item_db,
             index_db,
             query_db,
-
-            secrets_db,
 
             model_configs,
             model_config_map,
@@ -638,63 +630,6 @@ impl Storage {
     pub fn write_txn(&self) -> Result<WriteTransaction<'_>, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
         Ok(txn)
-    }
-
-    /// Stores a secret for the application.
-    #[instrument(skip(self, name, value), err)]
-    pub fn store_secret(&self, name: &str, value: &str) -> Result<(), Box<dyn Error>> {
-        tracing::info!(name);
-
-        let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-
-            match cipher.encrypt(&nonce, value.as_bytes()) {
-                Ok(mut encrypted) => {
-                    encrypted.extend_from_slice(&nonce);
-                    access.put(
-                        &self.secrets_db,
-                        name.as_bytes(),
-                        &encrypted,
-                        &put::Flags::empty(),
-                    )?;
-                }
-                Err(err) => {
-                    return Err(err.to_string().into());
-                }
-            }
-        }
-
-        txn.commit()?;
-
-        Ok(())
-    }
-
-    /// Retrieves a secret for the application.
-    #[instrument(skip(self, name), err)]
-    pub fn retrieve_secret(&self, name: &str) -> Result<String, Box<dyn Error>> {
-        tracing::info!(name);
-
-        let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
-
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
-
-        let result = access.get::<[u8], [u8]>(&self.secrets_db, name.as_bytes())?;
-
-        let ciphertext_len = result.len() - 24;
-
-        match cipher.decrypt(
-            XNonce::from_slice(&result[ciphertext_len..]),
-            &result[..ciphertext_len],
-        ) {
-            Ok(plaintext) => Ok(String::from(std::str::from_utf8(&plaintext)?)),
-            Err(err) => Err(err.to_string().into()),
-        }
     }
 
     fn encrypt_compress_copy_to(

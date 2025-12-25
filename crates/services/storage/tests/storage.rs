@@ -495,8 +495,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         storage.delete_model(1, *chat_uuid, None)?;
     }
 
-    storage.store_secret("TEST", "TEST_SECRET")?;
-    let secret = storage.retrieve_secret("TEST")?;
+    storage.secrets.store_secret("TEST", "TEST_SECRET")?;
+    let secret = storage.secrets.retrieve_secret("TEST")?;
 
     assert_eq!(secret, "TEST_SECRET");
 

@@ -37,7 +37,7 @@ impl Integration {
                             let val = match &secret.source {
                                 configinator::SecretSource::Env(name) => std::env::var(name)?,
                                 configinator::SecretSource::Stored(name) => {
-                                    storage.retrieve_secret(name)?
+                                    storage.secrets.retrieve_secret(name)?
                                 }
                             };
 
