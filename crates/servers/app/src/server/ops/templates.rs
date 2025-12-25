@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use hyper::HeaderMap;
 use smallvec::SmallVec;
 use stencilr::Template;
-use stewball::{CacheKind, CompressionKind};
+use stewball::{CacheCompression, CacheKind};
 
 fn check_if_none_match(req: &Request, etag: &str) -> bool {
     if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
@@ -127,17 +127,17 @@ pub async fn get(
                     }
                 }
 
-                let mut compression_kinds = SmallVec::<[CompressionKind; 4]>::new();
+                let mut compression_kinds = SmallVec::<[CacheCompression; 4]>::new();
 
                 if let Some(compressions) = req.headers().get(header::ACCEPT_ENCODING)
                     && let Ok(compressions_str) = compressions.to_str()
                 {
                     for compression in compressions_str.split(", ") {
                         match compression {
-                            "br" => compression_kinds.push(CompressionKind::Brotli),
-                            "deflate" => compression_kinds.push(CompressionKind::Deflate),
-                            "zstd" => compression_kinds.push(CompressionKind::Zstd),
-                            "gzip" => compression_kinds.push(CompressionKind::Gzip),
+                            "br" => compression_kinds.push(CacheCompression::Brotli),
+                            "deflate" => compression_kinds.push(CacheCompression::Deflate),
+                            "zstd" => compression_kinds.push(CacheCompression::Zstd),
+                            "gzip" => compression_kinds.push(CacheCompression::Gzip),
                             _ => (),
                         }
                     }
@@ -150,7 +150,7 @@ pub async fn get(
                     && let Some(_persistent_cache) = &cache.persistent
                     && let Some(path_and_query) = req.uri().path_and_query()
                     && let Ok(Some(hit)) = cache_span.in_scope(|| {
-                        state.storage.check_cache(
+                        state.storage.cache.check_cache(
                             CacheKind::Template,
                             compression_kinds,
                             template.idx,
@@ -221,7 +221,7 @@ pub async fn get(
 
                                 last_modified = Some(last_modified_str);
 
-                                if let Err(err) = state.storage.write_cache(
+                                if let Err(err) = state.storage.cache.write_cache(
                                     CacheKind::Template,
                                     None,
                                     template.idx,

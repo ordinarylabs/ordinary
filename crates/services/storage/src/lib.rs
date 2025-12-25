@@ -7,6 +7,7 @@ mod stores;
 pub use stores::{
     artifact::{ArtifactKind, ArtifactStore},
     asset::AssetStore,
+    cache::{CacheCompression, CacheKind, CacheStore},
     content::ContentStore,
 };
 
@@ -364,21 +365,6 @@ enum Accessor<'a> {
     Write(&'a WriteAccessor<'a>),
 }
 
-#[derive(Debug)]
-pub enum CacheKind {
-    Template,
-    Action,
-    Integration,
-}
-
-#[derive(Debug)]
-pub enum CompressionKind {
-    Gzip,
-    Zstd,
-    Brotli,
-    Deflate,
-}
-
 /// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
 /// ((field idx, limit, cursor), next depth)
 #[derive(Clone, Debug)]
@@ -417,6 +403,7 @@ pub struct Storage {
     pub content: ContentStore,
     pub artifact: ArtifactStore,
     pub asset: AssetStore,
+    pub cache: CacheStore,
 
     /// Vec of auto incrementing ints per-model
     auto_ints: Vec<Arc<Mutex<usize>>>,
@@ -427,9 +414,6 @@ pub struct Storage {
     index_db: Arc<Database<'static>>,
     /// key([`model_idx`][field_idx][`indexed_value`]) -> value(Vec<[kind][int_id]>)
     query_db: Arc<Database<'static>>,
-
-    /// stores cached results
-    cache_db: Arc<Database<'static>>,
 
     /// stores application secrets.
     secrets_db: Arc<Database<'static>>,
@@ -480,11 +464,6 @@ impl Storage {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        let cache_db = Arc::new(Database::open(
-            env.clone(),
-            Some("cache"),
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
         let secrets_db = Arc::new(Database::open(
             env.clone(),
             Some("secrets"),
@@ -629,6 +608,7 @@ impl Storage {
             content: ContentStore::new(content_defs, env, search_dir, log_size)?,
             artifact: ArtifactStore::new(env, log_size)?,
             asset: AssetStore::new(env, log_size)?,
+            cache: CacheStore::new(env, log_size)?,
 
             auto_ints,
             encryption_key,
@@ -637,7 +617,6 @@ impl Storage {
             index_db,
             query_db,
 
-            cache_db,
             secrets_db,
 
             model_configs,
@@ -659,75 +638,6 @@ impl Storage {
     pub fn write_txn(&self) -> Result<WriteTransaction<'_>, Box<dyn Error>> {
         let txn = WriteTransaction::new(self.env.clone())?;
         Ok(txn)
-    }
-
-    /// Check the `cache_db` for a hit; returns `Err()` if not.
-    #[instrument(skip(self, cache_kind, _compression_kinds, idx, addr), err)]
-    pub fn check_cache(
-        &self,
-        cache_kind: CacheKind,
-        _compression_kinds: smallvec::SmallVec<[CompressionKind; 4]>,
-        idx: u8,
-        addr: &str,
-    ) -> Result<Option<Bytes>, Box<dyn Error>> {
-        let mut key = BytesMut::new();
-
-        match cache_kind {
-            CacheKind::Action => key.put_u8(0),
-            CacheKind::Template => key.put_u8(1),
-            CacheKind::Integration => key.put_u8(2),
-        }
-
-        key.put_u8(idx);
-        key.put(addr.as_bytes());
-
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
-
-        if let Ok(result) = access.get(&self.cache_db, &key[..]) {
-            Ok(Some(Bytes::copy_from_slice(result)))
-        } else {
-            Ok(None)
-        }
-    }
-
-    /// Caches item for kind and index at specified addr.
-    #[instrument(skip(self, cache_kind, _compression_kind, idx, addr, val), err)]
-    pub fn write_cache(
-        &self,
-        cache_kind: CacheKind,
-        _compression_kind: Option<CompressionKind>,
-        idx: u8,
-        addr: &str,
-        val: &[u8],
-    ) -> Result<(), Box<dyn Error>> {
-        let mut key = BytesMut::new();
-
-        match cache_kind {
-            CacheKind::Action => key.put_u8(0),
-            CacheKind::Template => key.put_u8(1),
-            CacheKind::Integration => key.put_u8(2),
-        }
-
-        key.put_u8(idx);
-        key.put(addr.as_bytes());
-
-        if self.log_size {
-            tracing::info!(
-                size = %bytesize::ByteSize((val.len() + key.len()) as u64)
-            );
-        }
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-            access.put(&self.cache_db, &key[..], val, &put::Flags::empty())?;
-        }
-
-        txn.commit()?;
-
-        Ok(())
     }
 
     /// Stores a secret for the application.
