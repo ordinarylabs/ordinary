@@ -20,8 +20,8 @@ use tracing::{info_span, instrument};
 use parking_lot::{Mutex, RwLock};
 
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -284,6 +284,7 @@ pub struct Template {
 }
 
 impl Template {
+    #[allow(clippy::too_many_lines)]
     #[instrument(
         skip(src, engine, config, auth, storage, model_map, content_map),
         fields(i, nm),
@@ -589,6 +590,7 @@ impl Template {
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff
+    #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, path, params, error, totp, claims), err)]
     pub fn query(
         &self,
@@ -676,7 +678,7 @@ impl Template {
                 match query {
                     Query::Content(def_idx, field_idx, _kind) => {
                         let content_obj = span.in_scope(|| {
-                            self.storage.get_content(*def_idx, *field_idx, &indexed_val)
+                            self.storage.content.get(*def_idx, *field_idx, &indexed_val)
                         })?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
@@ -690,7 +692,7 @@ impl Template {
                         fields_builder.end_vector();
                     }
                     Query::ContentMulti(def_idx) => {
-                        let content_objs = span.in_scope(|| self.storage.list_content(*def_idx))?;
+                        let content_objs = span.in_scope(|| self.storage.content.list(*def_idx))?;
 
                         let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 
@@ -807,7 +809,7 @@ impl Template {
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
         // todo: handle the case where precompiled modules are broken across versions
-        // todo: of `wasmtime`.
+        // todo: of `wasmtime`. (probs just store the precompiled binary as a fallback
         let compiled = self.engine.precompile_module(src)?;
         self.storage
             .put_artifact(self.idx, ArtifactKind::Template, &compiled)?;
@@ -862,6 +864,7 @@ impl Template {
             "env",
             "host_set_output",
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
+                // todo: evaluate whether `zeroed` or `resize` is faster
                 let mut buf = BytesMut::zeroed(len as usize);
 
                 if read_wasm_mem(&mut caller, ptr, &mut buf).is_ok() {

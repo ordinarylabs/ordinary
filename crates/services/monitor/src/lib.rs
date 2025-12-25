@@ -16,13 +16,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tantivy::{
-    directory::MmapDirectory, query::QueryParser, schema::{DateOptions, Schema, INDEXED, STORED, STRING, TEXT}, Document, Index,
-    IndexReader,
-    IndexWriter,
-    TantivyDocument,
+    Document, Index, IndexReader, IndexWriter, TantivyDocument,
+    directory::MmapDirectory,
+    query::QueryParser,
+    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
 use tokio::task::JoinHandle;
-use tracing::{instrument, Span};
+use tracing::{Span, instrument};
 
 #[derive(Deserialize)]
 struct LogSpan {

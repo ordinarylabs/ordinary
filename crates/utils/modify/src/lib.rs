@@ -66,7 +66,11 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
 }
 
 #[instrument(err)]
-#[allow(clippy::too_many_arguments, clippy::used_underscore_binding)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::used_underscore_binding,
+    clippy::too_many_lines
+)]
 pub fn add_action(
     path: &String,
     name: &String,

@@ -578,7 +578,12 @@ pub fn dbs(
     ),
     err
 )]
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::fn_params_excessive_bools,
+    clippy::type_complexity
+)]
 pub fn start(
     secure: bool,
     secure_cookies: bool,

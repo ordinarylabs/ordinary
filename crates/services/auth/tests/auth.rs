@@ -8,7 +8,7 @@ use std::{
 use bytes::{BufMut, BytesMut};
 use cbwaw::{Auth, AuthClient, OsRng};
 use configinator::{AuthConfig, InviteConfig, InviteMode};
-use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
+use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use saferlmdb::EnvBuilder;
 use sha2::{Digest, Sha256};
 
@@ -29,7 +29,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),
-            &&saferlmdb::open::Flags::empty(),
+            (&saferlmdb::open::Flags::empty()),
             0o600,
         )?
     });

@@ -2,21 +2,25 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
+mod stores;
+
+use stores::content::ContentStore;
+
 use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 
 use hashbrown::{HashMap, HashSet};
 
 use chacha20poly1305::{
-    aead::{Aead, OsRng}, AeadCore, KeyInit, XChaCha20Poly1305,
-    XNonce,
+    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, OsRng},
 };
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
-use notatype::{json_to_flexbuffer_vec, ContentObject, Field, Kind, TimeUnit};
+use notatype::{Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, put, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
-    Stat, WriteAccessor, WriteTransaction,
+    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
+    WriteAccessor, WriteTransaction, put,
 };
 
 pub use bytes;
@@ -25,13 +29,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT},
-    Index,
-    IndexWriter,
-    TantivyDocument,
-    Term,
+    Index, IndexWriter, TantivyDocument, Term,
+    collector::TopDocs,
+    directory::MmapDirectory,
+    query::FuzzyTermQuery,
+    schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
 };
-use tracing::{instrument, Level};
+use tracing::{Level, instrument};
 use uuid::Uuid;
 
 fn build_schema_for_fields(
@@ -412,6 +416,8 @@ pub struct Storage {
     /// DB env
     env: Arc<Environment>,
 
+    pub content: ContentStore,
+
     /// Vec of auto incrementing ints per-model
     auto_ints: Vec<Arc<Mutex<usize>>>,
 
@@ -428,12 +434,7 @@ pub struct Storage {
     artifact_db: Arc<Database<'static>>,
     /// stores cached results
     cache_db: Arc<Database<'static>>,
-    /// stores the content to be piped into template renderers
-    ///
-    /// key([`definition_idx`][field_idx][`indexed_value`]) -> value([`flexbuffer_bytes`])
-    ///
-    /// in the '`flexbuffer_bytes`' references are stored as a vector of the internal `item_keys`.
-    content_db: Arc<Database<'static>>,
+
     /// stores application secrets.
     secrets_db: Arc<Database<'static>>,
 
@@ -442,8 +443,6 @@ pub struct Storage {
 
     model_configs: Vec<ModelConfig>,
     model_config_map: HashMap<String, ModelConfig>,
-    content_defs: Vec<ContentDefinition>,
-    content_def_map: HashMap<String, ContentDefinition>,
 
     /// only for refs that are many. only a single many reference
     /// to another model can exist on a given model.
@@ -453,7 +452,6 @@ pub struct Storage {
     cross_refs: HashMap<(u8, u8), (u8, u8, Vec<Field>, bool)>,
 
     model_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
-    content_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
 
     /// whether to log storage sizes
     log_size: bool,
@@ -464,7 +462,7 @@ impl Storage {
     #[allow(clippy::too_many_lines)]
     pub fn new(
         mut model_configs: Vec<ModelConfig>,
-        mut content_defs: Vec<ContentDefinition>,
+        content_defs: Vec<ContentDefinition>,
         encryption_key: [u8; 32],
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
@@ -499,11 +497,6 @@ impl Storage {
         let cache_db = Arc::new(Database::open(
             env.clone(),
             Some("cache"),
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
-        let content_db = Arc::new(Database::open(
-            env.clone(),
-            Some("content"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
         let secrets_db = Arc::new(Database::open(
@@ -644,46 +637,10 @@ impl Storage {
             }
         }
 
-        content_defs.sort_by(|a, b| a.idx.cmp(&b.idx));
-        for def in &mut content_defs {
-            def.fields.sort_by(|a, b| a.idx.cmp(&b.idx));
-        }
-
-        let mut content_def_map = HashMap::new();
-        let mut content_search_indexes = vec![];
-
-        for def in &content_defs {
-            content_def_map.insert(def.name.clone(), def.clone());
-
-            let mut schema_builder = Schema::builder();
-
-            let should_build = build_schema_for_fields(&mut schema_builder, &def.fields, false);
-
-            if should_build {
-                let schema = schema_builder.build();
-
-                let index_dir = search_dir
-                    .as_ref()
-                    .join("content")
-                    .join(def.idx.to_string());
-                std::fs::create_dir_all(&index_dir)?;
-
-                let dir = MmapDirectory::open(index_dir)?;
-                let index = Index::open_or_create(dir, schema.clone())?;
-
-                let reader = index
-                    .reader_builder()
-                    .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
-
-                content_search_indexes.push(Some((schema, index, reader.try_into()?)));
-            } else {
-                content_search_indexes.push(None);
-                drop(schema_builder);
-            }
-        }
-
         Ok(Self {
             env: env.clone(),
+
+            content: ContentStore::new(content_defs, env, search_dir, log_size)?,
 
             auto_ints,
             encryption_key,
@@ -695,18 +652,14 @@ impl Storage {
             asset_db,
             artifact_db,
             cache_db,
-            content_db,
             secrets_db,
 
             model_configs,
             model_config_map,
-            content_defs,
-            content_def_map,
 
             cross_refs,
 
             model_search_indexes,
-            content_search_indexes,
 
             log_size,
         })
@@ -715,377 +668,6 @@ impl Storage {
     pub fn stat(&self) -> Result<Stat, Box<dyn Error>> {
         let stat = self.env.stat()?;
         Ok(stat)
-    }
-
-    #[instrument(skip(self, objects), err)]
-    pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
-        // todo: write objects even if not indexed, queryable or searchable. "all" is still valid
-
-        let mut size = 0;
-        let mut inserts = 0;
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-            let mut object_cursor = txn.cursor(self.content_db.clone())?;
-
-            let mut del_keys = vec![];
-
-            loop {
-                if let Ok((k, _)) = object_cursor.get_current::<[u8], [u8]>(&access) {
-                    del_keys.push(Bytes::copy_from_slice(k));
-                }
-
-                if object_cursor.next::<[u8], [u8]>(&access).is_err() {
-                    break;
-                }
-            }
-
-            for del_key in del_keys {
-                access.del_key(&self.content_db, &del_key[..])?;
-            }
-
-            let mut seen_instances = HashSet::new();
-
-            for object in objects {
-                let mut keys = HashSet::new();
-                let mut real_fields_map = HashMap::new();
-
-                for field in &object.fields {
-                    real_fields_map.insert(field.name.clone(), &field.value);
-                }
-
-                let mut field_name_map = HashMap::new();
-
-                let mut search = None;
-
-                if let Some(content_def) = self.content_def_map.get(&object.instance_of) {
-                    if let Some(searchable) =
-                        self.content_search_indexes.get(content_def.idx as usize)
-                        && let Some((schema, index, _reader)) = searchable
-                    {
-                        // todo: see if this is reusable so it doesn't have to be allocated on every write
-                        let writer: IndexWriter = index.writer(15_000_000)?;
-
-                        if !seen_instances.contains(&object.instance_of) {
-                            writer.delete_all_documents()?;
-                            seen_instances.insert(object.instance_of.clone());
-                        }
-
-                        search = Some((TantivyDocument::default(), schema, index, writer));
-                    }
-
-                    let mut first_indexed = true;
-
-                    for field in &content_def.fields {
-                        field_name_map.insert(
-                            &field.name,
-                            (field.idx, field.kind.clone(), field.searchable),
-                        );
-
-                        if field.indexed == Some(true)
-                            && let Some(real_field_value) = real_fields_map.get(&field.name)
-                        {
-                            match field.kind {
-                                Kind::String | Kind::Url => {
-                                    if let Some(value) = real_field_value.as_str() {
-                                        let mut key = vec![content_def.idx, field.idx];
-                                        key.extend_from_slice(value.as_bytes());
-
-                                        if keys.get(&key).is_some() {
-                                            return Err(format!(
-                                                "duplicate index value '{}' for definition '{}' on field '{}'",
-                                                value,
-                                                content_def.name,
-                                                field.name
-                                            ).into());
-                                        }
-
-                                        if first_indexed {
-                                            if let Some((doc, schema, _index, _writer)) =
-                                                &mut search
-                                            {
-                                                let tantivy_field =
-                                                    schema.get_field(&field.idx.to_string())?;
-                                                doc.add_bytes(tantivy_field, &key);
-                                            }
-
-                                            first_indexed = false;
-                                        }
-
-                                        keys.insert(key);
-                                    }
-                                }
-                                Kind::Uuid => {
-                                    if let Some(value) = real_field_value.as_str() {
-                                        let uuid = Uuid::from_str(value)?;
-
-                                        let mut key = vec![content_def.idx, field.idx];
-                                        key.extend_from_slice(uuid.as_bytes());
-
-                                        if keys.get(&key).is_some() {
-                                            return Err(format!(
-                                                "duplicate index value '{}' for definition '{}' on field '{}'",
-                                                value,
-                                                content_def.name,
-                                                field.name
-                                            ).into());
-                                        }
-
-                                        if first_indexed {
-                                            if let Some((doc, schema, _index, _writer)) =
-                                                &mut search
-                                            {
-                                                let tantivy_field =
-                                                    schema.get_field(&field.idx.to_string())?;
-                                                doc.add_bytes(tantivy_field, &key);
-                                            }
-
-                                            first_indexed = false;
-                                        }
-
-                                        keys.insert(key);
-                                    }
-                                }
-                                _ => {
-                                    return Err(
-                                        "cannot index on type non-uuid/string/url types".into()
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
-
-                let mut sorted_fields = object.fields.clone();
-
-                sorted_fields.sort_by(|a, b| {
-                    if let Some((idx1, _, _)) = field_name_map.get(&a.name) {
-                        if let Some((idx2, _, _)) = field_name_map.get(&b.name) {
-                            idx1.cmp(idx2)
-                        } else {
-                            0.cmp(&0)
-                        }
-                    } else {
-                        0.cmp(&0)
-                    }
-                });
-
-                let mut object_builder =
-                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut object_vector = object_builder.start_vector();
-
-                for field in sorted_fields {
-                    if let Some((field_idx, kind, searchable)) = field_name_map.get(&field.name) {
-                        json_to_flexbuffer_vec(kind, &field.value, &mut object_vector)?;
-
-                        if searchable == &Some(true)
-                            && let Some((doc, schema, _index, _writer)) = &mut search
-                        {
-                            let tantivy_field = schema.get_field(&field_idx.to_string())?;
-                            add_field_to_doc_json(doc, kind, tantivy_field, &field.value)?;
-                        }
-                    }
-                }
-
-                object_vector.end_vector();
-
-                for key in keys {
-                    let object = object_builder.view();
-
-                    access.put(&self.content_db, &key, object, &put::Flags::empty())?;
-
-                    inserts += 1;
-
-                    if self.log_size {
-                        size += object.len() + key.len();
-                    }
-                }
-
-                if let Some((doc, _schema, _index, mut writer)) = search {
-                    writer.add_document(doc)?;
-                    writer.commit()?;
-                }
-            }
-        }
-
-        if self.log_size {
-            tracing::info!(inserts, size = %bytesize::ByteSize(size as u64));
-        } else {
-            tracing::info!(inserts);
-        }
-
-        txn.commit()?;
-
-        Ok(())
-    }
-
-    #[instrument(skip(self, def_idx, field_idx, field_value), fields(i, nm), err)]
-    pub fn get_content(
-        &self,
-        def_idx: u8,
-        field_idx: u8,
-        field_value: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", content_def.idx);
-            curr_span.record("nm", &content_def.name);
-
-            if let Some(field) = content_def.fields.get(field_idx as usize) {
-                match field.kind {
-                    Kind::String | Kind::Url => tracing::info!(
-                        f = field.idx,
-                        nm = field.name,
-                        v = std::str::from_utf8(field_value)?
-                    ),
-                    Kind::Uuid => {
-                        if field_value.len() == 16 {
-                            let uuid: [u8; 16] = field_value[0..16].try_into()?;
-                            tracing::info!(
-                                f = field.idx,
-                                nm = field.name,
-                                v = Uuid::from_bytes(uuid).to_string()
-                            );
-                        } else {
-                            return Err("uuid is not 16 bytes".into());
-                        }
-                    }
-                    _ => tracing::error!("kind {:?} not yet supported as indexable", field.kind),
-                }
-
-                let mut key = vec![def_idx, field_idx];
-                key.extend_from_slice(field_value);
-
-                let txn = ReadTransaction::new(self.env.clone())?;
-
-                let access = txn.access();
-                let result = access.get(&self.content_db, &key)?;
-
-                Ok(Bytes::copy_from_slice(result))
-            } else {
-                Err(format!("no field idx {field_idx} for content definition {def_idx}").into())
-            }
-        } else {
-            Err(format!("no content definition for idx {def_idx}").into())
-        }
-    }
-
-    #[instrument(skip(self, def_idx), fields(i, nm), err)]
-    pub fn list_content(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", content_def.idx);
-            curr_span.record("nm", &content_def.name);
-
-            let mut count = 0;
-
-            let mut objects_builder =
-                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-            let mut objects_vec = objects_builder.start_vector();
-
-            let txn = ReadTransaction::new(self.env.clone())?;
-            let access = txn.access();
-
-            let mut object_cursor = txn.cursor(self.content_db.clone())?;
-
-            let (k, v) = object_cursor.seek_range_k::<[u8], [u8]>(&access, &[def_idx])?;
-
-            count += 1;
-            objects_vec.push(flexbuffers::Blob(v));
-
-            let initial_field = k[1];
-
-            while let Ok((k, v)) = object_cursor.next::<[u8], [u8]>(&access) {
-                if k[1] != initial_field {
-                    break;
-                }
-
-                if k[0] == def_idx {
-                    count += 1;
-                    objects_vec.push(flexbuffers::Blob(v));
-                } else {
-                    break;
-                }
-            }
-
-            objects_vec.end_vector();
-            tracing::info!(ct = count);
-
-            return Ok(Bytes::copy_from_slice(objects_builder.view()));
-        }
-
-        Err(format!("no content definition for idx {def_idx}").into())
-    }
-
-    #[instrument(skip(self, value, def_idx, field_idx), fields(i, nm), err)]
-    pub fn search_content(
-        &self,
-        def_idx: u8,
-        field_idx: u8,
-        value: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
-        if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", content_def.idx);
-            curr_span.record("nm", &content_def.name);
-
-            if let Some(first_indexed_field) =
-                content_def.fields.iter().find(|v| v.indexed == Some(true))
-            {
-                if let Some(searchable) = self.content_search_indexes.get(def_idx as usize) {
-                    #[allow(clippy::collapsible_match)]
-                    if let Some((schema, _index, reader)) = searchable {
-                        if let Some(content_field) = content_def.fields.get(field_idx as usize) {
-                            let field = schema.get_field(&field_idx.to_string())?;
-
-                            let term = get_term(&content_field.kind, field, value)?;
-                            let query = FuzzyTermQuery::new(term, 2, true);
-
-                            let searcher = reader.searcher();
-                            let docs = searcher.search(&query, &TopDocs::with_limit(255))?;
-
-                            let mut objects_builder =
-                                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                            let mut objects_vec = objects_builder.start_vector();
-
-                            let txn = ReadTransaction::new(self.env.clone())?;
-                            let access = txn.access();
-
-                            tracing::info!(count = docs.len());
-
-                            for (_score, doc_addr) in docs {
-                                let doc: TantivyDocument = searcher.doc(doc_addr)?;
-                                if let Some(indexed_val) = doc.get_first(
-                                    schema.get_field(&first_indexed_field.idx.to_string())?,
-                                ) && let Some(indexed_val) = indexed_val.as_bytes()
-                                {
-                                    let v =
-                                        access.get::<[u8], [u8]>(&self.content_db, indexed_val)?;
-
-                                    objects_vec.push(flexbuffers::Blob(v));
-                                }
-                            }
-
-                            objects_vec.end_vector();
-
-                            Ok(Bytes::copy_from_slice(objects_builder.view()))
-                        } else {
-                            Err(format!("no field idx {field_idx} for content {def_idx}").into())
-                        }
-                    } else {
-                        Err(format!("content {def_idx} has no searchable fields").into())
-                    }
-                } else {
-                    Err(format!("content {def_idx} has no searchable fields").into())
-                }
-            } else {
-                Err(format!("content {def_idx} has no indexed fields").into())
-            }
-        } else {
-            Err(format!("no content definition at idx {def_idx}").into())
-        }
     }
 
     #[instrument(skip(self, content, idx, kind), err)]
@@ -1383,8 +965,9 @@ impl Storage {
         Ok(())
     }
 
+    #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid), err)]
-    pub fn insert_model<'a>(
+    pub fn insert_model(
         &self,
         model_idx: u8,
         payload: &[u8],
@@ -1812,6 +1395,7 @@ impl Storage {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()
     ), err)]
     pub fn update_model(
@@ -2678,6 +2262,7 @@ impl Storage {
         Ok(count)
     }
 
+    #[allow(clippy::too_many_lines)]
     #[instrument(
         skip(self, value, field_idx, model_idx, expression, ref_depth, txn),
         fields(i, nm),
@@ -3111,6 +2696,7 @@ impl Storage {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     #[instrument(
         skip(self, value, model_idx, field_idx, ref_depth, txn),
         fields(i, nm),
@@ -3392,6 +2978,7 @@ impl Storage {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()
     ), err)]
     pub fn delete_model(

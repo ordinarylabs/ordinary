@@ -363,12 +363,12 @@ pub struct PersistentCache {
     #[serde(default)]
     pub max_ttl: Option<u64>,
 
-    /// Compared with time since last access.
+    /// Compared with time since last hit.
     ///
     /// Unit: seconds
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub access_ttl: Option<u64>,
+    pub hit_ttl: Option<u64>,
 
     /// Upper limit on the cumulative size of all cached responses
     /// for a given template.
@@ -384,10 +384,12 @@ pub struct PersistentCache {
     #[serde(default)]
     pub max_count: Option<u16>,
 
-    /// Whether LFU should be considered on size/count based evictions.
+    /// How long an LFU "hit" tick is valid for
+    ///
+    /// Unit: seconds
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub consider_usage: Option<bool>,
+    pub frequency_window: Option<u64>,
 
     /// Whether a cached item should also track the of models and content
     /// which it depends on, and evict when they are modified.

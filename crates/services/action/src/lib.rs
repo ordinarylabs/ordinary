@@ -21,8 +21,8 @@ use configinator::{
 use stewball::{ArtifactKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -141,7 +141,7 @@ impl Action {
         fields(i, nm),
         err
     )]
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub fn new(
         src: Option<Bytes>,
         engine: Engine,
@@ -309,6 +309,7 @@ impl Action {
         Ok(())
     }
 
+    #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
     #[instrument(skip(self, args, actions), err)]
     pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
         let mut linker = Linker::new(&self.engine);
@@ -497,7 +498,7 @@ impl Action {
                                     let field_idx = root_vec.idx(2).as_u8();
 
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) = storage.get_content(
+                                        if let Ok(val) = storage.content.get(
                                             def_idx,
                                             field_idx,
                                             key_or_idx_value,
@@ -535,7 +536,7 @@ impl Action {
 
                                 if allowed_content_defs.contains(&def_idx) {
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) = storage.list_content(def_idx)
+                                        if let Ok(val) = storage.content.list(def_idx)
                                             && let Some(res) = write_wasm_mem(&mut caller, &val)
                                         {
                                             return res;
@@ -575,7 +576,7 @@ impl Action {
 
                                     return storage_span_clone.in_scope(|| {
                                         if let Ok(val) =
-                                            storage.search_content(def_idx, field_idx, value)
+                                            storage.content.search(def_idx, field_idx, value)
                                             && let Some(res) = write_wasm_mem(&mut caller, &val)
                                         {
                                             return res;

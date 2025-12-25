@@ -1,4 +1,4 @@
-use base64::{engine::general_purpose::STANDARD as b64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -16,7 +16,7 @@ use tracing::instrument;
 
 use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
-use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
+use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;

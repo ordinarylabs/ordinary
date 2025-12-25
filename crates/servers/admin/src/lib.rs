@@ -3,7 +3,8 @@
 #![allow(
     clippy::missing_errors_doc,
     clippy::cast_precision_loss,
-    clippy::match_wildcard_for_single_variants
+    clippy::match_wildcard_for_single_variants,
+    clippy::similar_names
 )]
 
 /// Client components for facilitating interaction with [`Admin`]

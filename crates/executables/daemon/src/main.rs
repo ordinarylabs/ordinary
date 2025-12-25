@@ -20,8 +20,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
-use stewball::saferlmdb::{self, EnvBuilder};
 use stewball::Storage;
+use stewball::saferlmdb::{self, EnvBuilder};
 
 use qrcodegen::{QrCode, QrCodeEcc};
 

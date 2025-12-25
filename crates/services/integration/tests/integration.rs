@@ -4,8 +4,8 @@ use configinator::{IntegrationConfig, IntegrationProtocol};
 use gobetween::Integration;
 use notatype::Kind;
 use stewball::{
-    saferlmdb::{self, EnvBuilder},
     Storage,
+    saferlmdb::{self, EnvBuilder},
 };
 
 #[test]
