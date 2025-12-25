@@ -261,7 +261,10 @@ impl App {
                     }
                 }
 
-                let src = match storage.get_artifact(action_config.idx, ArtifactKind::Action) {
+                let src = match storage
+                    .artifact
+                    .get_artifact(action_config.idx, ArtifactKind::Action)
+                {
                     Ok(val) => Some(val),
                     Err(err) => {
                         tracing::warn!("action '{}' not stored - {err}", action_config.name);
@@ -299,7 +302,10 @@ impl App {
                 template_route_map
                     .insert(template_config.route.clone(), template_config.idx as usize);
 
-                let src = match storage.get_artifact(template_config.idx, ArtifactKind::Template) {
+                let src = match storage
+                    .artifact
+                    .get_artifact(template_config.idx, ArtifactKind::Template)
+                {
                     Ok(val) => Some(val),
                     Err(err) => {
                         tracing::warn!("template '{}' not stored - {err}", template_config.name);
@@ -817,7 +823,7 @@ impl App {
     }
 
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
-        self.state.storage.content.update(objects)?;
+        self.state.storage.content.update_content(objects)?;
         Ok(())
     }
 

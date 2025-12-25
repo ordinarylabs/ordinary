@@ -4,7 +4,10 @@
 
 mod stores;
 
-use stores::content::ContentStore;
+pub use stores::{
+    artifact::{ArtifactKind, ArtifactStore},
+    content::ContentStore,
+};
 
 use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 
@@ -361,12 +364,6 @@ enum Accessor<'a> {
 }
 
 #[derive(Debug)]
-pub enum ArtifactKind {
-    Template,
-    Action,
-}
-
-#[derive(Debug)]
 pub enum CacheKind {
     Template,
     Action,
@@ -417,6 +414,7 @@ pub struct Storage {
     env: Arc<Environment>,
 
     pub content: ContentStore,
+    pub artifact: ArtifactStore,
 
     /// Vec of auto incrementing ints per-model
     auto_ints: Vec<Arc<Mutex<usize>>>,
@@ -430,8 +428,7 @@ pub struct Storage {
 
     /// stores static assets to be served by web server
     asset_db: Arc<Database<'static>>,
-    /// stores artifacts to be executed by plugin and template tasks
-    artifact_db: Arc<Database<'static>>,
+
     /// stores cached results
     cache_db: Arc<Database<'static>>,
 
@@ -487,11 +484,6 @@ impl Storage {
         let asset_db = Arc::new(Database::open(
             env.clone(),
             Some("asset"),
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
-        let artifact_db = Arc::new(Database::open(
-            env.clone(),
-            Some("artifact"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
         let cache_db = Arc::new(Database::open(
@@ -641,6 +633,7 @@ impl Storage {
             env: env.clone(),
 
             content: ContentStore::new(content_defs, env, search_dir, log_size)?,
+            artifact: ArtifactStore::new(env, log_size)?,
 
             auto_ints,
             encryption_key,
@@ -650,7 +643,6 @@ impl Storage {
             query_db,
 
             asset_db,
-            artifact_db,
             cache_db,
             secrets_db,
 
@@ -668,70 +660,6 @@ impl Storage {
     pub fn stat(&self) -> Result<Stat, Box<dyn Error>> {
         let stat = self.env.stat()?;
         Ok(stat)
-    }
-
-    #[instrument(skip(self, content, idx, kind), err)]
-    pub fn put_artifact(
-        &self,
-        idx: u8,
-        kind: ArtifactKind,
-        content: &[u8],
-    ) -> Result<(), Box<dyn Error>> {
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        let key = match kind {
-            ArtifactKind::Action => [0, idx],
-            ArtifactKind::Template => [1, idx],
-        };
-
-        {
-            let mut access = txn.access();
-            access.put(&self.artifact_db, &key, content, &put::Flags::empty())?;
-        }
-
-        txn.commit()?;
-
-        if self.log_size {
-            tracing::info!(
-                size = %bytesize::ByteSize((key.len() + content.len()) as u64)
-            );
-        }
-
-        Ok(())
-    }
-
-    #[instrument(skip(self), err(level = Level::WARN))]
-    pub fn get_artifact(&self, idx: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
-        let key = match kind {
-            ArtifactKind::Action => [0, idx],
-            ArtifactKind::Template => [1, idx],
-        };
-
-        let txn = ReadTransaction::new(self.env.clone())?;
-
-        let access = txn.access();
-        let result = access.get(&self.artifact_db, &key)?;
-
-        Ok(Bytes::copy_from_slice(result))
-    }
-
-    #[instrument(skip(self), err)]
-    pub fn del_artifact(&self, idx: u8, kind: ArtifactKind) -> Result<(), Box<dyn Error>> {
-        let key = match kind {
-            ArtifactKind::Action => [0, idx],
-            ArtifactKind::Template => [1, idx],
-        };
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-            access.del_key(&self.artifact_db, &key)?;
-        }
-
-        txn.commit()?;
-
-        Ok(())
     }
 
     pub fn write_txn(&self) -> Result<WriteTransaction<'_>, Box<dyn Error>> {

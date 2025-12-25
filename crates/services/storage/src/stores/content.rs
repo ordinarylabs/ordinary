@@ -102,7 +102,7 @@ impl ContentStore {
 
     #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, objects), err)]
-    pub fn update(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+    pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         // todo: write objects even if not indexed, queryable or searchable. "all" is still valid
 
         let mut size = 0;
@@ -306,7 +306,7 @@ impl ContentStore {
     }
 
     #[instrument(skip(self, def_idx, field_idx, field_value), fields(i, nm), err)]
-    pub fn get(
+    pub fn get_content(
         &self,
         def_idx: u8,
         field_idx: u8,
@@ -357,7 +357,7 @@ impl ContentStore {
     }
 
     #[instrument(skip(self, def_idx), fields(i, nm), err)]
-    pub fn list(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
+    pub fn list_content(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);
@@ -404,7 +404,7 @@ impl ContentStore {
     }
 
     #[instrument(skip(self, value, def_idx, field_idx), fields(i, nm), err)]
-    pub fn search(
+    pub fn search_content(
         &self,
         def_idx: u8,
         field_idx: u8,

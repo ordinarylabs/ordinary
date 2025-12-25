@@ -678,7 +678,9 @@ impl Template {
                 match query {
                     Query::Content(def_idx, field_idx, _kind) => {
                         let content_obj = span.in_scope(|| {
-                            self.storage.content.get(*def_idx, *field_idx, &indexed_val)
+                            self.storage
+                                .content
+                                .get_content(*def_idx, *field_idx, &indexed_val)
                         })?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
@@ -692,7 +694,8 @@ impl Template {
                         fields_builder.end_vector();
                     }
                     Query::ContentMulti(def_idx) => {
-                        let content_objs = span.in_scope(|| self.storage.content.list(*def_idx))?;
+                        let content_objs =
+                            span.in_scope(|| self.storage.content.list_content(*def_idx))?;
 
                         let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 
@@ -812,6 +815,7 @@ impl Template {
         // todo: of `wasmtime`. (probs just store the precompiled binary as a fallback
         let compiled = self.engine.precompile_module(src)?;
         self.storage
+            .artifact
             .put_artifact(self.idx, ArtifactKind::Template, &compiled)?;
 
         let mut module = self.module.write();

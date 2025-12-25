@@ -301,6 +301,7 @@ impl Action {
         // todo: of `wasmtime`.
         let compiled = self.engine.precompile_module(src)?;
         self.storage
+            .artifact
             .put_artifact(self.idx, ArtifactKind::Action, &compiled)?;
 
         let mut module = self.module.write();
@@ -498,7 +499,7 @@ impl Action {
                                     let field_idx = root_vec.idx(2).as_u8();
 
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) = storage.content.get(
+                                        if let Ok(val) = storage.content.get_content(
                                             def_idx,
                                             field_idx,
                                             key_or_idx_value,
@@ -536,7 +537,7 @@ impl Action {
 
                                 if allowed_content_defs.contains(&def_idx) {
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) = storage.content.list(def_idx)
+                                        if let Ok(val) = storage.content.list_content(def_idx)
                                             && let Some(res) = write_wasm_mem(&mut caller, &val)
                                         {
                                             return res;
@@ -575,8 +576,9 @@ impl Action {
                                     let value = root_vec.idx(2).as_blob().0;
 
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) =
-                                            storage.content.search(def_idx, field_idx, value)
+                                        if let Ok(val) = storage
+                                            .content
+                                            .search_content(def_idx, field_idx, value)
                                             && let Some(res) = write_wasm_mem(&mut caller, &val)
                                         {
                                             return res;
