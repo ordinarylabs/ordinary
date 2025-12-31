@@ -40,9 +40,9 @@ export async function getHeaders({
     const token = authorization ? await getAccess(cookies) : new Uint8Array([]);
 
     return {
-        ...(requestId ? {'request-id': crypto.randomUUID()} : {}),
-        ...(correlationId ? {'correlation-id': getCorrelationId()} : {}),
-        ...(authorization ? {'authorization': `Ordinary ${await base64encode(token)}`} : {}),
+        ...(requestId ? {'x-request-id': crypto.randomUUID()} : {}),
+        ...(correlationId ? {'x-correlation-id': getCorrelationId()} : {}),
+        ...(authorization ? {'authorization': `Bearer ${await base64encode(token)}`} : {}),
     }
 }
 

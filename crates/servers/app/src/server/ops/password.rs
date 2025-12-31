@@ -4,7 +4,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use hyper::HeaderMap;
 
 pub async fn reset_login_start(
@@ -49,7 +49,7 @@ pub async fn reset_registration_start(
 
         if let Some(val) = headers.get("authorization")
             && let Ok(str_val) = val.to_str()
-            && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+            && let Some(b64_token) = str_val.strip_prefix("Bearer ")
             && let Ok(t) = b64.decode(b64_token)
         {
             token = t;
@@ -81,7 +81,7 @@ pub async fn reset_registration_finish(
 
         if let Some(val) = headers.get("authorization")
             && let Ok(str_val) = val.to_str()
-            && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+            && let Some(b64_token) = str_val.strip_prefix("Bearer ")
             && let Ok(t) = b64.decode(b64_token)
         {
             token = t;

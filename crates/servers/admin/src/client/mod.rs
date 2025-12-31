@@ -1,4 +1,4 @@
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -16,7 +16,7 @@ use tracing::instrument;
 
 use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
@@ -402,7 +402,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(&reset_token[..])),
+                format!("Bearer {}", b64.encode(&reset_token[..])),
             )
             .send()
             .await?
@@ -423,7 +423,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(&reset_token[..])),
+                format!("Bearer {}", b64.encode(&reset_token[..])),
             )
             .send()
             .await?
@@ -468,7 +468,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .header("Content-Type", "application/json")
             .send()
@@ -497,7 +497,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .header("Content-Type", "application/json")
             .send()
@@ -533,7 +533,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .header("Content-Type", "application/json")
             .send()
@@ -570,7 +570,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .header("Content-Type", "application/json")
             .send()
@@ -617,7 +617,7 @@ impl<'a> AdminClient<'a> {
             ))
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .send()
             .await?
@@ -675,7 +675,7 @@ impl<'a> AdminClient<'a> {
             .get(format!("{}/app_accounts_list/{}", self.addr, config.domain))
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .send()
             .await?
@@ -742,7 +742,7 @@ impl<'a> AdminClient<'a> {
             ))
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .send()
             .await?
@@ -830,7 +830,7 @@ impl<'a> AdminClient<'a> {
                 ))
                 .header(
                     "Authorization",
-                    format!("Ordinary {}", b64.encode(access_token)),
+                    format!("Bearer {}", b64.encode(access_token)),
                 );
 
             if should_compress {
@@ -920,7 +920,7 @@ impl<'a> AdminClient<'a> {
                     ))
                     .header(
                         "Authorization",
-                        format!("Ordinary {}", b64.encode(&access_token)),
+                        format!("Bearer {}", b64.encode(&access_token)),
                     );
 
                 if should_compress {
@@ -979,7 +979,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .send()
             .await?
@@ -998,7 +998,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .send()
             .await?
@@ -1017,7 +1017,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .send()
             .await?
@@ -1036,7 +1036,7 @@ impl<'a> AdminClient<'a> {
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(access_token)),
+                format!("Bearer {}", b64.encode(access_token)),
             )
             .send()
             .await?
@@ -1094,7 +1094,7 @@ impl<'a> AdminClient<'a> {
                         .header("Content-Encoding", "zstd")
                         .header(
                             "Authorization",
-                            format!("Ordinary {}", b64.encode(&access_token)),
+                            format!("Bearer {}", b64.encode(&access_token)),
                         )
                         .send()
                         .await?
@@ -1154,7 +1154,7 @@ impl<'a> AdminClient<'a> {
                     .header("Content-Encoding", "zstd")
                     .header(
                         "Authorization",
-                        format!("Ordinary {}", b64.encode(&access_token)),
+                        format!("Bearer {}", b64.encode(&access_token)),
                     )
                     .send()
                     .await?
@@ -1217,7 +1217,7 @@ impl<'a> AdminClient<'a> {
                         .header("Content-Encoding", "zstd")
                         .header(
                             "Authorization",
-                            format!("Ordinary {}", b64.encode(&access_token)),
+                            format!("Bearer {}", b64.encode(&access_token)),
                         )
                         .send()
                         .await?
@@ -1277,7 +1277,7 @@ impl<'a> AdminClient<'a> {
                     .header("Content-Encoding", "zstd")
                     .header(
                         "Authorization",
-                        format!("Ordinary {}", b64.encode(&access_token)),
+                        format!("Bearer {}", b64.encode(&access_token)),
                     )
                     .send()
                     .await?
@@ -1315,7 +1315,7 @@ impl<'a> AdminClient<'a> {
                 .header("Content-Encoding", "zstd")
                 .header(
                     "Authorization",
-                    format!("Ordinary {}", b64.encode(&access_token)),
+                    format!("Bearer {}", b64.encode(&access_token)),
                 )
                 .send()
                 .await?
@@ -1357,7 +1357,7 @@ impl<'a> AdminClient<'a> {
             .query(&params)
             .header(
                 "Authorization",
-                format!("Ordinary {}", b64.encode(&access_token)),
+                format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()
             .await?

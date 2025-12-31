@@ -60,7 +60,9 @@ cookie = "0.18.1"
 certifiably.workspace = true
 rustls-acme.workspace = true
 tokio-stream.workspace = true
-flate2 = "1.1.5"
+flate2.workspace = true
+brotli.workspace = true
+zstd.workspace = true
 
 [dev-dependencies]
 reqwest.workspace = true

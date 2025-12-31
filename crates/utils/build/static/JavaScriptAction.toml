@@ -7,9 +7,10 @@ edition = "2024"
 
 [profile.release]
 strip = true
-lto = true
-opt-level = 'z'
+lto = "fat"
+opt-level = 's'
 codegen-units = 1
+panic = "abort"
 
 [dependencies]
 rquickjs = "0.9.0"

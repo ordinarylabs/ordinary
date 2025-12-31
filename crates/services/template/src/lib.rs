@@ -13,15 +13,15 @@ use hashbrown::HashMap;
 use notatype::{Field, Kind};
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 use std::{collections::BTreeMap, error::Error};
-use stewball::{ArtifactKind, RefDepth, Storage};
+use stewball::{ArtifactKind, CacheKind, RefDepth, Storage};
 use tracing::{info_span, instrument};
 
 use parking_lot::{Mutex, RwLock};
-
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -284,8 +284,9 @@ pub struct Template {
 }
 
 impl Template {
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     #[instrument(
+        name = "template"
         skip(src, engine, config, auth, storage, model_map, content_map),
         fields(i, nm),
         err
@@ -304,10 +305,10 @@ impl Template {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", &config.name);
 
+        tracing::info!("init");
+
         let module = if let Some(src) = src {
-            Arc::new(RwLock::new(Some(unsafe {
-                Module::deserialize(&engine, src)
-            }?)))
+            Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
         } else {
             Arc::new(RwLock::new(None))
         };
@@ -553,12 +554,77 @@ impl Template {
         let mut cache_control = String::new();
 
         if let Some(cache) = &config.cache
-            && let Some(http_cache_control) = &cache.http_cache_control
+            && let Some(http_cache) = &cache.http
+            && let Some(http_cache_control) = &http_cache.cache_control
         {
             // todo: make the default configurable by the admin server
             http_cache_control.header_value(&mut cache_control, "")?;
         } else {
             // todo: set a default for the cache control (dictated by admin)
+        }
+
+        if let Some(cache_config) = &config.cache
+            && let Some(stored_cache) = &cache_config.stored
+        {
+            let storage_clone = storage.clone();
+            let storage_clone2 = storage.clone();
+
+            let cache_config_clone = stored_cache.clone();
+            let idx = config.idx;
+
+            let cache_span = info_span!("cache");
+            let cache_span_clone = cache_span.clone();
+
+            tokio::spawn(async move {
+                // todo: pass this default and a range check from admin
+                let (mut sync_min, mut sync_max) =
+                    cache_config_clone.sync_interval.unwrap_or((60, 60 * 3));
+
+                sync_min *= 1000;
+                sync_max *= 1000;
+
+                loop {
+                    // todo: break on app kill
+
+                    let cache_sync_interval_ms = rand::random_range(sync_min..sync_max);
+
+                    tokio::time::sleep(Duration::from_millis(cache_sync_interval_ms)).await;
+
+                    cache_span.in_scope(|| {
+                        if let Err(err) = storage_clone.cache.sync_cache(&CacheKind::Template, idx)
+                        {
+                            tracing::error!(%err, "failed to sync cache");
+                        }
+                    });
+                }
+            });
+
+            tokio::spawn(async move {
+                // todo: pass this default and a range check from admin
+                let (mut clean_min, mut clean_max) =
+                    cache_config_clone.clean_interval.unwrap_or((60, 60 * 3));
+
+                clean_min *= 1000;
+                clean_max *= 1000;
+
+                loop {
+                    // todo: break on app kill
+
+                    let cache_clean_interval_ms = rand::random_range(clean_min..clean_max);
+
+                    tokio::time::sleep(Duration::from_millis(cache_clean_interval_ms)).await;
+
+                    cache_span_clone.in_scope(|| {
+                        if let Err(err) = storage_clone2.cache.clean_cache(
+                            &CacheKind::Template,
+                            &cache_config_clone,
+                            idx,
+                        ) {
+                            tracing::error!(%err, "failed to clean cache");
+                        }
+                    });
+                }
+            });
         }
 
         Ok(Template {
@@ -811,15 +877,12 @@ impl Template {
 
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
-        // todo: handle the case where precompiled modules are broken across versions
-        // todo: of `wasmtime`. (probs just store the precompiled binary as a fallback
-        let compiled = self.engine.precompile_module(src)?;
         self.storage
             .artifact
-            .put_artifact(self.idx, ArtifactKind::Template, &compiled)?;
+            .put_artifact(self.idx, ArtifactKind::Template, src)?;
 
         let mut module = self.module.write();
-        *module = Some(unsafe { Module::deserialize(&self.engine, compiled) }?);
+        *module = Some(Module::new(&self.engine, src)?);
 
         Ok(())
     }

@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
-use base64::{Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
 use sha2::{Digest, Sha256};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -253,7 +253,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .body(req)
         .header(
             "authorization",
-            format!("Ordinary {b64_password_reset_token}"),
+            format!("Bearer {b64_password_reset_token}"),
         )
         .send()
         .await?
@@ -268,7 +268,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .body(req)
         .header(
             "authorization",
-            format!("Ordinary {b64_password_reset_token}"),
+            format!("Bearer {b64_password_reset_token}"),
         )
         .send()
         .await?

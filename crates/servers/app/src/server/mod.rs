@@ -4,14 +4,14 @@ use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum::Extension;
+use axum::Router;
 use axum_extra::extract::Host;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -23,13 +23,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD_NO_PAD as b64np};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
@@ -59,18 +59,18 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
-use hyper::{HeaderMap, header};
+use hyper::{header, HeaderMap};
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -93,7 +93,7 @@ impl Display for LatencyDisplay {
     }
 }
 
-const REQUEST_ID_HEADER: &str = "request-id";
+const REQUEST_ID_HEADER: &str = "x-request-id";
 const REDACTED: &str = "REDACTED";
 
 fn rustls_server_config(
@@ -178,624 +178,673 @@ impl App {
         log_ips: bool,
         server_span: Option<Span>,
     ) -> Result<App, Box<dyn Error>> {
-        if let Some(assets) = &mut config.assets {
-            // todo: pass in default assets cache control from admin
-            assets.init("")?;
-        }
+        let app_span = tracing::info_span!("app", domain = config.domain);
 
-        let mut registration_actions = vec![];
-
-        let schema = serde_json::to_string(&config)?;
-
-        let mut secrets = BTreeMap::new();
-
-        if let Some(secret_configs) = &config.secrets {
-            for secret in secret_configs {
-                secrets.insert(secret.name.clone(), secret);
+        app_span.in_scope(|| {
+            if let Some(assets) = &mut config.assets {
+                // todo: pass in default assets cache control from admin
+                assets.init("")?;
             }
-        }
 
-        let mut integrations = vec![];
+            let mut registration_actions = vec![];
 
-        if let Some(mut integration_configs) = config.integrations.clone() {
-            integration_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+            let schema = serde_json::to_string(&config)?;
 
-            for (i, config) in integration_configs.iter().enumerate() {
-                if i != config.idx as usize {
-                    tracing::error!("gap in action indexes");
-                }
+            let mut secrets = BTreeMap::new();
 
-                if let Ok(integration) = Integration::new(config.clone(), storage.clone(), &secrets)
-                {
-                    integrations.push(integration);
+            if let Some(secret_configs) = &config.secrets {
+                for secret in secret_configs {
+                    secrets.insert(secret.name.clone(), secret);
                 }
             }
-        }
 
-        let integrations = Arc::new(integrations);
+            let mut integrations = vec![];
 
-        let engine = Engine::default();
+            if let Some(mut integration_configs) = config.integrations.clone() {
+                integration_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
 
-        let mut actions = vec![];
-        let mut templates = vec![];
-        let mut template_route_map = HashMap::new();
-        let mut action_route_map = HashMap::new();
+                for (i, config) in integration_configs.iter().enumerate() {
+                    if i != config.idx as usize {
+                        tracing::error!("gap in action indexes");
+                    }
 
-        let mut model_map = BTreeMap::new();
-        let mut content_map = BTreeMap::new();
-
-        if let Some(models) = &config.models {
-            for model in models {
-                model_map.insert(model.name.clone(), model);
-            }
-        }
-
-        if let Some(content) = &config.content {
-            for content_def in &content.definitions {
-                content_map.insert(content_def.name.clone(), content_def);
-            }
-        }
-
-        if let Some(mut action_configs) = config.actions.clone() {
-            action_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
-
-            for (i, action_config) in action_configs.iter().enumerate() {
-                if i != action_config.idx as usize {
-                    tracing::error!("gap in action indexes");
+                    if let Ok(integration) =
+                        Integration::new(config.clone(), storage.clone(), &secrets)
+                    {
+                        integrations.push(integration);
+                    }
                 }
+            }
 
-                for trigger in &action_config.triggered_by {
-                    match trigger {
-                        ActionTrigger::Registration => {
-                            registration_actions.push(action_config.idx);
+            let integrations = Arc::new(integrations);
+
+            let engine = Engine::default();
+
+            let mut actions = vec![];
+            let mut templates = vec![];
+            let mut template_route_map = HashMap::new();
+            let mut action_route_map = HashMap::new();
+
+            let mut model_map = BTreeMap::new();
+            let mut content_map = BTreeMap::new();
+
+            if let Some(models) = &config.models {
+                for model in models {
+                    model_map.insert(model.name.clone(), model);
+                }
+            }
+
+            if let Some(content) = &config.content {
+                for content_def in &content.definitions {
+                    content_map.insert(content_def.name.clone(), content_def);
+                }
+            }
+
+            if let Some(mut action_configs) = config.actions.clone() {
+                action_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+                for (i, action_config) in action_configs.iter().enumerate() {
+                    if i != action_config.idx as usize {
+                        tracing::error!("gap in action indexes");
+                    }
+
+                    for trigger in &action_config.triggered_by {
+                        match trigger {
+                            ActionTrigger::Registration => {
+                                registration_actions.push(action_config.idx);
+                            }
+                            ActionTrigger::Rest { route, method: _ }
+                            | ActionTrigger::Form {
+                                route,
+                                method: _,
+                                redirect: _,
+                            } => {
+                                action_route_map.insert(route.clone(), action_config.idx as usize);
+                            }
+                            _ => {}
                         }
-                        ActionTrigger::Rest { route, method: _ }
-                        | ActionTrigger::Form {
-                            route,
-                            method: _,
-                            redirect: _,
-                        } => {
-                            action_route_map.insert(route.clone(), action_config.idx as usize);
-                        }
-                        _ => {}
-                    }
-                }
-
-                let src = match storage
-                    .artifact
-                    .get_artifact(action_config.idx, ArtifactKind::Action)
-                {
-                    Ok(val) => Some(val),
-                    Err(err) => {
-                        tracing::warn!("action '{}' not stored - {err}", action_config.name);
-                        None
-                    }
-                };
-
-                if let Ok(action) = Action::new(
-                    src,
-                    engine.clone(),
-                    action_config.clone(),
-                    auth.clone(),
-                    storage.clone(),
-                    integrations.clone(),
-                    &model_map,
-                    &content_map,
-                    &config.actions,
-                ) {
-                    actions.push(action);
-                }
-            }
-        }
-
-        let mut error_template_idx = None;
-        let mut mfa_totp_template_idx = None;
-
-        if let Some(mut template_configs) = config.templates.clone() {
-            template_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
-
-            for (i, template_config) in template_configs.iter().enumerate() {
-                if i != template_config.idx as usize {
-                    tracing::error!("gap in template indexes");
-                }
-
-                template_route_map
-                    .insert(template_config.route.clone(), template_config.idx as usize);
-
-                let src = match storage
-                    .artifact
-                    .get_artifact(template_config.idx, ArtifactKind::Template)
-                {
-                    Ok(val) => Some(val),
-                    Err(err) => {
-                        tracing::warn!("template '{}' not stored - {err}", template_config.name);
-                        None
-                    }
-                };
-
-                match Template::new(
-                    src,
-                    template_config.clone(),
-                    auth.clone(),
-                    &model_map,
-                    &content_map,
-                    engine.clone(),
-                    storage.clone(),
-                ) {
-                    Ok(template) => {
-                        if let Some(auth) = &config.auth
-                            && let Some(totp_template) = &auth.mfa.totp.template
-                            && &template.config.name == totp_template
-                        {
-                            mfa_totp_template_idx = Some(template.idx);
-                        }
-
-                        if let Some(error) = &config.error
-                            && template.config.name == error.template
-                        {
-                            error_template_idx = Some(template.idx);
-                        }
-
-                        templates.push(template);
-                    }
-                    Err(err) => tracing::error!("{err}"),
-                }
-            }
-        }
-
-        let config = Arc::new(config);
-
-        let state = Arc::new(AppState {
-            config: config.clone(),
-            schema,
-            auth,
-            storage,
-            templates,
-            template_route_map,
-            action_route_map,
-            registration_actions,
-            actions: Arc::new(actions),
-            error_template_idx,
-            mfa_totp_template_idx,
-            secure_cookies,
-        });
-
-        let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
-
-        let mut router = Router::new();
-
-        router = router
-            .route(
-                "/favicon.ico",
-                get(
-                    |State(state): State<Arc<AppState>>, headers: HeaderMap| async {
-                        get_asset_to_res(state, "favicon.ico".into(), headers)
-                    },
-                ),
-            )
-            // display the config of the service
-            .route(
-                "/events",
-                post(|body: Bytes| async move {
-                    let span = tracing::info_span!("client");
-
-                    let mut deflater = ZlibDecoder::new(&body[..]);
-                    let mut json = String::new();
-
-                    if let Err(err) = deflater.read_to_string(&mut json) {
-                        tracing::error!(%err);
-                        return StatusCode::INTERNAL_SERVER_ERROR;
                     }
 
-                    let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
-                        Ok(parsed) => parsed,
+                    let src = match storage
+                        .artifact
+                        .get_artifact(action_config.idx, ArtifactKind::Action)
+                    {
+                        Ok(val) => Some(val),
                         Err(err) => {
-                            tracing::error!(%err);
-                            return StatusCode::INTERNAL_SERVER_ERROR;
+                            tracing::warn!("action '{}' not stored - {err}", action_config.name);
+                            None
                         }
                     };
 
-                    span.in_scope(|| {
-                        for event in events {
-                            let ClientEvent {
-                                lvl,
-                                ts,
-                                version,
-                                path,
-                                query,
-                                fragment,
-                                correlation,
-                                fields,
-                                flags,
-                                msg,
-                            } = event;
-
-                            let fields = fields.map(tracing::field::debug);
-
-                            let flags = flags.map(tracing::field::debug);
-
-                            match lvl.as_ref() {
-                                "trace" => tracing::trace!(
-                                    ts,
-                                    version,
-                                    path,
-                                    query,
-                                    fragment,
-                                    correlation,
-                                    fields,
-                                    flags,
-                                    "{msg}"
-                                ),
-                                "debug" => tracing::debug!(
-                                    ts,
-                                    version,
-                                    path,
-                                    query,
-                                    fragment,
-                                    correlation,
-                                    fields,
-                                    flags,
-                                    "{msg}"
-                                ),
-                                "info" => tracing::info!(
-                                    ts,
-                                    version,
-                                    path,
-                                    query,
-                                    fragment,
-                                    correlation,
-                                    fields,
-                                    flags,
-                                    "{msg}"
-                                ),
-                                "warn" => tracing::warn!(
-                                    ts,
-                                    version,
-                                    path,
-                                    query,
-                                    fragment,
-                                    correlation,
-                                    fields,
-                                    flags,
-                                    "{msg}"
-                                ),
-                                _ => tracing::error!(
-                                    ts,
-                                    version,
-                                    path,
-                                    query,
-                                    fragment,
-                                    correlation,
-                                    fields,
-                                    flags,
-                                    "{msg}"
-                                ),
-                            }
-                        }
-                    });
-
-                    StatusCode::OK
-                }),
-            );
-
-        if state.config.hide_schema != Some(true) {
-            router = router.route(
-                "/.ordinary/schema",
-                get(|State(state): State<Arc<AppState>>| async move {
-                    (
-                        StatusCode::OK,
-                        [("content-type", "application/json")],
-                        state.schema.clone(),
-                    )
-                }),
-            );
-        }
-
-        if state.config.auth.is_some() {
-            router = router // token
-                .route("/access", put(ops::token::fetch_access))
-                // auth
-                .route("/registration_start", put(ops::registration::start))
-                .route("/registration_finish", put(ops::registration::finish))
-                .route("/login_start", put(ops::login::start))
-                .route("/login_finish", put(ops::login::finish))
-                // for javascript-only
-                .route("/register", put(ops::registration::hash_only))
-                .route("/login", put(ops::login::hash_only))
-                // reset password
-                .route(
-                    "/reset_password_login_start",
-                    put(ops::password::reset_login_start),
-                )
-                .route(
-                    "/reset_password_login_finish",
-                    put(ops::password::reset_login_finish),
-                )
-                .route(
-                    "/reset_password_registration_start",
-                    put(ops::password::reset_registration_start),
-                )
-                .route(
-                    "/reset_password_registration_finish",
-                    put(ops::password::reset_registration_finish),
-                )
-                // forgot password
-                .route("/forgot_password_start", put(ops::password::forgot_start))
-                .route("/forgot_password_finish", put(ops::password::forgot_finish))
-                // reset totp mfa
-                .route("/reset_totp_mfa_start", put(ops::mfa::reset_totp_start))
-                .route("/reset_totp_mfa_finish", put(ops::mfa::reset_totp_finish))
-                // lost totp mfa
-                .route("/lost_totp_mfa_start", put(ops::mfa::lost_totp_start))
-                .route("/lost_totp_mfa_finish", put(ops::mfa::lost_totp_finish))
-                // delete account
-                .route("/delete_account_start", put(ops::account::delete_start))
-                .route("/delete_account_finish", put(ops::account::delete_finish))
-                // reset recovery codes
-                .route(
-                    "/reset_recovery_codes_start",
-                    put(ops::recovery::reset_codes_start),
-                )
-                .route(
-                    "/reset_recovery_codes_finish",
-                    put(ops::recovery::reset_codes_finish),
-                );
-
-            if state.auth.config.cookies_enabled {
-                router = router
-                    .route("/register", post(ops::registration::form))
-                    .route("/login", post(ops::login::form))
-                    .route("/access", get(ops::token::redirect_access))
-                    .route("/access", post(ops::token::fetch_access_cookies));
-            }
-        }
-
-        if let Some(action_configs) = &state.config.actions {
-            if !action_configs.is_empty() {
-                // action calls
-                router = router.route("/invoke", put(ops::actions::invoke));
-            }
-
-            for config in action_configs {
-                for trigger in &config.triggered_by {
-                    match trigger {
-                        ActionTrigger::Form {
-                            route,
-                            method,
-                            redirect: _,
-                        } => match method {
-                            HttpMethod::GET => {
-                                router = router.route(route, get(ops::actions::form));
-                            }
-                            HttpMethod::PUT => {
-                                router = router.route(route, put(ops::actions::form));
-                            }
-                            HttpMethod::POST => {
-                                router = router.route(route, post(ops::actions::form));
-                            }
-                            HttpMethod::DELETE => {
-                                router = router.route(route, delete(ops::actions::form));
-                            }
-                        },
-                        ActionTrigger::Rest { route, method } => match method {
-                            HttpMethod::GET => {
-                                router = router.route(route, get(ops::actions::rest));
-                            }
-                            HttpMethod::PUT => {
-                                router = router.route(route, put(ops::actions::rest));
-                            }
-                            HttpMethod::POST => {
-                                router = router.route(route, post(ops::actions::rest));
-                            }
-                            HttpMethod::DELETE => {
-                                router = router.route(route, delete(ops::actions::rest));
-                            }
-                        },
-                        _ => {}
-                    }
-                }
-            }
-        }
-
-        if let Some(template_configs) = &state.config.templates {
-            if !template_configs.is_empty() {
-                // bare-bones template data queries
-                router = router.route("/query/{idx}/{*path}", get(ops::templates::query));
-            }
-
-            for config in template_configs {
-                // templates
-                router = router.route(&config.route, get(ops::templates::get));
-            }
-        }
-
-        // assets
-        router = router
-            .route("/assets/{*path}", get(ops::assets::get))
-            .fallback(|State(state): State<Arc<AppState>>| async move {
-                if let Some(idx) = state.error_template_idx
-                    && let Some(err_template) = &state.templates.get(idx as usize)
-                {
-                    // todo: base this on accept header
-
-                    match err_template.render(
-                        "/404".into(),
-                        None,
-                        Some(("Not found".into(), 404)),
-                        None,
-                        &None,
+                    if let Ok(action) = Action::new(
+                        src,
+                        engine.clone(),
+                        action_config.clone(),
+                        auth.clone(),
+                        storage.clone(),
+                        integrations.clone(),
+                        &model_map,
+                        &content_map,
+                        &config.actions,
                     ) {
-                        Ok(res) => {
-                            return (
-                                StatusCode::NOT_FOUND,
-                                [(CONTENT_TYPE, err_template.config.mime.clone())],
-                                res,
-                            );
-                        }
-                        Err(err) => tracing::warn!("{err}"),
+                        actions.push(action);
                     }
                 }
+            }
 
-                (
-                    StatusCode::NOT_FOUND,
-                    [(CONTENT_TYPE, "text/plain".into())],
-                    Bytes::copy_from_slice(b"Not found"),
-                )
+            let mut error_template_idx = None;
+            let mut mfa_totp_template_idx = None;
+
+            if let Some(mut template_configs) = config.templates.clone() {
+                template_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+
+                for (i, template_config) in template_configs.iter().enumerate() {
+                    if i != template_config.idx as usize {
+                        tracing::error!("gap in template indexes");
+                    }
+
+                    template_route_map
+                        .insert(template_config.route.clone(), template_config.idx as usize);
+
+                    let src = match storage
+                        .artifact
+                        .get_artifact(template_config.idx, ArtifactKind::Template)
+                    {
+                        Ok(val) => Some(val),
+                        Err(err) => {
+                            tracing::warn!(
+                                "template '{}' not stored - {err}",
+                                template_config.name
+                            );
+                            None
+                        }
+                    };
+
+                    match Template::new(
+                        src,
+                        template_config.clone(),
+                        auth.clone(),
+                        &model_map,
+                        &content_map,
+                        engine.clone(),
+                        storage.clone(),
+                    ) {
+                        Ok(template) => {
+                            if let Some(auth) = &config.auth
+                                && let Some(totp_template) = &auth.mfa.totp.template
+                                && &template.config.name == totp_template
+                            {
+                                mfa_totp_template_idx = Some(template.idx);
+                            }
+
+                            if let Some(error) = &config.error
+                                && template.config.name == error.template
+                            {
+                                error_template_idx = Some(template.idx);
+                            }
+
+                            templates.push(template);
+                        }
+                        Err(err) => tracing::error!("{err}"),
+                    }
+                }
+            }
+
+            let config = Arc::new(config);
+
+            let state = Arc::new(AppState {
+                config: config.clone(),
+                schema,
+                auth,
+                storage,
+                templates,
+                template_route_map,
+                action_route_map,
+                registration_actions,
+                actions: Arc::new(actions),
+                error_template_idx,
+                mfa_totp_template_idx,
+                secure_cookies,
             });
 
-        let domain = Arc::new(config.domain.clone());
+            let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
-        let service = router
-            .with_state(state.clone())
-            .layer(
-                ServiceBuilder::new()
-                    .layer(RequestDecompressionLayer::new())
-                    .layer(CompressionLayer::new()),
-            )
-            .layer(
-                ServiceBuilder::new()
-                    .layer(SetRequestIdLayer::new(
-                        request_id_header.clone(),
-                        MakeRequestUuid,
-                    ))
-                    .layer(
-                        TraceLayer::new_for_http()
-                            .make_span_with(move |req: &Request<_>| {
-                                let request_id = req.headers().get(REQUEST_ID_HEADER);
+            let mut router = Router::new();
 
-                                if let Some(server_span) = &server_span {
-                                    server_span.in_scope(|| match request_id {
-                                        Some(rid) => {
-                                            tracing::info_span!(
-                                                "app",
-                                                domain = *domain,
-                                                id = match rid.to_str() {
-                                                    Ok(s) => s.to_string(),
-                                                    Err(_) => Uuid::new_v4().to_string(),
-                                                },
-                                            )
-                                        }
-                                        None => {
-                                            tracing::info_span!(
-                                                "app",
-                                                domain = *domain,
-                                                id = Uuid::new_v4().to_string(),
-                                            )
-                                        }
-                                    })
-                                } else {
-                                    match request_id {
-                                        Some(rid) => {
-                                            tracing::info_span!(
-                                                "app",
-                                                domain = *domain,
-                                                id = match rid.to_str() {
-                                                    Ok(s) => s.to_string(),
-                                                    Err(_) => Uuid::new_v4().to_string(),
-                                                },
-                                            )
-                                        }
-                                        None => {
-                                            tracing::info_span!(
-                                                "app",
-                                                domain = *domain,
-                                                id = Uuid::new_v4().to_string(),
-                                            )
-                                        }
-                                    }
+            router = router
+                .route(
+                    "/favicon.ico",
+                    get(
+                        |State(state): State<Arc<AppState>>, headers: HeaderMap| async {
+                            get_asset_to_res(state, "favicon.ico".into(), headers)
+                        },
+                    ),
+                )
+                // display the config of the service
+                .route(
+                    "/events",
+                    post(|body: Bytes| async move {
+                        let span = tracing::info_span!("client");
+
+                        let mut deflater = ZlibDecoder::new(&body[..]);
+                        let mut json = String::new();
+
+                        if let Err(err) = deflater.read_to_string(&mut json) {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR;
+                        }
+
+                        let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
+                            Ok(parsed) => parsed,
+                            Err(err) => {
+                                tracing::error!(%err);
+                                return StatusCode::INTERNAL_SERVER_ERROR;
+                            }
+                        };
+
+                        span.in_scope(|| {
+                            for event in events {
+                                let ClientEvent {
+                                    lvl,
+                                    ts,
+                                    version,
+                                    path,
+                                    query,
+                                    fragment,
+                                    correlation,
+                                    fields,
+                                    flags,
+                                    msg,
+                                } = event;
+
+                                let fields = fields.map(tracing::field::debug);
+
+                                let flags = flags.map(tracing::field::debug);
+
+                                match lvl.as_ref() {
+                                    "trace" => tracing::trace!(
+                                        ts,
+                                        version,
+                                        path,
+                                        query,
+                                        fragment,
+                                        correlation,
+                                        fields,
+                                        flags,
+                                        "{msg}"
+                                    ),
+                                    "debug" => tracing::debug!(
+                                        ts,
+                                        version,
+                                        path,
+                                        query,
+                                        fragment,
+                                        correlation,
+                                        fields,
+                                        flags,
+                                        "{msg}"
+                                    ),
+                                    "info" => tracing::info!(
+                                        ts,
+                                        version,
+                                        path,
+                                        query,
+                                        fragment,
+                                        correlation,
+                                        fields,
+                                        flags,
+                                        "{msg}"
+                                    ),
+                                    "warn" => tracing::warn!(
+                                        ts,
+                                        version,
+                                        path,
+                                        query,
+                                        fragment,
+                                        correlation,
+                                        fields,
+                                        flags,
+                                        "{msg}"
+                                    ),
+                                    _ => tracing::error!(
+                                        ts,
+                                        version,
+                                        path,
+                                        query,
+                                        fragment,
+                                        correlation,
+                                        fields,
+                                        flags,
+                                        "{msg}"
+                                    ),
                                 }
-                            })
-                            .on_request(move |req: &Request<_>, _: &Span| {
-                                let headers = log_headers.then(|| {
-                                    let mut log_headers = req.headers().clone();
+                            }
+                        });
 
-                                    if log_headers.contains_key("authorization") {
-                                        log_headers.insert(
-                                            "authorization",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
+                        StatusCode::OK
+                    }),
+                );
 
-                                    if log_headers.contains_key("proxy-authorization") {
-                                        log_headers.insert(
-                                            "proxy-authorization",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
+            if state.config.hide_schema != Some(true) {
+                router = router.route(
+                    "/.ordinary/schema",
+                    get(|State(state): State<Arc<AppState>>| async move {
+                        (
+                            StatusCode::OK,
+                            [("content-type", "application/json")],
+                            state.schema.clone(),
+                        )
+                    }),
+                );
+            }
 
-                                    if log_headers.contains_key("cookie") {
-                                        log_headers
-                                            .insert("cookie", HeaderValue::from_static(REDACTED));
-                                    }
-
-                                    tracing::field::debug(log_headers)
-                                });
-
-                                let ip = log_ips.then(|| {
-                                    req.extensions()
-                                        .get::<ConnectInfo<SocketAddr>>()
-                                        .map(|addr| tracing::field::display(addr.ip()))
-                                });
-
-                                tracing::info!(
-                                    ip,
-                                    version = ?req.version(),
-                                    method = %req.method(),
-                                    uri = %req.uri(),
-                                    headers,
-                                    "req"
-                                );
-                            })
-                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                let headers = log_headers.then(|| {
-                                    let mut log_headers = res.headers().clone();
-
-                                    if log_headers.contains_key("set-cookie") {
-                                        log_headers.insert(
-                                            "set-cookie",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
-
-                                    tracing::field::debug(log_headers)
-                                });
-
-                                let status = res.status().as_u16();
-                                let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                if status >= 500 {
-                                    tracing::error!(status, headers, %latency, "res");
-                                } else if status >= 400 {
-                                    tracing::warn!(status, headers, %latency, "res");
-                                } else {
-                                    tracing::info!(status, headers, %latency, "res");
-                                }
-                            })
-                            .on_failure(
-                                |error: ServerErrorsFailureClass, latency: Duration, _: &Span| {
-                                    let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                    tracing::error!(
-                                        err = %error,
-                                        %latency,
-                                        "fail"
-                                    );
-                                },
-                            ),
+            if state.config.auth.is_some() {
+                router = router // token
+                    .route("/access", put(ops::token::fetch_access))
+                    // auth
+                    .route("/registration_start", put(ops::registration::start))
+                    .route("/registration_finish", put(ops::registration::finish))
+                    .route("/login_start", put(ops::login::start))
+                    .route("/login_finish", put(ops::login::finish))
+                    // for javascript-only
+                    .route("/register", put(ops::registration::hash_only))
+                    .route("/login", put(ops::login::hash_only))
+                    // reset password
+                    .route(
+                        "/reset_password_login_start",
+                        put(ops::password::reset_login_start),
                     )
-                    .layer(PropagateRequestIdLayer::new(request_id_header))
-                    .layer(SetResponseHeaderLayer::if_not_present(
-                        header::SERVER,
-                        HeaderValue::from_static("Ordinary"),
-                    )),
-            );
+                    .route(
+                        "/reset_password_login_finish",
+                        put(ops::password::reset_login_finish),
+                    )
+                    .route(
+                        "/reset_password_registration_start",
+                        put(ops::password::reset_registration_start),
+                    )
+                    .route(
+                        "/reset_password_registration_finish",
+                        put(ops::password::reset_registration_finish),
+                    )
+                    // forgot password
+                    .route("/forgot_password_start", put(ops::password::forgot_start))
+                    .route("/forgot_password_finish", put(ops::password::forgot_finish))
+                    // reset totp mfa
+                    .route("/reset_totp_mfa_start", put(ops::mfa::reset_totp_start))
+                    .route("/reset_totp_mfa_finish", put(ops::mfa::reset_totp_finish))
+                    // lost totp mfa
+                    .route("/lost_totp_mfa_start", put(ops::mfa::lost_totp_start))
+                    .route("/lost_totp_mfa_finish", put(ops::mfa::lost_totp_finish))
+                    // delete account
+                    .route("/delete_account_start", put(ops::account::delete_start))
+                    .route("/delete_account_finish", put(ops::account::delete_finish))
+                    // reset recovery codes
+                    .route(
+                        "/reset_recovery_codes_start",
+                        put(ops::recovery::reset_codes_start),
+                    )
+                    .route(
+                        "/reset_recovery_codes_finish",
+                        put(ops::recovery::reset_codes_finish),
+                    );
 
-        Ok(App {
-            config,
-            state,
-            service,
-            log_ips,
-            log_headers,
+                if state.auth.config.cookies_enabled {
+                    router = router
+                        .route("/register", post(ops::registration::form))
+                        .route("/login", post(ops::login::form))
+                        .route("/access", get(ops::token::redirect_access))
+                        .route("/access", post(ops::token::fetch_access_cookies));
+                }
+            }
+
+            if let Some(action_configs) = &state.config.actions {
+                if !action_configs.is_empty() {
+                    // action calls
+                    router = router.route("/invoke", put(ops::actions::invoke));
+                }
+
+                for config in action_configs {
+                    for trigger in &config.triggered_by {
+                        match trigger {
+                            ActionTrigger::Form {
+                                route,
+                                method,
+                                redirect: _,
+                            } => match method {
+                                HttpMethod::GET => {
+                                    router = router.route(route, get(ops::actions::form));
+                                }
+                                HttpMethod::PUT => {
+                                    router = router.route(route, put(ops::actions::form));
+                                }
+                                HttpMethod::POST => {
+                                    router = router.route(route, post(ops::actions::form));
+                                }
+                                HttpMethod::DELETE => {
+                                    router = router.route(route, delete(ops::actions::form));
+                                }
+                            },
+                            ActionTrigger::Rest { route, method } => match method {
+                                HttpMethod::GET => {
+                                    router = router.route(route, get(ops::actions::rest));
+                                }
+                                HttpMethod::PUT => {
+                                    router = router.route(route, put(ops::actions::rest));
+                                }
+                                HttpMethod::POST => {
+                                    router = router.route(route, post(ops::actions::rest));
+                                }
+                                HttpMethod::DELETE => {
+                                    router = router.route(route, delete(ops::actions::rest));
+                                }
+                            },
+                            _ => {}
+                        }
+                    }
+                }
+            }
+
+            if let Some(template_configs) = &state.config.templates {
+                if !template_configs.is_empty() {
+                    // bare-bones template data queries
+                    router = router.route("/query/{idx}/{*path}", get(ops::templates::query));
+                }
+
+                for config in template_configs {
+                    // templates
+                    router = router.route(&config.route, get(ops::templates::get));
+                }
+            }
+
+            // assets
+            router = router
+                .route("/assets/{*path}", get(ops::assets::get))
+                .fallback(|State(state): State<Arc<AppState>>| async move {
+                    if let Some(idx) = state.error_template_idx
+                        && let Some(err_template) = &state.templates.get(idx as usize)
+                    {
+                        // todo: base this on accept header
+
+                        match err_template.render(
+                            "/404".into(),
+                            None,
+                            Some(("Not found".into(), 404)),
+                            None,
+                            &None,
+                        ) {
+                            Ok(res) => {
+                                return (
+                                    StatusCode::NOT_FOUND,
+                                    [(CONTENT_TYPE, err_template.config.mime.clone())],
+                                    res,
+                                );
+                            }
+                            Err(err) => tracing::warn!("{err}"),
+                        }
+                    }
+
+                    (
+                        StatusCode::NOT_FOUND,
+                        [(CONTENT_TYPE, "text/plain".into())],
+                        Bytes::copy_from_slice(b"Not found"),
+                    )
+                });
+
+            let domain = Arc::new(config.domain.clone());
+
+            let service = router
+                .with_state(state.clone())
+                .layer(
+                    ServiceBuilder::new()
+                        .layer(RequestDecompressionLayer::new())
+                        .layer(CompressionLayer::new()),
+                )
+                .layer(
+                    ServiceBuilder::new()
+                        .layer(SetRequestIdLayer::new(
+                            request_id_header.clone(),
+                            MakeRequestUuid,
+                        ))
+                        .layer(
+                            TraceLayer::new_for_http()
+                                .make_span_with(move |req: &Request<_>| {
+                                    let request_id = req.headers().get(REQUEST_ID_HEADER);
+
+                                    if let Some(server_span) = &server_span {
+                                        server_span.in_scope(|| match request_id {
+                                            Some(rid) => {
+                                                tracing::info_span!(
+                                                    "app",
+                                                    domain = *domain,
+                                                    id = match rid.to_str() {
+                                                        Ok(s) => s.to_string(),
+                                                        Err(_) => Uuid::new_v4().to_string(),
+                                                    },
+                                                )
+                                            }
+                                            None => {
+                                                tracing::info_span!(
+                                                    "app",
+                                                    domain = *domain,
+                                                    id = Uuid::new_v4().to_string(),
+                                                )
+                                            }
+                                        })
+                                    } else {
+                                        match request_id {
+                                            Some(rid) => {
+                                                tracing::info_span!(
+                                                    "app",
+                                                    domain = *domain,
+                                                    id = match rid.to_str() {
+                                                        Ok(s) => s.to_string(),
+                                                        Err(_) => Uuid::new_v4().to_string(),
+                                                    },
+                                                )
+                                            }
+                                            None => {
+                                                tracing::info_span!(
+                                                    "app",
+                                                    domain = *domain,
+                                                    id = Uuid::new_v4().to_string(),
+                                                )
+                                            }
+                                        }
+                                    }
+                                })
+                                .on_request(move |req: &Request<_>, _: &Span| {
+                                    let headers = log_headers.then(|| {
+                                        let mut log_headers = req.headers().clone();
+
+                                        if log_headers.contains_key("authorization") {
+                                            log_headers.insert(
+                                                "authorization",
+                                                HeaderValue::from_static(REDACTED),
+                                            );
+                                        }
+
+                                        if log_headers.contains_key("proxy-authorization") {
+                                            log_headers.insert(
+                                                "proxy-authorization",
+                                                HeaderValue::from_static(REDACTED),
+                                            );
+                                        }
+
+                                        if log_headers.contains_key("cookie") {
+                                            log_headers.insert(
+                                                "cookie",
+                                                HeaderValue::from_static(REDACTED),
+                                            );
+                                        }
+
+                                        tracing::field::debug(log_headers)
+                                    });
+
+                                    let ip = log_ips.then(|| {
+                                        req.extensions()
+                                            .get::<ConnectInfo<SocketAddr>>()
+                                            .map(|addr| tracing::field::display(addr.ip()))
+                                    });
+
+                                    tracing::info!(
+                                        ip,
+                                        version = ?req.version(),
+                                        method = %req.method(),
+                                        uri = %req.uri(),
+                                        headers,
+                                        "req"
+                                    );
+                                })
+                                .on_response(
+                                    move |res: &Response<_>, latency: Duration, _: &Span| {
+                                        let headers = log_headers.then(|| {
+                                            let mut log_headers = res.headers().clone();
+
+                                            if log_headers.contains_key("set-cookie") {
+                                                log_headers.insert(
+                                                    "set-cookie",
+                                                    HeaderValue::from_static(REDACTED),
+                                                );
+                                            }
+
+                                            tracing::field::debug(log_headers)
+                                        });
+
+                                        let status = res.status().as_u16();
+                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
+
+                                        if status >= 500 {
+                                            tracing::error!(status, headers, %latency, "res");
+                                        } else if status >= 400 {
+                                            tracing::warn!(status, headers, %latency, "res");
+                                        } else {
+                                            tracing::info!(status, headers, %latency, "res");
+                                        }
+                                    },
+                                )
+                                .on_failure(
+                                    |error: ServerErrorsFailureClass,
+                                     latency: Duration,
+                                     _: &Span| {
+                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
+
+                                        tracing::error!(
+                                            err = %error,
+                                            %latency,
+                                            "fail"
+                                        );
+                                    },
+                                ),
+                        )
+                        .layer(SetResponseHeaderLayer::overriding(
+                            header::ETAG,
+                            |res: &Response<_>| {
+                                let headers = res.headers();
+
+                                if let Some(curr_etag) = headers.get(header::ETAG)
+                                    && let Ok(curr_etag_str) = curr_etag.to_str()
+                                {
+                                    if curr_etag_str.len() < 25
+                                        && let Some(compression) =
+                                            headers.get(header::CONTENT_ENCODING)
+                                        && let Ok(compression_str) = compression.to_str()
+                                    {
+                                        let mut etag_string = curr_etag_str.to_string();
+
+                                        match compression_str {
+                                            "gzip" => etag_string.push('1'),
+                                            "zstd" => etag_string.push('2'),
+                                            "br" => etag_string.push('3'),
+                                            "deflate" => etag_string.push('4'),
+                                            _ => (),
+                                        }
+
+                                        match HeaderValue::from_str(etag_string.as_str()) {
+                                            Ok(v) => return Some(v),
+                                            Err(err) => tracing::error!(%err),
+                                        }
+                                    } else {
+                                        return Some(curr_etag.clone());
+                                    }
+                                }
+
+                                None
+                            },
+                        ))
+                        .layer(PropagateRequestIdLayer::new(request_id_header))
+                        .layer(SetResponseHeaderLayer::if_not_present(
+                            header::SERVER,
+                            HeaderValue::from_static("Ordinary"),
+                        )),
+                );
+
+            Ok(App {
+                config,
+                state,
+                service,
+                log_ips,
+                log_headers,
+            })
         })
     }
 
@@ -862,7 +911,10 @@ impl App {
 
         asset_builder_vec.push(flexbuffers::Blob(content));
         // ETag
-        asset_builder_vec.push(b64np.encode(blake3::hash(content).as_bytes()).as_str());
+        asset_builder_vec.push(
+            b64.encode(&blake3::hash(content).as_bytes()[0..18])
+                .as_str(),
+        );
 
         // Last-Modified
         let mut date_string = String::new();

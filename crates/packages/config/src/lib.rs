@@ -350,7 +350,7 @@ pub enum CompressionAlgorithms {
 
 /// Call caching policy.
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct PersistentCache {
+pub struct StoredCache {
     /// Which compression formats should be stored
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -376,13 +376,13 @@ pub struct PersistentCache {
     /// Unit: bytes
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub max_size: Option<u64>,
+    pub max_size: Option<usize>,
 
     /// Upper limit on the number of cached responses stored at
     /// a given time, for a given template.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub max_count: Option<u16>,
+    pub max_count: Option<usize>,
 
     /// How long an LFU "hit" tick is valid for
     ///
@@ -390,6 +390,20 @@ pub struct PersistentCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub frequency_window: Option<u64>,
+
+    /// Rate at which the cache is cleaned based on other rules.
+    ///
+    /// Option<(min, max)>
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub clean_interval: Option<(u64, u64)>,
+
+    /// Rate at which the in-memory variables are synced to persistent.
+    ///
+    /// Option<(min, max)>
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub sync_interval: Option<(u64, u64)>,
 
     /// Whether a cached item should also track the of models and content
     /// which it depends on, and evict when they are modified.
@@ -528,6 +542,25 @@ impl HttpCacheControl {
     }
 }
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct HttpCache {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub cache_control: Option<HttpCacheControl>,
+
+    /// Corresponds to the HTTP Expires header.
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
+    ///
+    /// Unit: seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub expires: Option<u64>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub etag: Option<HttpEtag>,
+}
+
 /// Field used within the scope of a single template.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateField {
@@ -646,23 +679,11 @@ pub struct TemplateParamRef {
 pub struct TemplateCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub persistent: Option<PersistentCache>,
+    pub stored: Option<StoredCache>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub http_cache_control: Option<HttpCacheControl>,
-
-    /// Corresponds to the HTTP Expires header.
-    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
-    ///
-    /// Unit: seconds.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub http_expires: Option<u64>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub http_etag: Option<HttpEtag>,
+    pub http: Option<HttpCache>,
 }
 
 /// Template configuration for Ordinary Applications.
@@ -763,25 +784,11 @@ pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
 
-    /// HTTP Cache-Control applied to assets.
-    ///
     /// TODO: provide a way to pattern match files for which to apply
     /// TODO: specific cache controls.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub http_cache_control: Option<HttpCacheControl>,
-
-    /// Corresponds to the HTTP Expires header.
-    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
-    ///
-    /// Unit: seconds.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub http_expires: Option<u64>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub http_etag: Option<HttpEtag>,
+    pub http: Option<HttpCache>,
 
     /// Determines whether CSS files should be minified,
     /// prior to write.
@@ -802,7 +809,9 @@ pub struct AssetsConfig {
 
 impl AssetsConfig {
     pub fn init(&mut self, default_cache_control_header_value: &str) -> Result<(), Box<dyn Error>> {
-        if let Some(http_cache_control) = &self.http_cache_control {
+        if let Some(http_cache) = &self.http
+            && let Some(http_cache_control) = &http_cache.cache_control
+        {
             let mut header = String::new();
             http_cache_control.header_value(&mut header, default_cache_control_header_value)?;
 

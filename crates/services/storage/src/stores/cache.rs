@@ -1,16 +1,30 @@
 use bytes::{BufMut, Bytes, BytesMut};
+use configinator::StoredCache as StoredCacheConfig;
+use hashbrown::HashMap;
+use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
+use std::collections::{BTreeMap, VecDeque};
 use std::error::Error;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 use tracing::instrument;
 
-#[derive(Debug)]
 pub enum CacheKind {
     Template,
     Action,
     Integration,
+}
+
+impl CacheKind {
+    fn as_u8(&self) -> u8 {
+        match self {
+            CacheKind::Action => 0,
+            CacheKind::Template => 1,
+            CacheKind::Integration => 2,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -21,6 +35,79 @@ pub enum CacheCompression {
     Deflate,
 }
 
+impl CacheCompression {
+    fn as_u8(&self) -> u8 {
+        match self {
+            CacheCompression::Gzip => 1,
+            CacheCompression::Zstd => 2,
+            CacheCompression::Brotli => 3,
+            CacheCompression::Deflate => 4,
+        }
+    }
+
+    #[must_use]
+    pub fn as_char(&self) -> char {
+        match self {
+            CacheCompression::Gzip => '1',
+            CacheCompression::Zstd => '2',
+            CacheCompression::Brotli => '3',
+            CacheCompression::Deflate => '4',
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CacheCompression::Gzip => "gzip",
+            CacheCompression::Zstd => "zstd",
+            CacheCompression::Brotli => "br",
+            CacheCompression::Deflate => "deflate",
+        }
+    }
+}
+
+#[derive(Debug)]
+struct AddressDetails {
+    /// what compression was used when stored
+    compression: u8,
+
+    /// unix timestamp of when the record was first stored
+    stored_at: u64,
+
+    /// unix timestamp of last time this record was hit
+    last_hit: u64,
+
+    /// total record size in bytes
+    size: usize,
+
+    /// distribution of hits within the sync window,
+    /// chunked by the min clean interval.
+    ///
+    /// always increment `.last()` on hit, and always unshift
+    /// `.first()` on clean.
+    ///
+    /// number of elements in the Vec are `frequency_window/avg(clean_interval.0, clean_interval.1)`
+    hit_distribution: VecDeque<u64>,
+}
+
+/// `(cache_kind, idx) -> (total_size, total_count, { [addr] -> details[] }`
+type AddressesMap = Arc<
+    Mutex<
+        HashMap<
+            (u8, u8),
+            (
+                usize,
+                usize,
+                BTreeMap<String, smallvec::SmallVec<[AddressDetails; 5]>>,
+            ),
+        >,
+    >,
+>;
+
+// !! precomputes the priority order for next "game-time" evictions
+// !! during the cleanup. will recalculate weights on the fly if all
+// !! pre-planned evictions have been used.
+
 pub struct CacheStore {
     env: Arc<Environment>,
 
@@ -28,6 +115,8 @@ pub struct CacheStore {
     cache_db: Arc<Database<'static>>,
 
     log_size: bool,
+
+    addresses_map: AddressesMap,
 }
 
 impl CacheStore {
@@ -38,67 +127,110 @@ impl CacheStore {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        // todo: read all the addresses from `cache_db` on startup
+        let addresses_map = Arc::new(Mutex::new(HashMap::new()));
+
         Ok(Self {
             env: env.clone(),
             cache_db,
             log_size,
+            addresses_map,
         })
     }
 
     /// Check the `cache_db` for a hit; returns `Err()` if not.
-    #[instrument(skip(self, cache_kind, _compression_kinds, idx, addr), err)]
-    pub fn check_cache(
+    #[allow(clippy::type_complexity)]
+    #[instrument(skip(self, cache_kind, compression, idx, addr), err)]
+    pub fn check_cache<'a>(
         &self,
-        cache_kind: CacheKind,
-        _compression_kinds: smallvec::SmallVec<[CacheCompression; 4]>,
+        cache_kind: &CacheKind,
+        compression: &'a smallvec::SmallVec<[CacheCompression; 4]>,
         idx: u8,
         addr: &str,
-    ) -> Result<Option<Bytes>, Box<dyn Error>> {
+    ) -> Result<Option<(Bytes, Option<&'a CacheCompression>)>, Box<dyn Error>> {
         let mut key = BytesMut::new();
 
-        match cache_kind {
-            CacheKind::Action => key.put_u8(0),
-            CacheKind::Template => key.put_u8(1),
-            CacheKind::Integration => key.put_u8(2),
-        }
+        let addr_bytes = addr.as_bytes();
+        let base_key_len = addr_bytes.len() + 2;
 
+        key.put_u8(cache_kind.as_u8());
         key.put_u8(idx);
-        key.put(addr.as_bytes());
+        key.put(addr_bytes);
 
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
+        for compression in compression {
+            key.truncate(base_key_len);
+            key.put_u8(compression.as_u8());
+
+            if let Ok(result) = access.get(&self.cache_db, &key[..]) {
+                let mut lock = self.addresses_map.lock();
+
+                if let Some((_total_size, _total_count, addresses)) =
+                    lock.get_mut(&(cache_kind.as_u8(), idx))
+                    && let Some(details) = addresses.get_mut(addr)
+                {
+                    for details in details {
+                        if details.compression == compression.as_u8() {
+                            details.last_hit = SystemTime::now()
+                                .duration_since(SystemTime::UNIX_EPOCH)?
+                                .as_secs();
+
+                            if let Some(back) = details.hit_distribution.back_mut() {
+                                *back += 1;
+                            }
+                        }
+                    }
+                }
+
+                return Ok(Some((Bytes::copy_from_slice(result), Some(compression))));
+            }
+        }
+
+        key.truncate(base_key_len);
+        key.put_u8(0);
+
         if let Ok(result) = access.get(&self.cache_db, &key[..]) {
-            Ok(Some(Bytes::copy_from_slice(result)))
+            Ok(Some((Bytes::copy_from_slice(result), None)))
         } else {
             Ok(None)
         }
     }
 
     /// Caches item for kind and index at specified addr.
-    #[instrument(skip(self, cache_kind, _compression_kind, idx, addr, val), err)]
+    #[instrument(skip(self, cache_kind, compression, idx, addr, val), err)]
     pub fn write_cache(
         &self,
-        cache_kind: CacheKind,
-        _compression_kind: Option<CacheCompression>,
+        cache_kind: &CacheKind,
+        compression: Option<&CacheCompression>,
         idx: u8,
+        config: &StoredCacheConfig,
         addr: &str,
         val: &[u8],
     ) -> Result<(), Box<dyn Error>> {
         let mut key = BytesMut::new();
 
-        match cache_kind {
-            CacheKind::Action => key.put_u8(0),
-            CacheKind::Template => key.put_u8(1),
-            CacheKind::Integration => key.put_u8(2),
-        }
+        key.put_u8(cache_kind.as_u8());
 
         key.put_u8(idx);
         key.put(addr.as_bytes());
 
+        let compression = compression.map_or(0, CacheCompression::as_u8);
+        key.put_u8(compression);
+
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs();
+
+        let mut hit_distribution = VecDeque::new();
+        hit_distribution.push_back(1);
+
+        let size = val.len() + key.len();
+
         if self.log_size {
             tracing::info!(
-                size = %bytesize::ByteSize((val.len() + key.len()) as u64)
+                size = %bytesize::ByteSize(size as u64)
             );
         }
 
@@ -110,6 +242,149 @@ impl CacheStore {
         }
 
         txn.commit()?;
+
+        let mut lock = self.addresses_map.lock();
+
+        if let Some((total_size, total_count, addresses)) = lock.get_mut(&(cache_kind.as_u8(), idx))
+        {
+            if let Some(max_size) = config.max_size
+                && *total_size + size > max_size
+            {
+                // todo: shrink to size
+            }
+
+            if let Some(max_count) = config.max_count
+                && *total_count + 1 > max_count
+            {
+                // todo: shrink to count
+            }
+
+            *total_size += size;
+            *total_count += 1;
+
+            let details = addresses
+                .entry(addr.to_string())
+                .or_insert(smallvec::SmallVec::new());
+
+            let new_details = AddressDetails {
+                compression,
+                stored_at: now,
+                last_hit: now,
+                size,
+                hit_distribution,
+            };
+
+            if let Some(existing_pos) = details.iter().position(|v| v.compression == compression) {
+                details[existing_pos] = new_details;
+            } else {
+                details.push(new_details);
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Cleans caches
+    #[allow(clippy::missing_panics_doc, clippy::cast_precision_loss)]
+    #[instrument(skip(self, cache_kind, config, idx), err)]
+    pub fn clean_cache(
+        &self,
+        cache_kind: &CacheKind,
+        config: &StoredCacheConfig,
+        idx: u8,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut key = BytesMut::new();
+
+        key.put_u8(cache_kind.as_u8());
+        key.put_u8(idx);
+
+        let mut lock = self.addresses_map.lock();
+
+        let min_stored_at = SystemTime::now()
+            .checked_sub(Duration::from_secs(config.max_ttl.unwrap_or(600))) // todo: default should come from admin
+            .expect("time to work")
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs();
+
+        let min_last_hit = SystemTime::now()
+            .checked_sub(Duration::from_secs(config.hit_ttl.unwrap_or(300))) // todo: default should come from admin
+            .expect("time to work")
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs();
+
+        let max_distribution = config.frequency_window.map(|frequency_window| {
+            // todo: pass this default and a range check from admin
+            let (clean_min, clean_max) = config.clean_interval.unwrap_or((60, 60 * 3));
+
+            let avg_clean_interval = (clean_min + clean_max) as f64 / 2.0;
+            frequency_window as f64 / avg_clean_interval
+        });
+
+        let mut addrs_to_remove = vec![];
+        let mut weights = vec![];
+
+        if let Some((_total_size, _total_count, addresses)) =
+            lock.get_mut(&(cache_kind.as_u8(), idx))
+        {
+            for (address, details) in addresses {
+                for (i, variation) in details.iter_mut().enumerate() {
+                    if let Some(max_distribution) = max_distribution {
+                        if variation.hit_distribution.len() as f64 > max_distribution {
+                            variation.hit_distribution.pop_front();
+                        }
+
+                        let total_hits: u64 = variation.hit_distribution.iter().sum();
+
+                        weights.push((total_hits, variation.last_hit, variation.size));
+                    }
+
+                    if variation.stored_at < min_stored_at || variation.last_hit < min_last_hit {
+                        addrs_to_remove.push((address.clone(), variation.compression, i));
+                    }
+                }
+            }
+        }
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        if let Some((_total_size, _total_count, addresses)) =
+            lock.get_mut(&(cache_kind.as_u8(), idx))
+        {
+            {
+                let mut access = txn.access();
+
+                for (remove_addr, compression, i) in &addrs_to_remove {
+                    key.truncate(2);
+                    key.put(remove_addr.as_bytes());
+                    key.put_u8(*compression);
+
+                    access.del_key(&self.cache_db, &key[..])?;
+
+                    if let Some(variations) = addresses.get_mut(remove_addr) {
+                        variations.remove(*i);
+                    }
+                }
+            }
+        }
+
+        drop(lock);
+
+        txn.commit()?;
+
+        // todo: rip over weights to create "next up" eviction queue
+
+        Ok(())
+    }
+
+    /// Syncs in-memory variables to disk
+    #[instrument(skip(self, cache_kind, idx), err)]
+    pub fn sync_cache(&self, cache_kind: &CacheKind, idx: u8) -> Result<(), Box<dyn Error>> {
+        let lock = self.addresses_map.lock();
+
+        if let Some((_total_size, _total_count, _addresses)) = lock.get(&(cache_kind.as_u8(), idx))
+        {
+            // todo: sync the `stored_at`, `last_hit` and `hit_distribution`.
+        }
 
         Ok(())
     }

@@ -1,30 +1,44 @@
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
+use std::io::Write;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use base64::{
-    Engine as B64Engine,
-    engine::general_purpose::{STANDARD as b64, STANDARD_NO_PAD as b64np},
-};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
+use brotli::enc::BrotliEncoderParams;
 use chrono::{DateTime, Utc};
+use configinator::CompressionAlgorithms;
+use flate2::{
+    write::{GzEncoder, ZlibEncoder},
+    Compression,
+};
 use hyper::HeaderMap;
 use smallvec::SmallVec;
 use stencilr::Template;
 use stewball::{CacheCompression, CacheKind};
 
-fn check_if_none_match(req: &Request, etag: &str) -> bool {
+fn check_if_none_match<'a>(req: &'a Request, etag: &'a str) -> Option<&'a str> {
     if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
-        && let Ok(etag_check) = if_none_match.to_str()
-        && etag == etag_check
+        && let Ok(if_none_match_str) = if_none_match.to_str()
     {
-        true
+        if (etag.len() == 25 || if_none_match_str.len() == 24) && if_none_match_str == etag {
+            return Some(etag);
+        }
+
+        let mut etag_check = if_none_match_str.to_string();
+        etag_check.pop();
+
+        if etag_check == etag {
+            Some(if_none_match_str)
+        } else {
+            None
+        }
     } else {
-        false
+        None
     }
 }
 
@@ -32,16 +46,14 @@ fn insert_headers(
     template: &Template,
     header_map: &mut HeaderMap,
     etag: &str,
-    last_modified: Option<String>,
+    last_modified: &str,
     include_mime: bool,
 ) {
     if let Ok(etag) = HeaderValue::from_str(etag) {
         header_map.insert(header::ETAG, etag);
     }
 
-    if let Some(last_modified) = last_modified
-        && let Ok(last_modified) = HeaderValue::from_str(last_modified.as_str())
-    {
+    if let Ok(last_modified) = HeaderValue::from_str(last_modified) {
         header_map.insert(header::LAST_MODIFIED, last_modified);
     }
 
@@ -52,7 +64,8 @@ fn insert_headers(
     }
 
     if let Some(cache) = &template.config.cache
-        && let Some(expires_s) = cache.http_expires
+        && let Some(http_cache) = &cache.http
+        && let Some(expires_s) = http_cache.expires
     {
         let now = SystemTime::now();
         if let Some(future) = now.checked_add(std::time::Duration::from_secs(expires_s))
@@ -127,104 +140,200 @@ pub async fn get(
                     }
                 }
 
-                let mut compression_kinds = SmallVec::<[CacheCompression; 4]>::new();
-
-                if let Some(compressions) = req.headers().get(header::ACCEPT_ENCODING)
-                    && let Ok(compressions_str) = compressions.to_str()
-                {
-                    for compression in compressions_str.split(", ") {
-                        match compression {
-                            "br" => compression_kinds.push(CacheCompression::Brotli),
-                            "deflate" => compression_kinds.push(CacheCompression::Deflate),
-                            "zstd" => compression_kinds.push(CacheCompression::Zstd),
-                            "gzip" => compression_kinds.push(CacheCompression::Gzip),
-                            _ => (),
-                        }
-                    }
-                }
+                let mut compression_opts = SmallVec::<[CacheCompression; 4]>::new();
 
                 let mut header_map = HeaderMap::new();
                 let cache_span = tracing::info_span!("cache");
 
                 if let Some(cache) = &template.config.cache
-                    && let Some(_persistent_cache) = &cache.persistent
+                    && let Some(stored_cache) = &cache.stored
                     && let Some(path_and_query) = req.uri().path_and_query()
-                    && let Ok(Some(hit)) = cache_span.in_scope(|| {
+                {
+                    cache_span.in_scope(|| {
+                        if let Some(compression) = &stored_cache.compression
+                            && let Some(compressions) = req.headers().get(header::ACCEPT_ENCODING)
+                            && let Ok(compressions_str) = compressions.to_str()
+                        {
+                            let mut split_compressions = compressions_str.split(", ");
+
+                            for compression in compression {
+                                match compression {
+                                    CompressionAlgorithms::Brotli => {
+                                        if split_compressions.any(|v| v == "br") {
+                                            compression_opts.push(CacheCompression::Brotli);
+                                        }
+                                    }
+                                    CompressionAlgorithms::Deflate => {
+                                        if split_compressions.any(|v| v == "deflate") {
+                                            compression_opts.push(CacheCompression::Deflate);
+                                        }
+                                    }
+                                    CompressionAlgorithms::Zstd => {
+                                        if split_compressions.any(|v| v == "zstd") {
+                                            compression_opts.push(CacheCompression::Zstd);
+                                        }
+                                    }
+                                    CompressionAlgorithms::Gzip => {
+                                        if split_compressions.any(|v| v == "gzip") {
+                                            compression_opts.push(CacheCompression::Gzip);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+
+                    if let Ok(Some((hit, compression))) = cache_span.in_scope(|| {
                         state.storage.cache.check_cache(
-                            CacheKind::Template,
-                            compression_kinds,
+                            &CacheKind::Template,
+                            &compression_opts,
                             template.idx,
                             path_and_query.as_str(),
                         )
-                    })
-                    && let Ok(root) = flexbuffers::Reader::get_root(&hit[..])
-                {
-                    let root_vec = root.as_vector();
+                    }) && let Ok(root) = flexbuffers::Reader::get_root(&hit[..])
+                    {
+                        let root_vec = root.as_vector();
 
-                    let etag = root_vec.idx(0).as_str();
-                    let last_modified = root_vec.idx(1).as_str();
+                        let etag = root_vec.idx(0).as_str();
+                        let last_modified = root_vec.idx(1).as_str();
 
-                    insert_headers(
-                        template,
-                        &mut header_map,
-                        etag,
-                        Some(last_modified.to_string()),
-                        true,
-                    );
+                        insert_headers(template, &mut header_map, etag, last_modified, true);
 
-                    return if check_if_none_match(&req, etag) {
-                        Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
-                    } else {
-                        let res = root_vec.idx(2).as_blob();
+                        // todo: check if_modified_since
 
-                        Ok((StatusCode::OK, header_map, Bytes::copy_from_slice(res.0))
-                            .into_response())
-                    };
+                        return if let Some(etag) = check_if_none_match(&req, etag)
+                            && let Ok(etag_header) = HeaderValue::from_str(etag)
+                        {
+                            header_map.insert(header::ETAG, etag_header);
+
+                            Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
+                        } else {
+                            if let Some(compression) = compression {
+                                header_map.insert(
+                                    header::CONTENT_ENCODING,
+                                    HeaderValue::from_static(compression.as_str()),
+                                );
+                            }
+
+                            let res = root_vec.idx(2).as_blob();
+
+                            Ok((StatusCode::OK, header_map, Bytes::copy_from_slice(res.0))
+                                .into_response())
+                        };
+                    }
                 }
 
                 match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
                 {
-                    Ok(res) => {
-                        let etag =
-                            cache_span.in_scope(|| b64np.encode(blake3::hash(&res[..]).as_bytes()));
-                        let etag_str = etag.as_str();
+                    Ok(mut res) => {
+                        let mut etag = cache_span
+                            .in_scope(|| b64.encode(&blake3::hash(&res[..]).as_bytes()[0..18]));
 
-                        let mut last_modified = None;
+                        let mut last_modified = String::new();
+                        let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
 
-                        // todo: compare compression_kinds against compression_precedence
-                        // todo: and compress the response. if no precedence exists, default
-                        // todo: to first in the list or an admin defined config.
+                        if let Err(err) = formatted.write_to(&mut last_modified) {
+                            tracing::error!(%err, "failed to write formatted date");
+                        }
+
+                        let last_modified_str = last_modified.as_str();
+
+                        let mut cache_compression = None;
 
                         if let Some(cache) = &template.config.cache
-                            && let Some(_persistent_cache) = &cache.persistent
+                            && let Some(stored_cache) = &cache.stored
                             && let Some(path_and_query) = req.uri().path_and_query()
                         {
                             cache_span.in_scope(|| {
+                                if let Some(compression) = compression_opts.first() {
+                                    match compression {
+                                        CacheCompression::Gzip => {
+                                            let mut encoder =
+                                                GzEncoder::new(Vec::new(), Compression::default());
+
+                                            match encoder.write_all(&res[..]) {
+                                                Ok(()) => match encoder.finish() {
+                                                    Ok(compressed) => {
+                                                        res = Bytes::copy_from_slice(
+                                                            compressed.as_slice(),
+                                                        );
+                                                    }
+                                                    Err(err) => tracing::error!(%err),
+                                                },
+                                                Err(err) => tracing::error!(%err),
+                                            }
+                                        }
+                                        CacheCompression::Zstd => {
+                                            match zstd::stream::encode_all(
+                                                std::io::Cursor::new(&res[..]),
+                                                4,
+                                            ) {
+                                                Ok(compressed) => {
+                                                    res = Bytes::copy_from_slice(
+                                                        compressed.as_slice(),
+                                                    );
+                                                }
+                                                Err(err) => tracing::error!(%err),
+                                            }
+                                        }
+                                        CacheCompression::Brotli => {
+                                            let mut compressed = Vec::new();
+
+                                            let params = BrotliEncoderParams::default();
+                                            match brotli::enc::BrotliCompress(
+                                                &mut &res[..],
+                                                &mut compressed,
+                                                &params,
+                                            ) {
+                                                Ok(_) => {
+                                                    res = Bytes::copy_from_slice(
+                                                        compressed.as_slice(),
+                                                    );
+                                                }
+                                                Err(err) => tracing::error!(%err),
+                                            }
+                                        }
+                                        CacheCompression::Deflate => {
+                                            let mut encoder = ZlibEncoder::new(
+                                                Vec::new(),
+                                                Compression::default(),
+                                            );
+
+                                            match encoder.write_all(&res[..]) {
+                                                Ok(()) => match encoder.finish() {
+                                                    Ok(compressed) => {
+                                                        res = Bytes::copy_from_slice(
+                                                            compressed.as_slice(),
+                                                        );
+                                                    }
+                                                    Err(err) => tracing::error!(%err),
+                                                },
+                                                Err(err) => tracing::error!(%err),
+                                            }
+                                        }
+                                    }
+
+                                    cache_compression = Some(compression);
+                                    etag.push(compression.as_char());
+                                }
+
                                 let mut builder = flexbuffers::Builder::new(
                                     &flexbuffers::BuilderOptions::SHARE_NONE,
                                 );
                                 let mut builder_vec = builder.start_vector();
 
-                                builder_vec.push(etag_str);
+                                builder_vec.push(etag.as_str());
 
-                                let mut last_modified_str = String::new();
-                                let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
-
-                                if let Err(err) = formatted.write_to(&mut last_modified_str) {
-                                    tracing::error!(%err, "failed to write formatted date");
-                                }
-
-                                builder_vec.push(last_modified_str.as_str());
+                                builder_vec.push(last_modified_str);
                                 builder_vec.push(flexbuffers::Blob(&res[..]));
 
                                 builder_vec.end_vector();
 
-                                last_modified = Some(last_modified_str);
-
                                 if let Err(err) = state.storage.cache.write_cache(
-                                    CacheKind::Template,
-                                    None,
+                                    &CacheKind::Template,
+                                    cache_compression,
                                     template.idx,
+                                    stored_cache,
                                     path_and_query.as_str(),
                                     builder.view(),
                                 ) {
@@ -233,11 +342,30 @@ pub async fn get(
                             });
                         }
 
-                        insert_headers(template, &mut header_map, etag_str, last_modified, true);
+                        let etag_str = etag.as_str();
 
-                        return if check_if_none_match(&req, etag_str) {
+                        insert_headers(
+                            template,
+                            &mut header_map,
+                            etag_str,
+                            last_modified_str,
+                            true,
+                        );
+
+                        return if let Some(etag) = check_if_none_match(&req, etag_str)
+                            && let Ok(etag_header) = HeaderValue::from_str(etag)
+                        {
+                            header_map.insert(header::ETAG, etag_header);
+
                             Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
                         } else {
+                            if let Some(compression) = cache_compression {
+                                header_map.insert(
+                                    header::CONTENT_ENCODING,
+                                    HeaderValue::from_static(compression.as_str()),
+                                );
+                            }
+
                             Ok((StatusCode::OK, header_map, res).into_response())
                         };
                     }
@@ -301,7 +429,7 @@ pub async fn query(
             if let Some(_check) = &template.config.protected
                 && let Some(val) = req.headers().get("authorization")
                 && let Ok(str_val) = val.to_str()
-                && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+                && let Some(b64_token) = str_val.strip_prefix("Bearer ")
                 && let Ok(t) = b64.decode(b64_token)
             {
                 token = t;
@@ -327,12 +455,29 @@ pub async fn query(
                 Ok(res) => {
                     let mut header_map = HeaderMap::new();
 
-                    let etag = b64np.encode(blake3::hash(&res[..]).as_bytes());
+                    let etag = b64.encode(&blake3::hash(&res[..]).as_bytes()[0..18]);
                     let etag_str = etag.as_str();
 
-                    insert_headers(template, &mut header_map, etag_str, None, false);
+                    let mut last_modified = String::new();
+                    let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
 
-                    return if check_if_none_match(&req, etag_str) {
+                    if let Err(err) = formatted.write_to(&mut last_modified) {
+                        tracing::error!(%err, "failed to write formatted date");
+                    }
+
+                    insert_headers(
+                        template,
+                        &mut header_map,
+                        etag_str,
+                        last_modified.as_str(),
+                        false,
+                    );
+
+                    return if let Some(etag) = check_if_none_match(&req, etag_str)
+                        && let Ok(etag_header) = HeaderValue::from_str(etag)
+                    {
+                        header_map.insert(header::ETAG, etag_header);
+
                         (StatusCode::NOT_MODIFIED, header_map).into_response()
                     } else {
                         (StatusCode::OK, header_map, res).into_response()

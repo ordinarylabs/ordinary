@@ -6654,6 +6654,7 @@ dependencies = [
  "axum-extra",
  "base64 0.22.1",
  "blake3",
+ "brotli",
  "bytes",
  "cbwaw",
  "certifiably",
@@ -6686,6 +6687,7 @@ dependencies = [
  "tracing",
  "uuid",
  "x25519-dalek",
+ "zstd",
 ]
 
 [[package]]
@@ -6845,7 +6847,9 @@ dependencies = [
  "hashbrown 0.16.1",
  "notatype",
  "parking_lot",
+ "rand 0.9.2",
  "stewball",
+ "tokio",
  "tracing",
  "uuid",
  "wasi-common",

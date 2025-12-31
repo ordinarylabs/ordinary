@@ -22,9 +22,10 @@ uuid = { version = "1.19.0", features = ["v7", "v4", "js"] }
 
 [profile.release]
 strip = true
-lto = true
-opt-level = 'z'
+lto = "fat"
+opt-level = 's'
 codegen-units = 1
+panic = "abort"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

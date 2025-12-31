@@ -1,12 +1,33 @@
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::http::header;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use chrono::{DateTime, Utc};
-use hyper::HeaderMap;
 use hyper::http::HeaderValue;
+use hyper::HeaderMap;
 use std::sync::Arc;
 use std::time::SystemTime;
+
+fn check_if_none_match<'a>(headers: &'a HeaderMap, etag: &'a str) -> Option<&'a str> {
+    if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
+        && let Ok(if_none_match_str) = if_none_match.to_str()
+    {
+        if (etag.len() == 25 || if_none_match_str.len() == 24) && if_none_match_str == etag {
+            return Some(etag);
+        }
+
+        let mut etag_check = if_none_match_str.to_string();
+        etag_check.pop();
+
+        if etag_check == etag {
+            Some(if_none_match_str)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
 
 pub async fn get(
     State(state): State<Arc<crate::server::AppState>>,
@@ -41,7 +62,7 @@ pub fn get_asset_to_res(
                 if let Ok(etag) = HeaderValue::from_str(etag) {
                     header_map.insert(header::ETAG, etag);
                 }
-                if let Ok(last_modified) = HeaderValue::from_str(etag) {
+                if let Ok(last_modified) = HeaderValue::from_str(last_modified) {
                     header_map.insert(header::LAST_MODIFIED, last_modified);
                 }
                 if let Some(assets) = &state.config.assets {
@@ -52,10 +73,12 @@ pub fn get_asset_to_res(
                         header_map.insert(header::CACHE_CONTROL, cache_control);
                     }
 
-                    if let Some(expires_s) = &assets.http_expires {
+                    if let Some(http_cache) = &assets.http
+                        && let Some(expires_s) = http_cache.expires
+                    {
                         let now = SystemTime::now();
                         if let Some(future) =
-                            now.checked_add(std::time::Duration::from_secs(*expires_s))
+                            now.checked_add(std::time::Duration::from_secs(expires_s))
                             && let Ok(duration_since) =
                                 future.duration_since(SystemTime::UNIX_EPOCH)
                             && let Ok(future_s) = i64::try_from(duration_since.as_secs())
@@ -73,10 +96,11 @@ pub fn get_asset_to_res(
                     }
                 }
 
-                if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
-                    && let Ok(etag_check) = if_none_match.to_str()
-                    && etag == etag_check
+                if let Some(etag) = check_if_none_match(&headers, etag)
+                    && let Ok(etag_header) = HeaderValue::from_str(etag)
                 {
+                    header_map.insert(header::ETAG, etag_header);
+
                     return (StatusCode::NOT_MODIFIED, header_map).into_response();
                 } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
                     && let Ok(if_modified_since_str) = if_modified_since.to_str()

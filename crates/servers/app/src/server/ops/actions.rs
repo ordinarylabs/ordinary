@@ -1,18 +1,18 @@
 use std::sync::Arc;
 
-use axum::Form;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
+use axum::Form;
 use axum_extra::extract::CookieJar;
 use configinator::ActionTrigger;
 use flexbuffers::BuilderOptions;
 use notatype::{
-    Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component, json_to_flexbuffer_vec,
+    flexbuffer_reader_to_json, flexbuffer_reader_to_path_component, json_to_flexbuffer_vec, Kind,
 };
 
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 
 pub async fn invoke(
     State(state): State<Arc<crate::server::AppState>>,
@@ -334,7 +334,7 @@ pub async fn rest(
                 if let Some(_check) = &action.config.protected {
                     if let Some(val) = headers.get("authorization") {
                         if let Ok(str_val) = val.to_str() {
-                            if let Some(b64_token) = str_val.strip_prefix("Ordinary ") {
+                            if let Some(b64_token) = str_val.strip_prefix("Bearer ") {
                                 if let Ok(token) = b64.decode(b64_token) {
                                     match state.auth.verify_access_token(&token) {
                                         Ok((_account, claims_root)) => {

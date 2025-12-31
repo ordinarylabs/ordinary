@@ -9,6 +9,7 @@ pub use stores::{
     asset::AssetStore,
     cache::{CacheCompression, CacheKind, CacheStore},
     content::ContentStore,
+    secrets::SecretsStore,
 };
 
 use std::{error::Error, path::Path, str::FromStr, sync::Arc};
@@ -16,30 +17,29 @@ use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 use hashbrown::{HashMap, HashSet};
 
 use chacha20poly1305::{
-    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, OsRng},
+    aead::{Aead, OsRng}, AeadCore, KeyInit, XChaCha20Poly1305,
+    XNonce,
 };
 use configinator::{ContentDefinition, ModelConfig, UuidVersion};
 use flexbuffers::Reader;
 use notatype::{Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction, Stat,
-    WriteAccessor, WriteTransaction, put,
+    self as lmdb, put, ConstAccessor, Database, DatabaseOptions, Environment, ReadTransaction,
+    Stat, WriteAccessor, WriteTransaction,
 };
 
 pub use bytes;
 use bytes::{BufMut, Bytes, BytesMut};
 
-use crate::stores::secrets::SecretsStore;
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, Term,
-    collector::TopDocs,
-    directory::MmapDirectory,
-    query::FuzzyTermQuery,
-    schema::{FAST, INDEXED, STORED, Schema, SchemaBuilder, TEXT, Value as TantivyValue},
+    collector::TopDocs, directory::MmapDirectory, query::FuzzyTermQuery, schema::{Schema, SchemaBuilder, Value as TantivyValue, FAST, INDEXED, STORED, TEXT},
+    Index,
+    IndexWriter,
+    TantivyDocument,
+    Term,
 };
 use tracing::instrument;
 use uuid::Uuid;
@@ -652,7 +652,7 @@ impl Storage {
             let plaintext = if field.compressed == Some(true) {
                 let bytes = field_to_bytes(field, reader);
                 Bytes::copy_from_slice(
-                    &zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?[..],
+                    zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?.as_slice(),
                 )
             } else {
                 field_to_bytes(field, reader)
@@ -671,7 +671,7 @@ impl Storage {
             let bytes = field_to_bytes(field, reader);
             let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?;
 
-            item.push(flexbuffers::Blob(&compressed[..]));
+            item.push(flexbuffers::Blob(compressed.as_slice()));
         } else {
             field.kind.copy_to(reader, item)?;
         }

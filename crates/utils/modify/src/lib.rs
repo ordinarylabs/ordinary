@@ -229,10 +229,8 @@ pub fn add_template(
         let next_idx = templates.len();
 
         let cache = Some(TemplateCache {
-            persistent: None,
-            http_cache_control: None,
-            http_expires: None,
-            http_etag: None,
+            stored: None,
+            http: None,
         });
 
         let file_ext = match mime.as_str() {

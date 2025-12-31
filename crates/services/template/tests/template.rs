@@ -4,8 +4,8 @@ use cbwaw::Auth;
 use configinator::TemplateConfig;
 use stencilr::Template;
 use stewball::{
-    Storage,
     saferlmdb::{self, EnvBuilder},
+    Storage,
 };
 use wasmtime::Engine;
 

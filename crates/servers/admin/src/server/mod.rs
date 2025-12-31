@@ -1,16 +1,16 @@
 mod ops;
 
+use axum::http::{header, Request};
 use axum::http::{HeaderValue, Uri};
-use axum::http::{Request, header};
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
+use axum::{extract::ConnectInfo, Extension};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::HeaderMap;
 use hyper::body::Incoming;
+use hyper::HeaderMap;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -22,18 +22,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::{fmt, process};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
+use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -49,13 +49,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{AcmeConfig, caches::DirCache};
+use rustls_acme::{caches::DirCache, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -70,7 +70,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
-use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use configinator::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
     MfaConfig, PasswordConfig, RefreshTokenConfig, SignedTokenAlgorithm, TotpConfig,
@@ -89,7 +89,7 @@ pub fn check_ordinary_auth(
 ) -> Result<String, StatusCode> {
     if let Some(auth_header) = headers.get("authorization")
         && let Ok(str_val) = auth_header.to_str()
-        && let Some(b64_token) = str_val.strip_prefix("Ordinary ")
+        && let Some(b64_token) = str_val.strip_prefix("Bearer ")
         && let Ok(token) = b64.decode(b64_token)
     {
         match state.auth.verify_access_token(&token) {
@@ -169,7 +169,7 @@ impl Display for LatencyDisplay {
         write!(f, "{:.0}s", t * 1000.0)
     }
 }
-const REQUEST_ID_HEADER: &str = "request-id";
+const REQUEST_ID_HEADER: &str = "x-request-id";
 const REDACTED: &str = "REDACTED";
 
 fn rustls_server_config(

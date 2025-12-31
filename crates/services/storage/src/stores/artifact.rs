@@ -1,11 +1,11 @@
 use bytes::Bytes;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 use std::error::Error;
 use std::sync::Arc;
-use tracing::Level;
 use tracing::instrument;
+use tracing::Level;
 
 #[derive(Debug)]
 pub enum ArtifactKind {
@@ -44,23 +44,31 @@ impl ArtifactStore {
         kind: ArtifactKind,
         content: &[u8],
     ) -> Result<(), Box<dyn Error>> {
-        let txn = WriteTransaction::new(self.env.clone())?;
-
         let key = match kind {
             ArtifactKind::Action => [0, idx],
             ArtifactKind::Template => [1, idx],
         };
 
+        let compressed = zstd::stream::encode_all(std::io::Cursor::new(content), 4)?;
+        let txn = WriteTransaction::new(self.env.clone())?;
+
         {
             let mut access = txn.access();
-            access.put(&self.artifact_db, &key, content, &put::Flags::empty())?;
+            access.put(
+                &self.artifact_db,
+                &key,
+                compressed.as_slice(),
+                &put::Flags::empty(),
+            )?;
         }
 
         txn.commit()?;
 
         if self.log_size {
             tracing::info!(
-                size = %bytesize::ByteSize((key.len() + content.len()) as u64)
+                actual = %bytesize::ByteSize((key.len() + content.len()) as u64),
+                compressed = %bytesize::ByteSize((key.len() + compressed.len()) as u64),
+                "size"
             );
         }
 
@@ -77,9 +85,11 @@ impl ArtifactStore {
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
-        let result = access.get(&self.artifact_db, &key)?;
+        let result = access.get::<[u8], [u8]>(&self.artifact_db, &key)?;
 
-        Ok(Bytes::copy_from_slice(result))
+        let decompressed = zstd::stream::decode_all(std::io::Cursor::new(result))?;
+
+        Ok(Bytes::copy_from_slice(decompressed.as_slice()))
     }
 
     #[instrument(skip(self), err)]

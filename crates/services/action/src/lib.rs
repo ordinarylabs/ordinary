@@ -21,8 +21,8 @@ use configinator::{
 use stewball::{ArtifactKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -157,9 +157,7 @@ impl Action {
         tracing::Span::current().record("nm", &config.name);
 
         let module = if let Some(src) = src {
-            Arc::new(RwLock::new(Some(unsafe {
-                Module::deserialize(&engine, src)
-            }?)))
+            Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
         } else {
             Arc::new(RwLock::new(None))
         };
@@ -297,15 +295,12 @@ impl Action {
 
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
-        // todo: handle the case where precompiled modules are broken across versions
-        // todo: of `wasmtime`.
-        let compiled = self.engine.precompile_module(src)?;
         self.storage
             .artifact
-            .put_artifact(self.idx, ArtifactKind::Action, &compiled)?;
+            .put_artifact(self.idx, ArtifactKind::Action, src)?;
 
         let mut module = self.module.write();
-        *module = Some(unsafe { Module::deserialize(&self.engine, compiled) }?);
+        *module = Some(Module::new(&self.engine, src)?);
 
         Ok(())
     }

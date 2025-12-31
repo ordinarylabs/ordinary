@@ -25,6 +25,8 @@ flexbuffers.workspace = true
 cbwaw.workspace = true
 uuid.workspace = true
 tracing.workspace = true
+tokio.workspace = true
+rand.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

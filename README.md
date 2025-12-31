@@ -4,7 +4,7 @@
 [![dependency status](https://deps.rs/crate/ordinary/latest/status.svg)](https://deps.rs/crate/ordinary)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-A web server, deployment environment, load balancer, reverse proxy, auth provider, CMS, asset manager, content cache,
+A web server, proxy, auth provider, CMS, asset manager, content cache,
 relational database, ORM, edge runtime, and observability platform, all rolled into one.
 
 *(or at least that's the goal...)*
