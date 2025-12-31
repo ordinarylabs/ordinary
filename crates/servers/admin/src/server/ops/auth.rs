@@ -3,7 +3,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
+use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 
 use flexbuffers::VectorReader;
 use std::error::Error;

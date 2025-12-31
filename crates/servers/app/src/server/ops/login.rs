@@ -4,14 +4,14 @@ use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect};
-use axum_extra::extract::cookie::{Cookie, SameSite};
 use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::{Cookie, SameSite};
 use cbwaw::AuthClient;
 use configinator::{AuthConfig, ClientPasswordHash};
 use cookie::time::Duration;
 use serde::Deserialize;
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use sha2::{Digest, Sha256};
 
 fn refresh_token_cookie(
