@@ -116,10 +116,11 @@ edition = "2024"
 ordinary = {{ path = "../../.ordinary/gen/actions/{name}" }}
 
 [profile.release]
-strip = true
-lto = true
-opt-level = 'z'
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
 codegen-units = 1
+panic = "abort"
 "#
                 );
 
