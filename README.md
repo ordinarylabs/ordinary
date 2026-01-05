@@ -35,7 +35,7 @@ cargo install wasm-opt
 Build the example project.
 
 ```sh
-ordinary build --verbose ./examples/static
+ordinary --verbose build ./examples/static
 ```
 
 Run the example standalone.
