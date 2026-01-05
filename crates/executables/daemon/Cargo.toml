@@ -34,7 +34,7 @@ qrcodegen.workspace = true
 
 godfather = { path = "../../servers/admin", default-features = false, features = [
     "server",
-], version = "0.5.37" }
+], version = "0.5.38" }
 
 skyhook.workspace = true
 configinator.workspace = true
