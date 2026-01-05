@@ -24,6 +24,7 @@ stencilr.workspace = true
 gobetween.workspace = true
 cbwaw.workspace = true
 
+http-body-util.workspace = true
 serde.workspace = true
 flexbuffers.workspace = true
 serde_json.workspace = true

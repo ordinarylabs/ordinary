@@ -1,10 +1,10 @@
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::http::header;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use chrono::{DateTime, Utc};
-use hyper::HeaderMap;
 use hyper::http::HeaderValue;
+use hyper::HeaderMap;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -115,6 +115,8 @@ pub fn get_asset_to_res(
                     && if_modified_since_dt.and_utc().timestamp()
                         >= last_modified_dt.and_utc().timestamp()
                 {
+                    // todo: make sure etag with compression is sent back if included in req headers
+                    // todo: but not satisfied in check_if_none_match check
                     return (StatusCode::NOT_MODIFIED, header_map).into_response();
                 }
 

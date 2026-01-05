@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
 use sha2::{Digest, Sha256};
 use stewball::saferlmdb::{self, EnvBuilder};
 use tokio::net::TcpListener;
@@ -18,6 +18,9 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         version: "0.1.0".into(),
         contacts: vec![],
         hide_schema: None,
+        client_rendering: None,
+        client_e2ee: None,
+        client_tracing: None,
         port: Some(8080),
         redirect_port: None,
         logging: None,

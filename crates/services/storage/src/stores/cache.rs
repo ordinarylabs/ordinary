@@ -1,11 +1,12 @@
 use bytes::{BufMut, Bytes, BytesMut};
-use configinator::StoredCache as StoredCacheConfig;
+use configinator::{StoredCache as StoredCacheConfig, StoredCachePolicy};
 use hashbrown::HashMap;
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BinaryHeap, VecDeque};
 use std::error::Error;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -87,7 +88,9 @@ struct AddressDetails {
     /// `.first()` on clean.
     ///
     /// number of elements in the Vec are `frequency_window/avg(clean_interval.0, clean_interval.1)`
-    hit_distribution: VecDeque<i64>,
+    hit_distribution: VecDeque<u64>,
+
+    _dependencies: Vec<Bytes>,
 }
 
 /// `(cache_kind, idx) -> (total_size, total_count, { [addr] -> details[] }`
@@ -104,14 +107,132 @@ type AddressesMap = Arc<
     >,
 >;
 
-// todo: switch from `BTreeSet` to `BinaryHeap` with custom ordering.
-// todo: current implementation basically only considers total hits in
-// todo: the `frequency_window`.
-type EvictionQueue = Arc<Mutex<BTreeSet<(i64, u64, usize, String, usize)>>>;
+// todo: consider including time-to-render in the weights as well.
+/// `(total_hits, last_hit, size, addr, idx)`
+#[derive(Debug, Hash, PartialEq, Eq, Default)]
+pub struct FRsEvictionCandidate {
+    /// `(hits, eq_threshold)`
+    total_hits: (i64, i64),
+    /// `(timestamp, eq_threshold)`
+    last_hit: (i64, i64),
+    size: usize,
+    address: String,
+    index: usize,
+}
 
-// !! precomputes the priority order for next "game-time" evictions
-// !! during the cleanup. will recalculate weights on the fly if all
-// !! pre-planned evictions have been used.
+impl PartialOrd for FRsEvictionCandidate {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+
+    #[inline]
+    fn lt(&self, other: &Self) -> bool {
+        let Some(th_delta) = other.total_hits.0.checked_sub(self.total_hits.0) else {
+            return false;
+        };
+
+        if th_delta.abs() > self.total_hits.1 {
+            return self.total_hits.0 >= other.total_hits.0;
+        }
+
+        let Some(lh_delta) = other.last_hit.0.checked_sub(self.last_hit.0) else {
+            return false;
+        };
+
+        if lh_delta.abs() > self.last_hit.1 {
+            return self.last_hit.0 >= other.last_hit.0;
+        }
+
+        self.size < other.size
+    }
+    #[inline]
+    fn le(&self, other: &Self) -> bool {
+        let Some(th_delta) = other.total_hits.0.checked_sub(self.total_hits.0) else {
+            return false;
+        };
+
+        if th_delta.abs() > self.total_hits.1 {
+            return self.total_hits.0 > other.total_hits.0;
+        }
+
+        let Some(lh_delta) = other.last_hit.0.checked_sub(self.last_hit.0) else {
+            return false;
+        };
+
+        if lh_delta.abs() > self.last_hit.1 {
+            return self.last_hit.0 > other.last_hit.0;
+        }
+
+        self.size <= other.size
+    }
+    #[inline]
+    fn gt(&self, other: &Self) -> bool {
+        let Some(th_delta) = other.total_hits.0.checked_sub(self.total_hits.0) else {
+            return false;
+        };
+
+        if th_delta.abs() > self.total_hits.1 {
+            return self.total_hits.0 <= other.total_hits.0;
+        }
+
+        let Some(lh_delta) = other.last_hit.0.checked_sub(self.last_hit.0) else {
+            return false;
+        };
+
+        if lh_delta.abs() > self.last_hit.1 {
+            return self.last_hit.0 <= other.last_hit.0;
+        }
+
+        self.size > other.size
+    }
+    #[inline]
+    fn ge(&self, other: &Self) -> bool {
+        let Some(th_delta) = other.total_hits.0.checked_sub(self.total_hits.0) else {
+            return false;
+        };
+
+        if th_delta.abs() > self.total_hits.1 {
+            return self.total_hits.0 < other.total_hits.0;
+        }
+
+        let Some(lh_delta) = other.last_hit.0.checked_sub(self.last_hit.0) else {
+            return false;
+        };
+
+        if lh_delta.abs() > self.last_hit.1 {
+            return self.last_hit.0 < other.last_hit.0;
+        }
+
+        self.size >= other.size
+    }
+}
+
+impl Ord for FRsEvictionCandidate {
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        let Some(th_delta) = other.total_hits.0.checked_sub(self.total_hits.0) else {
+            return Ordering::Equal;
+        };
+
+        if th_delta.abs() > self.total_hits.1 {
+            return other.total_hits.0.cmp(&self.total_hits.0);
+        }
+
+        let Some(lh_delta) = other.last_hit.0.checked_sub(self.last_hit.0) else {
+            return Ordering::Equal;
+        };
+
+        if lh_delta.abs() > self.last_hit.1 {
+            return other.last_hit.0.cmp(&self.last_hit.0);
+        }
+
+        self.size.cmp(&other.size)
+    }
+}
+
+/// Max-heap
+type EvictionQueue = Arc<Mutex<BinaryHeap<FRsEvictionCandidate>>>;
 
 pub struct CacheStore {
     env: Arc<Environment>,
@@ -135,7 +256,7 @@ impl CacheStore {
 
         // todo: read all the addresses from `cache_db` on startup
         let addresses_map = Arc::new(Mutex::new(HashMap::new()));
-        let eviction_queue = Arc::new(Mutex::new(BTreeSet::new()));
+        let eviction_queue = Arc::new(Mutex::new(BinaryHeap::new()));
 
         Ok(Self {
             env: env.clone(),
@@ -172,26 +293,32 @@ impl CacheStore {
             key.truncate(base_key_len);
             key.put_u8(compression.as_u8());
 
-            if let Ok(result) = access.get(&self.cache_db, &key[..]) {
+            if let Ok(result) = access.get::<[u8], [u8]>(&self.cache_db, &key[..]) {
                 let mut lock = self.addresses_map.lock();
 
                 if let Some((_total_size, _total_count, addresses)) =
                     lock.get_mut(&(cache_kind.as_u8(), idx))
                     && let Some(details) = addresses.get_mut(addr)
+                    && let Some(details) = details
+                        .iter_mut()
+                        .find(|v| v.compression == compression.as_u8())
                 {
-                    for details in details {
-                        if details.compression == compression.as_u8() {
-                            details.last_hit = SystemTime::now()
-                                .duration_since(SystemTime::UNIX_EPOCH)?
-                                .as_secs();
+                    details.last_hit = SystemTime::now()
+                        .duration_since(SystemTime::UNIX_EPOCH)?
+                        .as_secs();
 
-                            if let Some(back) = details.hit_distribution.back_mut() {
-                                *back += 1;
-                            }
-                        }
+                    if let Some(back) = details.hit_distribution.back_mut() {
+                        *back += 1;
                     }
                 }
 
+                drop(lock);
+
+                if self.log_size {
+                    tracing::info!(size = %bytesize::ByteSize((key.len() + result.len()) as u64), compressed = compression.as_str(), "hit");
+                } else {
+                    tracing::info!(compressed = compression.as_str(), "hit");
+                }
                 return Ok(Some((Bytes::copy_from_slice(result), Some(compression))));
             }
         }
@@ -199,7 +326,30 @@ impl CacheStore {
         key.truncate(base_key_len);
         key.put_u8(0);
 
-        if let Ok(result) = access.get(&self.cache_db, &key[..]) {
+        if let Ok(result) = access.get::<[u8], [u8]>(&self.cache_db, &key[..]) {
+            let mut lock = self.addresses_map.lock();
+
+            if let Some((_total_size, _total_count, addresses)) =
+                lock.get_mut(&(cache_kind.as_u8(), idx))
+                && let Some(details) = addresses.get_mut(addr)
+                && let Some(details) = details.iter_mut().find(|v| v.compression == 0)
+            {
+                details.last_hit = SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)?
+                    .as_secs();
+
+                if let Some(back) = details.hit_distribution.back_mut() {
+                    *back += 1;
+                }
+            }
+
+            drop(lock);
+
+            if self.log_size {
+                tracing::info!(size = %bytesize::ByteSize((key.len() + result.len()) as u64), compressed = "false", "hit");
+            } else {
+                tracing::info!(compressed = "false", "hit");
+            }
             Ok(Some((Bytes::copy_from_slice(result), None)))
         } else {
             Ok(None)
@@ -207,7 +357,11 @@ impl CacheStore {
     }
 
     /// Caches item for kind and index at specified addr.
-    #[instrument(skip(self, cache_kind, compression, idx, addr, val), err)]
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    #[instrument(
+        skip(self, cache_kind, compression, idx, config, addr, val, dependencies),
+        err
+    )]
     pub fn write_cache(
         &self,
         cache_kind: &CacheKind,
@@ -216,6 +370,7 @@ impl CacheStore {
         config: &StoredCacheConfig,
         addr: &str,
         val: &[u8],
+        dependencies: Vec<Bytes>,
     ) -> Result<(), Box<dyn Error>> {
         let mut base_key = BytesMut::new();
 
@@ -225,8 +380,10 @@ impl CacheStore {
         let mut key = base_key.clone();
         key.put(addr.as_bytes());
 
-        let compression = compression.map_or(0, CacheCompression::as_u8);
-        key.put_u8(compression);
+        let compression_byte = compression.map_or(0, CacheCompression::as_u8);
+        let compression_str = compression.map_or("false", CacheCompression::as_str);
+
+        key.put_u8(compression_byte);
 
         let size = val.len() + key.len();
 
@@ -235,7 +392,7 @@ impl CacheStore {
         {
             tracing::warn!(
                 address = addr,
-                ?compression,
+                compressed = compression_str,
                 "exceeds 'max_size' for entire cache"
             );
             return Ok(());
@@ -247,12 +404,6 @@ impl CacheStore {
 
         let mut hit_distribution = VecDeque::new();
         hit_distribution.push_back(1);
-
-        if self.log_size {
-            tracing::info!(
-                size = %bytesize::ByteSize(size as u64)
-            );
-        }
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -267,8 +418,12 @@ impl CacheStore {
                 let mut lock = self.eviction_queue.lock();
 
                 while evicted_size < size {
-                    if let Some((_total_hits, _time_since_last_hit, size, address, index)) =
-                        (*lock).pop_last()
+                    if let Some(FRsEvictionCandidate {
+                        size,
+                        address,
+                        index,
+                        ..
+                    }) = (*lock).pop()
                         && let Some(variations) = addresses.get_mut(&address)
                     {
                         let variation = variations.remove(index);
@@ -278,27 +433,31 @@ impl CacheStore {
                         base_key.put_u8(variation.compression);
 
                         let mut access = txn.access();
-                        access.del_key(&self.cache_db, &base_key[..])?;
-
-                        evicted_size += size;
+                        if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
+                            evicted_size += size;
+                        }
                     }
                 }
             } else if let Some(max_count) = config.max_count
                 && *total_count + 1 > max_count
             {
+                let mut evicted = false;
                 let mut lock = self.eviction_queue.lock();
 
-                if let Some((_total_hits, _time_since_last_hit, _size, address, index)) =
-                    (*lock).pop_last()
-                    && let Some(variations) = addresses.get_mut(&address)
-                {
-                    let variation = variations.remove(index);
+                while !evicted {
+                    if let Some(FRsEvictionCandidate { address, index, .. }) = (*lock).pop()
+                        && let Some(variations) = addresses.get_mut(&address)
+                    {
+                        let variation = variations.remove(index);
 
-                    base_key.put(address.as_bytes());
-                    base_key.put_u8(variation.compression);
+                        base_key.put(address.as_bytes());
+                        base_key.put_u8(variation.compression);
 
-                    let mut access = txn.access();
-                    access.del_key(&self.cache_db, &base_key[..])?;
+                        let mut access = txn.access();
+                        if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
+                            evicted = true;
+                        }
+                    }
                 }
             }
 
@@ -310,14 +469,18 @@ impl CacheStore {
                 .or_insert(smallvec::SmallVec::new());
 
             let new_details = AddressDetails {
-                compression,
+                compression: compression_byte,
                 stored_at: now,
                 last_hit: now,
                 size,
                 hit_distribution,
+                _dependencies: dependencies,
             };
 
-            if let Some(existing_pos) = details.iter().position(|v| v.compression == compression) {
+            if let Some(existing_pos) = details
+                .iter()
+                .position(|v| v.compression == compression_byte)
+            {
                 details[existing_pos] = new_details;
             } else {
                 details.push(new_details);
@@ -326,12 +489,25 @@ impl CacheStore {
 
         drop(lock);
 
+        // todo: record dependency IDs to an inverted index dependency tracker
+        // todo: { dep_id -> addr[] }
+
         {
             let mut access = txn.access();
             access.put(&self.cache_db, &key[..], val, &put::Flags::empty())?;
         }
 
         txn.commit()?;
+
+        if self.log_size {
+            tracing::info!(
+                size = %bytesize::ByteSize(size as u64),
+                compressed = compression_str,
+                "stored"
+            );
+        } else {
+            tracing::info!(compressed = compression_str, "stored");
+        }
 
         Ok(())
     }
@@ -345,14 +521,16 @@ impl CacheStore {
         config: &StoredCacheConfig,
         idx: u8,
     ) -> Result<(), Box<dyn Error>> {
+        if let StoredCachePolicy::Permanent = config.policy {
+            return Err("'Permanent' cache should never be cleaned up".into());
+        }
+
         let mut key = BytesMut::new();
 
         key.put_u8(cache_kind.as_u8());
         key.put_u8(idx);
 
         let now = SystemTime::now();
-
-        let now_unix = now.duration_since(SystemTime::UNIX_EPOCH)?.as_secs();
 
         let min_stored_at = now
             .checked_sub(Duration::from_secs(config.max_ttl.unwrap_or(600))) // todo: default should come from admin
@@ -375,7 +553,7 @@ impl CacheStore {
         });
 
         let mut addrs_to_remove = vec![];
-        let mut eviction_queue = BTreeSet::new();
+        let mut eviction_queue = BinaryHeap::new();
 
         let mut lock = self.addresses_map.lock();
 
@@ -392,18 +570,26 @@ impl CacheStore {
                             variation.hit_distribution.pop_front();
                         }
 
-                        let total_hits: i64 = variation.hit_distribution.iter().sum();
-                        let time_since_last_hit = now_unix - variation.last_hit;
+                        let total_hits: u64 = variation.hit_distribution.iter().sum();
 
-                        // todo: calculate a weight based on `total_hits`, `time_since_last_hit` and `variation.size`.
-                        // todo: consider including time-to-render in the weights as well.
-                        eviction_queue.insert((
-                            -total_hits,
-                            time_since_last_hit,
-                            variation.size,
-                            address.clone(),
-                            i,
-                        ));
+                        match config.policy {
+                            StoredCachePolicy::FRs(th_eq_threshold, lh_equality_threshold) => {
+                                eviction_queue.push(FRsEvictionCandidate {
+                                    total_hits: (
+                                        total_hits.cast_signed(),
+                                        th_eq_threshold.cast_signed(),
+                                    ),
+                                    last_hit: (
+                                        variation.last_hit.cast_signed(),
+                                        lh_equality_threshold.cast_signed(),
+                                    ),
+                                    size: variation.size,
+                                    address: address.clone(),
+                                    index: i,
+                                });
+                            }
+                            StoredCachePolicy::Permanent => unreachable!(),
+                        }
                     }
                 }
             }
@@ -442,6 +628,10 @@ impl CacheStore {
         let mut lock = self.eviction_queue.lock();
         *lock = eviction_queue;
 
+        drop(lock);
+
+        tracing::info!("cleaned");
+
         Ok(())
     }
 
@@ -454,6 +644,10 @@ impl CacheStore {
         {
             // todo: sync the `stored_at`, `last_hit` and `hit_distribution`.
         }
+
+        drop(lock);
+
+        tracing::info!("synced");
 
         Ok(())
     }

@@ -348,9 +348,23 @@ pub enum CompressionAlgorithms {
     Deflate,
 }
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum StoredCachePolicy {
+    /// No eviction on clean or write. Constrained only by overall storage limit or `max_size`
+    /// (if set). Will only be evicted if dependencies change and `evict_on_dependency_change`
+    /// is set.
+    Permanent,
+    /// Prioritize the most Frequently accessed, Recently accessed and smallest Sized items
+    ///
+    /// (`frequency_equality_threshold` (hit count), `recency_equality_threshold` (seconds))
+    FRs(u64, u64),
+}
+
 /// Call caching policy.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct StoredCache {
+    pub policy: StoredCachePolicy,
+
     /// Which compression formats should be stored
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -409,7 +423,7 @@ pub struct StoredCache {
     /// which it depends on, and evict when they are modified.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub evict_on_resource_change: Option<bool>,
+    pub evict_on_dependency_change: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -1229,6 +1243,21 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub hide_schema: Option<bool>,
+
+    /// Include template rendering code in the client WASM.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub client_rendering: Option<bool>,
+
+    /// Include E2EE handler code in the client WASM.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub client_e2ee: Option<bool>,
+
+    /// Include E2EE handler code in the client WASM.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub client_tracing: Option<bool>,
 
     /// Port to be used for standalone "run" instances.
     #[serde(skip_serializing_if = "Option::is_none")]

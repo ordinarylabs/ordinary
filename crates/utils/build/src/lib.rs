@@ -6,7 +6,7 @@ use std::ffi::OsStr;
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir},
-    fs::{DirEntry, File, create_dir_all},
+    fs::{create_dir_all, DirEntry, File},
     io::Write,
     path::Path,
     process::Command,
@@ -22,7 +22,7 @@ use configinator::{ActionLang, AppConfig};
 use parking_lot::Mutex;
 use swc_common::{FileName, FilePathMapping, SourceMap};
 use swc_html_codegen::writer::basic::BasicHtmlWriterConfig;
-use swc_html_codegen::{Emit, writer::basic::BasicHtmlWriter};
+use swc_html_codegen::{writer::basic::BasicHtmlWriter, Emit};
 use swc_html_minifier::{minify_document, option::MinifyOptions};
 use swc_html_parser::parse_file_as_document;
 use swc_html_parser::parser::ParserConfig;
@@ -429,20 +429,24 @@ extensions = ["js", "json"]
         }
     }
 
-    create_dir_all(client_dir_path.join("src"))?;
+    if config.auth.is_some()
+        || config.client_e2ee == Some(true)
+        || config.client_rendering == Some(true)
+    {
+        create_dir_all(client_dir_path.join("src"))?;
 
-    let client_lib_rs = client_dir_path.join("src").join("lib.rs");
-    let mut client_lib_file = File::create(client_lib_rs)?;
-    client_lib_file.write_all(client_file.as_bytes())?;
+        let client_lib_rs = client_dir_path.join("src").join("lib.rs");
+        let mut client_lib_file = File::create(client_lib_rs)?;
+        client_lib_file.write_all(client_file.as_bytes())?;
 
-    let client_cargo = client_dir_path.join("Cargo.toml");
-    let mut client_cargo_file = File::create(client_cargo)?;
-    client_cargo_file.write_all(BASE_CLIENT_TOML.as_bytes())?;
+        let client_cargo = client_dir_path.join("Cargo.toml");
+        let mut client_cargo_file = File::create(client_cargo)?;
+        client_cargo_file.write_all(BASE_CLIENT_TOML.as_bytes())?;
 
-    let client_askama = client_dir_path.join("askama.toml");
-    let mut client_askama_file = File::create(client_askama)?;
-    client_askama_file.write_all(
-        r#"# generated
+        let client_askama = client_dir_path.join("askama.toml");
+        let mut client_askama_file = File::create(client_askama)?;
+        client_askama_file.write_all(
+            r#"# generated
 [general]
 dirs = ["../templates"]
 
@@ -450,74 +454,84 @@ dirs = ["../templates"]
 path = "askama::filters::Text"
 extensions = ["js", "json"]
 "#
-        .as_bytes(),
-    )?;
+            .as_bytes(),
+        )?;
 
-    set_current_dir("./.ordinary/gen/client")?;
+        set_current_dir("./.ordinary/gen/client")?;
 
-    Command::new("cargo").args(["fmt"]).output()?;
+        Command::new("cargo").args(["fmt"]).output()?;
 
-    let build_output = Command::new("cargo")
-        .args([
-            "build",
-            "--lib",
-            "--release",
-            "--target",
-            "wasm32-unknown-unknown",
-        ])
-        .output()?;
+        let build_output = Command::new("cargo")
+            .args([
+                "build",
+                "--lib",
+                "--release",
+                "--target",
+                "wasm32-unknown-unknown",
+            ])
+            .output()?;
 
-    if !build_output.status.success() {
-        print!("{}", std::str::from_utf8(&build_output.stderr)?);
-    }
+        if !build_output.status.success() {
+            print!("{}", std::str::from_utf8(&build_output.stderr)?);
+        }
 
-    let bindgen_output = Command::new("wasm-bindgen")
-        .args([
-            "target/wasm32-unknown-unknown/release/client.wasm",
-            "--out-dir",
-            "wasm",
-            "--typescript",
-            "--target",
-            "web",
-        ])
-        .output()?;
+        let bindgen_output = Command::new("wasm-bindgen")
+            .args([
+                "target/wasm32-unknown-unknown/release/client.wasm",
+                "--out-dir",
+                "wasm",
+                "--typescript",
+                "--target",
+                "web",
+            ])
+            .output()?;
 
-    if !bindgen_output.status.success() {
-        print!("{}", std::str::from_utf8(&bindgen_output.stderr)?);
-    }
+        if !bindgen_output.status.success() {
+            print!("{}", std::str::from_utf8(&bindgen_output.stderr)?);
+        }
 
-    let opt_output = Command::new("wasm-opt")
-        .args([
-            "--all-features",
-            "wasm/client_bg.wasm",
-            "-o",
-            "wasm/client_bg_opt.wasm",
-            "-O4",
-        ])
-        .output()?;
+        let opt_output = Command::new("wasm-opt")
+            .args([
+                "--all-features",
+                "wasm/client_bg.wasm",
+                "-o",
+                "wasm/client_bg_opt.wasm",
+                "-O4",
+            ])
+            .output()?;
 
-    if !opt_output.status.success() {
-        print!("{}", std::str::from_utf8(&opt_output.stderr)?);
+        if !opt_output.status.success() {
+            print!("{}", std::str::from_utf8(&opt_output.stderr)?);
+        }
     }
 
     set_current_dir(&project_dir)?;
 
-    create_dir_all("./.ordinary/gen/client/js")?;
+    if config.auth.is_some() || config.client_tracing == Some(true) {
+        create_dir_all("./.ordinary/gen/client/js")?;
 
-    let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
-    core_js_file.write_all(js::minify(CORE_JS)?.as_bytes())?;
-
-    let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
-
-    if !client_js.contains(&js::minify(APPEND_WASM_JS)?) {
-        let final_js = format!("{client_js}\n{APPEND_WASM_JS}");
-
-        let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
-        client_js_file.write_all(js::minify(&final_js)?.as_bytes())?;
+        let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
+        core_js_file.write_all(js::minify(CORE_JS)?.as_bytes())?;
     }
 
-    let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
-    js_only_client.write_all(js::minify(JS_ONLY_JS)?.as_bytes())?;
+    if config.auth.is_some()
+        || config.client_e2ee == Some(true)
+        || config.client_rendering == Some(true)
+    {
+        let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
+
+        if !client_js.contains(&js::minify(APPEND_WASM_JS)?) {
+            let final_js = format!("{client_js}\n{APPEND_WASM_JS}");
+
+            let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
+            client_js_file.write_all(js::minify(&final_js)?.as_bytes())?;
+        }
+    }
+
+    if config.auth.is_some() {
+        let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
+        js_only_client.write_all(js::minify(JS_ONLY_JS)?.as_bytes())?;
+    }
 
     if let Some(assets) = config.assets
         && (assets.minify_css == Some(true) || assets.minify_js == Some(true))

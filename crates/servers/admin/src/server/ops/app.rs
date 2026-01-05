@@ -3,12 +3,12 @@ use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
 use notatype::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
+use rustls_acme::AcmeConfig;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -16,11 +16,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tokio::net::TcpStream;
-use tokio_rustls::StartHandshake;
-use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::StartHandshake;
 use tokio_stream::StreamExt;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 use crate::server::WrappedApp;
 use crate::server::{ProvisionMode, ServerState};
@@ -672,6 +672,7 @@ pub fn start(
             std::thread::spawn(move || {
                 let domain = app_clone.config.domain.clone();
 
+                // todo: make this configurable to use multi-threaded OR current-threaded
                 let Ok(rt) = tokio::runtime::Runtime::new() else {
                     tracing::error!(domain, "failed to start runtime");
                     return;

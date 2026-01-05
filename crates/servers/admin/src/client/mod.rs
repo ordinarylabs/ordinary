@@ -1,4 +1,4 @@
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -16,7 +16,7 @@ use tracing::instrument;
 
 use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
@@ -940,109 +940,125 @@ impl<'a> AdminClient<'a> {
         Ok(())
     }
 
+    #[allow(clippy::too_many_lines)]
     async fn write_frontend_assets(
         addr: &str,
         proj_path: &str,
-        app_domain: &str,
-        version: &str,
+        config: &AppConfig,
         access_token: &Vec<u8>,
         danger_accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
-        let core_js = read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
-            .replace("{{ version }}", version)
-            .as_bytes()
-            .to_vec();
-        let js_client_js =
-            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?
-                .replace("{{ version }}", version)
-                .as_bytes()
-                .to_vec();
-        let client_js =
-            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?
-                .replace("{{ version }}", version)
-                .as_bytes()
-                .to_vec();
-        let client_wasm = std::fs::read(
-            Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
-        )?;
-
         let client = get_client(danger_accept_invalid_certs)?;
 
-        tracing::info!("writing {}/js/core.js to assets...", version);
-        client
-            .put(format!(
-                "{addr}/assets_write/{}/{}/js/core.js",
-                strip_http(app_domain),
-                version,
-            ))
-            .body(compress_zstd(&core_js[..])?)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/js/core.js written to assets.", version);
+        if config.auth.is_some() || config.client_tracing == Some(true) {
+            let core_js =
+                read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
+                    .replace("{{ version }}", &config.version)
+                    .as_bytes()
+                    .to_vec();
 
-        tracing::info!("writing {}/js/client.js to assets...", version);
-        client
-            .put(format!(
-                "{addr}/assets_write/{}/{}/js/client.js",
-                strip_http(app_domain),
-                version,
-            ))
-            .body(compress_zstd(&js_client_js[..])?)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/js/client.js written to assets.", version);
+            tracing::info!("writing {}/js/core.js to assets...", &config.version);
+            client
+                .put(format!(
+                    "{addr}/assets_write/{}/{}/js/core.js",
+                    strip_http(&config.domain),
+                    &config.version,
+                ))
+                .body(compress_zstd(&core_js[..])?)
+                .header("Content-Encoding", "zstd")
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", b64.encode(access_token)),
+                )
+                .send()
+                .await?
+                .bytes()
+                .await?;
+            tracing::info!("{}/js/core.js written to assets.", &config.version);
+        }
 
-        tracing::info!("writing {}/wasm/client.js to assets...", version);
-        client
-            .put(format!(
-                "{addr}/assets_write/{}/{}/wasm/client.js",
-                strip_http(app_domain),
-                version
-            ))
-            .body(compress_zstd(&client_js[..])?)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/wasm/client.js written to assets.", version);
+        // todo: also check for Actions with Rest triggered_by
+        if config.auth.is_some() {
+            let js_client_js =
+                read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?
+                    .replace("{{ version }}", &config.version)
+                    .as_bytes()
+                    .to_vec();
 
-        tracing::info!("writing {}/wasm/client_bg.wasm to assets...", version);
-        client
-            .put(format!(
-                "{addr}/assets_write/{}/{}/wasm/client_bg.wasm",
-                strip_http(app_domain),
-                version,
-            ))
-            .body(compress_zstd(&client_wasm[..])?)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/wasm/client_bg.wasm written to assets.", version);
+            tracing::info!("writing {}/js/client.js to assets...", &config.version);
+            client
+                .put(format!(
+                    "{addr}/assets_write/{}/{}/js/client.js",
+                    strip_http(&config.domain),
+                    &config.version,
+                ))
+                .body(compress_zstd(&js_client_js[..])?)
+                .header("Content-Encoding", "zstd")
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", b64.encode(access_token)),
+                )
+                .send()
+                .await?
+                .bytes()
+                .await?;
+            tracing::info!("{}/js/client.js written to assets.", &config.version);
+        }
+
+        if config.auth.is_some()
+            || config.client_e2ee == Some(true)
+            || config.client_rendering == Some(true)
+        {
+            let client_js =
+                read_to_string(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?
+                    .replace("{{ version }}", &config.version)
+                    .as_bytes()
+                    .to_vec();
+            let client_wasm = std::fs::read(
+                Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
+            )?;
+
+            tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
+            client
+                .put(format!(
+                    "{addr}/assets_write/{}/{}/wasm/client.js",
+                    strip_http(&config.domain),
+                    &config.version
+                ))
+                .body(compress_zstd(&client_js[..])?)
+                .header("Content-Encoding", "zstd")
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", b64.encode(access_token)),
+                )
+                .send()
+                .await?
+                .bytes()
+                .await?;
+            tracing::info!("{}/wasm/client.js written to assets.", &config.version);
+
+            tracing::info!(
+                "writing {}/wasm/client_bg.wasm to assets...",
+                &config.version
+            );
+            client
+                .put(format!(
+                    "{addr}/assets_write/{}/{}/wasm/client_bg.wasm",
+                    strip_http(&config.domain),
+                    &config.version,
+                ))
+                .body(compress_zstd(&client_wasm[..])?)
+                .header("Content-Encoding", "zstd")
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", b64.encode(access_token)),
+                )
+                .send()
+                .await?
+                .bytes()
+                .await?;
+            tracing::info!("{}/wasm/client_bg.wasm written to assets.", &config.version);
+        }
 
         Ok(())
     }
@@ -1055,14 +1071,13 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        if let Some(templates) = config.templates {
+        if let Some(templates) = &config.templates {
             let access_token = self.get_access().await?;
 
             Self::write_frontend_assets(
                 self.addr,
                 proj_path,
-                &config.domain,
-                &config.version,
+                &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
             )
@@ -1116,14 +1131,13 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        if let Some(templates) = config.templates {
+        if let Some(templates) = &config.templates {
             let access_token = self.get_access().await?;
 
             Self::write_frontend_assets(
                 self.addr,
                 proj_path,
-                &config.domain,
-                &config.version,
+                &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
             )
@@ -1176,14 +1190,13 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        if let Some(actions) = config.actions {
+        if let Some(actions) = &config.actions {
             let access_token = self.get_access().await?;
 
             Self::write_frontend_assets(
                 self.addr,
                 proj_path,
-                &config.domain,
-                &config.version,
+                &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
             )
@@ -1240,14 +1253,13 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
-        if let Some(actions) = config.actions {
+        if let Some(actions) = &config.actions {
             let access_token = self.get_access().await?;
 
             Self::write_frontend_assets(
                 self.addr,
                 proj_path,
-                &config.domain,
-                &config.version,
+                &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
             )

@@ -503,6 +503,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .init();
     }
 
+    std::panic::set_hook(Box::new(|info| {
+        if let Some(msg) = info.payload_as_str()
+            && let Some(loc) = info.location()
+        {
+            tracing::error!(%loc, msg, "panic");
+        } else if let Some(loc) = info.location() {
+            tracing::error!(%loc, "panic");
+        }
+    }));
+
     let admin_domain = if cli.admin_domain.contains('.') {
         Some(cli.admin_domain.as_str())
     } else {

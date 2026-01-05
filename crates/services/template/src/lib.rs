@@ -5,8 +5,8 @@
 use bytes::{Bytes, BytesMut};
 use cbwaw::Auth;
 use configinator::{
-    ContentDefinition, ModelConfig, QueryExpression, TemplateConfig, TemplateRef, TemplateRefField,
-    TemplateRefFieldBind,
+    ContentDefinition, ModelConfig, QueryExpression, StoredCachePolicy, TemplateConfig,
+    TemplateRef, TemplateRefField, TemplateRefFieldBind,
 };
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
@@ -20,8 +20,8 @@ use tracing::{info_span, instrument};
 
 use parking_lot::{Mutex, RwLock};
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -599,32 +599,36 @@ impl Template {
                 }
             });
 
-            tokio::spawn(async move {
-                // todo: pass this default and a range check from admin
-                let (mut clean_min, mut clean_max) =
-                    cache_config_clone.clean_interval.unwrap_or((60, 60 * 3));
+            if let StoredCachePolicy::Permanent = stored_cache.policy {
+                // don't start the cache_clean task
+            } else {
+                tokio::spawn(async move {
+                    // todo: pass this default and a range check from admin
+                    let (mut clean_min, mut clean_max) =
+                        cache_config_clone.clean_interval.unwrap_or((60, 60 * 3));
 
-                clean_min *= 1000;
-                clean_max *= 1000;
+                    clean_min *= 1000;
+                    clean_max *= 1000;
 
-                loop {
-                    // todo: break on app kill
+                    loop {
+                        // todo: break on app kill
 
-                    let cache_clean_interval_ms = rand::random_range(clean_min..clean_max);
+                        let cache_clean_interval_ms = rand::random_range(clean_min..clean_max);
 
-                    tokio::time::sleep(Duration::from_millis(cache_clean_interval_ms)).await;
+                        tokio::time::sleep(Duration::from_millis(cache_clean_interval_ms)).await;
 
-                    cache_span_clone.in_scope(|| {
-                        if let Err(err) = storage_clone2.cache.clean_cache(
-                            &CacheKind::Template,
-                            &cache_config_clone,
-                            idx,
-                        ) {
-                            tracing::error!(%err, "failed to clean cache");
-                        }
-                    });
-                }
-            });
+                        cache_span_clone.in_scope(|| {
+                            if let Err(err) = storage_clone2.cache.clean_cache(
+                                &CacheKind::Template,
+                                &cache_config_clone,
+                                idx,
+                            ) {
+                                tracing::error!(%err, "failed to clean cache");
+                            }
+                        });
+                    }
+                });
+            }
         }
 
         Ok(Template {
@@ -924,7 +928,7 @@ impl Template {
             },
         )?;
 
-        let out = Arc::new(Mutex::new(None));
+        let out = Arc::new(Mutex::new(Bytes::new()));
         let out_clone = Arc::clone(&out);
 
         linker.func_wrap(
@@ -936,7 +940,9 @@ impl Template {
 
                 if read_wasm_mem(&mut caller, ptr, &mut buf).is_ok() {
                     let mut out = out_clone.lock();
-                    *out = Some(buf.into());
+                    *out = buf.into();
+
+                    drop(out);
 
                     return 1;
                 }
@@ -959,6 +965,6 @@ impl Template {
         }
 
         let out = out.lock();
-        Ok(out.clone().unwrap_or(Bytes::new()))
+        Ok(out.clone())
     }
 }

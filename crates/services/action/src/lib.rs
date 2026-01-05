@@ -21,8 +21,8 @@ use configinator::{
 use stewball::{ArtifactKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -363,7 +363,7 @@ impl Action {
             },
         )?;
 
-        let out = Arc::new(Mutex::new(None));
+        let out = Arc::new(Mutex::new(Bytes::new()));
         let out_clone = Arc::clone(&out);
 
         linker.func_wrap(
@@ -374,7 +374,9 @@ impl Action {
 
                 if read_wasm_mem(&mut caller, ptr, &mut buf).is_ok() {
                     let mut out = out_clone.lock();
-                    *out = Some(buf.into());
+                    *out = buf.into();
+
+                    drop(out);
 
                     return 1;
                 }
@@ -1446,6 +1448,6 @@ impl Action {
         }
 
         let out = out.lock();
-        Ok(out.clone().unwrap_or(Bytes::new()))
+        Ok(out.clone())
     }
 }

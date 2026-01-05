@@ -20,8 +20,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -430,6 +430,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .with(json_log)
         .init();
 
+    std::panic::set_hook(Box::new(|info| {
+        if let Some(msg) = info.payload_as_str()
+            && let Some(loc) = info.location()
+        {
+            tracing::error!(%loc, msg, "panic");
+        } else if let Some(loc) = info.location() {
+            tracing::error!(%loc, "panic");
+        }
+    }));
+
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {
         Ok(()) => {}
         Err(_self) => {
@@ -596,35 +606,49 @@ async fn main() -> Result<(), Box<dyn Error>> {
             })?;
         }
 
-        let core_js =
-            std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/core.js"))?;
-        let js_client_js =
-            std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/client.js"))?;
-        let client_js =
-            std::fs::read_to_string(project_path.join("./.ordinary/gen/client/wasm/client.js"))?;
-        let client_wasm =
-            std::fs::read(project_path.join("./.ordinary/gen/client/wasm/client_bg_opt.wasm"))?;
+        if config.auth.is_some() || config.client_tracing == Some(true) {
+            let core_js =
+                std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/core.js"))?;
 
-        app.put_asset(
-            &format!("{}/js/core.js", config.version),
-            core_js.replace("{{ version }}", &config.version).as_bytes(),
-        )?;
-        app.put_asset(
-            &format!("{}/js/client.js", config.version),
-            js_client_js
-                .replace("{{ version }}", &config.version)
-                .as_bytes(),
-        )?;
-        app.put_asset(
-            &format!("{}/wasm/client.js", config.version),
-            client_js
-                .replace("{{ version }}", &config.version)
-                .as_bytes(),
-        )?;
-        app.put_asset(
-            &format!("{}/wasm/client_bg.wasm", config.version),
-            &client_wasm,
-        )?;
+            app.put_asset(
+                &format!("{}/js/core.js", config.version),
+                core_js.replace("{{ version }}", &config.version).as_bytes(),
+            )?;
+        }
+
+        if config.auth.is_some() {
+            let js_client_js =
+                std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/client.js"))?;
+
+            app.put_asset(
+                &format!("{}/js/client.js", config.version),
+                js_client_js
+                    .replace("{{ version }}", &config.version)
+                    .as_bytes(),
+            )?;
+        }
+
+        if config.auth.is_some()
+            || config.client_e2ee == Some(true)
+            || config.client_rendering == Some(true)
+        {
+            let client_js = std::fs::read_to_string(
+                project_path.join("./.ordinary/gen/client/wasm/client.js"),
+            )?;
+            let client_wasm =
+                std::fs::read(project_path.join("./.ordinary/gen/client/wasm/client_bg_opt.wasm"))?;
+
+            app.put_asset(
+                &format!("{}/wasm/client.js", config.version),
+                client_js
+                    .replace("{{ version }}", &config.version)
+                    .as_bytes(),
+            )?;
+            app.put_asset(
+                &format!("{}/wasm/client_bg.wasm", config.version),
+                &client_wasm,
+            )?;
+        }
 
         tracing::debug!("installing actions...");
         if let Some(actions) = config.actions {

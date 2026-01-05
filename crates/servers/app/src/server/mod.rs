@@ -4,15 +4,16 @@ use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum::Extension;
+use axum::Router;
 use axum_extra::extract::Host;
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::io::Read;
@@ -23,13 +24,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
@@ -59,20 +60,35 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
-use hyper::{HeaderMap, header};
+use http_body_util::Full;
+use hyper::{header, HeaderMap};
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
+
+#[allow(clippy::needless_pass_by_value)]
+fn response_for_panic(_: Box<dyn Any + Send + 'static>) -> Response<Full<Bytes>> {
+    #[allow(clippy::declare_interior_mutable_const)]
+    const TEXT_PLAIN: HeaderValue = HeaderValue::from_static("text/plain; charset=utf-8");
+
+    let mut res = Response::new(Full::new(Bytes::from_static(b"500 Internal Server Error")));
+
+    *res.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+    res.headers_mut().insert(CONTENT_TYPE, TEXT_PLAIN);
+
+    res
+}
 
 struct LatencyDisplay(f64);
 impl Display for LatencyDisplay {
@@ -656,6 +672,7 @@ impl App {
                 .with_state(state.clone())
                 .layer(
                     ServiceBuilder::new()
+                        .layer(CatchPanicLayer::custom(response_for_panic))
                         .layer(RequestDecompressionLayer::new())
                         .layer(CompressionLayer::new()),
                 )
@@ -783,14 +800,9 @@ impl App {
                                     },
                                 )
                                 .on_failure(
-                                    |error: ServerErrorsFailureClass,
-                                     latency: Duration,
-                                     _: &Span| {
-                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
-
+                                    |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
                                         tracing::error!(
                                             err = %error,
-                                            %latency,
                                             "fail"
                                         );
                                     },
@@ -1163,14 +1175,9 @@ impl App {
                                     },
                                 )
                                 .on_failure(
-                                    |error: ServerErrorsFailureClass,
-                                     latency: Duration,
-                                     _: &Span| {
-                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
-
+                                    |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
                                         tracing::error!(
                                             err = %error,
-                                            %latency,
                                             "fail"
                                         );
                                     },

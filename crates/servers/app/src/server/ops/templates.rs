@@ -1,20 +1,20 @@
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use brotli::enc::BrotliEncoderParams;
 use chrono::{DateTime, Utc};
 use configinator::CompressionAlgorithms;
 use flate2::{
-    Compression,
     write::{GzEncoder, ZlibEncoder},
+    Compression,
 };
 use hyper::HeaderMap;
 use smallvec::SmallVec;
@@ -154,27 +154,25 @@ pub async fn get(
                             && let Some(compressions) = req.headers().get(header::ACCEPT_ENCODING)
                             && let Ok(compressions_str) = compressions.to_str()
                         {
-                            let mut split_compressions = compressions_str.split(", ");
-
                             for compression in compression {
                                 match compression {
                                     CompressionAlgorithms::Brotli => {
-                                        if split_compressions.any(|v| v == "br") {
+                                        if compressions_str.contains("br") {
                                             compression_opts.push(CacheCompression::Brotli);
                                         }
                                     }
                                     CompressionAlgorithms::Deflate => {
-                                        if split_compressions.any(|v| v == "deflate") {
+                                        if compressions_str.contains("deflate") {
                                             compression_opts.push(CacheCompression::Deflate);
                                         }
                                     }
                                     CompressionAlgorithms::Zstd => {
-                                        if split_compressions.any(|v| v == "zstd") {
+                                        if compressions_str.contains("zstd") {
                                             compression_opts.push(CacheCompression::Zstd);
                                         }
                                     }
                                     CompressionAlgorithms::Gzip => {
-                                        if split_compressions.any(|v| v == "gzip") {
+                                        if compressions_str.contains("gzip") {
                                             compression_opts.push(CacheCompression::Gzip);
                                         }
                                     }
@@ -199,13 +197,28 @@ pub async fn get(
 
                         insert_headers(template, &mut header_map, etag, last_modified, true);
 
-                        // todo: check if_modified_since
-
                         return if let Some(etag) = check_if_none_match(&req, etag)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
                         {
                             header_map.insert(header::ETAG, etag_header);
 
+                            Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
+                        } else if let Some(if_modified_since) =
+                            req.headers().get(header::IF_MODIFIED_SINCE)
+                            && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                            && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
+                                if_modified_since_str,
+                                "%a, %d %b %Y %H:%M:%S GMT",
+                            )
+                            && let Ok(last_modified_dt) = chrono::NaiveDateTime::parse_from_str(
+                                last_modified,
+                                "%a, %d %b %Y %H:%M:%S GMT",
+                            )
+                            && if_modified_since_dt.and_utc().timestamp()
+                                >= last_modified_dt.and_utc().timestamp()
+                        {
+                            // todo: make sure etag with compression is sent back if included in req headers
+                            // todo: but not satisfied in check_if_none_match check
                             Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
                         } else {
                             if let Some(compression) = compression {
@@ -336,6 +349,7 @@ pub async fn get(
                                     stored_cache,
                                     path_and_query.as_str(),
                                     builder.view(),
+                                    vec![], // todo: pass in dependency keys
                                 ) {
                                     tracing::error!(%err, "failed to write to cache");
                                 }
