@@ -7,7 +7,7 @@ mod stores;
 pub use stores::{
     artifact::{ArtifactKind, ArtifactStore},
     asset::AssetStore,
-    cache::{CacheCompression, CacheKind, CacheStore},
+    cache::{CacheCompression, CacheDependency, CacheKind, CacheStore},
     content::ContentStore,
     secrets::SecretsStore,
 };

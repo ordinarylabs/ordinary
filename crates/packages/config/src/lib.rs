@@ -360,7 +360,10 @@ pub enum StoredCachePolicy {
     FRs(u64, u64),
 }
 
-/// Call caching policy.
+/// Render caching policy.
+///
+/// IMPORTANT: Very experimental, may not work as described. `policy: Permanent` is currently
+/// the most likely to behave correctly.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct StoredCache {
     pub policy: StoredCachePolicy,

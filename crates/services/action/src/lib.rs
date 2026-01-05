@@ -18,7 +18,7 @@ use configinator::{
     ContentDefinition, ModelConfig,
 };
 
-use stewball::{ArtifactKind, RefDepth, Storage};
+use stewball::{ArtifactKind, CacheKind, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
     WasiCtx,
@@ -298,6 +298,10 @@ impl Action {
         self.storage
             .artifact
             .put_artifact(self.idx, ArtifactKind::Action, src)?;
+
+        self.storage
+            .cache
+            .artifact_evict(CacheKind::Action, self.idx)?;
 
         let mut module = self.module.write();
         *module = Some(Module::new(&self.engine, src)?);

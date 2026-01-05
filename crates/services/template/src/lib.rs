@@ -885,6 +885,10 @@ impl Template {
             .artifact
             .put_artifact(self.idx, ArtifactKind::Template, src)?;
 
+        self.storage
+            .cache
+            .artifact_evict(CacheKind::Template, self.idx)?;
+
         let mut module = self.module.write();
         *module = Some(Module::new(&self.engine, src)?);
 

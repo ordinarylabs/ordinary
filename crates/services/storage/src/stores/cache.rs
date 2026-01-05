@@ -6,7 +6,7 @@ use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use std::error::Error;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -67,6 +67,12 @@ impl CacheCompression {
     }
 }
 
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+pub enum CacheDependency {
+    Content,
+    Model([u8; 16]),
+}
+
 #[derive(Debug)]
 struct AddressDetails {
     /// what compression was used when stored
@@ -90,7 +96,7 @@ struct AddressDetails {
     /// number of elements in the Vec are `frequency_window/avg(clean_interval.0, clean_interval.1)`
     hit_distribution: VecDeque<u64>,
 
-    _dependencies: Vec<Bytes>,
+    dependencies: Vec<CacheDependency>,
 }
 
 /// `(cache_kind, idx) -> (total_size, total_count, { [addr] -> details[] }`
@@ -234,6 +240,8 @@ impl Ord for FRsEvictionCandidate {
 /// Max-heap
 type EvictionQueue = Arc<Mutex<BinaryHeap<FRsEvictionCandidate>>>;
 
+type DependencyMap = Arc<Mutex<HashMap<CacheDependency, BTreeSet<(u8, u8, String, u8)>>>>;
+
 pub struct CacheStore {
     env: Arc<Environment>,
 
@@ -244,6 +252,9 @@ pub struct CacheStore {
 
     addresses_map: AddressesMap,
     eviction_queue: EvictionQueue,
+
+    /// `(cache_kind, service_idx, addr, compression_idx)`
+    dependency_map: DependencyMap,
 }
 
 impl CacheStore {
@@ -256,7 +267,12 @@ impl CacheStore {
 
         // todo: read all the addresses from `cache_db` on startup
         let addresses_map = Arc::new(Mutex::new(HashMap::new()));
+
+        // todo: read all eviction queue on startup
         let eviction_queue = Arc::new(Mutex::new(BinaryHeap::new()));
+
+        // todo: read all dependencies map on startup
+        let dependency_map = Arc::new(Mutex::new(HashMap::new()));
 
         Ok(Self {
             env: env.clone(),
@@ -264,6 +280,7 @@ impl CacheStore {
             log_size,
             addresses_map,
             eviction_queue,
+            dependency_map,
         })
     }
 
@@ -370,7 +387,7 @@ impl CacheStore {
         config: &StoredCacheConfig,
         addr: &str,
         val: &[u8],
-        dependencies: Vec<Bytes>,
+        dependencies: Vec<CacheDependency>,
     ) -> Result<(), Box<dyn Error>> {
         let mut base_key = BytesMut::new();
 
@@ -405,92 +422,143 @@ impl CacheStore {
         let mut hit_distribution = VecDeque::new();
         hit_distribution.push_back(1);
 
+        let dependencies = if config.evict_on_dependency_change == Some(true) {
+            dependencies
+        } else {
+            vec![]
+        };
+
         let txn = WriteTransaction::new(self.env.clone())?;
 
         let mut lock = self.addresses_map.lock();
 
-        if let Some((total_size, total_count, addresses)) = lock.get_mut(&(cache_kind.as_u8(), idx))
+        let (total_size, total_count, addresses) = lock
+            .entry((cache_kind.as_u8(), idx))
+            .or_insert((0, 0, BTreeMap::new()));
+
+        if let Some(max_size) = config.max_size
+            && *total_size + size > max_size
         {
-            if let Some(max_size) = config.max_size
-                && *total_size + size > max_size
-            {
-                let mut evicted_size: usize = 0;
-                let mut lock = self.eviction_queue.lock();
+            let mut evicted_size: usize = 0;
+            let mut lock = self.eviction_queue.lock();
 
-                while evicted_size < size {
-                    if let Some(FRsEvictionCandidate {
-                        size,
-                        address,
-                        index,
-                        ..
-                    }) = (*lock).pop()
-                        && let Some(variations) = addresses.get_mut(&address)
-                    {
-                        let variation = variations.remove(index);
+            let mut dep_lock = self.dependency_map.lock();
 
-                        base_key.truncate(2);
-                        base_key.put(address.as_bytes());
-                        base_key.put_u8(variation.compression);
+            while evicted_size < size {
+                if let Some(FRsEvictionCandidate {
+                    size,
+                    address,
+                    index,
+                    ..
+                }) = (*lock).pop()
+                    && let Some(variations) = addresses.get_mut(&address)
+                {
+                    let variation = variations.remove(index);
 
-                        let mut access = txn.access();
-                        if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
-                            evicted_size += size;
+                    for dep in variation.dependencies {
+                        if let Some(dep) = dep_lock.get_mut(&dep) {
+                            dep.remove(&(
+                                cache_kind.as_u8(),
+                                idx,
+                                address.clone(),
+                                u8::try_from(index)?,
+                            ));
                         }
                     }
-                }
-            } else if let Some(max_count) = config.max_count
-                && *total_count + 1 > max_count
-            {
-                let mut evicted = false;
-                let mut lock = self.eviction_queue.lock();
 
-                while !evicted {
-                    if let Some(FRsEvictionCandidate { address, index, .. }) = (*lock).pop()
-                        && let Some(variations) = addresses.get_mut(&address)
-                    {
-                        let variation = variations.remove(index);
+                    base_key.truncate(2);
+                    base_key.put(address.as_bytes());
+                    base_key.put_u8(variation.compression);
 
-                        base_key.put(address.as_bytes());
-                        base_key.put_u8(variation.compression);
+                    let mut access = txn.access();
+                    if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
+                        evicted_size += size;
 
-                        let mut access = txn.access();
-                        if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
-                            evicted = true;
-                        }
+                        *total_count -= 1;
+                        *total_size -= variation.size;
                     }
                 }
             }
 
-            *total_size += size;
-            *total_count += 1;
+            drop(lock);
+            drop(dep_lock);
+        } else if let Some(max_count) = config.max_count
+            && *total_count + 1 > max_count
+        {
+            let mut evicted = false;
+            let mut lock = self.eviction_queue.lock();
 
-            let details = addresses
-                .entry(addr.to_string())
-                .or_insert(smallvec::SmallVec::new());
+            let mut dep_lock = self.dependency_map.lock();
 
-            let new_details = AddressDetails {
-                compression: compression_byte,
-                stored_at: now,
-                last_hit: now,
-                size,
-                hit_distribution,
-                _dependencies: dependencies,
-            };
+            while !evicted {
+                if let Some(FRsEvictionCandidate { address, index, .. }) = (*lock).pop()
+                    && let Some(variations) = addresses.get_mut(&address)
+                {
+                    let variation = variations.remove(index);
 
-            if let Some(existing_pos) = details
-                .iter()
-                .position(|v| v.compression == compression_byte)
-            {
-                details[existing_pos] = new_details;
-            } else {
-                details.push(new_details);
+                    for dep in variation.dependencies {
+                        if let Some(dep) = dep_lock.get_mut(&dep) {
+                            dep.remove(&(
+                                cache_kind.as_u8(),
+                                idx,
+                                address.clone(),
+                                u8::try_from(index)?,
+                            ));
+                        }
+                    }
+
+                    base_key.put(address.as_bytes());
+                    base_key.put_u8(variation.compression);
+
+                    let mut access = txn.access();
+                    if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
+                        evicted = true;
+
+                        *total_count -= 1;
+                        *total_size -= variation.size;
+                    }
+                }
             }
+
+            drop(lock);
+            drop(dep_lock);
+        }
+
+        *total_size += size;
+        *total_count += 1;
+
+        let details = addresses
+            .entry(addr.to_string())
+            .or_insert(smallvec::SmallVec::new());
+
+        let new_details = AddressDetails {
+            compression: compression_byte,
+            stored_at: now,
+            last_hit: now,
+            size,
+            hit_distribution,
+            dependencies: dependencies.clone(),
+        };
+
+        if let Some(existing_pos) = details
+            .iter()
+            .position(|v| v.compression == compression_byte)
+        {
+            details[existing_pos] = new_details;
+        } else {
+            details.push(new_details);
         }
 
         drop(lock);
 
-        // todo: record dependency IDs to an inverted index dependency tracker
-        // todo: { dep_id -> addr[] }
+        let mut lock = self.dependency_map.lock();
+
+        for dependency in dependencies {
+            let existing_dep = lock.entry(dependency).or_insert(BTreeSet::new());
+            existing_dep.insert((cache_kind.as_u8(), idx, addr.to_string(), compression_byte));
+        }
+
+        drop(lock);
 
         {
             let mut access = txn.access();
@@ -508,6 +576,113 @@ impl CacheStore {
         } else {
             tracing::info!(compressed = compression_str, "stored");
         }
+
+        Ok(())
+    }
+
+    #[instrument(skip(self, dependencies), err)]
+    pub fn dependency_evict(
+        &self,
+        dependencies: Vec<CacheDependency>,
+    ) -> Result<(), Box<dyn Error>> {
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        let mut lock_dep_map = self.dependency_map.lock();
+        let mut lock_addr_map = self.addresses_map.lock();
+
+        {
+            let mut access = txn.access();
+
+            for dependency in dependencies {
+                if let Some(addrs) = lock_dep_map.get(&dependency) {
+                    for (kind, service_idx, addr, compression_idx) in addrs {
+                        if let Some((_, _, variants_map)) =
+                            lock_addr_map.get_mut(&(*kind, *service_idx))
+                            && let Some(variants) = variants_map.get_mut(addr)
+                        {
+                            variants.remove((*compression_idx) as usize);
+
+                            let mut key = BytesMut::new();
+
+                            key.put_u8(*kind);
+                            key.put_u8(*service_idx);
+
+                            key.put(addr.as_bytes());
+                            key.put_u8(*compression_idx);
+
+                            access.del_key(&self.cache_db, &key[..])?;
+                        }
+                    }
+                }
+
+                lock_dep_map.remove(&dependency);
+            }
+        }
+
+        drop(lock_dep_map);
+        drop(lock_addr_map);
+
+        txn.commit()?;
+
+        Ok(())
+    }
+
+    #[instrument(skip(self, kind, idx), err)]
+    pub fn artifact_evict(&self, kind: CacheKind, idx: u8) -> Result<(), Box<dyn Error>> {
+        let mut key = BytesMut::new();
+
+        key.put_u8(kind.as_u8());
+        key.put_u8(idx);
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        let mut lock_dep_map = self.dependency_map.lock();
+        let mut lock_addr_map = self.addresses_map.lock();
+
+        {
+            let mut access = txn.access();
+
+            if let Some((total_size, total_count, addrs_map)) =
+                lock_addr_map.get_mut(&(kind.as_u8(), idx))
+            {
+                for (addr, variants) in addrs_map.iter() {
+                    key.truncate(2);
+
+                    let addr_bytes = addr.as_bytes();
+                    let base_len = addr_bytes.len() + 2;
+
+                    key.put(addr_bytes);
+
+                    for variant in variants {
+                        key.truncate(base_len);
+                        key.put_u8(variant.compression);
+
+                        access.del_key(&self.cache_db, &key[..])?;
+
+                        for dep in &variant.dependencies {
+                            if let Some(addrs) = lock_dep_map.get_mut(dep) {
+                                addrs.remove(&(
+                                    kind.as_u8(),
+                                    idx,
+                                    addr.clone(),
+                                    variant.compression,
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                addrs_map.clear();
+
+                *total_size = 0;
+                *total_count = 0;
+            }
+        }
+
+        drop(lock_dep_map);
+        drop(lock_addr_map);
+
+        txn.commit()?;
 
         Ok(())
     }
@@ -597,6 +772,8 @@ impl CacheStore {
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
+        let mut dep_lock = self.dependency_map.lock();
+
         if let Some((total_size, total_count, addresses)) = lock.get_mut(&(cache_kind.as_u8(), idx))
         {
             {
@@ -612,6 +789,17 @@ impl CacheStore {
                     if let Some(variations) = addresses.get_mut(remove_addr) {
                         let variation = variations.remove(*i);
 
+                        for dep in variation.dependencies {
+                            if let Some(dep) = dep_lock.get_mut(&dep) {
+                                dep.remove(&(
+                                    cache_kind.as_u8(),
+                                    idx,
+                                    remove_addr.clone(),
+                                    *compression,
+                                ));
+                            }
+                        }
+
                         *total_size -= variation.size;
                         *total_count -= 1;
                     }
@@ -621,6 +809,7 @@ impl CacheStore {
             }
         }
 
+        drop(dep_lock);
         drop(lock);
 
         txn.commit()?;

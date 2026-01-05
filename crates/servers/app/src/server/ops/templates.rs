@@ -19,7 +19,7 @@ use flate2::{
 use hyper::HeaderMap;
 use smallvec::SmallVec;
 use stencilr::Template;
-use stewball::{CacheCompression, CacheKind};
+use stewball::{CacheCompression, CacheDependency, CacheKind};
 
 fn check_if_none_match<'a>(req: &'a Request, etag: &'a str) -> Option<&'a str> {
     if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
@@ -349,7 +349,12 @@ pub async fn get(
                                     stored_cache,
                                     path_and_query.as_str(),
                                     builder.view(),
-                                    vec![], // todo: pass in dependency keys
+                                    // todo: pass in `Model` dependency UUIDs
+                                    if template.config.content.is_some() {
+                                        vec![CacheDependency::Content]
+                                    } else {
+                                        vec![]
+                                    },
                                 ) {
                                     tracing::error!(%err, "failed to write to cache");
                                 }

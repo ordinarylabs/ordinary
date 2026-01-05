@@ -39,7 +39,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use ops::assets::get_asset_to_res;
 
 use axum::http::header::CONTENT_TYPE;
-use stewball::ArtifactKind;
+use stewball::{ArtifactKind, CacheDependency, Storage};
 use tokio::net::TcpListener;
 
 use configinator::{ActionTrigger, AppConfig, HttpMethod};
@@ -47,7 +47,6 @@ use notatype::ContentObject;
 use serde::Deserialize;
 use startmeup::{Action, Engine};
 use stencilr::Template;
-use stewball::Storage;
 
 use tower::ServiceBuilder;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -885,6 +884,10 @@ impl App {
 
     pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         self.state.storage.content.update_content(objects)?;
+        self.state
+            .storage
+            .cache
+            .dependency_evict(vec![CacheDependency::Content])?;
         Ok(())
     }
 

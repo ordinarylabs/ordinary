@@ -29,7 +29,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),
-            (&saferlmdb::open::Flags::empty()),
+            &saferlmdb::open::Flags::empty(),
             0o600,
         )?
     });
