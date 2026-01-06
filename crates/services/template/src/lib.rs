@@ -707,7 +707,7 @@ impl Template {
 
                                 for (i, segment) in segments.iter().enumerate() {
                                     if i == *pos {
-                                        out = (*segment).to_string();
+                                        (*segment).clone_into(&mut out);
                                     } else if i > *pos {
                                         out = format!("{out}/{segment}");
                                     }

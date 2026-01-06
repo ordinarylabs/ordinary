@@ -13,7 +13,7 @@ readme = "README.md"
 categories = ["command-line-utilities", "web-programming::http-server", "wasm"]
 
 [features]
-default = ["jemalloc"]
+default = ["mimalloc"]
 jemalloc = ["dep:tikv-jemallocator"]
 mimalloc = ["dep:mimalloc"]
 

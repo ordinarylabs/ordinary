@@ -4,15 +4,14 @@ use configinator::AdminCapabilities;
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
-use axum_extra::extract::Host;
+use axum::Extension;
+use axum::Router;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -24,13 +23,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
@@ -59,22 +58,59 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
 use http_body_util::Full;
-use hyper::{HeaderMap, header};
+use hyper::{header, HeaderMap};
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
+
+const X_FORWARDED_HOST_HEADER_KEY: &str = "X-Forwarded-Host";
+
+fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
+    if let Some(forwarded_values) = headers.get(header::FORWARDED)
+        && let Ok(forwarded_values_str) = forwarded_values.to_str()
+        && let Some(first_value) = forwarded_values_str.split(',').next()
+        && let Some(host) = first_value.split(';').find_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            key.trim()
+                .eq_ignore_ascii_case("host")
+                .then(|| value.trim().trim_matches('"'))
+        })
+    {
+        return Some(host.to_owned());
+    }
+
+    if let Some(host) = headers
+        .get(X_FORWARDED_HOST_HEADER_KEY)
+        .and_then(|host| host.to_str().ok())
+    {
+        return Some(host.to_owned());
+    }
+
+    if let Some(host) = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+    {
+        return Some(host.to_owned());
+    }
+
+    if let Some(authority) = uri.authority() {
+        return authority.as_str().rsplit('@').next().map(ToOwned::to_owned);
+    }
+
+    None
+}
 
 #[allow(clippy::needless_pass_by_value)]
 fn response_for_panic(_: Box<dyn Any + Send + 'static>) -> Response<Full<Bytes>> {
@@ -820,7 +856,7 @@ impl App {
                                             headers.get(header::CONTENT_ENCODING)
                                         && let Ok(compression_str) = compression.to_str()
                                     {
-                                        let mut etag_string = curr_etag_str.to_string();
+                                        let mut etag_string = curr_etag_str.to_owned();
 
                                         match compression_str {
                                             "gzip" => etag_string.push('1'),
@@ -1066,16 +1102,19 @@ impl App {
                 span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
 
                 let service = get(
-                    async move |uri: Uri, Host(host): Host| -> Result<Redirect, StatusCode> {
+                    async move |uri: Uri, headers: HeaderMap| -> Result<Redirect, StatusCode> {
                         // todo: handle localhost redirecting
-                        if host == domain {
-                            Ok(Redirect::permanent(&format!(
+
+                        if let Some(host) = get_host(&headers, &uri)
+                            && host == domain
+                        {
+                            return Ok(Redirect::permanent(&format!(
                                 "https://{domain}{}",
                                 uri.path()
-                            )))
-                        } else {
-                            Err(StatusCode::NOT_FOUND)
+                            )));
                         }
+
+                        Err(StatusCode::NOT_FOUND)
                     },
                 )
                 .layer::<_, Infallible>(

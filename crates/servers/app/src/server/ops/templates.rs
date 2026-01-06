@@ -29,7 +29,7 @@ fn check_if_none_match<'a>(req: &'a Request, etag: &'a str) -> Option<&'a str> {
             return Some(etag);
         }
 
-        let mut etag_check = if_none_match_str.to_string();
+        let mut etag_check = if_none_match_str.to_owned();
         etag_check.pop();
 
         if etag_check == etag {
@@ -404,7 +404,7 @@ pub async fn get(
 
         Ok((
             StatusCode::NOT_FOUND,
-            [(CONTENT_TYPE, "text/plain".to_string())],
+            [(CONTENT_TYPE, "text/plain")],
             Bytes::copy_from_slice(b"no template for the specified route"),
         )
             .into_response())

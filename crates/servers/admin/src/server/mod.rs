@@ -1,16 +1,16 @@
 mod ops;
 
+use axum::http::{header, Request};
 use axum::http::{HeaderValue, Uri};
-use axum::http::{Request, header};
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
+use axum::{extract::ConnectInfo, Extension};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::HeaderMap;
 use hyper::body::Incoming;
+use hyper::HeaderMap;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -23,18 +23,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::{fmt, process};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
+use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -50,13 +50,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{AcmeConfig, caches::DirCache};
+use rustls_acme::{caches::DirCache, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -71,7 +71,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use bytes::Bytes;
 use configinator::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
@@ -84,6 +84,43 @@ use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
+
+const X_FORWARDED_HOST_HEADER_KEY: &str = "X-Forwarded-Host";
+
+fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
+    if let Some(forwarded_values) = headers.get(header::FORWARDED)
+        && let Ok(forwarded_values_str) = forwarded_values.to_str()
+        && let Some(first_value) = forwarded_values_str.split(',').next()
+        && let Some(host) = first_value.split(';').find_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            key.trim()
+                .eq_ignore_ascii_case("host")
+                .then(|| value.trim().trim_matches('"'))
+        })
+    {
+        return Some(host.to_owned());
+    }
+
+    if let Some(host) = headers
+        .get(X_FORWARDED_HOST_HEADER_KEY)
+        .and_then(|host| host.to_str().ok())
+    {
+        return Some(host.to_owned());
+    }
+
+    if let Some(host) = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+    {
+        return Some(host.to_owned());
+    }
+
+    if let Some(authority) = uri.authority() {
+        return authority.as_str().rsplit('@').next().map(ToOwned::to_owned);
+    }
+
+    None
+}
 
 #[allow(clippy::needless_pass_by_value)]
 fn response_for_panic(_: Box<dyn Any + Send + 'static>) -> Response<Full<Bytes>> {
@@ -861,7 +898,6 @@ impl Admin {
 
             tokio::spawn(async move {
                 use axum::extract::State;
-                use axum_extra::extract::Host;
 
                 let span = server_span_clone3;
 
@@ -869,27 +905,32 @@ impl Admin {
 
                 let service = get(
                     async move |uri: Uri,
-                                Host(host): Host,
+                                headers: HeaderMap,
                                 State(state): State<Arc<ServerState>>|
                                 -> Result<Redirect, StatusCode> {
                         // todo: handle localhost redirecting
-                        if host == admin_domain {
-                            tracing::warn!(host, "redirecting");
-                            Ok(Redirect::permanent(&format!(
-                                "https://{admin_domain}{}",
-                                uri.path()
-                            )))
-                        } else {
-                            let apps = state.apps.read();
 
-                            match apps.get(&host) {
-                                Some(app) => Ok(Redirect::permanent(&format!(
-                                    "https://{}{}",
-                                    app.app.config.domain,
+                        if let Some(host) = get_host(&headers, &uri) {
+                            if host == admin_domain {
+                                tracing::warn!(host, "redirecting");
+                                Ok(Redirect::permanent(&format!(
+                                    "https://{admin_domain}{}",
                                     uri.path()
-                                ))),
-                                None => Err(StatusCode::NOT_FOUND),
+                                )))
+                            } else {
+                                let apps = state.apps.read();
+
+                                match apps.get(&host) {
+                                    Some(app) => Ok(Redirect::permanent(&format!(
+                                        "https://{}{}",
+                                        app.app.config.domain,
+                                        uri.path()
+                                    ))),
+                                    None => Err(StatusCode::NOT_FOUND),
+                                }
                             }
+                        } else {
+                            Err(StatusCode::NOT_FOUND)
                         }
                     },
                 )

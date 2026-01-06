@@ -1,5 +1,6 @@
 {
-    "domain": "example.com",
-    "contacts": [],
-    "version": "0.1.0"
+  "domain": "example.com",
+  "contacts": [],
+  "version": "0.1.0",
+  "storage_size": 2000000
 }

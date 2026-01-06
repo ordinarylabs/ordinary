@@ -66,7 +66,7 @@ uuid.workspace = true
 
 zstd.workspace = true
 bytesize.workspace = true
-axum-extra = "0.12.3"
+axum-extra = "0.12.5"
 
 totp-rs = "5.7.0"
 certifiably.workspace = true
