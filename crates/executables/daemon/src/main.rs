@@ -234,6 +234,10 @@ pub struct Cli {
     #[arg(long)]
     redirect_port: Option<u16>,
 
+    /// Storage size in bytes (rounded up to nearest OS page size).
+    #[arg(long)]
+    storage_size: Option<usize>,
+
     /// logs events to stdio
     #[arg(long, default_value_t = false)]
     stdio_logs: bool,
@@ -475,8 +479,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let store_path = data_dir.join("store");
         std::fs::create_dir_all(&store_path)?;
 
-        // todo: should be configurable with cli
-        let mapsize: usize = 16384 * 64 * 100; // 100 MiB
+        let ps = page_size::get();
+
+        // round up to full OS page
+        let remainder = config.storage_size % ps;
+        let mapsize = (config.storage_size - remainder) + ps;
+
         tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
         let env = Arc::new(unsafe {
@@ -738,6 +746,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
             );
         };
 
+        let Some(storage_size) = cli.storage_size else {
+            return Err(
+                "`--storage-size` not supplied; must be included for multi-domain environments."
+                    .into(),
+            );
+        };
+
         if cli.init {
             tracing::debug!("initializing admin...");
 
@@ -746,6 +761,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 &admin_domain,
                 &cli.password,
                 &cli.data_dir,
+                storage_size,
                 log_manager.clone(),
             ) {
                 Ok((mfa_url, secret)) => {
@@ -777,6 +793,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             &cli.environment,
             &admin_domain,
             &cli.data_dir,
+            storage_size,
             log_manager.clone(),
         )?;
         let cert_dir_path = environment_path.join("certs");

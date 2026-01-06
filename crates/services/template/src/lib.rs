@@ -307,8 +307,10 @@ impl Template {
 
         tracing::info!("init");
 
-        let module = if let Some(src) = src {
-            Arc::new(RwLock::new(Some(Module::new(&engine, src)?)))
+        let module = if let Some(src) = src
+            && let Ok(module) = Module::new(&engine, src)
+        {
+            Arc::new(RwLock::new(Some(module)))
         } else {
             Arc::new(RwLock::new(None))
         };
@@ -889,8 +891,11 @@ impl Template {
             .cache
             .artifact_evict(CacheKind::Template, self.idx)?;
 
-        let mut module = self.module.write();
-        *module = Some(Module::new(&self.engine, src)?);
+        let mut lock = self.module.write();
+        let module = Module::new(&self.engine, src)?;
+
+        *lock = Some(module);
+        drop(lock);
 
         Ok(())
     }
@@ -955,9 +960,13 @@ impl Template {
             },
         )?;
 
-        if let Some(module) = &*self.module.read() {
+        let lock = self.module.read();
+
+        if let Some(module) = &*lock {
             linker.module(&mut store, "", module)?;
         }
+
+        drop(lock);
 
         if linker
             .get_default(&mut store, "")?

@@ -2972,6 +2972,7 @@ dependencies = [
  "insightful",
  "notatype",
  "oneshot",
+ "page_size",
  "parking_lot",
  "rand_chacha 0.9.0",
  "reqwest",
@@ -4843,6 +4844,7 @@ dependencies = [
  "insightful",
  "mimalloc",
  "notatype",
+ "page_size",
  "qrcodegen",
  "rand_chacha 0.9.0",
  "rustls",
@@ -4882,6 +4884,16 @@ name = "owo-colors"
 version = "4.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c6901729fa79e91a0913333229e9ca5dc725089d1c363b2f4b4760709dc4a52"
+
+[[package]]
+name = "page_size"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30d5b2194ed13191c1999ae0704b7839fb18384fa22e49b57eeaa97d79ce40da"
+dependencies = [
+ "libc",
+ "winapi",
+]
 
 [[package]]
 name = "pango"

@@ -216,12 +216,23 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                 if output.status.success() {
                     let action_path = "target/wasm32-wasip1/release/action.wasm";
 
+                    let pre_opt_action_bytes = std::fs::read(action_path)?;
+
+                    let opt_output = Command::new("wasm-opt")
+                        .args(["--all-features", action_path, "-o", action_path, "-O4"])
+                        .output()?;
+
+                    if !opt_output.status.success() {
+                        print!("{}", std::str::from_utf8(&opt_output.stderr)?);
+                    }
+
                     let action_bytes = std::fs::read(action_path)?;
 
                     tracing::info!(
-                        "action '{}', lang: {:?}, bin size: {}",
+                        "action '{}', lang: {:?}, bin size: {}, opt size: {}",
                         action_config.name,
                         action_config.lang,
+                        bytesize::ByteSize(pre_opt_action_bytes.len() as u64),
                         bytesize::ByteSize(action_bytes.len() as u64),
                     );
                 } else {
@@ -393,13 +404,30 @@ extensions = ["js", "json"]
                 if output.status.success() {
                     let template_wasm_path = "target/wasm32-wasip1/release/template.wasm";
 
+                    let pre_opt_template_bytes = std::fs::read(template_wasm_path)?;
+
+                    let opt_output = Command::new("wasm-opt")
+                        .args([
+                            "--all-features",
+                            template_wasm_path,
+                            "-o",
+                            template_wasm_path,
+                            "-O4",
+                        ])
+                        .output()?;
+
+                    if !opt_output.status.success() {
+                        print!("{}", std::str::from_utf8(&opt_output.stderr)?);
+                    }
+
                     let template_bytes = std::fs::read(template_wasm_path)?;
 
                     if template_config.minify == Some(true) {
                         tracing::info!(
-                            "template '{}', mime: {}, bin size: {}, source size: {}, minified: {}, reduction = {:.2}%",
+                            "template '{}', mime: {}, bin size: {}, opt size: {}, source size: {}, minified: {}, reduction = {:.2}%",
                             template_config.name,
                             template_config.mime,
+                            bytesize::ByteSize(pre_opt_template_bytes.len() as u64),
                             bytesize::ByteSize(template_bytes.len() as u64),
                             bytesize::ByteSize(template_string.len() as u64),
                             bytesize::ByteSize(template_final.len() as u64),
@@ -409,9 +437,10 @@ extensions = ["js", "json"]
                         );
                     } else {
                         tracing::info!(
-                            "template '{}', mime: {}, bin size: {}, source size: {}",
+                            "template '{}', mime: {}, bin size: {}, opt size: {}, source size: {}",
                             template_config.name,
                             template_config.mime,
+                            bytesize::ByteSize(pre_opt_template_bytes.len() as u64),
                             bytesize::ByteSize(template_bytes.len() as u64),
                             bytesize::ByteSize(template_final.len() as u64),
                         );

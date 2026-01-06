@@ -276,6 +276,7 @@ impl Admin {
         domain: &str,
         password: &str,
         base_dir_path: impl AsRef<Path>,
+        storage_size: usize,
         log_manager: Arc<Manager>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
         let span = tracing::info_span!("init", env = env_name, pid = process::id());
@@ -303,7 +304,7 @@ impl Admin {
 
             fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-            let admin = Admin::new(env_name, domain, base_dir_path, log_manager)?;
+            let admin = Admin::new(env_name, domain, base_dir_path, storage_size, log_manager)?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -340,6 +341,7 @@ impl Admin {
         env_name: &str,
         domain: &str,
         base_dir_path: impl AsRef<Path>,
+        storage_size: usize,
         log_manager: Arc<Manager>,
     ) -> Result<Admin, Box<dyn Error>> {
         use configinator::{HmacTokenConfig, SignedTokenConfig};
@@ -357,7 +359,12 @@ impl Admin {
 
             fs::create_dir_all(&data_path)?;
 
-            let mapsize: usize = 16384 * 64 * 100;
+            let ps = page_size::get();
+
+            // round up to full OS page
+            let remainder = storage_size % ps;
+            let mapsize = (storage_size - remainder) + ps;
+
             tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
             let env = Arc::new(unsafe {

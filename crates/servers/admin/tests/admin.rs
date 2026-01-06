@@ -19,6 +19,8 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 
     std::fs::create_dir_all(&environment_dir)?;
 
+    let storage_size = 16384 * 64 * 10;
+
     let log_manager = Arc::new(Manager::new(
         environment_dir.join("logs"),
         15,
@@ -32,10 +34,17 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
         "admin.example.com",
         "root_password",
         ".ordinary",
+        storage_size,
         log_manager.clone(),
     )?;
 
-    let admin = Admin::new("test", "admin.example.com", ".ordinary", log_manager)?;
+    let admin = Admin::new(
+        "test",
+        "admin.example.com",
+        ".ordinary",
+        storage_size,
+        log_manager,
+    )?;
 
     tokio::spawn(async move {
         admin

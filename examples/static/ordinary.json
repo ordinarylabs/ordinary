@@ -6,6 +6,7 @@
   ],
   "port": 4433,
   "redirect_port": 8080,
+  "storage_size": 2000000,
   "logging": {
     "client": {
       "min_delay": 5,

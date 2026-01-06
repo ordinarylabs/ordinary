@@ -1238,6 +1238,9 @@ pub struct AppConfig {
     /// Version of the site build.
     pub version: String,
 
+    /// Storage size in bytes (rounded up to nearest OS page size).
+    pub storage_size: usize,
+
     /// When set to true, `{{ domain }}/.ordinary/schema`
     /// is not addressable.
     ///

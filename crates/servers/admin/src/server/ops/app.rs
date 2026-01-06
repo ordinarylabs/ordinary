@@ -471,7 +471,12 @@ pub fn dbs(
 
     fs::create_dir_all(&data_dir)?;
 
-    let mapsize: usize = 16384 * 64 * 100;
+    let ps = page_size::get();
+
+    // round up to full OS page
+    let remainder = config.storage_size % ps;
+    let mapsize = (config.storage_size - remainder) + ps;
+
     tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
 
     let env = Arc::new(unsafe {

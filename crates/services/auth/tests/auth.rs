@@ -25,7 +25,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(16384 * 2560)?;
+        env_builder.set_mapsize(16384 * 64 * 10)?;
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),
@@ -372,7 +372,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(16384 * 2560)?;
+        env_builder.set_mapsize(16384 * 64 * 10)?;
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),

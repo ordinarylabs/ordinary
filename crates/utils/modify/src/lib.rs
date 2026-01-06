@@ -25,6 +25,8 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
         version: "0.1.0".into(),
         contacts: vec![],
 
+        storage_size: 10_000_000,
+
         hide_schema: None,
 
         client_e2ee: None,

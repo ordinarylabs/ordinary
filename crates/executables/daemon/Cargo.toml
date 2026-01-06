@@ -45,5 +45,7 @@ bytesize.workspace = true
 insightful.workspace = true
 rand_chacha.workspace = true
 
+page_size.workspace = true
+
 [lints.clippy]
 unwrap_used = "deny"
