@@ -3,7 +3,7 @@ use configinator::{StoredCache as StoredCacheConfig, StoredCachePolicy};
 use hashbrown::HashMap;
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
@@ -12,18 +12,35 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tracing::instrument;
 
-pub enum CacheKind {
+pub enum CacheRead {
     Template,
     Action,
     Integration,
 }
 
-impl CacheKind {
+impl CacheRead {
     fn as_u8(&self) -> u8 {
         match self {
-            CacheKind::Action => 0,
-            CacheKind::Template => 1,
-            CacheKind::Integration => 2,
+            CacheRead::Action => 0,
+            CacheRead::Template => 1,
+            CacheRead::Integration => 2,
+        }
+    }
+}
+
+pub enum CacheWrite<'a> {
+    /// `(etag, last_modified, blob)`
+    Template(&'a str, &'a str, &'a Bytes),
+    Action,
+    Integration,
+}
+
+impl CacheWrite<'_> {
+    fn as_u8(&self) -> u8 {
+        match self {
+            CacheWrite::Action => 0,
+            CacheWrite::Template(..) => 1,
+            CacheWrite::Integration => 2,
         }
     }
 }
@@ -289,7 +306,7 @@ impl CacheStore {
     #[instrument(skip(self, cache_kind, compression, idx, addr), err)]
     pub fn check_cache<'a>(
         &self,
-        cache_kind: &CacheKind,
+        cache_kind: &CacheRead,
         compression: &'a smallvec::SmallVec<[CacheCompression; 4]>,
         idx: u8,
         addr: &str,
@@ -374,21 +391,76 @@ impl CacheStore {
     }
 
     /// Caches item for kind and index at specified addr.
-    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_lines,
+        clippy::too_many_arguments,
+        clippy::similar_names
+    )]
     #[instrument(
-        skip(self, cache_kind, compression, idx, config, addr, val, dependencies),
+        skip(self, cache_kind, compression, idx, config, addr, dependencies),
         err
     )]
     pub fn write_cache(
         &self,
-        cache_kind: &CacheKind,
+        cache_kind: CacheWrite,
         compression: Option<&CacheCompression>,
         idx: u8,
         config: &StoredCacheConfig,
         addr: &str,
-        val: &[u8],
         dependencies: Vec<CacheDependency>,
     ) -> Result<(), Box<dyn Error>> {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs();
+
+        let dependencies = if config.evict_on_dependency_change == Some(true) {
+            dependencies
+        } else {
+            vec![]
+        };
+
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder_vec = builder.start_vector();
+
+        let mut internal_vec = builder_vec.start_vector();
+
+        internal_vec.push(now);
+
+        let mut deps_vec = internal_vec.start_vector();
+
+        for dep in &dependencies {
+            let mut dep_vec = deps_vec.start_vector();
+
+            match dep {
+                CacheDependency::Content => {
+                    dep_vec.push(0);
+                }
+                CacheDependency::Model(uuid) => {
+                    dep_vec.push(1);
+                    dep_vec.push(flexbuffers::Blob(&uuid[..]));
+                }
+            }
+
+            dep_vec.end_vector();
+        }
+
+        deps_vec.end_vector();
+        internal_vec.end_vector();
+
+        match cache_kind {
+            CacheWrite::Template(etag, last_modified, blob) => {
+                builder_vec.push(etag);
+
+                builder_vec.push(last_modified);
+                builder_vec.push(flexbuffers::Blob(&blob[..]));
+            }
+            _ => unimplemented!(),
+        }
+
+        builder_vec.end_vector();
+
+        let val = builder.view();
+
         let mut base_key = BytesMut::new();
 
         base_key.put_u8(cache_kind.as_u8());
@@ -415,18 +487,8 @@ impl CacheStore {
             return Ok(());
         }
 
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs();
-
         let mut hit_distribution = VecDeque::new();
         hit_distribution.push_back(1);
-
-        let dependencies = if config.evict_on_dependency_change == Some(true) {
-            dependencies
-        } else {
-            vec![]
-        };
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -628,7 +690,7 @@ impl CacheStore {
     }
 
     #[instrument(skip(self, kind, idx), err)]
-    pub fn artifact_evict(&self, kind: CacheKind, idx: u8) -> Result<(), Box<dyn Error>> {
+    pub fn artifact_evict(&self, kind: CacheRead, idx: u8) -> Result<(), Box<dyn Error>> {
         let mut key = BytesMut::new();
 
         key.put_u8(kind.as_u8());
@@ -692,7 +754,7 @@ impl CacheStore {
     #[instrument(skip(self, cache_kind, config, idx), err)]
     pub fn clean_cache(
         &self,
-        cache_kind: &CacheKind,
+        cache_kind: &CacheRead,
         config: &StoredCacheConfig,
         idx: u8,
     ) -> Result<(), Box<dyn Error>> {
@@ -826,12 +888,12 @@ impl CacheStore {
 
     /// Syncs in-memory variables to disk
     #[instrument(skip(self, cache_kind, idx), err)]
-    pub fn sync_cache(&self, cache_kind: &CacheKind, idx: u8) -> Result<(), Box<dyn Error>> {
+    pub fn sync_cache(&self, cache_kind: &CacheRead, idx: u8) -> Result<(), Box<dyn Error>> {
         let lock = self.addresses_map.lock();
 
         if let Some((_total_size, _total_count, _addresses)) = lock.get(&(cache_kind.as_u8(), idx))
         {
-            // todo: sync the `stored_at`, `last_hit` and `hit_distribution`.
+            // todo: sync the `last_hit` and `hit_distribution`.
         }
 
         drop(lock);

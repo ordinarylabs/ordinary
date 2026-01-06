@@ -18,11 +18,11 @@ use configinator::{
     ContentDefinition, ModelConfig,
 };
 
-use stewball::{ArtifactKind, CacheKind, RefDepth, Storage};
+use stewball::{ArtifactKind, CacheRead, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -303,7 +303,7 @@ impl Action {
 
         self.storage
             .cache
-            .artifact_evict(CacheKind::Action, self.idx)?;
+            .artifact_evict(CacheRead::Action, self.idx)?;
 
         let mut lock = self.module.write();
         let module = Module::new(&self.engine, src)?;

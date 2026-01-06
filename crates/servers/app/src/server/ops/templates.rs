@@ -1,25 +1,25 @@
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use brotli::enc::BrotliEncoderParams;
 use chrono::{DateTime, Utc};
 use configinator::CompressionAlgorithms;
 use flate2::{
-    Compression,
     write::{GzEncoder, ZlibEncoder},
+    Compression,
 };
 use hyper::HeaderMap;
 use smallvec::SmallVec;
 use stencilr::Template;
-use stewball::{CacheCompression, CacheDependency, CacheKind};
+use stewball::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 
 fn check_if_none_match<'a>(req: &'a Request, etag: &'a str) -> Option<&'a str> {
     if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
@@ -183,7 +183,7 @@ pub async fn get(
 
                     if let Ok(Some((hit, compression))) = cache_span.in_scope(|| {
                         state.storage.cache.check_cache(
-                            &CacheKind::Template,
+                            &CacheRead::Template,
                             &compression_opts,
                             template.idx,
                             path_and_query.as_str(),
@@ -192,8 +192,8 @@ pub async fn get(
                     {
                         let root_vec = root.as_vector();
 
-                        let etag = root_vec.idx(0).as_str();
-                        let last_modified = root_vec.idx(1).as_str();
+                        let etag = root_vec.idx(1).as_str();
+                        let last_modified = root_vec.idx(2).as_str();
 
                         insert_headers(template, &mut header_map, etag, last_modified, true);
 
@@ -226,7 +226,7 @@ pub async fn get(
                                 );
                             }
 
-                            let res = root_vec.idx(2).as_blob();
+                            let res = root_vec.idx(3).as_blob();
 
                             Ok((StatusCode::OK, header_map, Bytes::copy_from_slice(res.0))
                                 .into_response())
@@ -328,25 +328,12 @@ pub async fn get(
                                     etag.push(compression.as_char());
                                 }
 
-                                let mut builder = flexbuffers::Builder::new(
-                                    &flexbuffers::BuilderOptions::SHARE_NONE,
-                                );
-                                let mut builder_vec = builder.start_vector();
-
-                                builder_vec.push(etag.as_str());
-
-                                builder_vec.push(last_modified_str);
-                                builder_vec.push(flexbuffers::Blob(&res[..]));
-
-                                builder_vec.end_vector();
-
                                 if let Err(err) = state.storage.cache.write_cache(
-                                    &CacheKind::Template,
+                                    CacheWrite::Template(etag.as_str(), last_modified_str, &res),
                                     cache_compression,
                                     template.idx,
                                     stored_cache,
                                     path_and_query.as_str(),
-                                    builder.view(),
                                     // todo: pass in `Model` dependency UUIDs
                                     if template.config.content.is_some() {
                                         vec![CacheDependency::Content]

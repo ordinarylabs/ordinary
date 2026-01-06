@@ -15,13 +15,13 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 use std::{collections::BTreeMap, error::Error};
-use stewball::{ArtifactKind, CacheKind, RefDepth, Storage};
+use stewball::{ArtifactKind, CacheRead, RefDepth, Storage};
 use tracing::{info_span, instrument};
 
 use parking_lot::{Mutex, RwLock};
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -593,7 +593,7 @@ impl Template {
                     tokio::time::sleep(Duration::from_millis(cache_sync_interval_ms)).await;
 
                     cache_span.in_scope(|| {
-                        if let Err(err) = storage_clone.cache.sync_cache(&CacheKind::Template, idx)
+                        if let Err(err) = storage_clone.cache.sync_cache(&CacheRead::Template, idx)
                         {
                             tracing::error!(%err, "failed to sync cache");
                         }
@@ -621,7 +621,7 @@ impl Template {
 
                         cache_span_clone.in_scope(|| {
                             if let Err(err) = storage_clone2.cache.clean_cache(
-                                &CacheKind::Template,
+                                &CacheRead::Template,
                                 &cache_config_clone,
                                 idx,
                             ) {
@@ -889,7 +889,7 @@ impl Template {
 
         self.storage
             .cache
-            .artifact_evict(CacheKind::Template, self.idx)?;
+            .artifact_evict(CacheRead::Template, self.idx)?;
 
         let mut lock = self.module.write();
         let module = Module::new(&self.engine, src)?;
