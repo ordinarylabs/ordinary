@@ -30,6 +30,8 @@ fn main() {
                 "console",
                 "--port",
                 "8080",
+                "--storage-size",
+                "10000000",
                 "--log-headers",
                 "--json-logs",
                 "--insecure",

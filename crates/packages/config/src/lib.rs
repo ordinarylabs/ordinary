@@ -703,6 +703,35 @@ pub struct TemplateCache {
     pub http: Option<HttpCache>,
 }
 
+/// Corresponds to <https://docs.rs/wasm-opt/latest/wasm_opt/struct.OptimizationOptions.html#impl-OptimizationOptions>.
+///
+/// Certain levels may not work with `wasmtime`/`cranelift`.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum WasmOpt {
+    Size,
+    SizeAggressive,
+    Level0,
+    Level1,
+    Level2,
+    Level3,
+    Level4,
+}
+
+impl WasmOpt {
+    #[must_use]
+    pub fn as_flag(&self) -> &'static str {
+        match self {
+            Self::Size => "-Os",
+            Self::SizeAggressive => "-Oz",
+            Self::Level0 => "-O0",
+            Self::Level1 => "-O1",
+            Self::Level2 => "-O2",
+            Self::Level3 => "-O3",
+            Self::Level4 => "-O4",
+        }
+    }
+}
+
 /// Template configuration for Ordinary Applications.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateConfig {
@@ -789,11 +818,9 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub actions: Option<Vec<String>>,
 
-    /// Specifies order of precedence for compression algorithm
-    /// selection when the cache has not been saturated.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub compression_precedence: Option<Vec<CompressionAlgorithms>>,
+    pub wasm_opt: Option<WasmOpt>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -1218,6 +1245,10 @@ pub struct ActionConfig {
     /// How this action is called (i.e side effect from DB/Auth,
     /// http API call, browser form submission, etc.)
     pub triggered_by: Vec<ActionTrigger>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub wasm_opt: Option<WasmOpt>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

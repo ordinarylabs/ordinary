@@ -4,8 +4,8 @@ use cbwaw::Auth;
 use configinator::ActionConfig;
 use startmeup::Action;
 use stewball::{
-    Storage,
     saferlmdb::{self, EnvBuilder},
+    Storage,
 };
 use wasmtime::Engine;
 
@@ -73,6 +73,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         returns: notatype::Kind::Json,
         transactional: None,
         triggered_by: vec![],
+        wasm_opt: None,
     };
 
     let _action = Action::new(

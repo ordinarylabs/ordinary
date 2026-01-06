@@ -203,6 +203,7 @@ node_modules";
             triggered_by: vec![],
             transactional: *transactional,
             protected: None,
+            wasm_opt: None,
         });
 
         app_config.actions = Some(actions);
@@ -297,7 +298,7 @@ pub fn add_template(
             models: None,
             actions: None,
             minify: None,
-            compression_precedence: None,
+            wasm_opt: None,
         });
 
         app_config.templates = Some(templates);
