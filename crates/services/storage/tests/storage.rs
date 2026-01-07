@@ -210,7 +210,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
         user_buffer_vec.end_vector();
 
-        let uuid = storage.insert_model(0, user_buffer.view(), None)?;
+        let uuid = storage.model.insert_model(0, user_buffer.view(), None)?;
         user_uuids.push(uuid);
     }
 
@@ -252,7 +252,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
         chat_buffer_vec.end_vector();
 
-        let uuid = storage.insert_model(1, chat_buffer.view(), None)?;
+        let uuid = storage.model.insert_model(1, chat_buffer.view(), None)?;
         chat_uuids.push(uuid);
     }
 
@@ -281,7 +281,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
                 message_buffer_vec.end_vector();
 
-                let uuid = storage.insert_model(2, message_buffer.view(), None)?;
+                let uuid = storage.model.insert_model(2, message_buffer.view(), None)?;
 
                 user_message_uuids
                     .entry(user_uuid)
@@ -353,7 +353,9 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     ]);
 
     for user_uuid in &user_uuids {
-        let user_item = storage.get_model(0, 0, user_uuid, &user_ref_depth, None)?;
+        let user_item = storage
+            .model
+            .get_model(0, 0, user_uuid, &user_ref_depth, None)?;
         let user_item_root = flexbuffers::Reader::get_root(&user_item[..])?;
 
         for (i, user_field) in user_item_root.as_vector().iter().enumerate() {
@@ -434,7 +436,9 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     ]);
 
     for chat_uuid in &chat_uuids {
-        let chat_item = storage.get_model(1, 0, chat_uuid, &chats_ref_depth, None)?;
+        let chat_item = storage
+            .model
+            .get_model(1, 0, chat_uuid, &chats_ref_depth, None)?;
         let chat_item_root = flexbuffers::Reader::get_root(&chat_item[..])?;
 
         for (i, chat_field) in chat_item_root.as_vector().iter().enumerate() {
@@ -484,15 +488,15 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     for message_uuid in message_uuids.iter() {
-        storage.delete_model(2, *message_uuid, None)?;
+        storage.model.delete_model(2, *message_uuid, None)?;
     }
 
     for user_uuid in user_uuids.iter() {
-        storage.delete_model(0, *user_uuid, None)?;
+        storage.model.delete_model(0, *user_uuid, None)?;
     }
 
     for chat_uuid in chat_uuids.iter() {
-        storage.delete_model(1, *chat_uuid, None)?;
+        storage.model.delete_model(1, *chat_uuid, None)?;
     }
 
     storage.secrets.store_secret("TEST", "TEST_SECRET")?;

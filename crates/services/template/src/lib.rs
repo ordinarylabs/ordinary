@@ -20,8 +20,8 @@ use tracing::{info_span, instrument};
 
 use parking_lot::{Mutex, RwLock};
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -90,7 +90,7 @@ impl Include {
     fn build_for_field(
         field: &Field,
         ref_field: &TemplateRefField,
-        model_map: &BTreeMap<String, &ModelConfig>,
+        model_map: &HashMap<String, ModelConfig>,
         ref_depth: &mut RefDepth,
     ) -> Result<Self, Box<dyn Error>> {
         let field_idx = field.idx;
@@ -149,6 +149,7 @@ impl Include {
                     }
                 }
 
+                nested.shrink_to_fit();
                 Ok(Include::Fields(field_idx, nested, is_list))
             }
             None => Ok(Include::Field(field_idx, field.kind.clone())),
@@ -174,20 +175,21 @@ impl Include {
                 let include = Self::build_for_field(
                     def_field,
                     &field,
-                    &BTreeMap::new(),
+                    &HashMap::new(),
                     &mut RefDepth(vec![]),
                 )?;
                 include_fields.push(include);
             }
         }
 
+        include_fields.shrink_to_fit();
         Ok(include_fields)
     }
 
     fn build_for_model(
         model_config: &ModelConfig,
         template_ref: &TemplateRef,
-        model_map: &BTreeMap<String, &ModelConfig>,
+        model_map: &HashMap<String, ModelConfig>,
     ) -> Result<(Vec<Self>, RefDepth), Box<dyn Error>> {
         let mut include_fields = vec![];
 
@@ -207,6 +209,7 @@ impl Include {
             }
         }
 
+        include_fields.shrink_to_fit();
         Ok((include_fields, ref_depth))
     }
 
@@ -296,8 +299,8 @@ impl Template {
 
         config: TemplateConfig,
         auth: Arc<Auth>,
-        model_map: &BTreeMap<String, &ModelConfig>,
-        content_map: &BTreeMap<String, &ContentDefinition>,
+        model_map: &HashMap<String, ModelConfig>,
+        content_map: &HashMap<String, ContentDefinition>,
 
         engine: Engine,
         storage: Arc<Storage>,
@@ -651,12 +654,14 @@ impl Template {
                 None
             } else {
                 queries.sort_by(|a, b| a.0.cmp(&b.0));
-                Some(
-                    queries
-                        .iter()
-                        .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
-                        .collect::<Vec<_>>(),
-                )
+                let mut queries = queries
+                    .iter()
+                    .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
+                    .collect::<Vec<_>>();
+
+                queries.shrink_to_fit();
+
+                Some(queries)
             },
         })
     }
@@ -792,7 +797,7 @@ impl Template {
                     Query::Model(model_kind, field_idx, _kind, ref_depth, expression) => {
                         if let Some(exp) = expression {
                             let items = span.in_scope(|| {
-                                self.storage.query_model(
+                                self.storage.model.query_model(
                                     *model_kind,
                                     *field_idx,
                                     exp.as_byte(),
@@ -819,7 +824,7 @@ impl Template {
                             item_builder.end_vector();
                         } else {
                             let model_item = span.in_scope(|| {
-                                self.storage.get_model(
+                                self.storage.model.get_model(
                                     *model_kind,
                                     *field_idx,
                                     &indexed_val,

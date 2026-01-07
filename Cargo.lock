@@ -2937,7 +2937,7 @@ dependencies = [
  "configinator",
  "fexbluffers",
  "notatype",
- "reqwest 0.12.28",
+ "reqwest 0.13.1",
  "serde_json",
  "stewball",
  "tracing",
@@ -3297,7 +3297,6 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
- "webpki-roots 1.0.5",
 ]
 
 [[package]]
@@ -5902,29 +5901,22 @@ checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
 dependencies = [
  "base64 0.22.1",
  "bytes",
- "futures-channel",
  "futures-core",
  "futures-util",
- "h2",
  "http",
  "http-body",
  "http-body-util",
  "hyper",
- "hyper-rustls",
  "hyper-util",
  "js-sys",
  "log",
  "percent-encoding",
  "pin-project-lite",
- "quinn",
- "rustls",
- "rustls-pki-types",
  "serde",
  "serde_json",
  "serde_urlencoded",
  "sync_wrapper",
  "tokio",
- "tokio-rustls",
  "tokio-util",
  "tower",
  "tower-http",
@@ -5934,7 +5926,6 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
- "webpki-roots 1.0.5",
 ]
 
 [[package]]
@@ -5946,7 +5937,9 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "encoding_rs",
+ "futures-channel",
  "futures-core",
+ "futures-util",
  "h2",
  "http",
  "http-body",
@@ -6145,7 +6138,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -6218,7 +6210,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6775,6 +6767,7 @@ name = "skyhook"
 version = "0.5.38"
 dependencies = [
  "aes-gcm",
+ "arrayvec",
  "axum",
  "axum-extra",
  "base64 0.22.1",
@@ -6800,7 +6793,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "smallvec",
  "startmeup",
  "stencilr",
  "stewball",
@@ -6986,6 +6978,7 @@ dependencies = [
 name = "stewball"
 version = "0.5.38"
 dependencies = [
+ "arrayvec",
  "bytes",
  "bytesize",
  "chacha20poly1305",
@@ -6996,7 +6989,6 @@ dependencies = [
  "parking_lot",
  "saferlmdb",
  "serde_json",
- "smallvec",
  "tantivy",
  "tracing",
  "uuid",

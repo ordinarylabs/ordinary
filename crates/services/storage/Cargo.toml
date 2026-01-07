@@ -25,7 +25,7 @@ tracing.workspace = true
 bytesize.workspace = true
 tantivy.workspace = true
 chacha20poly1305.workspace = true
-smallvec.workspace = true
+arrayvec.workspace = true
 zstd.workspace = true
 hashbrown.workspace = true
 

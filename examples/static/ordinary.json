@@ -6,7 +6,7 @@
   ],
   "port": 4433,
   "redirect_port": 8080,
-  "storage_size": 2000000,
+  "storage_size": 1000000,
   "logging": {
     "client": {
       "min_delay": 5,
@@ -34,7 +34,15 @@
       "path": "./templates/index.html",
       "route": "/",
       "cache": {
-        "call": "Static"
+        "stored": {
+          "policy": "Permanent",
+          "compression": [
+            "Brotli",
+            "Zstd",
+            "Deflate",
+            "Gzip"
+          ]
+        }
       }
     },
     {
@@ -42,10 +50,7 @@
       "name": "error",
       "mime": "text/html",
       "path": "./templates/error.html",
-      "route": "/error",
-      "cache": {
-        "call": "Never"
-      }
+      "route": "/error"
     }
   ]
 }

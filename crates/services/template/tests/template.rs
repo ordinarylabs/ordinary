@@ -1,11 +1,11 @@
-use std::{collections::BTreeMap, error::Error, path::Path, sync::Arc};
-
 use cbwaw::Auth;
 use configinator::TemplateConfig;
+use hashbrown::HashMap;
+use std::{error::Error, path::Path, sync::Arc};
 use stencilr::Template;
 use stewball::{
-    saferlmdb::{self, EnvBuilder},
     Storage,
+    saferlmdb::{self, EnvBuilder},
 };
 use wasmtime::Engine;
 
@@ -50,13 +50,13 @@ fn integration() -> Result<(), Box<dyn Error>> {
         false,
     )?);
 
-    let mut model_map = BTreeMap::new();
-    for model_config in &model_configs {
+    let mut model_map = HashMap::new();
+    for model_config in model_configs {
         model_map.insert(model_config.name.clone(), model_config);
     }
 
-    let mut content_map = BTreeMap::new();
-    for content_def in &content_defs {
+    let mut content_map = HashMap::new();
+    for content_def in content_defs {
         content_map.insert(content_def.name.clone(), content_def);
     }
 

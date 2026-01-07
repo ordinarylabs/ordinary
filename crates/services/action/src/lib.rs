@@ -3,9 +3,9 @@
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
 use hashbrown::{HashMap, HashSet};
+use std::error::Error;
 use std::sync::Arc;
 use std::vec;
-use std::{collections::BTreeMap, error::Error};
 
 use bytes::{Bytes, BytesMut};
 use cbwaw::Auth;
@@ -21,8 +21,8 @@ use configinator::{
 use stewball::{ArtifactKind, CacheRead, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -149,8 +149,8 @@ impl Action {
         auth: Arc<Auth>,
         storage: Arc<Storage>,
         integrations: Arc<Vec<Integration>>,
-        model_map: &BTreeMap<String, &ModelConfig>,
-        content_map: &BTreeMap<String, &ContentDefinition>,
+        model_map: &HashMap<String, ModelConfig>,
+        content_map: &HashMap<String, ContentDefinition>,
         action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
         tracing::Span::current().record("i", config.idx);
@@ -619,16 +619,18 @@ impl Action {
                             if let Ok(child_txn) = txn.child_tx() {
                                 let result = match call {
                                     TxCall::Insert(idx, payload) => {
-                                        if let Ok(res) =
-                                            storage.insert_model(idx, &payload[..], Some(child_txn))
-                                        {
+                                        if let Ok(res) = storage.model.insert_model(
+                                            idx,
+                                            &payload[..],
+                                            Some(child_txn),
+                                        ) {
                                             send.send(Some(Bytes::copy_from_slice(&res[..])))
                                         } else {
                                             send.send(None)
                                         }
                                     }
                                     TxCall::Update(idx, uuid, payload) => {
-                                        if let Ok(()) = storage.update_model(
+                                        if let Ok(()) = storage.model.update_model(
                                             idx,
                                             uuid,
                                             &payload[..],
@@ -640,16 +642,18 @@ impl Action {
                                         }
                                     }
                                     TxCall::Delete(idx, payload) => {
-                                        if let Ok(()) =
-                                            storage.delete_model(idx, payload, Some(child_txn))
-                                        {
+                                        if let Ok(()) = storage.model.delete_model(
+                                            idx,
+                                            payload,
+                                            Some(child_txn),
+                                        ) {
                                             send.send(Some(Bytes::new()))
                                         } else {
                                             send.send(None)
                                         }
                                     }
                                     TxCall::Get(model, field, payload, ref_depth) => {
-                                        if let Ok(res) = storage.get_model(
+                                        if let Ok(res) = storage.model.get_model(
                                             model,
                                             field,
                                             &payload[..],
@@ -662,7 +666,7 @@ impl Action {
                                         }
                                     }
                                     TxCall::Query(model, field, expression, payload, ref_depth) => {
-                                        if let Ok(res) = storage.query_model(
+                                        if let Ok(res) = storage.model.query_model(
                                             model,
                                             field,
                                             expression,
@@ -676,7 +680,7 @@ impl Action {
                                         }
                                     }
                                     TxCall::Search(model, field, payload, ref_depth) => {
-                                        if let Ok(res) = storage.search_model(
+                                        if let Ok(res) = storage.model.search_model(
                                             model,
                                             field,
                                             &payload[..],
@@ -785,7 +789,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
-                                                    match storage.insert_model(
+                                                    match storage.model.insert_model(
                                                         model_idx,
                                                         builder.view(),
                                                         None,
@@ -888,7 +892,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
-                                                    match storage.update_model(
+                                                    match storage.model.update_model(
                                                         model_idx,
                                                         uuid,
                                                         builder.view(),
@@ -962,6 +966,7 @@ impl Action {
                                                     }
                                                 } else {
                                                     match storage
+                                                        .model
                                                         .delete_model(model_idx, uuid, None)
                                                     {
                                                         Ok(()) => {
@@ -1062,7 +1067,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
-                                                    match storage.get_model(
+                                                    match storage.model.get_model(
                                                         model_idx,
                                                         field_idx,
                                                         key_or_idx_value,
@@ -1172,7 +1177,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
-                                                    match storage.query_model(
+                                                    match storage.model.query_model(
                                                         model_idx,
                                                         queryable_field,
                                                         expression,
@@ -1279,7 +1284,7 @@ impl Action {
                                                         Err(err) => tracing::error!(%err),
                                                     }
                                                 } else {
-                                                    match storage.search_model(
+                                                    match storage.model.search_model(
                                                         model_idx,
                                                         searchable_field,
                                                         value,

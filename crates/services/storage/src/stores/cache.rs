@@ -1,3 +1,4 @@
+use arrayvec::ArrayVec;
 use bytes::{BufMut, Bytes, BytesMut};
 use configinator::{StoredCache as StoredCacheConfig, StoredCachePolicy};
 use hashbrown::HashMap;
@@ -21,9 +22,9 @@ pub enum CacheRead {
 impl CacheRead {
     fn as_u8(&self) -> u8 {
         match self {
-            CacheRead::Action => 0,
-            CacheRead::Template => 1,
-            CacheRead::Integration => 2,
+            CacheRead::Action => 1,
+            CacheRead::Template => 2,
+            CacheRead::Integration => 3,
         }
     }
 }
@@ -38,9 +39,9 @@ pub enum CacheWrite<'a> {
 impl CacheWrite<'_> {
     fn as_u8(&self) -> u8 {
         match self {
-            CacheWrite::Action => 0,
-            CacheWrite::Template(..) => 1,
-            CacheWrite::Integration => 2,
+            CacheWrite::Action => 1,
+            CacheWrite::Template(..) => 2,
+            CacheWrite::Integration => 3,
         }
     }
 }
@@ -89,46 +90,6 @@ pub enum CacheDependency {
     Content,
     Model([u8; 16]),
 }
-
-#[derive(Debug)]
-struct AddressDetails {
-    /// what compression was used when stored
-    compression: u8,
-
-    /// unix timestamp of when the record was first stored
-    stored_at: u64,
-
-    /// unix timestamp of last time this record was hit
-    last_hit: u64,
-
-    /// total record size in bytes
-    size: usize,
-
-    /// distribution of hits within the sync window,
-    /// chunked by the min clean interval.
-    ///
-    /// always increment `.last()` on hit, and always unshift
-    /// `.first()` on clean.
-    ///
-    /// number of elements in the Vec are `frequency_window/avg(clean_interval.0, clean_interval.1)`
-    hit_distribution: VecDeque<u64>,
-
-    dependencies: Vec<CacheDependency>,
-}
-
-/// `(cache_kind, idx) -> (total_size, total_count, { [addr] -> details[] }`
-type AddressesMap = Arc<
-    Mutex<
-        HashMap<
-            (u8, u8),
-            (
-                usize,
-                usize,
-                BTreeMap<String, smallvec::SmallVec<[AddressDetails; 5]>>,
-            ),
-        >,
-    >,
->;
 
 // todo: consider including time-to-render in the weights as well.
 /// `(total_hits, last_hit, size, addr, idx)`
@@ -254,9 +215,40 @@ impl Ord for FRsEvictionCandidate {
     }
 }
 
+#[derive(Debug)]
+struct AddressDetails {
+    /// what compression was used when stored
+    compression: u8,
+
+    /// unix timestamp of when the record was first stored
+    stored_at: u64,
+
+    /// unix timestamp of last time this record was hit
+    last_hit: u64,
+
+    /// total record size in bytes
+    size: usize,
+
+    /// distribution of hits within the sync window,
+    /// chunked by the min clean interval.
+    ///
+    /// always increment `.last()` on hit, and always unshift
+    /// `.first()` on clean.
+    ///
+    /// number of elements in the Vec are `frequency_window/avg(clean_interval.0, clean_interval.1)`
+    hit_distribution: VecDeque<u64>,
+
+    dependencies: Vec<CacheDependency>,
+}
+
+/// `(cache_kind, idx) -> (total_size, total_count, { [addr] -> details[] }`
+type AddressesMap =
+    Arc<Mutex<HashMap<(u8, u8), (usize, usize, BTreeMap<String, ArrayVec<AddressDetails, 5>>)>>>;
+
 /// Max-heap
 type EvictionQueue = Arc<Mutex<BinaryHeap<FRsEvictionCandidate>>>;
 
+/// `(cache_kind, service_idx, addr, compression_idx)`
 type DependencyMap = Arc<Mutex<HashMap<CacheDependency, BTreeSet<(u8, u8, String, u8)>>>>;
 
 pub struct CacheStore {
@@ -270,35 +262,224 @@ pub struct CacheStore {
     addresses_map: AddressesMap,
     eviction_queue: EvictionQueue,
 
-    /// `(cache_kind, service_idx, addr, compression_idx)`
     dependency_map: DependencyMap,
 }
 
 impl CacheStore {
+    #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
     pub fn new(env: &Arc<Environment>, log_size: bool) -> Result<Self, Box<dyn Error>> {
+        // todo: get from `cache_db` on startup
+        let eviction_queue = Arc::new(Mutex::new(BinaryHeap::new()));
+
+        let mut addresses_map = HashMap::new();
+        let mut dependency_map = HashMap::new();
+
         let cache_db = Arc::new(Database::open(
             env.clone(),
             Some("cache"),
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        // todo: read all the addresses from `cache_db` on startup
-        let addresses_map = Arc::new(Mutex::new(HashMap::new()));
+        let txn = ReadTransaction::new(env.clone())?;
+        let access = txn.access();
 
-        // todo: read all eviction queue on startup
-        let eviction_queue = Arc::new(Mutex::new(BinaryHeap::new()));
+        let mut cursor = txn.cursor(cache_db.clone())?;
 
-        // todo: read all dependencies map on startup
-        let dependency_map = Arc::new(Mutex::new(HashMap::new()));
+        if let Ok((k, v)) = cursor.seek_range_k::<[u8], [u8]>(&access, &[0u8]) {
+            let mut key = k;
+            let mut value = v;
+
+            loop {
+                if key.len() == 3 && key[0] == 0 {
+                    if let Ok(decompressed) = zstd::stream::decode_all(value) {
+                        let root = flexbuffers::Reader::get_root(&decompressed[..])?;
+
+                        let addresses_vec = root.as_vector();
+
+                        let mut inner_addresses_map = BTreeMap::new();
+
+                        let mut total_size = 0;
+                        let mut total_count = 0;
+
+                        for address in &addresses_vec {
+                            let address_vec = address.as_vector();
+                            let address = address_vec.idx(0).as_str();
+
+                            let mut variants = ArrayVec::<AddressDetails, 5>::new();
+
+                            for variant in &address_vec.idx(1).as_vector() {
+                                let variant_vec = variant.as_vector();
+
+                                let compression = variant_vec.idx(0).as_u8();
+
+                                tracing::debug!(
+                                    kind = key[1],
+                                    i = key[2],
+                                    address,
+                                    compression,
+                                    "restoring from sync"
+                                );
+
+                                let last_hit = variant_vec.idx(1).as_u64();
+
+                                let mut hit_distribution = VecDeque::new();
+
+                                for hit in &variant_vec.idx(2).as_vector() {
+                                    hit_distribution.push_back(hit.as_u64());
+                                }
+
+                                let mut lookup = BytesMut::new();
+
+                                lookup.put(&key[1..3]);
+                                lookup.put(address.as_bytes());
+                                lookup.put_u8(compression);
+
+                                if let Ok(val) = access.get::<[u8], [u8]>(&cache_db, &lookup[..]) {
+                                    Self::process_details(
+                                        key[1],
+                                        key[2],
+                                        address,
+                                        &mut total_size,
+                                        &mut total_count,
+                                        &mut variants,
+                                        compression,
+                                        last_hit,
+                                        hit_distribution,
+                                        &lookup,
+                                        val,
+                                        false,
+                                        &mut dependency_map,
+                                    )?;
+                                }
+                            }
+
+                            inner_addresses_map.insert(address.to_owned(), variants);
+                        }
+
+                        addresses_map.insert(
+                            (key[1], key[2]),
+                            (total_size, total_count, inner_addresses_map),
+                        );
+                    }
+                } else {
+                    let (total_size, total_count, addresses) = addresses_map
+                        .entry((key[0], key[1]))
+                        .or_insert((0, 0, BTreeMap::new()));
+
+                    let address = std::str::from_utf8(&key[2..key.len() - 1])?;
+                    let compression = *key.last().expect("length is not greater than 1");
+
+                    let variants = addresses
+                        .entry(address.to_owned())
+                        .or_insert(ArrayVec::new());
+
+                    if !variants.iter().any(|v| v.compression == compression) {
+                        tracing::debug!(
+                            kind = key[0],
+                            i = key[1],
+                            address,
+                            compression,
+                            "restoring from cache"
+                        );
+
+                        Self::process_details(
+                            key[0],
+                            key[1],
+                            address,
+                            total_size,
+                            total_count,
+                            variants,
+                            compression,
+                            0,
+                            VecDeque::new(),
+                            key,
+                            value,
+                            true,
+                            &mut dependency_map,
+                        )?;
+                    }
+                }
+
+                if let Ok((k, v)) = cursor.next::<[u8], [u8]>(&access) {
+                    key = k;
+                    value = v;
+                } else {
+                    break;
+                }
+            }
+        }
 
         Ok(Self {
             env: env.clone(),
             cache_db,
             log_size,
-            addresses_map,
+            addresses_map: Arc::new(Mutex::new(addresses_map)),
             eviction_queue,
-            dependency_map,
+            dependency_map: Arc::new(Mutex::new(dependency_map)),
         })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn process_details(
+        artifact_kind: u8,
+        idx: u8,
+        address: &str,
+        total_size: &mut usize,
+        total_count: &mut usize,
+        variants: &mut ArrayVec<AddressDetails, 5>,
+        compression: u8,
+        last_hit: u64,
+        hit_distribution: VecDeque<u64>,
+        lookup: &[u8],
+        val: &[u8],
+        last_hit_is_stored_at: bool,
+        dependency_map: &mut HashMap<CacheDependency, BTreeSet<(u8, u8, String, u8)>>,
+    ) -> Result<(), Box<dyn Error>> {
+        let root = flexbuffers::Reader::get_root(val)?;
+        let internal_vec = root.as_vector().idx(0).as_vector();
+
+        let mut dependencies = vec![];
+
+        for dep in &internal_vec.idx(1).as_vector() {
+            let dep_vec = dep.as_vector();
+
+            let kind = dep_vec.idx(0).as_u8();
+
+            if kind == 0 {
+                dependencies.push(CacheDependency::Content);
+                dependency_map
+                    .entry(CacheDependency::Content)
+                    .or_default()
+                    .insert((artifact_kind, idx, address.to_owned(), compression));
+            } else if kind == 1 {
+                let uuid: [u8; 16] = dep_vec.idx(1).as_blob().0.try_into()?;
+                dependencies.push(CacheDependency::Model(uuid));
+                dependency_map
+                    .entry(CacheDependency::Model(uuid))
+                    .or_default()
+                    .insert((artifact_kind, idx, address.to_owned(), compression));
+            }
+        }
+
+        let size = lookup.len() + val.len();
+
+        *total_size += size;
+        *total_count += 1;
+
+        variants.push(AddressDetails {
+            compression,
+            last_hit: if last_hit_is_stored_at {
+                internal_vec.idx(0).as_u64()
+            } else {
+                last_hit
+            },
+            hit_distribution,
+
+            size,
+            stored_at: internal_vec.idx(0).as_u64(),
+            dependencies,
+        });
+        Ok(())
     }
 
     /// Check the `cache_db` for a hit; returns `Err()` if not.
@@ -307,7 +488,7 @@ impl CacheStore {
     pub fn check_cache<'a>(
         &self,
         cache_kind: &CacheRead,
-        compression: &'a smallvec::SmallVec<[CacheCompression; 4]>,
+        compression: &'a ArrayVec<CacheCompression, 4>,
         idx: u8,
         addr: &str,
     ) -> Result<Option<(Bytes, Option<&'a CacheCompression>)>, Box<dyn Error>> {
@@ -386,6 +567,7 @@ impl CacheStore {
             }
             Ok(Some((Bytes::copy_from_slice(result), None)))
         } else {
+            tracing::info!("miss");
             Ok(None)
         }
     }
@@ -589,9 +771,7 @@ impl CacheStore {
         *total_size += size;
         *total_count += 1;
 
-        let details = addresses
-            .entry(addr.to_string())
-            .or_insert(smallvec::SmallVec::new());
+        let details = addresses.entry(addr.to_string()).or_insert(ArrayVec::new());
 
         let new_details = AddressDetails {
             compression: compression_byte,
@@ -672,6 +852,14 @@ impl CacheStore {
                             key.put(addr.as_bytes());
                             key.put_u8(*compression_idx);
 
+                            tracing::debug!(
+                                kind,
+                                i = service_idx,
+                                address = addr,
+                                compression = compression_idx,
+                                "evicting for dependency"
+                            );
+
                             access.del_key(&self.cache_db, &key[..])?;
                         }
                     }
@@ -719,6 +907,14 @@ impl CacheStore {
                         key.truncate(base_len);
                         key.put_u8(variant.compression);
 
+                        tracing::debug!(
+                            kind = kind.as_u8(),
+                            i = idx,
+                            address = addr,
+                            compression = variant.compression,
+                            "evicting for artifact"
+                        );
+
                         access.del_key(&self.cache_db, &key[..])?;
 
                         for dep in &variant.dependencies {
@@ -738,6 +934,8 @@ impl CacheStore {
 
                 *total_size = 0;
                 *total_count = 0;
+
+                access.del_key(&self.cache_db, &[0, kind.as_u8(), idx])?;
             }
         }
 
@@ -887,18 +1085,68 @@ impl CacheStore {
     }
 
     /// Syncs in-memory variables to disk
+    #[allow(clippy::similar_names)]
     #[instrument(skip(self, cache_kind, idx), err)]
     pub fn sync_cache(&self, cache_kind: &CacheRead, idx: u8) -> Result<(), Box<dyn Error>> {
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+
         let lock = self.addresses_map.lock();
 
-        if let Some((_total_size, _total_count, _addresses)) = lock.get(&(cache_kind.as_u8(), idx))
-        {
-            // todo: sync the `last_hit` and `hit_distribution`.
+        if let Some((_total_size, _total_count, addresses)) = lock.get(&(cache_kind.as_u8(), idx)) {
+            let mut addresses_vec = builder.start_vector();
+
+            for (address, variants) in addresses {
+                let mut address_vec = addresses_vec.start_vector();
+                address_vec.push(address.as_str());
+
+                let mut variants_vec = address_vec.start_vector();
+
+                for variant in variants {
+                    let mut variant_vec = variants_vec.start_vector();
+
+                    variant_vec.push(variant.compression);
+                    variant_vec.push(variant.last_hit);
+
+                    let mut hit_distribution_vec = variant_vec.start_vector();
+
+                    for hit_count in &variant.hit_distribution {
+                        hit_distribution_vec.push(*hit_count);
+                    }
+
+                    hit_distribution_vec.end_vector();
+                    variant_vec.end_vector();
+                }
+
+                variants_vec.end_vector();
+                address_vec.end_vector();
+            }
+
+            addresses_vec.end_vector();
         }
 
         drop(lock);
 
-        tracing::info!("synced");
+        if let Ok(compressed) = zstd::stream::encode_all(builder.view(), 4) {
+            let txn = WriteTransaction::new(self.env.clone())?;
+
+            {
+                let mut access = txn.access();
+                access.put(
+                    &self.cache_db,
+                    &[0, cache_kind.as_u8(), idx],
+                    &compressed,
+                    &put::Flags::empty(),
+                )?;
+            }
+
+            txn.commit()?;
+
+            if self.log_size {
+                tracing::info!(size = %bytesize::ByteSize(compressed.len() as u64), "synced");
+            } else {
+                tracing::info!("synced");
+            }
+        }
 
         Ok(())
     }

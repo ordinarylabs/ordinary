@@ -1,23 +1,23 @@
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
+use arrayvec::ArrayVec;
+use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use brotli::enc::BrotliEncoderParams;
 use chrono::{DateTime, Utc};
 use configinator::CompressionAlgorithms;
 use flate2::{
-    write::{GzEncoder, ZlibEncoder},
     Compression,
+    write::{GzEncoder, ZlibEncoder},
 };
 use hyper::HeaderMap;
-use smallvec::SmallVec;
 use stencilr::Template;
 use stewball::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 
@@ -140,7 +140,7 @@ pub async fn get(
                     }
                 }
 
-                let mut compression_opts = SmallVec::<[CacheCompression; 4]>::new();
+                let mut compression_opts = ArrayVec::<CacheCompression, 4>::new();
 
                 let mut header_map = HeaderMap::new();
                 let cache_span = tracing::info_span!("cache");
