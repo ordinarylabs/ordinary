@@ -1,16 +1,16 @@
 mod ops;
 
+use axum::http::{header, Request};
 use axum::http::{HeaderValue, Uri};
-use axum::http::{Request, header};
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
+use axum::{extract::ConnectInfo, Extension};
 #[cfg(feature = "server")]
 use configinator::AdminCapabilities;
 #[cfg(feature = "server")]
 use configinator::AdminLimits;
 use hashbrown::HashMap;
-use hyper::HeaderMap;
 use hyper::body::Incoming;
+use hyper::HeaderMap;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use insightful::Manager;
 use parking_lot::RwLock;
@@ -23,18 +23,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::{fmt, process};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder, Environment};
+use stewball::Storage;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
 use axum::routing::{get, put};
+use axum::Router;
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -50,13 +50,13 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use rustls_acme::is_tls_alpn_challenge;
-use rustls_acme::{AcmeConfig, caches::DirCache};
+use rustls_acme::{caches::DirCache, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -71,7 +71,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use bytes::Bytes;
 use configinator::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
@@ -561,6 +561,10 @@ impl Admin {
 
         let state_clone = state.clone();
 
+        let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
+            return Err("failed to get shared runtime".into());
+        };
+
         start_span.in_scope(|| -> Result<(), Box<dyn Error>> {
             let mut apps = state_clone.apps.write();
 
@@ -604,6 +608,7 @@ impl Admin {
                                             entry.path().join("certs"),
                                             state_clone.dedicated_ports,
                                             state_clone.server_span.clone(),
+                                            shared_rt.clone(),
                                         ) {
                                             Ok((port, app, kill_tx, stream_tx)) => {
                                                 apps.insert(

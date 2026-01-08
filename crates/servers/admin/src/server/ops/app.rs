@@ -1,14 +1,14 @@
 use axum::Json;
 use cbwaw::Auth;
-use configinator::{AdminCapabilities, AppConfig};
+use configinator::{AdminCapabilities, AppConfig, RuntimeMode};
 use notatype::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
+use rustls_acme::AcmeConfig;
 use serde::Deserialize;
 use skyhook::server::{App, SecurityMode};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -16,11 +16,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tokio::net::TcpStream;
-use tokio_rustls::StartHandshake;
-use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::StartHandshake;
 use tokio_stream::StreamExt;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 use crate::server::WrappedApp;
 use crate::server::{ProvisionMode, ServerState};
@@ -38,6 +38,10 @@ pub async fn deploy(
     Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("deploy", domain = config.domain, version = config.version);
+
+    let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+    };
 
     span.in_scope(|| {
         let domain = config.domain.clone();
@@ -106,6 +110,7 @@ pub async fn deploy(
             app_path.join("certs"),
             state.dedicated_ports,
             state.server_span.clone(),
+            shared_rt,
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 let config_path = app_path.join("config.json");
@@ -148,7 +153,11 @@ pub async fn patch(
     headers: HeaderMap,
     Json(config): Json<AppConfig>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("patch", domain = config.domain, version = config.version,);
+    let span = tracing::info_span!("patch", domain = config.domain, version = config.version);
+
+    let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+    };
 
     span.in_scope(|| {
         let domain = config.domain.clone();
@@ -185,6 +194,7 @@ pub async fn patch(
                 state.apps_dir.join(&domain).join("certs"),
                 state.dedicated_ports,
                 state.server_span.clone(),
+                shared_rt,
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(WrappedApp {
@@ -602,6 +612,7 @@ pub fn start(
     cert_dir_path: PathBuf,
     dedicated_ports: bool,
     server_span: Span,
+    shared_rt: tokio::runtime::Handle,
 ) -> Result<
     (
         u16,
@@ -649,7 +660,7 @@ pub fn start(
     };
 
     match App::new(
-        config,
+        config.clone(),
         capabilities,
         auth,
         storage,
@@ -674,143 +685,183 @@ pub fn start(
 
             let server_span = server_span.clone();
 
-            std::thread::spawn(move || {
-                let domain = app_clone.config.domain.clone();
+            let domain = app_clone.config.domain.clone();
+            let domain_clone = domain.clone();
 
-                // todo: make this configurable to use multi-threaded OR current-threaded
-                let Ok(rt) = tokio::runtime::Runtime::new() else {
-                    tracing::error!(domain, "failed to start runtime");
-                    return;
+            let provision_str = match provision {
+                skyhook::server::ProvisionMode::Production => "production",
+                skyhook::server::ProvisionMode::Staging => "staging",
+                skyhook::server::ProvisionMode::Localhost => "localhost",
+            };
+
+            let dedicated_port =
+                provision == skyhook::server::ProvisionMode::Localhost || dedicated_ports;
+
+            let mode = if secure {
+                SecurityMode::Secure(cert_dir_path, provision)
+            } else {
+                SecurityMode::Insecure
+            };
+
+            let app_fut = async move {
+                let domain = domain_clone;
+                let domain_clone = domain.clone();
+
+                let acme_span = server_span.in_scope(|| {
+                    tracing::info_span!("acme", domain = domain_clone, provision = provision_str)
+                });
+                let acme_span_clone = acme_span.clone();
+
+                if let Some(mut state) = state {
+                    tokio::spawn(async move {
+                        loop {
+                            match match state.next().await {
+                                Some(v) => v,
+                                None => break,
+                            } {
+                                Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
+                                Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
+                            }
+                        }
+                    });
+                }
+
+                let channel_app = app_clone.clone();
+                let configs_clone = configs.clone();
+
+                let channel_fut = async move {
+                    if let Some((challenge_rustls_config, default_rustls_config)) = configs_clone {
+                        while let Some((start_handshake, addr, tls_span)) = stream_rx.recv().await {
+                            let acme_span = acme_span.clone();
+                            let app_service = channel_app.service.clone();
+                            let challenge_rustls_config = challenge_rustls_config.clone();
+                            let default_rustls_config = default_rustls_config.clone();
+
+                            let tls_span = tls_span.clone();
+
+                            tokio::spawn(async move {
+                                App::handle_handshake(
+                                    &tls_span,
+                                    &acme_span,
+                                    start_handshake,
+                                    app_service,
+                                    addr,
+                                    challenge_rustls_config,
+                                    default_rustls_config,
+                                )
+                                .await
+                            });
+                        }
+
+                        Ok::<(), Box<dyn Error>>(())
+                    } else {
+                        while let Some((_, _, _)) = stream_rx.recv().await {
+                            // todo
+                        }
+
+                        Ok::<(), Box<dyn Error>>(())
+                    }
                 };
 
-                rt.block_on(async move {
-                    let domain = domain.clone();
-                    let domain_clone = domain.clone();
-
-
-                    let provision_str = match provision {
-                        skyhook::server::ProvisionMode::Production => "production",
-                        skyhook::server::ProvisionMode::Staging => "staging",
-                        skyhook::server::ProvisionMode::Localhost => "localhost",
-                    };
-
-                    let acme_span = server_span.in_scope(|| tracing::info_span!("acme", domain = domain_clone, provision = provision_str));
-                    let acme_span_clone = acme_span.clone();
-
-                    if let Some(mut state) = state {
-                        tokio::spawn(async move {
-                            loop {
-                                match match state.next().await {
-                                    Some(v) => v,
-                                    None => break,
-                                }
-                                {
-                                    Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
-                                    Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err))
-                                }
-                            }
-                        });
-                    }
-
-                    let dedicated_port = provision == skyhook::server::ProvisionMode::Localhost || dedicated_ports;
-
-                    let mode = if secure {
-                        SecurityMode::Secure(cert_dir_path, provision)
-                    } else {
-                        SecurityMode::Insecure
-                    };
-
-                    let channel_app = app_clone.clone();
-                    let configs_clone = configs.clone();
-
-                    let channel_fut = async move {
-                        if let Some((challenge_rustls_config, default_rustls_config)) = configs_clone {
-                            while let Some((start_handshake, addr, tls_span)) = stream_rx.recv().await {
-                                let acme_span = acme_span.clone();
-                                let app_service = channel_app.service.clone();
-                                let challenge_rustls_config = challenge_rustls_config.clone();
-                                let default_rustls_config = default_rustls_config.clone();
-
-                                let tls_span = tls_span.clone();
-
-                                tokio::spawn(async move {
-                                    App::handle_handshake(
-                                        &tls_span,
-                                        &acme_span,
-                                        start_handshake,
-                                        app_service,
-                                        addr,
-                                        challenge_rustls_config,
-                                        default_rustls_config,
-                                    )
-                                        .await
-                                });
-                            }
-
-                            Ok::<(), Box<dyn Error>>(())
-                        } else {
-                            while let Some((_, _, _)) = stream_rx.recv().await {
-                                // todo
-                            }
-
-                            Ok::<(), Box<dyn Error>>(())
-                        }
-                    };
-
-                    let res = if dedicated_port {
-                        // todo: check config for a port preference
-                        let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
-                            tracing::error!(
+                let res = if dedicated_port {
+                    // todo: check config for a port preference
+                    let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
+                        tracing::error!(
                             "failed to assign port for domain {}",
                             app_clone.config.domain
                         );
-                            return;
-                        };
+                        return;
+                    };
 
-                        let addr = listener.local_addr().expect("no local addr for listener");
+                    let addr = listener.local_addr().expect("no local addr for listener");
 
-                        tracing::info!(
-                        "{} running at: {}",
-                        app_clone.config.domain,
-                        addr
-                    );
+                    tracing::info!("{} running at: {}", app_clone.config.domain, addr);
 
-                        if let Err(err) = tx.send(addr.port()) {
-                            tracing::error!(%err);
-                        }
+                    if let Err(err) = tx.send(addr.port()) {
+                        tracing::error!(%err);
+                    }
 
-                        let socket_fut = app_clone.start(listener, None, mode, configs);
+                    let socket_fut = app_clone.start(listener, None, mode, configs);
 
-                        tokio::select! {
+                    tokio::select! {
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                     }
-                    } else {
-                        if let Err(err) = tx.send(0) {
-                            tracing::error!(%err);
-                        }
+                } else {
+                    if let Err(err) = tx.send(0) {
+                        tracing::error!(%err);
+                    }
 
-                        tokio::select! {
+                    tokio::select! {
                         channel = channel_fut => channel,
                         _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
                     }
-                    };
+                };
 
-                    match res {
-                        Ok(()) => tracing::info!("{} socket stopped", domain),
-                        Err(err) => tracing::error!(%err),
+                match res {
+                    Ok(()) => tracing::info!("{} socket stopped", domain),
+                    Err(err) => tracing::error!(%err),
+                }
+            };
+
+            if let Some(runtime) = &config.runtime {
+                match runtime {
+                    RuntimeMode::Shared => {
+                        std::thread::spawn(move || {
+                            tracing::info!(domain, "spawning app on shared runtime");
+
+                            shared_rt.block_on(app_fut);
+                        });
                     }
-                });
-            });
+                    RuntimeMode::SingleThreaded => {
+                        std::thread::spawn(move || {
+                            tracing::info!(
+                                domain,
+                                "spawning app on isolated single-threaded runtime"
+                            );
 
-            if let Ok(port) = rx.recv() {
-                return Ok((port, app, kill_tx, stream_tx));
+                            let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                                .enable_all()
+                                .build()
+                            else {
+                                tracing::error!(domain, "failed to start runtime");
+                                return;
+                            };
+
+                            rt.block_on(app_fut);
+                        });
+                    }
+                    RuntimeMode::MultiThreaded => {
+                        std::thread::spawn(move || {
+                            tracing::info!(
+                                domain,
+                                "spawning app on isolated multithreaded runtime"
+                            );
+
+                            let Ok(rt) = tokio::runtime::Runtime::new() else {
+                                tracing::error!(domain, "failed to start runtime");
+                                return;
+                            };
+
+                            rt.block_on(app_fut);
+                        });
+                    }
+                }
+            } else {
+                std::thread::spawn(move || {
+                    tracing::info!(domain, "spawning app on shared runtime");
+
+                    shared_rt.block_on(app_fut);
+                });
+            }
+
+            match rx.recv() {
+                Ok(port) => return Ok((port, app, kill_tx, stream_tx)),
+                Err(err) => tracing::error!(?err, "failed to receive port"),
             }
         }
-        Err(err) => {
-            tracing::error!("failed to create app: {err}");
-        }
+        Err(err) => tracing::error!(%err, "failed to create app"),
     }
 
     Err("failed at some point")

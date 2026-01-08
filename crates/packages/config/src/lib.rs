@@ -1257,6 +1257,19 @@ pub struct ErrorConfig {
     pub template: String,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum RuntimeMode {
+    /// Application will run on the shared multithreaded
+    /// tokio runtime.
+    Shared,
+    /// Application will run on a separate thread with its
+    /// own single-threaded tokio runtime.
+    SingleThreaded,
+    /// Application will run on a separate thread with its
+    /// own multithreaded tokio runtime.
+    MultiThreaded,
+}
+
 /// Config definition for an Ordinary Application
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AppConfig {
@@ -1271,6 +1284,13 @@ pub struct AppConfig {
 
     /// Storage size in bytes (rounded up to nearest OS page size).
     pub storage_size: usize,
+
+    /// Specifies runtime mode for application on the host.
+    ///
+    /// If none is specified, defaults to Shared (or host default).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub runtime: Option<RuntimeMode>,
 
     /// When set to true, `{{ domain }}/.ordinary/schema`
     /// is not addressable.
