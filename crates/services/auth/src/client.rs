@@ -83,15 +83,15 @@ impl AuthClient {
         account: String,
     ) -> Result<(TOTP, String), Box<dyn Error>> {
         let static_secret = StaticSecret::from(private_key);
-        let public_key_bytes: [u8; 32] = response[170..202].try_into()?;
+        let public_key_bytes: [u8; 32] = response[115..147].try_into()?;
         let public_key = PublicKey::from(public_key_bytes);
 
         let shared_secret = static_secret.diffie_hellman(&public_key);
 
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
 
-        let nonce = XNonce::from_slice(&response[146..170]);
-        let (secret, codes) = match cipher.decrypt(nonce, &response[0..146]) {
+        let nonce = XNonce::from_slice(&response[91..115]);
+        let (secret, codes) = match cipher.decrypt(nonce, &response[0..91]) {
             Ok(secret_and_codes) => (
                 secret_and_codes[0..20].to_vec(),
                 std::str::from_utf8(&secret_and_codes[20..])?.to_string(),

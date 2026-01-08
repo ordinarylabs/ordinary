@@ -6,42 +6,43 @@ use bytes::Bytes;
 use sha2::{Digest, Sha256};
 use std::error::Error;
 
+/// generates 6 recovery codes and their Argon2 hashes
 pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
-    // total len == 110
-    let mut recovery_codes = String::new();
+    // total len == 55
+    let mut recovery_codes = String::with_capacity(55);
 
     let mut recovery_code_hashes_builder =
         flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut recovery_code_hashes_builder_vec = recovery_code_hashes_builder.start_vector();
 
     let argon2 = Argon2::default();
+    let salt = SaltString::generate(&mut OsRng);
 
-    for _ in 0..5 {
+    for i in 0..3 {
         // len == 22
         let random_code = SaltString::generate(&mut OsRng);
-        recovery_codes = format!("{recovery_codes}{}", random_code.as_str());
-
-        let salt = SaltString::generate(&mut OsRng);
 
         // len == 11
-        let mut code1 = String::new();
-        let mut code2 = String::new();
+        let mut code1 = String::with_capacity(11);
+        let mut code2 = String::with_capacity(11);
 
-        for (i, c) in random_code.to_string().chars().enumerate() {
-            if i < 11 {
-                code1 = format!("{code1}{c}");
+        for (j, c) in random_code.to_string().chars().enumerate() {
+            if j < 11 {
+                recovery_codes.push(c);
+                code1.push(c);
             } else {
-                code2 = format!("{code2}{c}");
+                if i == 2 {
+                    break;
+                }
+
+                recovery_codes.push(c);
+                code2.push(c);
             }
         }
 
         let mut hasher1 = Sha256::new();
         hasher1.update(code1.as_bytes());
         let hash_code1 = hasher1.finalize().to_vec();
-
-        let mut hasher2 = Sha256::new();
-        hasher2.update(code2.as_bytes());
-        let hash_code2 = hasher2.finalize().to_vec();
 
         let recovery_code1_hash = match argon2.hash_password(code1.as_bytes(), &salt) {
             Ok(v) => v,
@@ -61,23 +62,29 @@ pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
 
         code_pair1.end_vector();
 
-        let recovery_code2_hash = match argon2.hash_password(code2.as_bytes(), &salt) {
-            Ok(v) => v,
-            Err(err) => return Err(err.to_string().into()),
+        if i != 2 {
+            let mut hasher2 = Sha256::new();
+            hasher2.update(code2.as_bytes());
+            let hash_code2 = hasher2.finalize().to_vec();
+
+            let recovery_code2_hash = match argon2.hash_password(code2.as_bytes(), &salt) {
+                Ok(v) => v,
+                Err(err) => return Err(err.to_string().into()),
+            }
+            .to_string();
+            let recovery_hash_code2_hash = match argon2.hash_password(&hash_code2, &salt) {
+                Ok(v) => v,
+                Err(err) => return Err(err.to_string().into()),
+            }
+            .to_string();
+
+            let mut code_pair2 = recovery_code_hashes_builder_vec.start_vector();
+
+            code_pair2.push(recovery_hash_code2_hash.as_str());
+            code_pair2.push(recovery_code2_hash.as_str());
+
+            code_pair2.end_vector();
         }
-        .to_string();
-        let recovery_hash_code2_hash = match argon2.hash_password(&hash_code2, &salt) {
-            Ok(v) => v,
-            Err(err) => return Err(err.to_string().into()),
-        }
-        .to_string();
-
-        let mut code_pair2 = recovery_code_hashes_builder_vec.start_vector();
-
-        code_pair2.push(recovery_hash_code2_hash.as_str());
-        code_pair2.push(recovery_code2_hash.as_str());
-
-        code_pair2.end_vector();
     }
 
     recovery_code_hashes_builder_vec.end_vector();
