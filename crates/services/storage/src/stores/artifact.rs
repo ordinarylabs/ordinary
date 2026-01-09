@@ -1,11 +1,11 @@
 use bytes::Bytes;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 use std::error::Error;
 use std::sync::Arc;
-use tracing::Level;
 use tracing::instrument;
+use tracing::Level;
 
 #[derive(Debug)]
 pub enum ArtifactKind {
@@ -49,7 +49,7 @@ impl ArtifactStore {
             ArtifactKind::Template => [1, idx],
         };
 
-        let compressed = zstd::stream::encode_all(std::io::Cursor::new(content), 4)?;
+        let compressed = zstd::stream::encode_all(content, 22)?;
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -72,6 +72,8 @@ impl ArtifactStore {
             );
         }
 
+        drop(compressed);
+
         Ok(())
     }
 
@@ -87,7 +89,7 @@ impl ArtifactStore {
         let access = txn.access();
         let result = access.get::<[u8], [u8]>(&self.artifact_db, &key)?;
 
-        let decompressed = zstd::stream::decode_all(std::io::Cursor::new(result))?;
+        let decompressed = zstd::stream::decode_all(result)?;
 
         Ok(Bytes::copy_from_slice(decompressed.as_slice()))
     }

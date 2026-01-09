@@ -343,7 +343,7 @@ impl Default for AuthConfig {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum CompressionAlgorithm {
     Gzip,
-    Zstd,
+    Zstd { level: u8 },
     Brotli,
     Deflate,
 }
@@ -353,7 +353,7 @@ impl CompressionAlgorithm {
     pub fn as_u8(&self) -> u8 {
         match self {
             Self::Gzip => 1,
-            Self::Zstd => 2,
+            Self::Zstd { level: _ } => 2,
             Self::Brotli => 3,
             Self::Deflate => 4,
         }
@@ -363,7 +363,7 @@ impl CompressionAlgorithm {
     pub fn as_char(&self) -> char {
         match self {
             Self::Gzip => '1',
-            Self::Zstd => '2',
+            Self::Zstd { level: _ } => '2',
             Self::Brotli => '3',
             Self::Deflate => '4',
         }
@@ -373,7 +373,7 @@ impl CompressionAlgorithm {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Gzip => "gzip",
-            Self::Zstd => "zstd",
+            Self::Zstd { level: _ } => "zstd",
             Self::Brotli => "br",
             Self::Deflate => "deflate",
         }

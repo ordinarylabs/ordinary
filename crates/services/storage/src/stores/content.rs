@@ -2,9 +2,9 @@ use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
 use bytes::Bytes;
 use configinator::ContentDefinition;
 use hashbrown::{HashMap, HashSet};
-use notatype::{ContentObject, Kind, json_to_flexbuffer_vec};
+use notatype::{json_to_flexbuffer_vec, ContentObject, Kind};
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 use std::error::Error;
 use std::path::Path;
@@ -102,7 +102,7 @@ impl ContentStore {
 
     #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, objects), err)]
-    pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+    pub fn update_content(&self, objects: &Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         // todo: write objects even if not indexed, queryable or searchable. "all" is still valid
 
         let mut size = 0;

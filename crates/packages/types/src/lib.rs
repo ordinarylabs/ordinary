@@ -111,12 +111,13 @@ pub struct Field {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub mapping: Option<String>,
-    /// Optional message to hint to the user in
+    /// Optional message to hint to the user
     /// in an editor.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub doc: Option<String>,
 
+    // todo: configure with CompressionAlgorithm
     /// Compresses the value of the field using the Zstd compression algorithm (level 4).
     ///
     /// Note: at some point in the future, compression levels and compression algorithm

@@ -806,10 +806,10 @@ declare namespace Ordinary {
     let input_len = input as i32;
 
     let input = unsafe {{
-        Vec::from_raw_parts(input_ptr as *mut u8, input_len as usize, input_len as usize)
+        core::slice::from_raw_parts(input_ptr as *mut u8, input_len as usize)
     }};
 
-    let root = flexbuffers::Reader::get_root(&input[..])?;
+    let root = flexbuffers::Reader::get_root(input)?;
 
     let args = root.as_vector().idx(0);
     let claims = root.as_vector().idx(1);
@@ -888,10 +888,10 @@ declare namespace Ordinary {
         let input_len = input as i32;
     
         let input = unsafe {{
-            Vec::from_raw_parts(input_ptr as *mut u8, input_len as usize, input_len as usize)
+            core::slice::from_raw_parts(input_ptr as *mut u8, input_len as usize)
         }};
     
-        let root = flexbuffers::Reader::get_root(&input[..])?;
+        let root = flexbuffers::Reader::get_root(input)?;
     
         let args = root.as_vector().idx(0);
     
@@ -1443,10 +1443,9 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
     let uuid_len = uuid as i32;
 
     let uuid =
-        unsafe {{ Vec::from_raw_parts(uuid_ptr as *mut u8, uuid_len as usize, uuid_len as usize) }};
+        unsafe {{ core::slice::from_raw_parts(uuid_ptr as *mut u8, uuid_len as usize) }};
 
-    let mut out = [0u8; 16];
-    out[0..16].copy_from_slice(&uuid[..]);
+    let out: [u8; 16] = uuid.try_into()?;
 
     Ok(out)
 }}"#,
@@ -1814,9 +1813,9 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
     let item_len = item as i32;
 
     let item =
-        unsafe {{ Vec::from_raw_parts(item_ptr as *mut u8, item_len as usize, item_len as usize) }};
+        unsafe {{ core::slice::from_raw_parts(item_ptr as *mut u8, item_len as usize) }};
 
-    let args = flexbuffers::Reader::get_root(&item[..])?;
+    let args = flexbuffers::Reader::get_root(item)?;
 
     Ok({})
 }}"#,
@@ -1983,9 +1982,9 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
     let items_len = items as i32;
 
     let items =
-        unsafe {{ Vec::from_raw_parts(items_ptr as *mut u8, items_len as usize, items_len as usize) }};
+        unsafe {{ core::slice::from_raw_parts(items_ptr as *mut u8, items_len as usize) }};
 
-    let root = flexbuffers::Reader::get_root(&items[..])?;
+    let root = flexbuffers::Reader::get_root(items)?;
 
     let out = root.as_vector().iter().map(|args| {{
         {}
@@ -2185,9 +2184,9 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
     let items_len = items as i32;
 
     let items =
-        unsafe {{ Vec::from_raw_parts(items_ptr as *mut u8, items_len as usize, items_len as usize) }};
+        unsafe {{ core::slice::from_raw_parts(items_ptr as *mut u8, items_len as usize) }};
 
-    let root = flexbuffers::Reader::get_root(&items[..])?;
+    let root = flexbuffers::Reader::get_root(items)?;
 
     let out = root.as_vector().iter().map(|args| {{
         {}
@@ -2357,9 +2356,9 @@ pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
     let objects_len = objects as i32;
 
     let objects =
-    unsafe {{ Vec::from_raw_parts(objects_ptr as *mut u8, objects_len as usize, objects_len as usize) }};
+    unsafe {{ core::slice::from_raw_parts(objects_ptr as *mut u8, objects_len as usize) }};
 
-    let root = flexbuffers::Reader::get_root(&objects[..])?;
+    let root = flexbuffers::Reader::get_root(objects)?;
 
     let out = root.as_vector().iter().map(|obj| {{
         let args = flexbuffers::Reader::get_root(obj.as_blob().0).unwrap();
@@ -2397,9 +2396,9 @@ pub fn get_{}_content(field: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
     let object_len = object as i32;
 
     let object =
-    unsafe {{ Vec::from_raw_parts(object_ptr as *mut u8, object_len as usize, object_len as usize) }};
+    unsafe {{ core::slice::from_raw_parts(object_ptr as *mut u8, object_len as usize) }};
 
-    let args = flexbuffers::Reader::get_root(&object[..])?;
+    let args = flexbuffers::Reader::get_root(object)?;
 
     Ok({})
 }}
@@ -2431,9 +2430,9 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
     let objects_len = objects as i32;
 
     let objects =
-    unsafe {{ Vec::from_raw_parts(objects_ptr as *mut u8, objects_len as usize, objects_len as usize) }};
+    unsafe {{ core::slice::from_raw_parts(objects_ptr as *mut u8, objects_len as usize) }};
 
-    let root = flexbuffers::Reader::get_root(&objects[..])?;
+    let root = flexbuffers::Reader::get_root(objects)?;
 
     let out = root.as_vector().iter().map(|obj| {{
         let args = flexbuffers::Reader::get_root(obj.as_blob().0).unwrap();
@@ -2693,9 +2692,9 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
     let res_len = res as i32;
 
     let res =
-    unsafe {{ Vec::from_raw_parts(res_ptr as *mut u8, res_len as usize, res_len as usize) }};
+    unsafe {{ core::slice::from_raw_parts(res_ptr as *mut u8, res_len as usize) }};
 
-    let root = flexbuffers::Reader::get_root(&res[..])?;
+    let root = flexbuffers::Reader::get_root(res)?;
                 
     let args = root.as_vector().idx(0);
 

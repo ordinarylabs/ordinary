@@ -23,7 +23,18 @@
     "definitions": []
   },
   "assets": {
-    "dir_path": "./assets"
+    "dir_path": "./assets",
+    "minify_css": true,
+    "precompression": [
+      "Brotli",
+      {
+        "Zstd": {
+          "level": 22
+        }
+      },
+      "Deflate",
+      "Gzip"
+    ]
   },
   "templates": [
     {
@@ -38,7 +49,11 @@
           "policy": "Permanent",
           "compression": [
             "Brotli",
-            "Zstd",
+            {
+              "Zstd": {
+                "level": 22
+              }
+            },
             "Deflate",
             "Gzip"
           ]

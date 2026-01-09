@@ -20,8 +20,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use cbwaw::Auth;
 use configinator::{AdminCapabilities, AppConfig};
-use stewball::Storage;
 use stewball::saferlmdb::{self, EnvBuilder};
+use stewball::Storage;
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -594,7 +594,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
             let objects: Vec<notatype::ContentObject> = serde_json::from_str(&objects_json)?;
 
-            app.update_content(objects)?;
+            app.update_content(&objects)?;
         }
 
         tracing::debug!("copying assets...");
@@ -604,7 +604,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             traverse(parent_path, &|entry| {
                 let path = entry.path();
 
-                if let Ok(content) = std::fs::read(&path)
+                if path.ends_with(".DS_Store") {
+                    tracing::warn!("ignoring .DS_Store");
+                } else if let Ok(content) = std::fs::read(&path)
                     && let Ok(path) = path.strip_prefix(parent_path)
                     && let Some(path) = path.to_str()
                     && let Err(err) = app_clone.put_asset(path, &content)

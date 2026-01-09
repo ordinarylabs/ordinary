@@ -28,8 +28,8 @@ use crate::stores::model::ModelStore;
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    TantivyDocument, Term,
-    schema::{FAST, INDEXED, STORED, SchemaBuilder, TEXT},
+    schema::{SchemaBuilder, FAST, INDEXED, STORED, TEXT}, TantivyDocument,
+    Term,
 };
 use uuid::Uuid;
 
@@ -47,7 +47,6 @@ fn build_schema_for_fields(
         }
 
         if field.searchable == Some(true) {
-            tracing::warn!(?field);
             has_searchable = true;
 
             match &field.kind {

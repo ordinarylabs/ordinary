@@ -5,14 +5,14 @@ use configinator::{AdminCapabilities, CompressionAlgorithm};
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
-use axum::Extension;
-use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
+use axum::Extension;
+use axum::Router;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -24,13 +24,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::StartHandshake;
 use tower::Layer;
 
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use bytes::Bytes;
 use cbwaw::Auth;
 use gobetween::Integration;
@@ -59,23 +59,23 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
+use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
 use brotli::enc::BrotliEncoderParams;
-use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
+use flate2::Compression;
 use http_body_util::Full;
-use hyper::{HeaderMap, header};
+use hyper::{header, HeaderMap};
 use mime::Mime;
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    TlsAcceptor,
+    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    TlsAcceptor,
 };
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -466,7 +466,7 @@ impl App {
                     post(|body: Bytes| async move {
                         let span = tracing::info_span!("client");
 
-                        let mut deflater = ZlibDecoder::new(&body[..]);
+                        let mut deflater = ZlibDecoder::new(body.as_ref());
                         let mut json = String::new();
 
                         if let Err(err) = deflater.read_to_string(&mut json) {
@@ -947,7 +947,7 @@ impl App {
         self.state.storage.model.list_model(model_idx, cursor)
     }
 
-    pub fn update_content(&self, objects: Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+    pub fn update_content(&self, objects: &Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         self.state.storage.content.update_content(objects)?;
         self.state
             .storage
@@ -1057,16 +1057,18 @@ impl App {
                         Ok(()) => match encoder.finish() {
                             Ok(compressed) => {
                                 asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                                drop(compressed);
                             }
                             Err(err) => tracing::error!(%err),
                         },
                         Err(err) => tracing::error!(%err),
                     }
                 }
-                CompressionAlgorithm::Zstd => {
-                    match zstd::stream::encode_all(std::io::Cursor::new(content), 4) {
+                CompressionAlgorithm::Zstd { level } => {
+                    match zstd::stream::encode_all(content, i32::from(*level)) {
                         Ok(compressed) => {
                             asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                            drop(compressed);
                         }
                         Err(err) => tracing::error!(%err),
                     }
@@ -1082,6 +1084,7 @@ impl App {
                     ) {
                         Ok(_) => {
                             asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                            drop(compressed);
                         }
                         Err(err) => tracing::error!(%err),
                     }
@@ -1093,6 +1096,7 @@ impl App {
                         Ok(()) => match encoder.finish() {
                             Ok(compressed) => {
                                 asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                                drop(compressed);
                             }
                             Err(err) => tracing::error!(%err),
                         },

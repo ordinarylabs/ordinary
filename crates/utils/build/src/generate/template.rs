@@ -813,7 +813,7 @@ struct {struct_name}<'a> {{"
 struct {}Template<'a> {{{}}}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {{
-    let args: Option<Vec<u8>> = recv_in()?;
+    let args = recv_in()?;
 
     {}
 
@@ -837,15 +837,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
             || is_error_template
             || is_totp_template
         {
-            "let root = match args {
-        Some(args) => args,
-        None => {
-            let root = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-            root.view().to_vec()
-        }
-    };
-
-    let root = flexbuffers::Reader::get_root(&root[..])?;"
+            "let root = flexbuffers::Reader::get_root(args.unwrap_or(EMPTY))?;"
         } else {
             ""
         },

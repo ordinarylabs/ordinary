@@ -4,7 +4,7 @@ use configinator::{StoredCache as StoredCacheConfig, StoredCachePolicy};
 use hashbrown::HashMap;
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
@@ -49,7 +49,7 @@ impl CacheWrite<'_> {
 #[derive(Debug)]
 pub enum CacheCompression {
     Gzip,
-    Zstd,
+    Zstd { level: u8 },
     Brotli,
     Deflate,
 }
@@ -58,7 +58,7 @@ impl CacheCompression {
     fn as_u8(&self) -> u8 {
         match self {
             CacheCompression::Gzip => 1,
-            CacheCompression::Zstd => 2,
+            CacheCompression::Zstd { level: _ } => 2,
             CacheCompression::Brotli => 3,
             CacheCompression::Deflate => 4,
         }
@@ -68,7 +68,7 @@ impl CacheCompression {
     pub fn as_char(&self) -> char {
         match self {
             CacheCompression::Gzip => '1',
-            CacheCompression::Zstd => '2',
+            CacheCompression::Zstd { level: _ } => '2',
             CacheCompression::Brotli => '3',
             CacheCompression::Deflate => '4',
         }
@@ -78,7 +78,7 @@ impl CacheCompression {
     pub fn as_str(&self) -> &'static str {
         match self {
             CacheCompression::Gzip => "gzip",
-            CacheCompression::Zstd => "zstd",
+            CacheCompression::Zstd { level: _ } => "zstd",
             CacheCompression::Brotli => "br",
             CacheCompression::Deflate => "deflate",
         }
@@ -294,7 +294,7 @@ impl CacheStore {
                     if let Ok(decompressed) = zstd::stream::decode_all(value)
                         && !decompressed.is_empty()
                     {
-                        let root = flexbuffers::Reader::get_root(&decompressed[..])?;
+                        let root = flexbuffers::Reader::get_root(decompressed.as_ref())?;
 
                         let addresses_vec = root.as_vector();
 
@@ -336,7 +336,9 @@ impl CacheStore {
                                 lookup.put(address.as_bytes());
                                 lookup.put_u8(compression);
 
-                                if let Ok(val) = access.get::<[u8], [u8]>(&cache_db, &lookup[..]) {
+                                if let Ok(val) =
+                                    access.get::<[u8], [u8]>(&cache_db, lookup.as_ref())
+                                {
                                     Self::process_details(
                                         key[1],
                                         key[2],
@@ -621,7 +623,7 @@ impl CacheStore {
                 }
                 CacheDependency::Model(uuid) => {
                     dep_vec.push(1);
-                    dep_vec.push(flexbuffers::Blob(&uuid[..]));
+                    dep_vec.push(flexbuffers::Blob(uuid.as_ref()));
                 }
             }
 
@@ -636,7 +638,7 @@ impl CacheStore {
                 builder_vec.push(etag);
 
                 builder_vec.push(last_modified);
-                builder_vec.push(flexbuffers::Blob(&blob[..]));
+                builder_vec.push(flexbuffers::Blob(blob.as_ref()));
             }
             _ => unimplemented!(),
         }
@@ -717,7 +719,7 @@ impl CacheStore {
                     base_key.put_u8(variation.compression);
 
                     let mut access = txn.access();
-                    if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
+                    if access.del_key(&self.cache_db, base_key.as_ref()).is_ok() {
                         evicted_size += size;
 
                         *total_count -= 1;
@@ -757,7 +759,7 @@ impl CacheStore {
                     base_key.put_u8(variation.compression);
 
                     let mut access = txn.access();
-                    if access.del_key(&self.cache_db, &base_key[..]).is_ok() {
+                    if access.del_key(&self.cache_db, base_key.as_ref()).is_ok() {
                         evicted = true;
 
                         *total_count -= 1;
@@ -1130,7 +1132,7 @@ impl CacheStore {
 
         drop(lock);
 
-        if let Ok(compressed) = zstd::stream::encode_all(builder.view(), 4) {
+        if let Ok(compressed) = zstd::stream::encode_all(builder.view(), 3) {
             let txn = WriteTransaction::new(self.env.clone())?;
 
             {
@@ -1150,6 +1152,8 @@ impl CacheStore {
             } else {
                 tracing::info!("synced");
             }
+
+            drop(compressed);
         }
 
         Ok(())

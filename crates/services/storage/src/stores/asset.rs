@@ -1,11 +1,11 @@
 use bytes::{BufMut, Bytes, BytesMut};
 use configinator::CompressionAlgorithm;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 use std::error::Error;
 use std::sync::Arc;
-use tracing::{Level, instrument};
+use tracing::{instrument, Level};
 
 pub struct AssetStore {
     env: Arc<Environment>,
@@ -45,6 +45,15 @@ impl AssetStore {
             key.put_u8(compression.as_u8());
         }
 
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.put(&self.asset_db, key.as_ref(), asset, &put::Flags::empty())?;
+        }
+
+        txn.commit()?;
+
         if self.log_size {
             tracing::info!(
                 path,
@@ -63,15 +72,6 @@ impl AssetStore {
                 }
             );
         }
-
-        let txn = WriteTransaction::new(self.env.clone())?;
-
-        {
-            let mut access = txn.access();
-            access.put(&self.asset_db, key.as_ref(), asset, &put::Flags::empty())?;
-        }
-
-        txn.commit()?;
 
         Ok(())
     }

@@ -1,4 +1,4 @@
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
 use bytes::{BufMut, Bytes, BytesMut};
 use cbwaw::token::check_exp;
 use configinator::AppConfig;
@@ -16,7 +16,7 @@ use tracing::instrument;
 
 use crate::admin_account_claims;
 use cbwaw::{AuthClient, OsRng};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
@@ -30,7 +30,7 @@ pub struct AdminClient<'a> {
 }
 
 fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
-    zstd::stream::encode_all(std::io::Cursor::new(val), 4)
+    zstd::stream::encode_all(val, 22)
 }
 
 fn strip_http(addr: &str) -> &str {
@@ -792,6 +792,11 @@ impl<'a> AdminClient<'a> {
         if let Some(assets) = config.assets {
             let path = Path::new(proj_path).join(assets.dir_path).join(asset_path);
 
+            if path.ends_with(".DS_Store") {
+                tracing::warn!("ignoring .DS_Store");
+                return Ok(());
+            }
+
             let content = if assets.minify_css == Some(true)
                 && path.extension() == Some(OsStr::new("css"))
                 || assets.minify_js == Some(true) && path.extension() == Some(OsStr::new("js"))
@@ -898,6 +903,11 @@ impl<'a> AdminClient<'a> {
             let paths = paths.lock().clone();
 
             for (path, file_path) in paths {
+                if path.ends_with(".DS_Store") {
+                    tracing::warn!("ignoring .DS_Store");
+                    return Ok(());
+                }
+
                 tracing::info!("writing {} to {}...", path, config.domain);
 
                 let content = std::fs::read(&file_path)?;
@@ -908,7 +918,8 @@ impl<'a> AdminClient<'a> {
                     && let Some(ext) = ext.to_str()
                 {
                     match ext {
-                        "png" | "jpg" | "jpeg" | "gif" => should_compress = false,
+                        "png" | "jpg" | "jpeg" | "gif" | "tif" | "tiff" | "bmp" | "apng"
+                        | "webp" | "avif" => should_compress = false,
                         _ => (),
                     }
                 }

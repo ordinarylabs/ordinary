@@ -4,6 +4,8 @@ use serde::Serialize;
 use std::error::Error;
 
 
+const EMPTY: &'static [u8] = &[];
+
 // todo: should be able to configure which filters a template uses, to decrease wasm size
 mod filters {
     pub fn markdown(s: &str, _: &dyn askama::Values) -> askama::Result<String> {
@@ -94,7 +96,7 @@ pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
     ptr
 }
 
-pub fn recv_in() -> Result<Option<Vec<u8>>, Box<dyn Error>> {
+pub fn recv_in<'a>() -> Result<Option<&'a [u8]>, Box<dyn Error>> {
     let input = unsafe { host_get_input() };
 
     if input == 0 {
@@ -104,9 +106,7 @@ pub fn recv_in() -> Result<Option<Vec<u8>>, Box<dyn Error>> {
     let input_ptr = (input >> 32) as i32;
     let input_len = input as i32;
 
-    let input = unsafe {
-        Vec::from_raw_parts(input_ptr as *mut u8, input_len as usize, input_len as usize)
-    };
+    let input = unsafe { core::slice::from_raw_parts(input_ptr as *mut u8, input_len as usize) };
 
     Ok(Some(input))
 }

@@ -1,7 +1,7 @@
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use std::io::Write;
@@ -9,13 +9,13 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use arrayvec::ArrayVec;
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use brotli::enc::BrotliEncoderParams;
 use chrono::{DateTime, Utc};
 use configinator::CompressionAlgorithm;
 use flate2::{
-    Compression,
     write::{GzEncoder, ZlibEncoder},
+    Compression,
 };
 use hyper::HeaderMap;
 use stencilr::Template;
@@ -145,9 +145,14 @@ pub async fn get(
                 let mut header_map = HeaderMap::new();
                 let cache_span = tracing::info_span!("cache");
 
+                // todo: normalize and join query for refs that are included in config.
+                // todo:
+                // todo: including every permutation of the QueryString would lead to
+                // todo: unnecessary cache duplicates.
+                let path_and_query = req.uri().path();
+
                 if let Some(cache) = &template.config.cache
                     && let Some(stored_cache) = &cache.stored
-                    && let Some(path_and_query) = req.uri().path_and_query()
                 {
                     cache_span.in_scope(|| {
                         if let Some(compression) = &stored_cache.compression
@@ -166,9 +171,10 @@ pub async fn get(
                                             compression_opts.push(CacheCompression::Deflate);
                                         }
                                     }
-                                    CompressionAlgorithm::Zstd => {
+                                    CompressionAlgorithm::Zstd { level } => {
                                         if compressions_str.contains("zstd") {
-                                            compression_opts.push(CacheCompression::Zstd);
+                                            compression_opts
+                                                .push(CacheCompression::Zstd { level: *level });
                                         }
                                     }
                                     CompressionAlgorithm::Gzip => {
@@ -186,9 +192,9 @@ pub async fn get(
                             &CacheRead::Template,
                             &compression_opts,
                             template.idx,
-                            path_and_query.as_str(),
+                            path_and_query,
                         )
-                    }) && let Ok(root) = flexbuffers::Reader::get_root(&hit[..])
+                    }) && let Ok(root) = flexbuffers::Reader::get_root(hit.as_ref())
                     {
                         let root_vec = root.as_vector();
 
@@ -238,7 +244,7 @@ pub async fn get(
                 {
                     Ok(mut res) => {
                         let mut etag = cache_span
-                            .in_scope(|| b64.encode(&blake3::hash(&res[..]).as_bytes()[0..18]));
+                            .in_scope(|| b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18]));
 
                         let mut last_modified = String::new();
                         let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
@@ -253,7 +259,6 @@ pub async fn get(
 
                         if let Some(cache) = &template.config.cache
                             && let Some(stored_cache) = &cache.stored
-                            && let Some(path_and_query) = req.uri().path_and_query()
                         {
                             cache_span.in_scope(|| {
                                 if let Some(compression) = compression_opts.first() {
@@ -262,27 +267,29 @@ pub async fn get(
                                             let mut encoder =
                                                 GzEncoder::new(Vec::new(), Compression::default());
 
-                                            match encoder.write_all(&res[..]) {
+                                            match encoder.write_all(res.as_ref()) {
                                                 Ok(()) => match encoder.finish() {
                                                     Ok(compressed) => {
                                                         res = Bytes::copy_from_slice(
                                                             compressed.as_slice(),
                                                         );
+                                                        drop(compressed);
                                                     }
                                                     Err(err) => tracing::error!(%err),
                                                 },
                                                 Err(err) => tracing::error!(%err),
                                             }
                                         }
-                                        CacheCompression::Zstd => {
+                                        CacheCompression::Zstd { level } => {
                                             match zstd::stream::encode_all(
-                                                std::io::Cursor::new(&res[..]),
-                                                4,
+                                                res.as_ref(),
+                                                i32::from(*level),
                                             ) {
                                                 Ok(compressed) => {
                                                     res = Bytes::copy_from_slice(
                                                         compressed.as_slice(),
                                                     );
+                                                    drop(compressed);
                                                 }
                                                 Err(err) => tracing::error!(%err),
                                             }
@@ -292,7 +299,7 @@ pub async fn get(
 
                                             let params = BrotliEncoderParams::default();
                                             match brotli::enc::BrotliCompress(
-                                                &mut &res[..],
+                                                &mut res.as_ref(),
                                                 &mut compressed,
                                                 &params,
                                             ) {
@@ -300,6 +307,7 @@ pub async fn get(
                                                     res = Bytes::copy_from_slice(
                                                         compressed.as_slice(),
                                                     );
+                                                    drop(compressed);
                                                 }
                                                 Err(err) => tracing::error!(%err),
                                             }
@@ -310,12 +318,13 @@ pub async fn get(
                                                 Compression::default(),
                                             );
 
-                                            match encoder.write_all(&res[..]) {
+                                            match encoder.write_all(res.as_ref()) {
                                                 Ok(()) => match encoder.finish() {
                                                     Ok(compressed) => {
                                                         res = Bytes::copy_from_slice(
                                                             compressed.as_slice(),
                                                         );
+                                                        drop(compressed);
                                                     }
                                                     Err(err) => tracing::error!(%err),
                                                 },
@@ -333,7 +342,7 @@ pub async fn get(
                                     cache_compression,
                                     template.idx,
                                     stored_cache,
-                                    path_and_query.as_str(),
+                                    path_and_query,
                                     // todo: pass in `Model` dependency UUIDs
                                     if template.config.content.is_some() {
                                         vec![CacheDependency::Content]
@@ -459,7 +468,7 @@ pub async fn query(
                 Ok(res) => {
                     let mut header_map = HeaderMap::new();
 
-                    let etag = b64.encode(&blake3::hash(&res[..]).as_bytes()[0..18]);
+                    let etag = b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18]);
                     let etag_str = etag.as_str();
 
                     let mut last_modified = String::new();

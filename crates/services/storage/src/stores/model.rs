@@ -1,6 +1,6 @@
 use crate::{
-    Accessor, RefDepth, Transaction, add_field_to_doc_flexbuffer, build_schema_for_fields,
-    field_to_bytes, get_term, push_field_from_bytes,
+    add_field_to_doc_flexbuffer, build_schema_for_fields, field_to_bytes, get_term, push_field_from_bytes,
+    Accessor, RefDepth, Transaction,
 };
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::aead::{Aead, OsRng};
@@ -11,7 +11,7 @@ use hashbrown::{HashMap, HashSet};
 use notatype::{Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 use std::error::Error;
 use std::path::Path;
@@ -252,9 +252,7 @@ impl ModelStore {
 
             let plaintext = if field.compressed == Some(true) {
                 let bytes = field_to_bytes(field, reader);
-                Bytes::copy_from_slice(
-                    zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?.as_slice(),
-                )
+                Bytes::copy_from_slice(zstd::stream::encode_all(bytes.as_ref(), 4)?.as_slice())
             } else {
                 field_to_bytes(field, reader)
             };
@@ -270,7 +268,7 @@ impl ModelStore {
             }
         } else if field.compressed == Some(true) {
             let bytes = field_to_bytes(field, reader);
-            let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes), 4)?;
+            let compressed = zstd::stream::encode_all(bytes.as_ref(), 4)?;
 
             item.push(flexbuffers::Blob(compressed.as_slice()));
         } else {
@@ -1421,7 +1419,7 @@ impl ModelStore {
                             Ok(plaintext) => {
                                 if field.compressed == Some(true) {
                                     let decompressed =
-                                        zstd::stream::decode_all(std::io::Cursor::new(plaintext))?;
+                                        zstd::stream::decode_all(plaintext.as_slice())?;
                                     push_field_from_bytes(field, &decompressed, item_vec)?;
                                 } else {
                                     push_field_from_bytes(field, &plaintext, item_vec)?;
@@ -1432,7 +1430,7 @@ impl ModelStore {
                     } else if field.compressed == Some(true) {
                         let bytes = root_vec.idx(field.idx as usize).as_blob().0;
 
-                        let decompressed = zstd::stream::decode_all(std::io::Cursor::new(bytes))?;
+                        let decompressed = zstd::stream::decode_all(bytes)?;
 
                         push_field_from_bytes(field, &decompressed, item_vec)?;
                     } else {
