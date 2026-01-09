@@ -2353,9 +2353,9 @@ dependencies = [
 
 [[package]]
 name = "fexbluffers"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c16a6a15acca23a96e0a9debb669afe5107b9fd35157ea20f094ea905e3df1ad"
+checksum = "834b7ace22ed3de4f82eb8bfa970cb24dc558b6b93475145c2d4c86aa8a244ea"
 dependencies = [
  "bitflags 2.10.0",
  "bytes",

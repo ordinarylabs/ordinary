@@ -819,11 +819,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
 
     {}
 
-    let rendered = {}Template {{
-{}
-    }}.render()?;
+    let mut rendered = Vec::new();
 
-    send_out(Some(rendered.as_bytes().to_vec()))
+    {}Template {{
+{}
+    }}.write_into(&mut rendered)?;
+
+    send_out(Some(rendered))
 }}
 "#,
         BASE_SERVER,

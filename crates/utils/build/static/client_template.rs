@@ -11,7 +11,8 @@ use wasm_bindgen::prelude::*;
 
 // todo: should be able to configure which filters a template uses, to decrease wasm size
 mod filters {
-    pub fn markdown(s: &str, _: &dyn askama::Values) -> askama::Result<String> {
+    #[askama::filter_fn]
+    pub fn md_to_html(s: &str, _: &dyn askama::Values) -> askama::Result<String> {
         Ok(markdown::to_html_with_options(
             s,
             &markdown::Options {
@@ -31,6 +32,7 @@ mod filters {
         .expect("failed to parse markdown"))
     }
 
+    #[askama::filter_fn]
     pub fn timestamp_s_to_rfc_2822(
         timestamp_s: &i64,
         _: &dyn askama::Values,
@@ -44,11 +46,7 @@ mod filters {
         }
     }
 
-    pub fn timestamp_s_to_formatted(
-        timestamp_s: &i64,
-        _: &dyn askama::Values,
-        format: &str,
-    ) -> askama::Result<String> {
+    fn inner_timestamp_s_to_formatted(timestamp_s: &i64, format: &str) -> askama::Result<String> {
         if let Some(date_time) = chrono::DateTime::from_timestamp(*timestamp_s, 0) {
             let formatted = date_time.format(format);
             let mut string = String::new();
@@ -66,19 +64,30 @@ mod filters {
         }
     }
 
+    #[askama::filter_fn]
+    pub fn timestamp_s_to_formatted(
+        timestamp_s: &i64,
+        _: &dyn askama::Values,
+        format: &str,
+    ) -> askama::Result<String> {
+        inner_timestamp_s_to_formatted(timestamp_s, format)
+    }
+
+    #[askama::filter_fn]
     pub fn uuid_str(bytes: &[u8; 16], _: &dyn askama::Values) -> askama::Result<String> {
         Ok(uuid::Uuid::from_bytes(*bytes).to_string())
     }
 
+    #[askama::filter_fn]
     pub fn uuid_to_formatted(
         bytes: &[u8; 16],
-        av: &dyn askama::Values,
+        _: &dyn askama::Values,
         format: &str,
     ) -> askama::Result<String> {
         let uuid = uuid::Uuid::from_bytes(*bytes);
 
         match uuid.get_timestamp() {
-            Some(ts) => timestamp_s_to_formatted(&(ts.to_unix().0 as i64), av, format),
+            Some(ts) => inner_timestamp_s_to_formatted(&(ts.to_unix().0 as i64), format),
             None => Ok(uuid.to_string()),
         }
     }
