@@ -632,7 +632,7 @@ pub fn json_to_flexbuffer_vec(
             }
             Kind::Uuid => {
                 let uuid = Uuid::from_str(v.as_str())?;
-                vec.push(flexbuffers::Blob(&uuid.as_bytes()[..]));
+                vec.push(flexbuffers::Blob(uuid.as_ref()));
             }
             Kind::Enum { name: _, opts } => {
                 for opt in opts {
@@ -664,7 +664,7 @@ pub fn json_to_flexbuffer_vec(
                     }
                 }
 
-                vec.push(flexbuffers::Blob(&blob[..]));
+                vec.push(flexbuffers::Blob(blob.as_ref()));
             }
             Kind::Uuid => {
                 let mut uuid_bytes = [0u8; 16];
@@ -678,7 +678,7 @@ pub fn json_to_flexbuffer_vec(
                     }
                 }
 
-                vec.push(flexbuffers::Blob(&uuid_bytes[..]));
+                vec.push(flexbuffers::Blob(uuid_bytes.as_slice()));
             }
             Kind::Json => {
                 if let Kind::Json = &kind {

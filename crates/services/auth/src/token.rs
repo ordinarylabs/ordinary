@@ -128,7 +128,7 @@ pub fn generate_hmac(
             )?
             .to_be_bytes();
 
-            let hmac = blake2::Blake2sMac256::new_from_slice(&key[..])?
+            let hmac = blake2::Blake2sMac256::new_from_slice(key.as_ref())?
                 .chain_update(exp_as_bytes)
                 .chain_update(claims)
                 .finalize_fixed();

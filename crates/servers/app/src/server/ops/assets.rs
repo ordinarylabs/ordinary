@@ -103,7 +103,7 @@ fn get_asset_with_compression(
     compression: Option<&CompressionAlgorithm>,
 ) -> Option<Response> {
     if let Ok(asset) = state.storage.asset.get_asset(path, compression)
-        && let Ok(reader) = flexbuffers::Reader::get_root(&asset[..])
+        && let Ok(reader) = flexbuffers::Reader::get_root(asset.as_ref())
     {
         let vec = reader.as_vector();
 
@@ -111,13 +111,6 @@ fn get_asset_with_compression(
         let last_modified = vec.idx(3).as_str();
 
         let mut header_map = HeaderMap::new();
-
-        if let Some(compression) = compression {
-            header_map.insert(
-                header::CONTENT_ENCODING,
-                HeaderValue::from_static(compression.as_str()),
-            );
-        }
 
         if let Ok(etag) = HeaderValue::from_str(etag) {
             header_map.insert(header::ETAG, etag);
@@ -173,17 +166,23 @@ fn get_asset_with_compression(
         }
 
         let mime = vec.idx(0).as_str();
-        let content = vec.idx(1).as_blob();
 
         if let Ok(mime) = HeaderValue::from_str(mime) {
             header_map.insert(header::CONTENT_TYPE, mime);
+        }
+
+        if let Some(compression) = compression {
+            header_map.insert(
+                header::CONTENT_ENCODING,
+                HeaderValue::from_static(compression.as_str()),
+            );
         }
 
         return Some(
             (
                 StatusCode::OK,
                 header_map,
-                bytes::Bytes::copy_from_slice(content.0),
+                bytes::Bytes::copy_from_slice(vec.idx(1).as_blob().0),
             )
                 .into_response(),
         );

@@ -259,10 +259,10 @@ impl ModelStore {
                 field_to_bytes(field, reader)
             };
 
-            match cipher.encrypt(&nonce, &plaintext[..]) {
+            match cipher.encrypt(&nonce, plaintext.as_ref()) {
                 Ok(mut v) => {
                     v.extend_from_slice(&nonce);
-                    item.push(flexbuffers::Blob(&v[..]));
+                    item.push(flexbuffers::Blob(v.as_ref()));
                 }
                 Err(err) => {
                     tracing::error!(%err);
@@ -328,7 +328,7 @@ impl ModelStore {
             model_prefixed_uuid.put_u8(model_idx);
             // 0 field
             model_prefixed_uuid.put_u8(0);
-            model_prefixed_uuid.put(&uuid[..]);
+            model_prefixed_uuid.put(uuid.as_ref());
 
             let curr = if let Some(auto_int) = self.auto_ints.get(model_idx as usize) {
                 let mut auto_int = auto_int.lock();
@@ -348,17 +348,17 @@ impl ModelStore {
                     item_key.put_u8(u8::try_from(curr)?);
                 }
                 256..=65_535 => {
-                    item_key.put(&u16::try_from(curr)?.to_be_bytes()[..]);
+                    item_key.put(u16::try_from(curr)?.to_be_bytes().as_slice());
                 }
                 65_536..=4_294_967_295 => {
-                    item_key.put(&u32::try_from(curr)?.to_be_bytes()[..]);
+                    item_key.put(u32::try_from(curr)?.to_be_bytes().as_slice());
                 }
                 _ => {
-                    item_key.put(&(curr as u64).to_be_bytes()[..]);
+                    item_key.put((curr as u64).to_be_bytes().as_slice());
                 }
             }
 
-            item.push(flexbuffers::Blob(&uuid[..]));
+            item.push(flexbuffers::Blob(uuid.as_slice()));
 
             let mut search = None;
 
@@ -367,7 +367,7 @@ impl ModelStore {
             {
                 let mut doc = TantivyDocument::default();
                 let id_field = schema.get_field("0")?;
-                doc.add_bytes(id_field, &item_key[..]);
+                doc.add_bytes(id_field, item_key.as_ref());
 
                 search = Some((doc, schema, index));
             }
@@ -382,8 +382,8 @@ impl ModelStore {
 
                 access.put(
                     &self.index_db,
-                    &model_prefixed_uuid[..],
-                    &item_key[..],
+                    model_prefixed_uuid.as_ref(),
+                    item_key.as_ref(),
                     &put::Flags::empty(),
                 )?;
                 inserts += 1;
@@ -422,15 +422,15 @@ impl ModelStore {
                                     }
                                     seen_uuids.insert(Bytes::copy_from_slice(uuid_bytes));
 
-                                    let ref_item_id =
-                                        access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
+                                    let ref_item_id = access
+                                        .get::<[u8], [u8]>(&self.index_db, lookup.as_ref())?;
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
 
-                                    refs.push(flexbuffers::Blob(&ref_item_id[..]));
+                                    refs.push(flexbuffers::Blob(ref_item_id.as_ref()));
 
                                     // update foreign
                                     let ref_item = access
-                                        .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
+                                        .get::<[u8], [u8]>(&self.item_db, ref_item_id.as_ref())?;
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
@@ -445,7 +445,7 @@ impl ModelStore {
                                             let mut curr_refs = builder_vec.start_vector();
 
                                             // pushes self ref to front of foreign's refs
-                                            curr_refs.push(flexbuffers::Blob(&item_key[..]));
+                                            curr_refs.push(flexbuffers::Blob(item_key.as_ref()));
 
                                             for curr_ref in
                                                 &root_vec.idx(ref_field.idx as usize).as_vector()
@@ -474,7 +474,7 @@ impl ModelStore {
 
                                     access.put(
                                         &self.item_db,
-                                        &ref_item_id[..],
+                                        ref_item_id.as_ref(),
                                         updated_ref_item,
                                         &put::Flags::empty(),
                                     )?;
@@ -496,14 +496,14 @@ impl ModelStore {
                                 lookup.put(uuid_bytes);
 
                                 let ref_item_id =
-                                    access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
+                                    access.get::<[u8], [u8]>(&self.index_db, lookup.as_ref())?;
 
                                 let ref_item_id = Bytes::copy_from_slice(ref_item_id);
-                                item.push(flexbuffers::Blob(&ref_item_id[..]));
+                                item.push(flexbuffers::Blob(ref_item_id.as_ref()));
 
                                 // update foreign
-                                let ref_item =
-                                    access.get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
+                                let ref_item = access
+                                    .get::<[u8], [u8]>(&self.item_db, ref_item_id.as_ref())?;
 
                                 let root_vec = Reader::get_root(ref_item)?.as_vector();
                                 let mut builder = flexbuffers::Builder::new(
@@ -518,7 +518,7 @@ impl ModelStore {
                                         let mut curr_refs = builder_vec.start_vector();
 
                                         // pushes self ref to front of foreign's refs
-                                        curr_refs.push(flexbuffers::Blob(&item_key[..]));
+                                        curr_refs.push(flexbuffers::Blob(item_key.as_ref()));
 
                                         for curr_ref in
                                             &root_vec.idx(ref_field.idx as usize).as_vector()
@@ -547,7 +547,7 @@ impl ModelStore {
 
                                 access.put(
                                     &self.item_db,
-                                    &ref_item_id[..],
+                                    ref_item_id.as_ref(),
                                     updated_ref_item,
                                     &put::Flags::empty(),
                                 )?;
@@ -579,14 +579,17 @@ impl ModelStore {
                                 }
                             }
 
-                            if access.get::<[u8], [u8]>(&self.index_db, &key[..]).is_ok() {
+                            if access
+                                .get::<[u8], [u8]>(&self.index_db, key.as_ref())
+                                .is_ok()
+                            {
                                 return Err("value has already been indexed".into());
                             }
 
                             access.put(
                                 &self.index_db,
-                                &key[..],
-                                &item_key[..],
+                                key.as_ref(),
+                                item_key.as_ref(),
                                 &put::Flags::empty(),
                             )?;
                             inserts += 1;
@@ -630,10 +633,10 @@ impl ModelStore {
                                 flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut builder_vec = builder.start_vector();
 
-                            builder_vec.push(flexbuffers::Blob(&item_key[..]));
+                            builder_vec.push(flexbuffers::Blob(item_key.as_ref()));
 
                             let list_len = if let Ok(list) =
-                                access.get::<[u8], [u8]>(&self.query_db, &key[..])
+                                access.get::<[u8], [u8]>(&self.query_db, key.as_ref())
                             {
                                 let root = Reader::get_root(list)?;
                                 for val in &root.as_vector() {
@@ -651,7 +654,7 @@ impl ModelStore {
 
                             access.put(
                                 &self.query_db,
-                                &key[..],
+                                key.as_ref(),
                                 updated_list,
                                 &put::Flags::empty(),
                             )?;
@@ -675,7 +678,7 @@ impl ModelStore {
 
                 let item = builder.view();
 
-                access.put(&self.item_db, &item_key[..], item, &put::Flags::empty())?;
+                access.put(&self.item_db, item_key.as_ref(), item, &put::Flags::empty())?;
 
                 inserts += 1;
                 size += isize::try_from(item_key.len() + item.len())?;
@@ -730,13 +733,13 @@ impl ModelStore {
             let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut item = builder.start_vector();
 
-            item.push(flexbuffers::Blob(&uuid[..]));
+            item.push(flexbuffers::Blob(uuid.as_slice()));
 
             let mut index_key = BytesMut::new();
 
             index_key.put_u8(model_idx);
             index_key.put_u8(0);
-            index_key.put(&uuid[..]);
+            index_key.put(uuid.as_slice());
 
             let mut search = None;
             let mut has_search_field_changes = false;
@@ -749,7 +752,7 @@ impl ModelStore {
             {
                 let mut access = txn.access();
 
-                let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+                let item_key = access.get::<[u8], [u8]>(&self.index_db, index_key.as_ref())?;
                 let item_key = Bytes::copy_from_slice(item_key);
 
                 if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
@@ -757,20 +760,20 @@ impl ModelStore {
                 {
                     let mut doc = TantivyDocument::default();
                     let id_field = schema.get_field("0")?;
-                    doc.add_bytes(id_field, &item_key[..]);
+                    doc.add_bytes(id_field, item_key.as_ref());
 
                     search = Some((
                         doc,
                         schema,
                         index,
-                        Term::from_field_bytes(id_field, &item_key[..]),
+                        Term::from_field_bytes(id_field, item_key.as_ref()),
                     ));
                 }
 
-                let existing_item = access.get::<[u8], [u8]>(&self.item_db, &item_key[..])?;
+                let existing_item = access.get::<[u8], [u8]>(&self.item_db, item_key.as_ref())?;
                 let existing_item = Bytes::copy_from_slice(existing_item);
 
-                let existing_root_vec = Reader::get_root(&existing_item[..])?.as_vector();
+                let existing_root_vec = Reader::get_root(existing_item.as_ref())?.as_vector();
 
                 for field in &model.fields {
                     let reader = root_vec.idx(field.idx as usize - 1);
@@ -815,11 +818,11 @@ impl ModelStore {
                                     }
                                     seen_uuids.insert(Bytes::copy_from_slice(uuid_bytes));
 
-                                    let ref_item_id =
-                                        access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
+                                    let ref_item_id = access
+                                        .get::<[u8], [u8]>(&self.index_db, lookup.as_ref())?;
                                     let ref_item_id = Bytes::copy_from_slice(ref_item_id);
 
-                                    refs.push(flexbuffers::Blob(&ref_item_id[..]));
+                                    refs.push(flexbuffers::Blob(ref_item_id.as_ref()));
                                     seen_ref_item_ids.insert(ref_item_id.clone());
 
                                     if existing_ref_item_ids.contains(&ref_item_id) {
@@ -828,7 +831,7 @@ impl ModelStore {
 
                                     // update foreign
                                     let ref_item = access
-                                        .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
+                                        .get::<[u8], [u8]>(&self.item_db, ref_item_id.as_ref())?;
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
@@ -843,7 +846,7 @@ impl ModelStore {
                                             let mut curr_refs = builder_vec.start_vector();
 
                                             // pushes self ref to front of foreign's refs
-                                            curr_refs.push(flexbuffers::Blob(&item_key[..]));
+                                            curr_refs.push(flexbuffers::Blob(item_key.as_ref()));
 
                                             for curr_ref in
                                                 &root_vec.idx(ref_field.idx as usize).as_vector()
@@ -870,7 +873,7 @@ impl ModelStore {
 
                                     access.put(
                                         &self.item_db,
-                                        &ref_item_id[..],
+                                        ref_item_id.as_ref(),
                                         updated_ref_item,
                                         &put::Flags::empty(),
                                     )?;
@@ -886,8 +889,8 @@ impl ModelStore {
 
                                 for cleanup_id in cleanup_ids {
                                     // update foreign
-                                    let ref_item =
-                                        access.get::<[u8], [u8]>(&self.item_db, &cleanup_id[..])?;
+                                    let ref_item = access
+                                        .get::<[u8], [u8]>(&self.item_db, cleanup_id.as_ref())?;
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
@@ -926,7 +929,7 @@ impl ModelStore {
 
                                     access.put(
                                         &self.item_db,
-                                        &cleanup_id[..],
+                                        cleanup_id.as_ref(),
                                         updated_ref_item,
                                         &put::Flags::empty(),
                                     )?;
@@ -946,7 +949,7 @@ impl ModelStore {
                                 lookup.put(uuid_bytes);
 
                                 let ref_item_id =
-                                    access.get::<[u8], [u8]>(&self.index_db, &lookup[..])?;
+                                    access.get::<[u8], [u8]>(&self.index_db, lookup.as_ref())?;
 
                                 let existing_ref_item_id = existing_reader.as_blob();
                                 let existing_ref_item_id_bytes = existing_ref_item_id.0;
@@ -961,7 +964,7 @@ impl ModelStore {
                                         existing_ref_item_id_bytes,
                                     )?;
                                     let ref_item = access
-                                        .get::<[u8], [u8]>(&self.item_db, &ref_item_id[..])?;
+                                        .get::<[u8], [u8]>(&self.item_db, ref_item_id.as_ref())?;
 
                                     let existing_root_vec =
                                         Reader::get_root(existing_ref_item)?.as_vector();
@@ -1000,7 +1003,7 @@ impl ModelStore {
                                             let mut curr_refs = builder_vec.start_vector();
 
                                             // pushes self ref to front of foreign's refs
-                                            curr_refs.push(flexbuffers::Blob(&item_key[..]));
+                                            curr_refs.push(flexbuffers::Blob(item_key.as_ref()));
 
                                             for curr_ref in
                                                 &root_vec.idx(ref_field.idx as usize).as_vector()
@@ -1040,7 +1043,7 @@ impl ModelStore {
                                     )?;
                                     access.put(
                                         &self.item_db,
-                                        &ref_item_id[..],
+                                        ref_item_id.as_ref(),
                                         updated_ref_item,
                                         &put::Flags::empty(),
                                     )?;
@@ -1085,18 +1088,21 @@ impl ModelStore {
                             }
 
                             if key != existing_key {
-                                if access.get::<[u8], [u8]>(&self.index_db, &key[..]).is_ok() {
+                                if access
+                                    .get::<[u8], [u8]>(&self.index_db, key.as_ref())
+                                    .is_ok()
+                                {
                                     return Err("value has already been indexed".into());
                                 }
 
                                 access.put(
                                     &self.index_db,
-                                    &key[..],
-                                    &item_key[..],
+                                    key.as_ref(),
+                                    item_key.as_ref(),
                                     &put::Flags::empty(),
                                 )?;
 
-                                access.del_key(&self.index_db, &existing_key[..])?;
+                                access.del_key(&self.index_db, existing_key.as_ref())?;
                             }
                         }
 
@@ -1190,7 +1196,7 @@ impl ModelStore {
                                 let mut builder_vec = builder.start_vector();
 
                                 if let Ok(list) =
-                                    access.get::<[u8], [u8]>(&self.query_db, &existing_key[..])
+                                    access.get::<[u8], [u8]>(&self.query_db, existing_key.as_ref())
                                 {
                                     let root = Reader::get_root(list)?;
 
@@ -1210,7 +1216,7 @@ impl ModelStore {
 
                                 access.put(
                                     &self.query_db,
-                                    &existing_key[..],
+                                    existing_key.as_ref(),
                                     updated_list,
                                     &put::Flags::empty(),
                                 )?;
@@ -1221,9 +1227,10 @@ impl ModelStore {
                                 );
                                 let mut builder_vec = builder.start_vector();
 
-                                builder_vec.push(flexbuffers::Blob(&item_key[..]));
+                                builder_vec.push(flexbuffers::Blob(item_key.as_ref()));
 
-                                if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..])
+                                if let Ok(list) =
+                                    access.get::<[u8], [u8]>(&self.query_db, key.as_ref())
                                 {
                                     let root = Reader::get_root(list)?;
                                     for val in &root.as_vector() {
@@ -1237,7 +1244,7 @@ impl ModelStore {
 
                                 access.put(
                                     &self.query_db,
-                                    &key[..],
+                                    key.as_ref(),
                                     updated_list,
                                     &put::Flags::empty(),
                                 )?;
@@ -1265,7 +1272,7 @@ impl ModelStore {
 
                 access.put(
                     &self.item_db,
-                    &item_key[..],
+                    item_key.as_ref(),
                     builder.view(),
                     &put::Flags::empty(),
                 )?;
@@ -1325,16 +1332,16 @@ impl ModelStore {
 
                                         index_key.put_u8(model_config.idx);
                                         index_key.put_u8(0);
-                                        index_key.put(&cursor[..]);
+                                        index_key.put(cursor.as_ref());
 
                                         let item_key = match access {
                                             Accessor::Write(access) => access.get::<[u8], [u8]>(
                                                 &self.index_db,
-                                                &index_key[..],
+                                                index_key.as_ref(),
                                             )?,
                                             Accessor::Const(access) => access.get::<[u8], [u8]>(
                                                 &self.index_db,
-                                                &index_key[..],
+                                                index_key.as_ref(),
                                             )?,
                                         };
                                         Some(item_key)
@@ -1408,7 +1415,7 @@ impl ModelStore {
 
                         let ciphertext = &bytes[..len - 24];
                         let nonce: [u8; 24] = bytes[len - 24..].try_into()?;
-                        let nonce = XNonce::from_slice(&nonce[..]);
+                        let nonce = XNonce::from_slice(nonce.as_slice());
 
                         match cipher.decrypt(nonce, ciphertext) {
                             Ok(plaintext) => {
@@ -1511,7 +1518,7 @@ impl ModelStore {
                 Transaction::Write(txn) => {
                     let access = txn.access();
 
-                    let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+                    let item_key = access.get::<[u8], [u8]>(&self.index_db, index_key.as_ref())?;
 
                     self.build_item(
                         model_config,
@@ -1525,7 +1532,7 @@ impl ModelStore {
                 Transaction::Read(txn) => {
                     let access = txn.access();
 
-                    let item_key = access.get::<[u8], [u8]>(&self.index_db, &index_key[..])?;
+                    let item_key = access.get::<[u8], [u8]>(&self.index_db, index_key.as_ref())?;
 
                     self.build_item(
                         model_config,
@@ -1641,7 +1648,7 @@ impl ModelStore {
                                     f = field.idx,
                                     nm = field.name,
                                     exp,
-                                    v = i64::from_be_bytes(value[..].try_into()?)
+                                    v = i64::from_be_bytes(value.as_ref().try_into()?)
                                 );
                             }
                         },
@@ -1649,61 +1656,61 @@ impl ModelStore {
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = i8::from_be_bytes(value[..].try_into()?)
+                            v = i8::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::I16 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = i16::from_be_bytes(value[..].try_into()?)
+                            v = i16::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::I32 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = i32::from_be_bytes(value[..].try_into()?)
+                            v = i32::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::I64 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = i64::from_be_bytes(value[..].try_into()?)
+                            v = i64::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U8 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = u8::from_be_bytes(value[..].try_into()?)
+                            v = u8::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U16 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = u16::from_be_bytes(value[..].try_into()?)
+                            v = u16::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U32 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = u32::from_be_bytes(value[..].try_into()?)
+                            v = u32::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U64 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = u64::from_be_bytes(value[..].try_into()?)
+                            v = u64::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::F32 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = f32::from_be_bytes(value[..].try_into()?)
+                            v = f32::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::F64 => tracing::info!(
                             f = field.idx,
                             nm = field.name,
                             exp,
-                            v = f64::from_be_bytes(value[..].try_into()?)
+                            v = f64::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         _ => {
                             tracing::error!("kind {:?} not yet supported as queryable", field.kind);
@@ -1747,9 +1754,9 @@ impl ModelStore {
                         let access = txn.access();
 
                         let mut cursor = txn.cursor(self.index_db.clone())?;
-                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                        let (qk, keys) = cursor.seek_range_k(&access, query_key.as_ref())?;
 
-                        if (expression == 0 || qk != &query_key[..])
+                        if (expression == 0 || qk != query_key.as_ref())
                             && qk[0] == model_idx
                             && qk[1] == field_idx
                         {
@@ -1783,9 +1790,9 @@ impl ModelStore {
                         let access = txn.access();
 
                         let mut cursor = txn.cursor(self.index_db.clone())?;
-                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                        let (qk, keys) = cursor.seek_range_k(&access, query_key.as_ref())?;
 
-                        if (expression == 0 || qk != &query_key[..])
+                        if (expression == 0 || qk != query_key.as_ref())
                             && qk[0] == model_idx
                             && qk[1] == field_idx
                         {
@@ -1822,9 +1829,9 @@ impl ModelStore {
                         let access = txn.access();
 
                         let mut cursor = txn.cursor(self.index_db.clone())?;
-                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                        let (qk, keys) = cursor.seek_range_k(&access, query_key.as_ref())?;
 
-                        if expression == 1 && qk == &query_key[..] {
+                        if expression == 1 && qk == query_key.as_ref() {
                             count = self.get_for_keys(
                                 model_config,
                                 &Accessor::Write(&access),
@@ -1855,9 +1862,9 @@ impl ModelStore {
                         let access = txn.access();
 
                         let mut cursor = txn.cursor(self.index_db.clone())?;
-                        let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                        let (qk, keys) = cursor.seek_range_k(&access, query_key.as_ref())?;
 
-                        if expression == 1 && qk == &query_key[..] {
+                        if expression == 1 && qk == query_key.as_ref() {
                             count = self.get_for_keys(
                                 model_config,
                                 &Accessor::Const(&access),
@@ -1889,7 +1896,9 @@ impl ModelStore {
                 2 => match txn {
                     Transaction::Write(txn) => {
                         let access = txn.access();
-                        if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
+                        if let Ok(keys) =
+                            access.get::<[u8], [u8]>(&self.query_db, query_key.as_ref())
+                        {
                             count = self.get_for_keys(
                                 model_config,
                                 &Accessor::Write(&access),
@@ -1902,7 +1911,9 @@ impl ModelStore {
                     }
                     Transaction::Read(txn) => {
                         let access = txn.access();
-                        if let Ok(keys) = access.get::<[u8], [u8]>(&self.query_db, &query_key[..]) {
+                        if let Ok(keys) =
+                            access.get::<[u8], [u8]>(&self.query_db, query_key.as_ref())
+                        {
                             count = self.get_for_keys(
                                 model_config,
                                 &Accessor::Const(&access),
@@ -1923,12 +1934,12 @@ impl ModelStore {
                             let access = txn.access();
 
                             let mut cursor = txn.cursor(self.index_db.clone())?;
-                            let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                            let (qk, keys) = cursor.seek_range_k(&access, query_key.as_ref())?;
 
                             if qk[0] == model_idx
                                 && qk[1] == field_idx
                                 && qk.len() >= query_key_len
-                                && qk[..query_key_len] == query_key[..]
+                                && qk[..query_key_len] == query_key
                             {
                                 count = self.get_for_keys(
                                     model_config,
@@ -1945,7 +1956,7 @@ impl ModelStore {
                                     && qk[0] == model_idx
                                     && qk[1] == field_idx
                                     && qk.len() >= query_key_len
-                                    && qk[..query_key_len] == query_key[..]
+                                    && qk[..query_key_len] == query_key
                                 {
                                     count = self.get_for_keys(
                                         model_config,
@@ -1962,12 +1973,12 @@ impl ModelStore {
                             let access = txn.access();
 
                             let mut cursor = txn.cursor(self.index_db.clone())?;
-                            let (qk, keys) = cursor.seek_range_k(&access, &query_key[..])?;
+                            let (qk, keys) = cursor.seek_range_k(&access, query_key.as_ref())?;
 
                             if qk[0] == model_idx
                                 && qk[1] == field_idx
                                 && qk.len() >= query_key_len
-                                && qk[..query_key_len] == query_key[..]
+                                && qk[..query_key_len] == query_key
                             {
                                 count = self.get_for_keys(
                                     model_config,
@@ -1984,7 +1995,7 @@ impl ModelStore {
                                     && qk[0] == model_idx
                                     && qk[1] == field_idx
                                     && qk.len() >= query_key_len
-                                    && qk[..query_key_len] == query_key[..]
+                                    && qk[..query_key_len] == query_key
                                 {
                                     count = self.get_for_keys(
                                         model_config,
@@ -2070,59 +2081,59 @@ impl ModelStore {
                                     tracing::info!(
                                         f = field.idx,
                                         nm = field.name,
-                                        v = i64::from_be_bytes(value[..].try_into()?)
+                                        v = i64::from_be_bytes(value.as_ref().try_into()?)
                                     );
                                 }
                             },
                             Kind::I8 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = i8::from_be_bytes(value[..].try_into()?)
+                                v = i8::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::I16 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = i16::from_be_bytes(value[..].try_into()?)
+                                v = i16::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::I32 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = i32::from_be_bytes(value[..].try_into()?)
+                                v = i32::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::I64 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = i64::from_be_bytes(value[..].try_into()?)
+                                v = i64::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U8 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = u8::from_be_bytes(value[..].try_into()?)
+                                v = u8::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U16 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = u16::from_be_bytes(value[..].try_into()?)
+                                v = u16::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U32 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = u32::from_be_bytes(value[..].try_into()?)
+                                v = u32::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U64 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = u64::from_be_bytes(value[..].try_into()?)
+                                v = u64::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::F32 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = f32::from_be_bytes(value[..].try_into()?)
+                                v = f32::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::F64 => tracing::info!(
                                 f = field.idx,
                                 nm = field.name,
-                                v = f64::from_be_bytes(value[..].try_into()?)
+                                v = f64::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             _ => {
                                 tracing::error!(
@@ -2248,7 +2259,7 @@ impl ModelStore {
 
             let mut cursor = txn.cursor(self.index_db.clone())?;
 
-            let (k, v) = cursor.seek_range_k(&access, &index_key[..])?;
+            let (k, v) = cursor.seek_range_k(&access, index_key.as_ref())?;
 
             if k[0] == model_idx && k[1] == 0 {
                 let mut first_item_vec = result.start_vector();
@@ -2311,7 +2322,7 @@ impl ModelStore {
 
             index_key.put_u8(model_idx);
             index_key.put_u8(0);
-            index_key.put(&uuid[..]);
+            index_key.put(uuid.as_slice());
 
             let txn = match txn {
                 Some(txn) => txn,
@@ -2327,7 +2338,7 @@ impl ModelStore {
                 let item_key = Bytes::copy_from_slice(item_key);
                 let item = Bytes::copy_from_slice(item);
 
-                let root_vec = Reader::get_root(&item[..])?.as_vector();
+                let root_vec = Reader::get_root(item.as_ref())?.as_vector();
 
                 for field in &model.fields {
                     let reader = root_vec.idx(field.idx as usize);
@@ -2469,7 +2480,7 @@ impl ModelStore {
                                 _ => {}
                             }
 
-                            access.del_key(&self.index_db, &key[..])?;
+                            access.del_key(&self.index_db, key.as_ref())?;
                         }
 
                         if field.queryable == Some(true) {
@@ -2491,7 +2502,8 @@ impl ModelStore {
                                 flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut builder_vec = builder.start_vector();
 
-                            if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, &key[..]) {
+                            if let Ok(list) = access.get::<[u8], [u8]>(&self.query_db, key.as_ref())
+                            {
                                 let root = Reader::get_root(list)?;
 
                                 for val in &root.as_vector() {
@@ -2510,7 +2522,7 @@ impl ModelStore {
 
                             access.put(
                                 &self.query_db,
-                                &key[..],
+                                key.as_ref(),
                                 updated_list,
                                 &put::Flags::empty(),
                             )?;
@@ -2522,7 +2534,7 @@ impl ModelStore {
                     && let Some((schema, index, _reader)) = searchable
                 {
                     let id_field = schema.get_field("0")?;
-                    let del_term = Term::from_field_bytes(id_field, &item_key[..]);
+                    let del_term = Term::from_field_bytes(id_field, item_key.as_ref());
 
                     // todo: see if this is reusable so it doesn't have to be allocated on every write
                     let mut index_writer: IndexWriter = index.writer(15_000_000)?;
@@ -2531,8 +2543,8 @@ impl ModelStore {
                     index_writer.commit()?;
                 }
 
-                access.del_key(&self.item_db, &item_key[..])?;
-                access.del_key(&self.index_db, &index_key[..])?;
+                access.del_key(&self.item_db, item_key.as_ref())?;
+                access.del_key(&self.index_db, index_key.as_ref())?;
             }
 
             txn.commit()?;

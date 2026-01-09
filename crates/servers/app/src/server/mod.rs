@@ -958,7 +958,7 @@ impl App {
 
     pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
         if let Some(assets_config) = &self.config.assets {
-            let mut no_compress = content.len() < 32;
+            let mut no_compress = false;
 
             let mime = if let Some(ext) = Path::new(path).extension() {
                 match ext.to_str() {

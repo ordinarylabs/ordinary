@@ -291,7 +291,9 @@ impl CacheStore {
 
             loop {
                 if key.len() == 3 && key[0] == 0 {
-                    if let Ok(decompressed) = zstd::stream::decode_all(value) {
+                    if let Ok(decompressed) = zstd::stream::decode_all(value)
+                        && !decompressed.is_empty()
+                    {
                         let root = flexbuffers::Reader::get_root(&decompressed[..])?;
 
                         let addresses_vec = root.as_vector();
@@ -508,7 +510,7 @@ impl CacheStore {
             key.truncate(base_key_len);
             key.put_u8(compression.as_u8());
 
-            if let Ok(result) = access.get::<[u8], [u8]>(&self.cache_db, &key[..]) {
+            if let Ok(result) = access.get::<[u8], [u8]>(&self.cache_db, key.as_ref()) {
                 let mut lock = self.addresses_map.lock();
 
                 if let Some((_total_size, _total_count, addresses)) =
@@ -541,7 +543,7 @@ impl CacheStore {
         key.truncate(base_key_len);
         key.put_u8(0);
 
-        if let Ok(result) = access.get::<[u8], [u8]>(&self.cache_db, &key[..]) {
+        if let Ok(result) = access.get::<[u8], [u8]>(&self.cache_db, key.as_ref()) {
             let mut lock = self.addresses_map.lock();
 
             if let Some((_total_size, _total_count, addresses)) =
@@ -804,7 +806,7 @@ impl CacheStore {
 
         {
             let mut access = txn.access();
-            access.put(&self.cache_db, &key[..], val, &put::Flags::empty())?;
+            access.put(&self.cache_db, key.as_ref(), val, &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -860,7 +862,7 @@ impl CacheStore {
                                 "evicting for dependency"
                             );
 
-                            access.del_key(&self.cache_db, &key[..])?;
+                            access.del_key(&self.cache_db, key.as_ref())?;
                         }
                     }
                 }
@@ -915,7 +917,7 @@ impl CacheStore {
                             "evicting for artifact"
                         );
 
-                        access.del_key(&self.cache_db, &key[..])?;
+                        access.del_key(&self.cache_db, key.as_ref())?;
 
                         for dep in &variant.dependencies {
                             if let Some(addrs) = lock_dep_map.get_mut(dep) {
@@ -1046,7 +1048,7 @@ impl CacheStore {
                     key.put(remove_addr.as_bytes());
                     key.put_u8(*compression);
 
-                    access.del_key(&self.cache_db, &key[..])?;
+                    access.del_key(&self.cache_db, key.as_ref())?;
 
                     if let Some(variations) = addresses.get_mut(remove_addr) {
                         let variation = variations.remove(*i);
