@@ -1,8 +1,10 @@
+use crate::server::AppState;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::header;
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
+use configinator::CompressionAlgorithm;
 use hyper::HeaderMap;
 use hyper::http::HeaderValue;
 use std::sync::Arc;
@@ -30,7 +32,7 @@ fn check_if_none_match<'a>(headers: &'a HeaderMap, etag: &'a str) -> Option<&'a 
 }
 
 pub async fn get(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<AppState>>,
     Path(path): Path<String>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -39,7 +41,7 @@ pub async fn get(
 
 #[allow(clippy::needless_pass_by_value)]
 pub fn get_asset_to_res(
-    state: Arc<crate::server::AppState>,
+    state: Arc<AppState>,
     path: String,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -49,93 +51,143 @@ pub fn get_asset_to_res(
         let span = tracing::info_span!("storage");
 
         span.in_scope(|| {
-            if let Ok(asset) = state.storage.asset.get_asset(&path)
-                && let Ok(reader) = flexbuffers::Reader::get_root(&asset[..])
-            {
-                let vec = reader.as_vector();
-
-                let etag = vec.idx(2).as_str();
-                let last_modified = vec.idx(3).as_str();
-
-                let mut header_map = HeaderMap::new();
-
-                if let Ok(etag) = HeaderValue::from_str(etag) {
-                    header_map.insert(header::ETAG, etag);
-                }
-                if let Ok(last_modified) = HeaderValue::from_str(last_modified) {
-                    header_map.insert(header::LAST_MODIFIED, last_modified);
-                }
-                if let Some(assets) = &state.config.assets {
-                    if let Some(http_cache_control) = &assets.internal_cache_control_header_value
-                        && let Ok(cache_control) =
-                            HeaderValue::from_str(http_cache_control.as_str())
-                    {
-                        header_map.insert(header::CACHE_CONTROL, cache_control);
-                    }
-
-                    if let Some(http_cache) = &assets.http
-                        && let Some(expires_s) = http_cache.expires
-                    {
-                        let now = SystemTime::now();
-                        if let Some(future) =
-                            now.checked_add(std::time::Duration::from_secs(expires_s))
-                            && let Ok(duration_since) =
-                                future.duration_since(SystemTime::UNIX_EPOCH)
-                            && let Ok(future_s) = i64::try_from(duration_since.as_secs())
-                            && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
-                        {
-                            let mut date_string = String::new();
-                            let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
-
-                            if formatted.write_to(&mut date_string).is_ok()
-                                && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
-                            {
-                                header_map.insert(header::EXPIRES, expires);
-                            }
-                        }
-                    }
-                }
-
-                if let Some(etag) = check_if_none_match(&headers, etag)
-                    && let Ok(etag_header) = HeaderValue::from_str(etag)
-                {
-                    header_map.insert(header::ETAG, etag_header);
-
-                    return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
-                    && let Ok(if_modified_since_str) = if_modified_since.to_str()
-                    && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
-                        if_modified_since_str,
-                        "%a, %d %b %Y %H:%M:%S GMT",
-                    )
-                    && let Ok(last_modified_dt) = chrono::NaiveDateTime::parse_from_str(
-                        last_modified,
-                        "%a, %d %b %Y %H:%M:%S GMT",
-                    )
-                    && if_modified_since_dt.and_utc().timestamp()
-                        >= last_modified_dt.and_utc().timestamp()
-                {
-                    // todo: make sure etag with compression is sent back if included in req headers
-                    // todo: but not satisfied in check_if_none_match check
-                    return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                }
-
-                let mime = vec.idx(0).as_str();
-                let content = vec.idx(1).as_blob();
-
-                if let Ok(mime) = HeaderValue::from_str(mime) {
-                    header_map.insert(header::CONTENT_TYPE, mime);
-                }
-
-                return (
-                    StatusCode::OK,
-                    header_map,
-                    bytes::Bytes::copy_from_slice(content.0),
+            let no_compress = if let Some(ext) = path.split('.').next_back() {
+                matches!(
+                    ext,
+                    "png"
+                        | "apng"
+                        | "gif"
+                        | "jpg"
+                        | "jpeg"
+                        | "bmp"
+                        | "tif"
+                        | "tiff"
+                        | "webp"
+                        | "avif"
+                        | "ico"
+                        | "pdf"
                 )
-                    .into_response();
+            } else {
+                false
+            };
+
+            if !no_compress
+                && let Some(assets_config) = &state.config.assets
+                && let Some(precompression) = &assets_config.precompression
+                && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                && let Ok(compressions_str) = compressions.to_str()
+            {
+                for alg in precompression {
+                    if compressions_str.contains(alg.as_str())
+                        && let Some(value) =
+                            get_asset_with_compression(&state, &path, &headers, Some(alg))
+                    {
+                        return value;
+                    }
+                }
+            }
+
+            if let Some(value) = get_asset_with_compression(&state, &path, &headers, None) {
+                return value;
             }
 
             StatusCode::NOT_FOUND.into_response()
         })
     })
+}
+
+fn get_asset_with_compression(
+    state: &Arc<AppState>,
+    path: &str,
+    headers: &HeaderMap,
+    compression: Option<&CompressionAlgorithm>,
+) -> Option<Response> {
+    if let Ok(asset) = state.storage.asset.get_asset(path, compression)
+        && let Ok(reader) = flexbuffers::Reader::get_root(&asset[..])
+    {
+        let vec = reader.as_vector();
+
+        let etag = vec.idx(2).as_str();
+        let last_modified = vec.idx(3).as_str();
+
+        let mut header_map = HeaderMap::new();
+
+        if let Some(compression) = compression {
+            header_map.insert(
+                header::CONTENT_ENCODING,
+                HeaderValue::from_static(compression.as_str()),
+            );
+        }
+
+        if let Ok(etag) = HeaderValue::from_str(etag) {
+            header_map.insert(header::ETAG, etag);
+        }
+        if let Ok(last_modified) = HeaderValue::from_str(last_modified) {
+            header_map.insert(header::LAST_MODIFIED, last_modified);
+        }
+        if let Some(assets) = &state.config.assets {
+            if let Some(http_cache_control) = &assets.internal_cache_control_header_value
+                && let Ok(cache_control) = HeaderValue::from_str(http_cache_control.as_str())
+            {
+                header_map.insert(header::CACHE_CONTROL, cache_control);
+            }
+
+            if let Some(http_cache) = &assets.http
+                && let Some(expires_s) = http_cache.expires
+            {
+                let now = SystemTime::now();
+                if let Some(future) = now.checked_add(std::time::Duration::from_secs(expires_s))
+                    && let Ok(duration_since) = future.duration_since(SystemTime::UNIX_EPOCH)
+                    && let Ok(future_s) = i64::try_from(duration_since.as_secs())
+                    && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
+                {
+                    let mut date_string = String::new();
+                    let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+
+                    if formatted.write_to(&mut date_string).is_ok()
+                        && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
+                    {
+                        header_map.insert(header::EXPIRES, expires);
+                    }
+                }
+            }
+        }
+
+        if let Some(etag) = check_if_none_match(headers, etag)
+            && let Ok(etag_header) = HeaderValue::from_str(etag)
+        {
+            header_map.insert(header::ETAG, etag_header);
+
+            return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
+        } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+            && let Ok(if_modified_since_str) = if_modified_since.to_str()
+            && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
+                if_modified_since_str,
+                "%a, %d %b %Y %H:%M:%S GMT",
+            )
+            && let Ok(last_modified_dt) =
+                chrono::NaiveDateTime::parse_from_str(last_modified, "%a, %d %b %Y %H:%M:%S GMT")
+            && if_modified_since_dt.and_utc().timestamp() >= last_modified_dt.and_utc().timestamp()
+        {
+            return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
+        }
+
+        let mime = vec.idx(0).as_str();
+        let content = vec.idx(1).as_blob();
+
+        if let Ok(mime) = HeaderValue::from_str(mime) {
+            header_map.insert(header::CONTENT_TYPE, mime);
+        }
+
+        return Some(
+            (
+                StatusCode::OK,
+                header_map,
+                bytes::Bytes::copy_from_slice(content.0),
+            )
+                .into_response(),
+        );
+    }
+
+    None
 }

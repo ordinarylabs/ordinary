@@ -1,6 +1,7 @@
+use std::io::Write;
 mod ops;
 
-use configinator::AdminCapabilities;
+use configinator::{AdminCapabilities, CompressionAlgorithm};
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 
@@ -62,8 +63,12 @@ use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
+use brotli::enc::BrotliEncoderParams;
+use flate2::Compression;
+use flate2::write::{GzEncoder, ZlibEncoder};
 use http_body_util::Full;
 use hyper::{HeaderMap, header};
+use mime::Mime;
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
@@ -952,44 +957,155 @@ impl App {
     }
 
     pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
+        if let Some(assets_config) = &self.config.assets {
+            let mut no_compress = content.len() < 32;
+
+            let mime = if let Some(ext) = Path::new(path).extension() {
+                match ext.to_str() {
+                    Some("txt") => mime::TEXT_PLAIN_UTF_8,
+                    Some("xml") => mime::TEXT_XML,
+                    Some("html") => mime::TEXT_HTML_UTF_8,
+                    Some("css") => mime::TEXT_CSS_UTF_8,
+                    Some("csv") => mime::TEXT_CSV_UTF_8,
+                    Some("js") => mime::TEXT_JAVASCRIPT,
+                    Some("png") => {
+                        no_compress = true;
+                        mime::IMAGE_PNG
+                    }
+                    Some("apng") => {
+                        no_compress = true;
+                        Mime::from_str("image/apng")?
+                    }
+                    Some("gif") => {
+                        no_compress = true;
+                        mime::IMAGE_GIF
+                    }
+                    Some("svg") => mime::IMAGE_SVG,
+                    Some("jpg" | "jpeg") => {
+                        no_compress = true;
+                        mime::IMAGE_JPEG
+                    }
+                    Some("bmp") => {
+                        no_compress = true;
+                        mime::IMAGE_BMP
+                    }
+                    Some("tif" | "tiff") => {
+                        no_compress = true;
+                        Mime::from_str("image/tiff")?
+                    }
+                    Some("webp") => {
+                        no_compress = true;
+                        Mime::from_str("image/webp")?
+                    }
+                    Some("avif") => {
+                        no_compress = true;
+                        Mime::from_str("image/avif")?
+                    }
+                    Some("ico") => {
+                        no_compress = true;
+                        Mime::from_str("image/vnd.microsoft.icon")?
+                    }
+                    Some("pdf") => {
+                        no_compress = true; // todo: make configurable — lots of pdfs leverage internal compression
+                        mime::APPLICATION_PDF
+                    }
+                    Some("json") => mime::APPLICATION_JSON,
+                    Some("wasm") => Mime::from_str("application/wasm")?,
+                    _ => return Err("unsupported file type".into()),
+                }
+            } else {
+                mime::APPLICATION_OCTET_STREAM
+            };
+
+            if !no_compress && let Some(precompression) = &assets_config.precompression {
+                for alg in precompression {
+                    self.put_asset_with_compression(path, content, Some(alg), &mime)?;
+                }
+            }
+
+            self.put_asset_with_compression(path, content, None, &mime)?;
+
+            Ok(())
+        } else {
+            Err("no assets configured for this project".into())
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn put_asset_with_compression(
+        &self,
+        path: &str,
+        content: &[u8],
+        compression: Option<&CompressionAlgorithm>,
+        mime: &Mime,
+    ) -> Result<(), Box<dyn Error>> {
         let mut asset_builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut asset_builder_vec = asset_builder.start_vector();
 
-        if let Some(ext) = Path::new(path).extension() {
-            let mime = match ext.to_str() {
-                Some("txt") => mime::TEXT_PLAIN_UTF_8,
-                Some("xml") => mime::TEXT_XML,
-                Some("html") => mime::TEXT_HTML_UTF_8,
-                Some("css") => mime::TEXT_CSS_UTF_8,
-                Some("csv") => mime::TEXT_CSV_UTF_8,
-                Some("js") => mime::TEXT_JAVASCRIPT,
-                Some("png") => mime::IMAGE_PNG,
-                Some("apng") => mime::Mime::from_str("image/apng")?,
-                Some("gif") => mime::IMAGE_GIF,
-                Some("svg") => mime::IMAGE_SVG,
-                Some("jpg" | "jpeg") => mime::IMAGE_JPEG,
-                Some("bmp") => mime::IMAGE_BMP,
-                Some("tif" | "tiff") => mime::Mime::from_str("image/tiff")?,
-                Some("webp") => mime::Mime::from_str("image/webp")?,
-                Some("avif") => mime::Mime::from_str("image/avif")?,
-                Some("ico") => mime::Mime::from_str("image/vnd.microsoft.icon")?,
-                Some("pdf") => mime::APPLICATION_PDF,
-                Some("json") => mime::APPLICATION_JSON,
-                Some("wasm") => mime::Mime::from_str("application/wasm")?,
-                _ => return Err("unsupported file type".into()),
-            };
+        asset_builder_vec.push(mime.as_ref());
 
-            asset_builder_vec.push(mime.as_ref());
+        let mut etag = b64.encode(&blake3::hash(content).as_bytes()[0..18]);
+
+        if let Some(compression) = compression {
+            etag.push(compression.as_char());
+
+            match compression {
+                CompressionAlgorithm::Gzip => {
+                    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+
+                    match encoder.write_all(content) {
+                        Ok(()) => match encoder.finish() {
+                            Ok(compressed) => {
+                                asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                            }
+                            Err(err) => tracing::error!(%err),
+                        },
+                        Err(err) => tracing::error!(%err),
+                    }
+                }
+                CompressionAlgorithm::Zstd => {
+                    match zstd::stream::encode_all(std::io::Cursor::new(content), 4) {
+                        Ok(compressed) => {
+                            asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                        }
+                        Err(err) => tracing::error!(%err),
+                    }
+                }
+                CompressionAlgorithm::Brotli => {
+                    let mut compressed = Vec::new();
+
+                    let params = BrotliEncoderParams::default();
+                    match brotli::enc::BrotliCompress(
+                        &mut content.to_vec().as_slice(),
+                        &mut compressed,
+                        &params,
+                    ) {
+                        Ok(_) => {
+                            asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                        }
+                        Err(err) => tracing::error!(%err),
+                    }
+                }
+                CompressionAlgorithm::Deflate => {
+                    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+
+                    match encoder.write_all(content) {
+                        Ok(()) => match encoder.finish() {
+                            Ok(compressed) => {
+                                asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
+                            }
+                            Err(err) => tracing::error!(%err),
+                        },
+                        Err(err) => tracing::error!(%err),
+                    }
+                }
+            }
         } else {
-            asset_builder_vec.push(mime::APPLICATION_OCTET_STREAM.as_ref());
+            asset_builder_vec.push(flexbuffers::Blob(content));
         }
 
-        asset_builder_vec.push(flexbuffers::Blob(content));
         // ETag
-        asset_builder_vec.push(
-            b64.encode(&blake3::hash(content).as_bytes()[0..18])
-                .as_str(),
-        );
+        asset_builder_vec.push(etag.as_str());
 
         // Last-Modified
         let mut date_string = String::new();
@@ -1003,7 +1119,7 @@ impl App {
         self.state
             .storage
             .asset
-            .put_asset(path, asset_builder.view())?;
+            .put_asset(path, asset_builder.view(), compression)?;
 
         Ok(())
     }

@@ -12,7 +12,7 @@ use arrayvec::ArrayVec;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use brotli::enc::BrotliEncoderParams;
 use chrono::{DateTime, Utc};
-use configinator::CompressionAlgorithms;
+use configinator::CompressionAlgorithm;
 use flate2::{
     Compression,
     write::{GzEncoder, ZlibEncoder},
@@ -156,22 +156,22 @@ pub async fn get(
                         {
                             for compression in compression {
                                 match compression {
-                                    CompressionAlgorithms::Brotli => {
+                                    CompressionAlgorithm::Brotli => {
                                         if compressions_str.contains("br") {
                                             compression_opts.push(CacheCompression::Brotli);
                                         }
                                     }
-                                    CompressionAlgorithms::Deflate => {
+                                    CompressionAlgorithm::Deflate => {
                                         if compressions_str.contains("deflate") {
                                             compression_opts.push(CacheCompression::Deflate);
                                         }
                                     }
-                                    CompressionAlgorithms::Zstd => {
+                                    CompressionAlgorithm::Zstd => {
                                         if compressions_str.contains("zstd") {
                                             compression_opts.push(CacheCompression::Zstd);
                                         }
                                     }
-                                    CompressionAlgorithms::Gzip => {
+                                    CompressionAlgorithm::Gzip => {
                                         if compressions_str.contains("gzip") {
                                             compression_opts.push(CacheCompression::Gzip);
                                         }

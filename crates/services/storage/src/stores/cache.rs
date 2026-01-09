@@ -935,7 +935,9 @@ impl CacheStore {
                 *total_size = 0;
                 *total_count = 0;
 
-                access.del_key(&self.cache_db, &[0, kind.as_u8(), idx])?;
+                if let Err(err) = access.del_key(&self.cache_db, &[0, kind.as_u8(), idx]) {
+                    tracing::warn!(%err);
+                }
             }
         }
 

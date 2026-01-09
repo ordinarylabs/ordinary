@@ -341,11 +341,43 @@ impl Default for AuthConfig {
 
 /// Compression algorithms
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum CompressionAlgorithms {
+pub enum CompressionAlgorithm {
     Gzip,
     Zstd,
     Brotli,
     Deflate,
+}
+
+impl CompressionAlgorithm {
+    #[must_use]
+    pub fn as_u8(&self) -> u8 {
+        match self {
+            Self::Gzip => 1,
+            Self::Zstd => 2,
+            Self::Brotli => 3,
+            Self::Deflate => 4,
+        }
+    }
+
+    #[must_use]
+    pub fn as_char(&self) -> char {
+        match self {
+            Self::Gzip => '1',
+            Self::Zstd => '2',
+            Self::Brotli => '3',
+            Self::Deflate => '4',
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Gzip => "gzip",
+            Self::Zstd => "zstd",
+            Self::Brotli => "br",
+            Self::Deflate => "deflate",
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -371,7 +403,7 @@ pub struct StoredCache {
     /// Which compression formats should be stored
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub compression: Option<Vec<CompressionAlgorithms>>,
+    pub compression: Option<Vec<CompressionAlgorithm>>,
 
     /// Upper limit on total time a cached item can be stored
     ///
@@ -828,11 +860,20 @@ pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
 
+    /// HTTP cache configuration.
+    ///
     /// TODO: provide a way to pattern match files for which to apply
     /// TODO: specific cache controls.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub http: Option<HttpCache>,
+
+    /// Which encodings to use when precompressing assets.
+    ///
+    /// Serving priority is dictated by specified order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub precompression: Option<Vec<CompressionAlgorithm>>,
 
     /// Determines whether CSS files should be minified,
     /// prior to write.

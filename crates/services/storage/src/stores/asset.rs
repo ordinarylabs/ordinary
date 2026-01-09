@@ -1,4 +1,5 @@
-use bytes::Bytes;
+use bytes::{BufMut, Bytes, BytesMut};
+use configinator::CompressionAlgorithm;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
@@ -30,24 +31,44 @@ impl AssetStore {
         })
     }
 
-    #[instrument(skip(self, asset, path), err)]
-    pub fn put_asset(&self, path: &str, asset: &[u8]) -> Result<(), Box<dyn Error>> {
-        let path_bytes = path.as_bytes();
+    #[instrument(skip(self, asset, path, compression), err)]
+    pub fn put_asset(
+        &self,
+        path: &str,
+        asset: &[u8],
+        compression: Option<&CompressionAlgorithm>,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut key = BytesMut::with_capacity(path.len() + 1);
+        key.put(path.as_bytes());
+
+        if let Some(compression) = compression {
+            key.put_u8(compression.as_u8());
+        }
 
         if self.log_size {
             tracing::info!(
                 path,
-                size = %bytesize::ByteSize((path_bytes.len() + asset.len()) as u64)
+                compression = match compression {
+                    Some(c) => c.as_str(),
+                    None => "none"
+                },
+                size = %bytesize::ByteSize((key.len() + asset.len()) as u64)
             );
         } else {
-            tracing::info!(path);
+            tracing::info!(
+                path,
+                compression = match compression {
+                    Some(c) => c.as_str(),
+                    None => "none",
+                }
+            );
         }
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
-            access.put(&self.asset_db, path_bytes, asset, &put::Flags::empty())?;
+            access.put(&self.asset_db, key.as_ref(), asset, &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -55,27 +76,61 @@ impl AssetStore {
         Ok(())
     }
 
-    #[instrument(skip(self, path), err(level = Level::WARN))]
-    pub fn get_asset(&self, path: &str) -> Result<Bytes, Box<dyn Error>> {
-        tracing::info!(path);
+    #[instrument(skip(self, path, compression), err(level = Level::WARN))]
+    pub fn get_asset(
+        &self,
+        path: &str,
+        compression: Option<&CompressionAlgorithm>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        tracing::info!(
+            path,
+            compression = match compression {
+                Some(c) => c.as_str(),
+                None => "none",
+            }
+        );
+
+        let mut key = BytesMut::with_capacity(path.len() + 1);
+        key.put(path.as_bytes());
+
+        if let Some(compression) = compression {
+            key.put_u8(compression.as_u8());
+        }
 
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
-        let result = access.get(&self.asset_db, path.as_bytes())?;
+        let result = access.get(&self.asset_db, key.as_ref())?;
 
         Ok(Bytes::copy_from_slice(result))
     }
 
     #[instrument(skip(self, path), err)]
-    pub fn del_asset(&self, path: &str) -> Result<(), Box<dyn Error>> {
-        tracing::info!(path);
+    pub fn del_asset(
+        &self,
+        path: &str,
+        compression: Option<&CompressionAlgorithm>,
+    ) -> Result<(), Box<dyn Error>> {
+        tracing::info!(
+            path,
+            compression = match compression {
+                Some(c) => c.as_str(),
+                None => "none",
+            }
+        );
+
+        let mut key = BytesMut::with_capacity(path.len() + 1);
+        key.put(path.as_bytes());
+
+        if let Some(compression) = compression {
+            key.put_u8(compression.as_u8());
+        }
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
-            access.del_key(&self.asset_db, path.as_bytes())?;
+            access.del_key(&self.asset_db, key.as_ref())?;
         }
 
         txn.commit()?;
