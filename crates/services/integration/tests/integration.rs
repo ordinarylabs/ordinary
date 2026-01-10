@@ -3,8 +3,8 @@ use std::{collections::BTreeMap, path::Path, sync::Arc};
 use gobetween::Integration;
 use ordinary_config::{IntegrationConfig, IntegrationProtocol};
 use ordinary_storage::{
-    saferlmdb::{self, EnvBuilder},
     Storage,
+    saferlmdb::{self, EnvBuilder},
 };
 use ordinary_types::Kind;
 

@@ -21,8 +21,8 @@ use ordinary_config::{
 use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
-    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
+    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,

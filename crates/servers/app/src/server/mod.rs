@@ -5,14 +5,14 @@ use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
 use ordinary_config::{AdminCapabilities, CompressionAlgorithm};
 
+use axum::Extension;
+use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
-use axum::Extension;
-use axum::Router;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -24,13 +24,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fmt, process};
 use tokio::net::TcpStream;
-use tokio_rustls::rustls::crypto::aws_lc_rs;
-use tokio_rustls::server::TlsStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
+use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::server::TlsStream;
 use tower::Layer;
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
+use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Bytes;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
@@ -59,23 +59,23 @@ use tracing::Span;
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
-use rustls_acme::{is_tls_alpn_challenge, AcmeConfig};
+use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
 use brotli::enc::BrotliEncoderParams;
-use flate2::write::{GzEncoder, ZlibEncoder};
 use flate2::Compression;
+use flate2::write::{GzEncoder, ZlibEncoder};
 use http_body_util::Full;
-use hyper::{header, HeaderMap};
+use hyper::{HeaderMap, header};
 use mime::Mime;
 use std::error::Error;
 use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
-    rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
-    rustls::ServerConfig,
     TlsAcceptor,
+    rustls::ServerConfig,
+    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;

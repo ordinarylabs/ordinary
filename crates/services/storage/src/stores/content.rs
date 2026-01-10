@@ -2,9 +2,9 @@ use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
 use bytes::Bytes;
 use hashbrown::{HashMap, HashSet};
 use ordinary_config::ContentDefinition;
-use ordinary_types::{json_to_flexbuffer_vec, ContentObject, Kind};
+use ordinary_types::{ContentObject, Kind, json_to_flexbuffer_vec};
 use saferlmdb::{
-    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
+    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
 use std::error::Error;
 use std::path::Path;

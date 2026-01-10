@@ -28,8 +28,8 @@ use crate::stores::model::ModelStore;
 pub use saferlmdb;
 use serde_json::Value;
 use tantivy::{
-    schema::{SchemaBuilder, FAST, INDEXED, STORED, TEXT}, TantivyDocument,
-    Term,
+    TantivyDocument, Term,
+    schema::{FAST, INDEXED, STORED, SchemaBuilder, TEXT},
 };
 use uuid::Uuid;
 

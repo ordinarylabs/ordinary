@@ -569,7 +569,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ignore_cache,
         } => ordinary_build::build(project, *ignore_cache)?,
         Commands::Download { project, url, dest } => {
-            ordinary_download::download(project, url, dest).await?
+            ordinary_download::download(project, url, dest).await?;
         }
 
         Commands::Register {

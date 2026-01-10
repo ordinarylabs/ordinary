@@ -2,8 +2,8 @@ use hashbrown::HashMap;
 use ordinary_auth::Auth;
 use ordinary_config::TemplateConfig;
 use ordinary_storage::{
-    saferlmdb::{self, EnvBuilder},
     Storage,
+    saferlmdb::{self, EnvBuilder},
 };
 use std::{error::Error, path::Path, sync::Arc};
 use stencilr::Template;

@@ -1,11 +1,11 @@
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_config::CompressionAlgorithm;
 use saferlmdb::{
-    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
+    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
 use std::error::Error;
 use std::sync::Arc;
-use tracing::{instrument, Level};
+use tracing::{Level, instrument};
 
 pub struct AssetStore {
     env: Arc<Environment>,

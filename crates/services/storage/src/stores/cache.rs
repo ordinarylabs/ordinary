@@ -4,7 +4,7 @@ use hashbrown::HashMap;
 use ordinary_config::{StoredCache as StoredCacheConfig, StoredCachePolicy};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
+    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};

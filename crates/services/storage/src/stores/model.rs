@@ -1,6 +1,6 @@
 use crate::{
-    add_field_to_doc_flexbuffer, build_schema_for_fields, field_to_bytes, get_term, push_field_from_bytes,
-    Accessor, RefDepth, Transaction,
+    Accessor, RefDepth, Transaction, add_field_to_doc_flexbuffer, build_schema_for_fields,
+    field_to_bytes, get_term, push_field_from_bytes,
 };
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::aead::{Aead, OsRng};
@@ -11,7 +11,7 @@ use ordinary_config::{ModelConfig, UuidVersion};
 use ordinary_types::{Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
-    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
+    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
 use std::error::Error;
 use std::path::Path;

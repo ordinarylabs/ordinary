@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;

@@ -7,7 +7,7 @@ use std::{
 
 use bytes::{BufMut, BytesMut};
 use cbwaw::{Auth, AuthClient, OsRng};
-use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
+use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use ordinary_config::{AuthConfig, InviteConfig, InviteMode};
 use saferlmdb::EnvBuilder;
 use sha2::{Digest, Sha256};
