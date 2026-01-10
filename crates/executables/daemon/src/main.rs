@@ -9,19 +9,19 @@ use std::net::Ipv6Addr;
 use std::path::Path;
 use std::{error::Error, sync::Arc};
 
-use godfather::server::Admin;
+use ordinary_admin::server::Admin;
+use ordinary_app::server::App;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use skyhook::server::App;
 use tokio::net::TcpListener;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use cbwaw::Auth;
-use configinator::{AdminCapabilities, AppConfig};
-use stewball::saferlmdb::{self, EnvBuilder};
-use stewball::Storage;
+use ordinary_auth::Auth;
+use ordinary_config::{AdminCapabilities, AppConfig};
+use ordinary_storage::saferlmdb::{self, EnvBuilder};
+use ordinary_storage::Storage;
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -592,7 +592,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let content_path = Path::new(&content.file_path);
             let objects_json = std::fs::read_to_string(project_path.join(content_path))?;
 
-            let objects: Vec<notatype::ContentObject> = serde_json::from_str(&objects_json)?;
+            let objects: Vec<ordinary_types::ContentObject> = serde_json::from_str(&objects_json)?;
 
             app.update_content(&objects)?;
         }
@@ -709,14 +709,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
             listener,
             redirect_listener,
             if cli.insecure {
-                skyhook::server::SecurityMode::Insecure
+                ordinary_app::server::SecurityMode::Insecure
             } else {
-                skyhook::server::SecurityMode::Secure(
+                ordinary_app::server::SecurityMode::Secure(
                     Path::new(&cli.data_dir).join(&config.domain).join("certs"),
                     match cli.provision {
-                        ProvisionMode::Localhost => skyhook::server::ProvisionMode::Localhost,
-                        ProvisionMode::Staging => skyhook::server::ProvisionMode::Staging,
-                        ProvisionMode::Production => skyhook::server::ProvisionMode::Production,
+                        ProvisionMode::Localhost => ordinary_app::server::ProvisionMode::Localhost,
+                        ProvisionMode::Staging => ordinary_app::server::ProvisionMode::Staging,
+                        ProvisionMode::Production => {
+                            ordinary_app::server::ProvisionMode::Production
+                        }
                     },
                 )
             },
@@ -733,7 +735,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         std::fs::create_dir_all(&environment_path)?;
 
-        let log_manager = Arc::new(insightful::Manager::new(
+        let log_manager = Arc::new(ordinary_monitor::Manager::new(
             logs_dir,
             cli.log_index_interval_s,
             cli.log_max_ttl_days,
@@ -827,15 +829,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
         admin
             .start(
                 if cli.insecure {
-                    godfather::server::SecurityMode::Insecure
+                    ordinary_admin::server::SecurityMode::Insecure
                 } else {
-                    godfather::server::SecurityMode::Secure(
+                    ordinary_admin::server::SecurityMode::Secure(
                         cert_dir_path,
                         match cli.provision {
-                            ProvisionMode::Localhost => godfather::server::ProvisionMode::Localhost,
-                            ProvisionMode::Staging => godfather::server::ProvisionMode::Staging,
+                            ProvisionMode::Localhost => {
+                                ordinary_admin::server::ProvisionMode::Localhost
+                            }
+                            ProvisionMode::Staging => {
+                                ordinary_admin::server::ProvisionMode::Staging
+                            }
                             ProvisionMode::Production => {
-                                godfather::server::ProvisionMode::Production
+                                ordinary_admin::server::ProvisionMode::Production
                             }
                         },
                     )

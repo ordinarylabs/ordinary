@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use configinator::{
+use heck::{ToPascalCase, ToSnakeCase};
+use ordinary_config::{
     AuthConfig, ContentDefinition, ErrorConfig, ModelConfig, TemplateConfig, TemplateRef,
     TemplateRefField, TemplateRefFieldBind,
 };
-use heck::{ToPascalCase, ToSnakeCase};
-use notatype::{Field, Kind};
+use ordinary_types::{Field, Kind};
 
 const BASE_SERVER: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),

@@ -15,7 +15,7 @@ categories = ["web-programming::http-client"]
 [dependencies]
 bytes.workspace = true
 flexbuffers.workspace = true
-notatype.workspace = true
+ordinary-types.workspace = true
 reqwest = { version = "0.13.1", default-features = false, features = [
     "blocking",
     "json",
@@ -24,9 +24,9 @@ reqwest = { version = "0.13.1", default-features = false, features = [
     "zstd",
 ] }
 serde_json.workspace = true
-configinator.workspace = true
+ordinary-config.workspace = true
 tracing.workspace = true
-stewball.workspace = true
+ordinary-storage.workspace = true
 
 
 [lints.clippy]

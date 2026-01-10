@@ -2,7 +2,7 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
-use notatype::{Field, Kind};
+use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt::Write;
@@ -907,7 +907,7 @@ impl AssetsConfig {
     }
 }
 
-/// Global constant definitions, for use in [`stencilr::Template`]s.
+/// Global constant definitions, for use in [`ordinary_template::Template`]s.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Global {
     /// Name of the global constant.

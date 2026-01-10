@@ -1,5 +1,5 @@
 use bytes::{BufMut, Bytes, BytesMut};
-use configinator::CompressionAlgorithm;
+use ordinary_config::CompressionAlgorithm;
 use saferlmdb::{
     self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };

@@ -12,14 +12,14 @@ use arrayvec::ArrayVec;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use brotli::enc::BrotliEncoderParams;
 use chrono::{DateTime, Utc};
-use configinator::CompressionAlgorithm;
 use flate2::{
     write::{GzEncoder, ZlibEncoder},
     Compression,
 };
 use hyper::HeaderMap;
-use stencilr::Template;
-use stewball::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
+use ordinary_config::CompressionAlgorithm;
+use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
+use ordinary_template::Template;
 
 fn check_if_none_match<'a>(req: &'a Request, etag: &'a str) -> Option<&'a str> {
     if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)

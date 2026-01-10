@@ -3,25 +3,25 @@
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
 use bytes::{Bytes, BytesMut};
-use cbwaw::Auth;
-use configinator::{
+use flexbuffers::VectorReader;
+use hashbrown::HashMap;
+use ordinary_auth::Auth;
+use ordinary_config::{
     ContentDefinition, ModelConfig, QueryExpression, StoredCachePolicy, TemplateConfig,
     TemplateRef, TemplateRefField, TemplateRefFieldBind,
 };
-use flexbuffers::VectorReader;
-use hashbrown::HashMap;
-use notatype::{Field, Kind};
+use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
+use ordinary_types::{Field, Kind};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 use std::{collections::BTreeMap, error::Error};
-use stewball::{ArtifactKind, CacheRead, RefDepth, Storage};
 use tracing::{info_span, instrument};
 
 use parking_lot::{Mutex, RwLock};
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
@@ -263,7 +263,13 @@ enum QueryKind {
 #[derive(Clone, Debug)]
 enum Query {
     /// model kind, field idx, type
-    Model(u8, u8, Kind, RefDepth, Option<stewball::QueryExpression>),
+    Model(
+        u8,
+        u8,
+        Kind,
+        RefDepth,
+        Option<ordinary_storage::QueryExpression>,
+    ),
     /// def idx, field idx, type
     Content(u8, u8, Kind),
 
@@ -459,22 +465,22 @@ impl Template {
                                     let exp = match expression {
                                         Some(exp) => match exp {
                                             QueryExpression::Gte => {
-                                                Some(stewball::QueryExpression::Gte)
+                                                Some(ordinary_storage::QueryExpression::Gte)
                                             }
                                             QueryExpression::Lte => {
-                                                Some(stewball::QueryExpression::Lte)
+                                                Some(ordinary_storage::QueryExpression::Lte)
                                             }
                                             QueryExpression::Gt => {
-                                                Some(stewball::QueryExpression::Gt)
+                                                Some(ordinary_storage::QueryExpression::Gt)
                                             }
                                             QueryExpression::Lt => {
-                                                Some(stewball::QueryExpression::Lt)
+                                                Some(ordinary_storage::QueryExpression::Lt)
                                             }
                                             QueryExpression::Eq => {
-                                                Some(stewball::QueryExpression::Eq)
+                                                Some(ordinary_storage::QueryExpression::Eq)
                                             }
                                             QueryExpression::BeginsWith => {
-                                                Some(stewball::QueryExpression::BeginsWith)
+                                                Some(ordinary_storage::QueryExpression::BeginsWith)
                                             }
                                         },
                                         None => None,
@@ -509,22 +515,22 @@ impl Template {
                                     let exp = match expression {
                                         Some(exp) => match exp {
                                             QueryExpression::Gte => {
-                                                Some(stewball::QueryExpression::Gte)
+                                                Some(ordinary_storage::QueryExpression::Gte)
                                             }
                                             QueryExpression::Lte => {
-                                                Some(stewball::QueryExpression::Lte)
+                                                Some(ordinary_storage::QueryExpression::Lte)
                                             }
                                             QueryExpression::Gt => {
-                                                Some(stewball::QueryExpression::Gt)
+                                                Some(ordinary_storage::QueryExpression::Gt)
                                             }
                                             QueryExpression::Lt => {
-                                                Some(stewball::QueryExpression::Lt)
+                                                Some(ordinary_storage::QueryExpression::Lt)
                                             }
                                             QueryExpression::Eq => {
-                                                Some(stewball::QueryExpression::Eq)
+                                                Some(ordinary_storage::QueryExpression::Eq)
                                             }
                                             QueryExpression::BeginsWith => {
-                                                Some(stewball::QueryExpression::BeginsWith)
+                                                Some(ordinary_storage::QueryExpression::BeginsWith)
                                             }
                                         },
                                         None => None,
@@ -568,14 +574,45 @@ impl Template {
             // todo: set a default for the cache control (dictated by admin)
         }
 
-        if let Some(cache_config) = &config.cache
+        Ok(Template {
+            idx: config.idx,
+            config,
+
+            cache_control: if cache_control.is_empty() {
+                None
+            } else {
+                Some(cache_control)
+            },
+
+            engine,
+            module,
+            storage,
+
+            queries: if queries.is_empty() {
+                None
+            } else {
+                queries.sort_by(|a, b| a.0.cmp(&b.0));
+                let mut queries = queries
+                    .iter()
+                    .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
+                    .collect::<Vec<_>>();
+
+                queries.shrink_to_fit();
+
+                Some(queries)
+            },
+        })
+    }
+
+    pub fn start_tasks(&self) {
+        if let Some(cache_config) = &self.config.cache
             && let Some(stored_cache) = &cache_config.stored
         {
-            let storage_clone = storage.clone();
-            let storage_clone2 = storage.clone();
+            let storage_clone = self.storage.clone();
+            let storage_clone2 = self.storage.clone();
 
             let cache_config_clone = stored_cache.clone();
-            let idx = config.idx;
+            let idx = self.config.idx;
 
             let cache_span = info_span!("cache");
             let cache_span_clone = cache_span.clone();
@@ -635,35 +672,6 @@ impl Template {
                 });
             }
         }
-
-        Ok(Template {
-            idx: config.idx,
-            config,
-
-            cache_control: if cache_control.is_empty() {
-                None
-            } else {
-                Some(cache_control)
-            },
-
-            engine,
-            module,
-            storage,
-
-            queries: if queries.is_empty() {
-                None
-            } else {
-                queries.sort_by(|a, b| a.0.cmp(&b.0));
-                let mut queries = queries
-                    .iter()
-                    .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
-                    .collect::<Vec<_>>();
-
-                queries.shrink_to_fit();
-
-                Some(queries)
-            },
-        })
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff

@@ -5,12 +5,12 @@
 use std::error::Error;
 use std::{io::Write, path::Path};
 
-use configinator::{
+use heck::ToTitleCase;
+use ordinary_config::{
     ActionConfig, AppConfig, Content, ContentDefinition, IntegrationConfig, IntegrationProtocol,
     ModelConfig, TemplateCache, TemplateConfig, UuidVersion,
 };
-use heck::ToTitleCase;
-use notatype::ContentObject;
+use ordinary_types::ContentObject;
 use tracing::instrument;
 
 #[instrument(err)]
@@ -100,8 +100,8 @@ pub fn add_action(
         let next_idx = actions.len();
 
         let language = match lang.as_str() {
-            "Rust" | "rs" => configinator::ActionLang::Rust,
-            "JavaScript" | "JS" | "js" => configinator::ActionLang::JavaScript,
+            "Rust" | "rs" => ordinary_config::ActionLang::Rust,
+            "JavaScript" | "JS" | "js" => ordinary_config::ActionLang::JavaScript,
             _ => return Err(format!("language {lang} not yet supported").into()),
         };
 
@@ -109,7 +109,7 @@ pub fn add_action(
         std::fs::create_dir_all(&action_dir_path)?;
 
         match language {
-            configinator::ActionLang::Rust => {
+            ordinary_config::ActionLang::Rust => {
                 let gitignore = "/target";
 
                 let cargo_toml = format!(
@@ -156,7 +156,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     std::fs::File::create(action_dir_path.join("src").join("main.rs"))?;
                 main_rs_file.write_all(main_rs.as_bytes())?;
             }
-            configinator::ActionLang::JavaScript => {
+            ordinary_config::ActionLang::JavaScript => {
                 let gitignore = r"/target
 node_modules";
 
@@ -200,8 +200,8 @@ node_modules";
             name: name.clone(),
             lang: language,
             access: vec![],
-            accepts: notatype::Kind::Void,
-            returns: notatype::Kind::Void,
+            accepts: ordinary_types::Kind::Void,
+            returns: ordinary_types::Kind::Void,
             triggered_by: vec![],
             transactional: *transactional,
             protected: None,
@@ -340,14 +340,14 @@ pub fn add_integration(
                 "REST" | "rest" => IntegrationProtocol::Http {
                     method: "GET".to_string(),
                     headers: vec![],
-                    send_encoding: configinator::IntegrationProtocolHttpEncoding::Text,
-                    recv_encoding: configinator::IntegrationProtocolHttpEncoding::Text,
+                    send_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,
+                    recv_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,
                 },
                 _ => return Err("invalid protocol".into()),
             },
             endpoint: endpoint.clone(),
-            send: notatype::Kind::Json,
-            recv: notatype::Kind::Json,
+            send: ordinary_types::Kind::Json,
+            recv: ordinary_types::Kind::Json,
             secrets: None,
         });
 

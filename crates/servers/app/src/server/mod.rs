@@ -1,9 +1,9 @@
 use std::io::Write;
 mod ops;
 
-use configinator::{AdminCapabilities, CompressionAlgorithm};
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
+use ordinary_config::{AdminCapabilities, CompressionAlgorithm};
 
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
@@ -32,21 +32,21 @@ use tower::Layer;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
 use bytes::Bytes;
-use cbwaw::Auth;
-use gobetween::Integration;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use ops::assets::get_asset_to_res;
+use ordinary_auth::Auth;
+use ordinary_integration::Integration;
 
 use axum::http::header::CONTENT_TYPE;
-use stewball::{ArtifactKind, CacheDependency, Storage};
+use ordinary_storage::{ArtifactKind, CacheDependency, Storage};
 use tokio::net::TcpListener;
 
-use configinator::{ActionTrigger, AppConfig, HttpMethod};
-use notatype::ContentObject;
+use ordinary_action::{Action, Engine};
+use ordinary_config::{ActionTrigger, AppConfig, HttpMethod};
+use ordinary_template::Template;
+use ordinary_types::ContentObject;
 use serde::Deserialize;
-use startmeup::{Action, Engine};
-use stencilr::Template;
 
 use tower::ServiceBuilder;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -423,6 +423,7 @@ impl App {
                                 error_template_idx = Some(template.idx);
                             }
 
+                            template.start_tasks();
                             templates.push(template);
                         }
                         Err(err) => tracing::error!("{err}"),
@@ -1409,7 +1410,7 @@ impl App {
                 ProvisionMode::Localhost => {
                     let cert_dir_path = cert_dir_path.as_ref();
 
-                    certifiably::generate_self_signed_localhost_certs(cert_dir_path)?;
+                    ordinary_certs::generate_self_signed_localhost_certs(cert_dir_path)?;
 
                     let rustls_config = rustls_server_config(
                         cert_dir_path.join("key.pem"),

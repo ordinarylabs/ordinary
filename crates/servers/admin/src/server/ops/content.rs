@@ -3,7 +3,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use notatype::ContentObject;
+use ordinary_types::ContentObject;
 use std::sync::Arc;
 
 pub async fn update(

@@ -14,9 +14,9 @@ pub use stores::{
 
 use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 
-use configinator::{ContentDefinition, ModelConfig};
 use flexbuffers::Reader;
-use notatype::{Field, Kind, TimeUnit};
+use ordinary_config::{ContentDefinition, ModelConfig};
+use ordinary_types::{Field, Kind, TimeUnit};
 use saferlmdb::{
     ConstAccessor, Environment, ReadTransaction, Stat, WriteAccessor, WriteTransaction,
 };

@@ -3,11 +3,13 @@
 #![allow(clippy::missing_errors_doc)]
 
 use bytes::Bytes;
-use configinator::{IntegrationConfig, IntegrationProtocol, Secret};
-use notatype::{flexbuffer_reader_to_json, flexbuffer_reader_to_string, json_to_flexbuffer_vec};
+use ordinary_config::{IntegrationConfig, IntegrationProtocol, Secret};
+use ordinary_storage::Storage;
+use ordinary_types::{
+    flexbuffer_reader_to_json, flexbuffer_reader_to_string, json_to_flexbuffer_vec,
+};
 use reqwest::blocking::Response;
 use std::{collections::BTreeMap, error::Error, sync::Arc};
-use stewball::Storage;
 use tracing::instrument;
 
 // for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
@@ -33,10 +35,10 @@ impl Integration {
             for secret_name in secret_names {
                 if let Some(secret) = secrets.get(secret_name) {
                     match secret.visibility {
-                        configinator::SecretVisibility::Integrations => {
+                        ordinary_config::SecretVisibility::Integrations => {
                             let val = match &secret.source {
-                                configinator::SecretSource::Env(name) => std::env::var(name)?,
-                                configinator::SecretSource::Stored(name) => {
+                                ordinary_config::SecretSource::Env(name) => std::env::var(name)?,
+                                ordinary_config::SecretSource::Stored(name) => {
                                     storage.secrets.retrieve_secret(name)?
                                 }
                             };
@@ -72,11 +74,11 @@ impl Integration {
                 let root = flexbuffers::Reader::get_root(payload)?;
 
                 let body = match send_encoding {
-                    configinator::IntegrationProtocolHttpEncoding::Json => {
+                    ordinary_config::IntegrationProtocolHttpEncoding::Json => {
                         flexbuffer_reader_to_json(&self.config.send, &root.as_vector().idx(0))?
                             .to_string()
                     }
-                    configinator::IntegrationProtocolHttpEncoding::Text => {
+                    ordinary_config::IntegrationProtocolHttpEncoding::Text => {
                         flexbuffer_reader_to_string(&self.config.send, &root.as_vector().idx(0))?
                     }
                 };
@@ -88,10 +90,10 @@ impl Integration {
                 let mut builder_vec = builder.start_vector();
 
                 match recv_encoding {
-                    configinator::IntegrationProtocolHttpEncoding::Json => {
+                    ordinary_config::IntegrationProtocolHttpEncoding::Json => {
                         json_to_flexbuffer_vec(&self.config.recv, &res.json()?, &mut builder_vec)?;
                     }
-                    configinator::IntegrationProtocolHttpEncoding::Text => {
+                    ordinary_config::IntegrationProtocolHttpEncoding::Text => {
                         builder_vec.push(res.text()?.as_str());
                     }
                 }

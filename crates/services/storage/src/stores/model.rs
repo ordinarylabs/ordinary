@@ -5,10 +5,10 @@ use crate::{
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::aead::{Aead, OsRng};
 use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305, XNonce};
-use configinator::{ModelConfig, UuidVersion};
 use flexbuffers::Reader;
 use hashbrown::{HashMap, HashSet};
-use notatype::{Field, Kind, TimeUnit};
+use ordinary_config::{ModelConfig, UuidVersion};
+use ordinary_types::{Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,

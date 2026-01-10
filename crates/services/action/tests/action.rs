@@ -1,12 +1,12 @@
-use cbwaw::Auth;
-use configinator::ActionConfig;
 use hashbrown::HashMap;
+use ordinary_auth::Auth;
+use ordinary_config::ActionConfig;
+use ordinary_storage::{
+    saferlmdb::{self, EnvBuilder},
+    Storage,
+};
 use startmeup::Action;
 use std::{error::Error, path::Path, sync::Arc};
-use stewball::{
-    Storage,
-    saferlmdb::{self, EnvBuilder},
-};
 use wasmtime::Engine;
 
 #[test]
@@ -65,12 +65,12 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let config = ActionConfig {
         idx: 0,
         name: "test".into(),
-        lang: configinator::ActionLang::Rust,
+        lang: ordinary_config::ActionLang::Rust,
         dir_path: ".ordinary/test".into(),
         protected: None,
         access: vec![],
-        accepts: notatype::Kind::Json,
-        returns: notatype::Kind::Json,
+        accepts: ordinary_types::Kind::Json,
+        returns: ordinary_types::Kind::Json,
         transactional: None,
         triggered_by: vec![],
         wasm_opt: None,

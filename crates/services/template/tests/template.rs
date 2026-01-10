@@ -1,12 +1,12 @@
-use cbwaw::Auth;
-use configinator::TemplateConfig;
 use hashbrown::HashMap;
+use ordinary_auth::Auth;
+use ordinary_config::TemplateConfig;
+use ordinary_storage::{
+    saferlmdb::{self, EnvBuilder},
+    Storage,
+};
 use std::{error::Error, path::Path, sync::Arc};
 use stencilr::Template;
-use stewball::{
-    Storage,
-    saferlmdb::{self, EnvBuilder},
-};
 use wasmtime::Engine;
 
 #[test]

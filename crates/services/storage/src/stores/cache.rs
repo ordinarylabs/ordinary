@@ -1,7 +1,7 @@
 use arrayvec::ArrayVec;
 use bytes::{BufMut, Bytes, BytesMut};
-use configinator::{StoredCache as StoredCacheConfig, StoredCachePolicy};
 use hashbrown::HashMap;
+use ordinary_config::{StoredCache as StoredCacheConfig, StoredCachePolicy};
 use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
@@ -269,7 +269,7 @@ impl CacheStore {
     #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
     pub fn new(env: &Arc<Environment>, log_size: bool) -> Result<Self, Box<dyn Error>> {
         // todo: get from `cache_db` on startup
-        let eviction_queue = Arc::new(Mutex::new(BinaryHeap::new()));
+        let eviction_queue = BinaryHeap::new();
 
         let mut addresses_map = HashMap::new();
         let mut dependency_map = HashMap::new();
@@ -418,7 +418,7 @@ impl CacheStore {
             cache_db,
             log_size,
             addresses_map: Arc::new(Mutex::new(addresses_map)),
-            eviction_queue,
+            eviction_queue: Arc::new(Mutex::new(eviction_queue)),
             dependency_map: Arc::new(Mutex::new(dependency_map)),
         })
     }
@@ -831,10 +831,10 @@ impl CacheStore {
         &self,
         dependencies: Vec<CacheDependency>,
     ) -> Result<(), Box<dyn Error>> {
-        let txn = WriteTransaction::new(self.env.clone())?;
-
         let mut lock_dep_map = self.dependency_map.lock();
         let mut lock_addr_map = self.addresses_map.lock();
+
+        let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
@@ -873,10 +873,10 @@ impl CacheStore {
             }
         }
 
+        txn.commit()?;
+
         drop(lock_dep_map);
         drop(lock_addr_map);
-
-        txn.commit()?;
 
         Ok(())
     }
@@ -888,10 +888,10 @@ impl CacheStore {
         key.put_u8(kind.as_u8());
         key.put_u8(idx);
 
-        let txn = WriteTransaction::new(self.env.clone())?;
-
         let mut lock_dep_map = self.dependency_map.lock();
         let mut lock_addr_map = self.addresses_map.lock();
+
+        let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
@@ -945,10 +945,10 @@ impl CacheStore {
             }
         }
 
+        txn.commit()?;
+
         drop(lock_dep_map);
         drop(lock_addr_map);
-
-        txn.commit()?;
 
         Ok(())
     }

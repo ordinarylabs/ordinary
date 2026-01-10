@@ -15,51 +15,51 @@ pub mod client;
 #[cfg(feature = "server")]
 pub mod server;
 
-fn permissions_field(idx: u8) -> notatype::Field {
-    notatype::Field {
+fn permissions_field(idx: u8) -> ordinary_types::Field {
+    ordinary_types::Field {
         idx,
         name: "permissions".into(),
-        kind: notatype::Kind::List {
-            kind: Box::new(notatype::Kind::Enum {
+        kind: ordinary_types::Kind::List {
+            kind: Box::new(ordinary_types::Kind::Enum {
                 name: "permissions".into(),
                 opts: vec![
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 0,
                         name: "admin".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 1,
                         name: "read".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 2,
                         name: "write".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 3,
                         name: "update".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 4,
                         name: "upload".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 5,
                         name: "install".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 6,
                         name: "deploy".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 7,
                         name: "bridge".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 8,
                         name: "kill".into(),
                     },
-                    notatype::EnumOpt {
+                    ordinary_types::EnumOpt {
                         idx: 9,
                         name: "erase".into(),
                     },
@@ -71,18 +71,18 @@ fn permissions_field(idx: u8) -> notatype::Field {
 }
 
 #[must_use]
-pub fn admin_invite_claims() -> Vec<notatype::Field> {
+pub fn admin_invite_claims() -> Vec<ordinary_types::Field> {
     vec![
-        notatype::Field {
+        ordinary_types::Field {
             idx: 1,
             name: "account".into(),
-            kind: notatype::Kind::String,
+            kind: ordinary_types::Kind::String,
             ..Default::default()
         },
-        notatype::Field {
+        ordinary_types::Field {
             idx: 2,
             name: "domain".into(),
-            kind: notatype::Kind::String,
+            kind: ordinary_types::Kind::String,
             ..Default::default()
         },
         permissions_field(3),
@@ -90,12 +90,12 @@ pub fn admin_invite_claims() -> Vec<notatype::Field> {
 }
 
 #[must_use]
-pub fn admin_account_claims() -> Vec<notatype::Field> {
+pub fn admin_account_claims() -> Vec<ordinary_types::Field> {
     vec![
-        notatype::Field {
+        ordinary_types::Field {
             idx: 1,
             name: "domain".into(),
-            kind: notatype::Kind::String,
+            kind: ordinary_types::Kind::String,
             ..Default::default()
         },
         permissions_field(2),

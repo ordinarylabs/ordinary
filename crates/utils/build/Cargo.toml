@@ -13,10 +13,10 @@ readme = "README.md"
 categories = []
 
 [dependencies]
-configinator.workspace = true
+ordinary-config.workspace = true
 serde_json.workspace = true
 heck.workspace = true
-notatype.workspace = true
+ordinary-types.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true

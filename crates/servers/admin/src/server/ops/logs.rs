@@ -2,7 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
-use insightful::QueryFormat;
+use ordinary_monitor::QueryFormat;
 use serde::Deserialize;
 use std::sync::Arc;
 

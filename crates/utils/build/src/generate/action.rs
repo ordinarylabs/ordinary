@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
-use configinator::{
+use ordinary_config::{
     ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ActionLang,
     ActionTrigger, AuthConfig, ContentDefinition, IntegrationConfig, ModelConfig,
 };
 
 use heck::{ToLowerCamelCase, ToPascalCase};
-use notatype::{Field, Kind};
+use ordinary_types::{Field, Kind};
 
 const BASE_JAVASCRIPT_TOML: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),

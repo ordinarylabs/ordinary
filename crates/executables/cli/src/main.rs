@@ -2,7 +2,7 @@
 #![allow(clippy::missing_errors_doc)]
 
 use clap::{Parser, Subcommand};
-use godfather::client::AdminClient;
+use ordinary_admin::client::AdminClient;
 
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
@@ -521,7 +521,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match &cli.command {
         // commands for creating and modifying projects, locally
-        Commands::New { name, domain } => itsalive::create_project(name, domain)?,
+        Commands::New { name, domain } => ordinary_modify::create_project(name, domain)?,
         Commands::Add { add_commands } => match add_commands {
             AddCommands::Action {
                 project,
@@ -529,7 +529,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 lang,
                 transactional,
             } => {
-                itsalive::add_action(project, name, lang, (), (), (), transactional, ())?;
+                ordinary_modify::add_action(project, name, lang, (), (), (), transactional, ())?;
             }
             AddCommands::Template {
                 project,
@@ -537,7 +537,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 route,
                 mime,
             } => {
-                itsalive::add_template(project, name, route, mime)?;
+                ordinary_modify::add_template(project, name, route, mime)?;
             }
             AddCommands::Integration {
                 project,
@@ -545,30 +545,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 endpoint,
                 protocol,
             } => {
-                itsalive::add_integration(project, name, endpoint, protocol)?;
+                ordinary_modify::add_integration(project, name, endpoint, protocol)?;
             }
             AddCommands::ContentDef { project, name } => {
-                itsalive::add_content_def(project, name)?;
+                ordinary_modify::add_content_def(project, name)?;
             }
             AddCommands::ContentObj {
                 project,
                 object_json,
             } => {
-                itsalive::add_content_def(project, object_json)?;
+                ordinary_modify::add_content_def(project, object_json)?;
             }
             AddCommands::Model {
                 project,
                 name,
                 uuid_version,
             } => {
-                itsalive::add_model(project, name, uuid_version)?;
+                ordinary_modify::add_model(project, name, uuid_version)?;
             }
         },
         Commands::Build {
             project,
             ignore_cache,
-        } => hammertime::build(project, *ignore_cache)?,
-        Commands::Download { project, url, dest } => moar::download(project, url, dest).await?,
+        } => ordinary_build::build(project, *ignore_cache)?,
+        Commands::Download { project, url, dest } => {
+            ordinary_download::download(project, url, dest).await?
+        }
 
         Commands::Register {
             domain,

@@ -1,8 +1,8 @@
 use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
 use bytes::Bytes;
-use configinator::ContentDefinition;
 use hashbrown::{HashMap, HashSet};
-use notatype::{json_to_flexbuffer_vec, ContentObject, Kind};
+use ordinary_config::ContentDefinition;
+use ordinary_types::{json_to_flexbuffer_vec, ContentObject, Kind};
 use saferlmdb::{
     self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };

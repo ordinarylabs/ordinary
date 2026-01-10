@@ -19,26 +19,26 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 
 [workspace.dependencies]
-## internal
-notatype = { path = "./crates/packages/types", version = "0.5.39" }
-configinator = { path = "./crates/packages/config", version = "0.5.39" }
+# internal
+ordinary-types = { package = "notatype", path = "./crates/packages/types", version = "0.5.39" }
+ordinary-config = { package = "configinator", path = "./crates/packages/config", version = "0.5.39" }
 
-skyhook = { path = "./crates/servers/app", version = "0.5.39" }
-godfather = { path = "./crates/servers/admin", version = "0.5.39" }
+ordinary-app = { package = "skyhook", path = "./crates/servers/app", version = "0.5.39" }
+ordinary-admin = { package = "godfather", path = "./crates/servers/admin", version = "0.5.39" }
 
-cbwaw = { path = "./crates/services/auth", version = "0.5.39" }
-stewball = { path = "./crates/services/storage", version = "0.5.39" }
-startmeup = { path = "./crates/services/action", version = "0.5.39" }
-stencilr = { path = "./crates/services/template", version = "0.5.39" }
-gobetween = { path = "./crates/services/integration", version = "0.5.39" }
-insightful = { path = "./crates/services/monitor", version = "0.5.39" }
+ordinary-auth = { package = "cbwaw", path = "./crates/services/auth", version = "0.5.39" }
+ordinary-storage = { package = "stewball", path = "./crates/services/storage", version = "0.5.39" }
+ordinary-action = { package = "startmeup", path = "./crates/services/action", version = "0.5.39" }
+ordinary-template = { package = "stencilr", path = "./crates/services/template", version = "0.5.39" }
+ordinary-integration = { package = "gobetween", path = "./crates/services/integration", version = "0.5.39" }
+ordinary-monitor = { package = "insightful", path = "./crates/services/monitor", version = "0.5.39" }
 
-hammertime = { path = "./crates/utils/build", version = "0.5.39" }
-moar = { path = "./crates/utils/download", version = "0.5.39" }
-itsalive = { path = "./crates/utils/modify", version = "0.5.39" }
-certifiably = { path = "./crates/utils/certs", version = "0.5.39" }
+ordinary-build = { package = "hammertime", path = "./crates/utils/build", version = "0.5.39" }
+ordinary-download = { package = "moar", path = "./crates/utils/download", version = "0.5.39" }
+ordinary-modify = { package = "itsalive", path = "./crates/utils/modify", version = "0.5.39" }
+ordinary-certs = { package = "certifiably", path = "./crates/utils/certs", version = "0.5.39" }
 
-## external
+# external
 base64 = "0.22.1"
 blake2 = "0.10.6"
 bytes = "1.11.0"
@@ -106,7 +106,7 @@ hashbrown = "0.16.1"
 arrayvec = "0.7.6"
 aes-gcm = "0.10.3"
 sha2 = "0.10.9"
-blake3 = "1.8.2"
+blake3 = "1.8.3"
 chrono = "0.4.42"
 rand = "0.9.2"
 flate2 = "1.1.5"
@@ -115,6 +115,7 @@ page_size = "0.6.0"
 
 [profile.dev]
 incremental = true
+opt-level = 2
 
 [profile.release]
 codegen-units = 1

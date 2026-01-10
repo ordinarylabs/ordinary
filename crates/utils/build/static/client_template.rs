@@ -1,13 +1,12 @@
 /// generated
 use askama::Template;
 use bytes::Bytes;
-use cbwaw::AuthClient;
-use notatype::{flexbuffer_reader_to_json, json_to_flexbuffer_vec, Kind};
+use ordinary_auth::AuthClient;
+use ordinary_types::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use scramblr::*;
 use serde::Serialize;
 use std::error::Error;
 use wasm_bindgen::prelude::*;
-
 
 // todo: should be able to configure which filters a template uses, to decrease wasm size
 mod filters {

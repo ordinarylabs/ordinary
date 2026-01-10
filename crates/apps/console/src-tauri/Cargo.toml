@@ -25,15 +25,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-configinator.workspace = true
-moar.workspace = true
-itsalive.workspace = true
+ordinary-config.workspace = true
+ordinary-download.workspace = true
+ordinary-modify.workspace = true
 parking_lot.workspace = true
 
-godfather = { path = "../../../servers/admin", default-features = false, features = [
+ordinary-admin = { package = "godfather", path = "../../../servers/admin", default-features = false, features = [
     "client",
 ], version = "0.5.39" }
-hammertime.workspace = true
+ordinary-build.workspace = true
 
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["json"] }

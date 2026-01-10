@@ -14,7 +14,7 @@ categories = ["config"]
 
 [dependencies]
 serde.workspace = true
-notatype.workspace = true
+ordinary-types.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

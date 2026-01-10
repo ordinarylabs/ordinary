@@ -4,12 +4,12 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect};
-use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
+use axum_extra::extract::CookieJar;
 use cookie::time::Duration;
 
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use configinator::AuthConfig;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine as B64Engine};
+use ordinary_config::AuthConfig;
 
 // ?? evaluate creating read-only tokens to be used for templates ('__Host-' sent on every
 // ?? request), and action tokens ('__Secure-' to be sent for only specific paths corresponding

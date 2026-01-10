@@ -8,21 +8,21 @@ use std::sync::Arc;
 use std::vec;
 
 use bytes::{Bytes, BytesMut};
-use cbwaw::Auth;
-use gobetween::Integration;
-use notatype::{Field, Kind};
+use ordinary_auth::Auth;
+use ordinary_integration::Integration;
+use ordinary_types::{Field, Kind};
 use parking_lot::{Mutex, RwLock};
 
-use configinator::{
+use ordinary_config::{
     ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig,
     ContentDefinition, ModelConfig,
 };
 
-use stewball::{ArtifactKind, CacheRead, RefDepth, Storage};
+use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
 use tracing::instrument;
 use wasi_common::{
+    sync::{add_to_linker, WasiCtxBuilder},
     WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{
     AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,

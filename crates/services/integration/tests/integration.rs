@@ -1,12 +1,12 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-use configinator::{IntegrationConfig, IntegrationProtocol};
 use gobetween::Integration;
-use notatype::Kind;
-use stewball::{
-    Storage,
+use ordinary_config::{IntegrationConfig, IntegrationProtocol};
+use ordinary_storage::{
     saferlmdb::{self, EnvBuilder},
+    Storage,
 };
+use ordinary_types::Kind;
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
@@ -46,8 +46,8 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
             protocol: IntegrationProtocol::Http {
                 method: "GET".into(),
                 headers: vec![],
-                send_encoding: configinator::IntegrationProtocolHttpEncoding::Json,
-                recv_encoding: configinator::IntegrationProtocolHttpEncoding::Json,
+                send_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Json,
+                recv_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Json,
             },
             endpoint: "https://jsonplaceholder.typicode.com/todos/1".into(),
             send: Kind::List {

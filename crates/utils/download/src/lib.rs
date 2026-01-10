@@ -4,12 +4,12 @@
 
 use std::{
     collections::BTreeMap,
-    fs::{File, read_to_string},
+    fs::{read_to_string, File},
     io::Write,
     path::{Path, PathBuf},
 };
 
-use configinator::{AppConfig, TemplateRefFieldBind};
+use ordinary_config::{AppConfig, TemplateRefFieldBind};
 use serde_json::Value;
 
 #[allow(clippy::too_many_lines)]
@@ -31,7 +31,7 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
 
         let objects_json = read_to_string(path.join(&content.file_path))?;
 
-        let objects: Vec<notatype::ContentObject> = serde_json::from_str(&objects_json)?;
+        let objects: Vec<ordinary_types::ContentObject> = serde_json::from_str(&objects_json)?;
 
         for object in objects {
             if let Some(def) = def_map.get(&object.instance_of) {

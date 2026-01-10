@@ -1,5 +1,5 @@
-use configinator::{ModelConfig, UuidVersion};
-use notatype::{Field, Kind};
+use ordinary_config::{ModelConfig, UuidVersion};
+use ordinary_types::{Field, Kind};
 use saferlmdb::EnvBuilder;
 use std::collections::BTreeMap;
 use std::{path::Path, sync::Arc};

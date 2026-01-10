@@ -18,11 +18,11 @@ client = []
 server = []
 
 [dependencies]
-stewball.workspace = true
-startmeup.workspace = true
-stencilr.workspace = true
-gobetween.workspace = true
-cbwaw.workspace = true
+ordinary-storage.workspace = true
+ordinary-action.workspace = true
+ordinary-template.workspace = true
+ordinary-integration.workspace = true
+ordinary-auth.workspace = true
 
 http-body-util.workspace = true
 serde.workspace = true
@@ -35,8 +35,8 @@ axum.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 tokio.workspace = true
-notatype.workspace = true
-configinator.workspace = true
+ordinary-types.workspace = true
+ordinary-config.workspace = true
 x25519-dalek.workspace = true
 hashbrown.workspace = true
 chrono.workspace = true
@@ -57,7 +57,7 @@ axum-extra = { version = "0.12.5", features = ["cookie"] }
 mime = "0.3.17"
 cookie = "0.18.1"
 
-certifiably.workspace = true
+ordinary-certs.workspace = true
 rustls-acme.workspace = true
 tokio-stream.workspace = true
 flate2.workspace = true

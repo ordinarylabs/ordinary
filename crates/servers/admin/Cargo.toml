@@ -16,9 +16,9 @@ categories = ["virtualization", "wasm", "web-programming"]
 default = ["server", "client"]
 client = ["dep:reqwest"]
 server = [
-    "dep:skyhook",
-    "dep:stewball",
-    "dep:insightful",
+    "dep:ordinary-app",
+    "dep:ordinary-storage",
+    "dep:ordinary-monitor",
     "dep:tokio-rustls",
     "dep:rustls-acme",
     "dep:tokio-stream",
@@ -27,9 +27,9 @@ server = [
 ]
 
 [dependencies]
-skyhook = { workspace = true, optional = true }
-stewball = { workspace = true, optional = true }
-insightful = { workspace = true, optional = true }
+ordinary-app = { workspace = true, optional = true }
+ordinary-storage = { workspace = true, optional = true }
+ordinary-monitor = { workspace = true, optional = true }
 
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }
@@ -37,9 +37,9 @@ tokio-stream = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 hashbrown = { workspace = true, optional = true }
 
-configinator.workspace = true
-cbwaw.workspace = true
-notatype.workspace = true
+ordinary-config.workspace = true
+ordinary-auth.workspace = true
+ordinary-types.workspace = true
 
 tokio.workspace = true
 serde.workspace = true
@@ -68,7 +68,7 @@ zstd.workspace = true
 bytesize.workspace = true
 
 totp-rs = "5.7.0"
-certifiably.workspace = true
+ordinary-certs.workspace = true
 page_size.workspace = true
 
 [lints.clippy]

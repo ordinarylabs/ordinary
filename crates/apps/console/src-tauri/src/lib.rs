@@ -9,8 +9,8 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use configinator::AppConfig;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
+use ordinary_config::AppConfig;
 use qrcodegen::{QrCode, QrCodeEcc};
 use totp_rs::{Algorithm, Secret, TOTP};
 
@@ -199,7 +199,7 @@ async fn install_js_toolchain() -> Result<(), ()> {
 
 #[tauri::command]
 async fn build(proj_path: &str) -> Result<(), ()> {
-    match hammertime::build(proj_path, false) {
+    match ordinary_build::build(proj_path, false) {
         Ok(()) => {
             tracing::info!("project built");
         }
@@ -555,7 +555,9 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
 // SSG
 #[tauri::command]
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
-    match moar::download(proj_path, &format!("http://localhost:{port}"), destination).await {
+    match ordinary_download::download(proj_path, &format!("http://localhost:{port}"), destination)
+        .await
+    {
         Ok(()) => tracing::info!("downloaded!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -565,7 +567,7 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 
 #[tauri::command]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
-    match itsalive::create_project(&proj_path.to_string(), &domain.to_string()) {
+    match ordinary_modify::create_project(&proj_path.to_string(), &domain.to_string()) {
         Ok(()) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -575,7 +577,7 @@ async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> Result<u16, ()> {
-    match itsalive::add_template(
+    match ordinary_modify::add_template(
         &proj_path.to_string(),
         &name.to_string(),
         &route.to_string(),
@@ -590,7 +592,7 @@ async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> R
 
 #[tauri::command]
 async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
-    match itsalive::add_content_def(&proj_path.to_string(), &name.to_string()) {
+    match ordinary_modify::add_content_def(&proj_path.to_string(), &name.to_string()) {
         Ok(()) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -600,7 +602,7 @@ async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
-    match itsalive::add_content_obj(&proj_path.to_string(), &object_json.to_string()) {
+    match ordinary_modify::add_content_obj(&proj_path.to_string(), &object_json.to_string()) {
         Ok(()) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -677,7 +679,7 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     String::new()
 }
 
-use godfather::client::AdminClient;
+use ordinary_admin::client::AdminClient;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

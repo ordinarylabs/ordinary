@@ -1,7 +1,7 @@
 use std::{error::Error, net::SocketAddr, path::Path, sync::Arc};
 
 use godfather::{client::AdminClient, server::Admin};
-use insightful::Manager;
+use ordinary_monitor::Manager;
 use tokio::net::TcpListener;
 use totp_rs::{Secret, TOTP};
 

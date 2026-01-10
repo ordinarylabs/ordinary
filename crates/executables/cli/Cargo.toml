@@ -19,15 +19,15 @@ categories = [
 ]
 
 [dependencies]
-godfather = { path = "../../servers/admin", default-features = false, features = [
+ordinary-admin = { package = "godfather", path = "../../servers/admin", default-features = false, features = [
     "client",
 ], version = "0.5.39" }
 
 clap.workspace = true
 
-moar.workspace = true
-itsalive.workspace = true
-hammertime.workspace = true
+ordinary-download.workspace = true
+ordinary-modify.workspace = true
+ordinary-build.workspace = true
 
 tokio.workspace = true
 

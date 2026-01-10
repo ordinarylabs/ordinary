@@ -3,22 +3,22 @@ use std::{sync::Arc, time::SystemTime};
 use blake2::digest::{FixedOutput, Mac};
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
-    XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, AeadCore, OsRng}, XChaCha20Poly1305,
+    XNonce,
 };
-use configinator::{
+use flexbuffers::VectorReader;
+use ordinary_config::{
     AccessTokenConfig, AuthConfig, ClientPasswordHash, HmacTokenAlgorithm, HmacTokenConfig,
     InviteConfig, InviteMode, MfaConfig, PasswordConfig, PasswordProtocol, RefreshTokenConfig,
     SignedTokenAlgorithm, SignedTokenConfig, TotpAlgorithm, TotpConfig,
 };
-use flexbuffers::VectorReader;
 use std::error::Error;
 use tracing::instrument;
 use uuid::Uuid;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, put, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction,
 };
 
 pub use opaque_ke::ServerSetup;
@@ -26,13 +26,13 @@ pub use opaque_ke::ServerSetup;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::{
-    DefaultCipherSuite,
     keys::decrypt_256_bit_key,
     recovery::{check_code, consume_code},
     token::generate_hmac,
+    DefaultCipherSuite,
 };
 use crate::{
-    keys::{KeyAlg, decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair},
+    keys::{decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair, KeyAlg},
     token::extract_signed_no_check,
 };
 
