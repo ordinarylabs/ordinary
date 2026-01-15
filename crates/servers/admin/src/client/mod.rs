@@ -942,17 +942,27 @@ impl<'a> AdminClient<'a> {
 
                 let content = std::fs::read(&file_path)?;
 
-                let mut should_compress = true;
-
-                if let Some(ext) = file_path.extension()
+                let no_compress = if let Some(ext) = file_path.extension()
                     && let Some(ext) = ext.to_str()
                 {
-                    match ext {
-                        "png" | "jpg" | "jpeg" | "gif" | "tif" | "tiff" | "bmp" | "apng"
-                        | "webp" | "avif" => should_compress = false,
-                        _ => (),
-                    }
-                }
+                    matches!(
+                        ext,
+                        "png"
+                            | "apng"
+                            | "gif"
+                            | "jpg"
+                            | "jpeg"
+                            | "bmp"
+                            | "tif"
+                            | "tiff"
+                            | "webp"
+                            | "avif"
+                            | "ico"
+                            | "pdf"
+                    )
+                } else {
+                    false
+                };
 
                 let mut request = client
                     .put(format!(
@@ -965,13 +975,12 @@ impl<'a> AdminClient<'a> {
                         format!("Bearer {}", b64.encode(&access_token)),
                     );
 
-                if should_compress {
+                if no_compress {
+                    request = request.body(content);
+                } else {
                     request = request
                         .body(compress_zstd(&content[..])?)
-                        .header("x-correlation-id", correlation_id.clone())
                         .header("Content-Encoding", "zstd");
-                } else {
-                    request = request.body(content);
                 }
 
                 request.send().await?.bytes().await?;

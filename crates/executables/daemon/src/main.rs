@@ -20,8 +20,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use ordinary_auth::Auth;
 use ordinary_config::{AdminLimits, AppConfig};
-use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
+use ordinary_storage::Storage;
 
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -334,10 +334,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let json_log = if cli.json_logs {
         let appender = match cli.log_file_rotation {
-            LogFileRotation::Day => tracing_appender::rolling::daily(&logs_dir, "ordinaryd"),
-            LogFileRotation::Hour => tracing_appender::rolling::hourly(&logs_dir, "ordinaryd"),
-            LogFileRotation::Minute => tracing_appender::rolling::minutely(&logs_dir, "ordinaryd"),
-            LogFileRotation::Never => tracing_appender::rolling::never(&logs_dir, "ordinaryd"),
+            LogFileRotation::Day => tracing_appender::rolling::daily(&logs_dir, "D"),
+            LogFileRotation::Hour => tracing_appender::rolling::hourly(&logs_dir, "H"),
+            LogFileRotation::Minute => tracing_appender::rolling::minutely(&logs_dir, "M"),
+            LogFileRotation::Never => tracing_appender::rolling::never(&logs_dir, "N"),
         };
 
         let json_log = tracing_subscriber::fmt::layer()

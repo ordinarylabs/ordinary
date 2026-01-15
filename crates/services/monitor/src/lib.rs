@@ -18,13 +18,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tantivy::{
-    Document, Index, IndexReader, IndexWriter, TantivyDocument,
-    directory::MmapDirectory,
-    query::QueryParser,
-    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
+    directory::MmapDirectory, query::QueryParser, schema::{DateOptions, Schema, INDEXED, STORED, STRING, TEXT}, Document, Index,
+    IndexReader,
+    IndexWriter,
+    TantivyDocument,
 };
 use tokio::task::JoinHandle;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 #[derive(Deserialize)]
 struct LogSpan {
@@ -113,7 +113,7 @@ pub struct Manager {
     #[allow(clippy::type_complexity)]
     domain_indexes: Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
 
-    file_cursor: Arc<Mutex<PathBuf>>,
+    file_cursor: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl Manager {
@@ -134,8 +134,8 @@ impl Manager {
 
         let file_cursor_path = cursor_path.join("file");
         let file_cursor = match std::fs::read(&file_cursor_path) {
-            Ok(file) => dir.join(std::str::from_utf8(&file)?),
-            Err(_) => dir.join("."),
+            Ok(file) => Some(dir.join(std::str::from_utf8(&file)?)),
+            Err(_) => None,
         };
 
         Ok(Manager {
@@ -211,7 +211,7 @@ impl Manager {
                 QueryFormat::All => {
                     let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
 
-                    let mut lines = String::new();
+                    out.push('[');
 
                     tracing::info!(count = docs.len());
                     let last_i = docs.len() - 1;
@@ -220,25 +220,25 @@ impl Manager {
                         let doc: TantivyDocument = searcher.doc(*doc_addr)?;
                         let line = doc.to_json(schema);
 
-                        lines.push_str(&line);
+                        out.push_str(&line);
 
                         if i < last_i {
-                            lines.push(',');
+                            out.push(',');
                         }
                     }
 
-                    out.clone_from(&lines);
+                    out.push(']');
                 }
                 QueryFormat::Count => {
                     let count = searcher.search(&*query, &tantivy::collector::Count)?;
-                    out = count.to_string();
+                    out.clone_from(&count.to_string());
                 }
                 QueryFormat::Top => {
                     if let Some(limit) = limit {
                         let docs = searcher
                             .search(&*query, &tantivy::collector::TopDocs::with_limit(limit))?;
 
-                        let mut lines = String::new();
+                        out.push('[');
 
                         tracing::info!(count = docs.len());
                         let last_i = docs.len() - 1;
@@ -247,14 +247,14 @@ impl Manager {
                             let doc: TantivyDocument = searcher.doc(*doc_addr)?;
                             let line = doc.to_json(schema);
 
-                            lines.push_str(&line);
+                            out.push_str(&line);
 
                             if i < last_i {
-                                lines.push(',');
+                                out.push(',');
                             }
                         }
 
-                        out.clone_from(&lines);
+                        out.push(']');
                     }
                 }
             }
@@ -263,11 +263,11 @@ impl Manager {
         Ok(out)
     }
 
-    #[instrument(skip(dir, domain_indexes), err)]
+    #[instrument(skip(dir, file_cursor_mutex, domain_indexes), err)]
     #[allow(clippy::type_complexity)]
     fn index(
         dir: &PathBuf,
-        file_cursor_mutex: &Arc<Mutex<PathBuf>>,
+        file_cursor_mutex: &Arc<Mutex<Option<PathBuf>>>,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
     ) -> Result<(), Box<dyn Error>> {
         tracing::info!("start");
@@ -366,7 +366,7 @@ impl Manager {
         line_cursor.write_all((last_log_line + 1).to_string().as_bytes())?;
 
         let mut lock = file_cursor_mutex.lock();
-        *lock = last_log_file;
+        *lock = Some(last_log_file);
 
         drop(lock);
 
@@ -375,32 +375,34 @@ impl Manager {
         Ok(())
     }
 
-    #[instrument(skip(dir, domain_indexes, max_ttl_days), err)]
+    #[instrument(skip(dir, file_cursor, domain_indexes, max_ttl_days), err)]
     #[allow(clippy::type_complexity)]
     fn clean(
         dir: &PathBuf,
-        file_cursor: &Arc<Mutex<PathBuf>>,
+        file_cursor: &Arc<Mutex<Option<PathBuf>>>,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
         max_ttl_days: u16,
     ) -> Result<(), Box<dyn Error>> {
         tracing::info!("start");
 
-        let mut log_files = std::fs::read_dir(dir)?
-            .map(|res| res.map(|e| e.path()))
-            .collect::<Result<Vec<_>, std::io::Error>>()?;
-        log_files.sort_by(|a, b| b.cmp(a));
-
         let file_cursor = file_cursor.lock();
 
-        for log_file in log_files {
-            if log_file > *file_cursor {
-                // todo: roll up, compress, and back up log files
+        if let Some(file_cursor) = &*file_cursor {
+            let mut log_files = std::fs::read_dir(dir)?
+                .map(|res| res.map(|e| e.path()))
+                .collect::<Result<Vec<_>, std::io::Error>>()?;
+            log_files.sort_by(|a, b| b.cmp(a));
 
-                std::fs::remove_file(&log_file)?;
-                tracing::info!(
-                    log_file = log_file.as_os_str().to_str().unwrap_or("no/path"),
-                    "removed"
-                );
+            for log_file in log_files {
+                if log_file > *file_cursor && !log_file.is_dir() {
+                    // todo: roll up, compress, and back up log files
+
+                    std::fs::remove_file(&log_file)?;
+                    tracing::info!(
+                        log_file = log_file.as_os_str().to_str().unwrap_or("no/path"),
+                        "removed"
+                    );
+                }
             }
         }
 
