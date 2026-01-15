@@ -10,7 +10,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.5.39"
+version = "0.5.40"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -20,23 +20,23 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 # internal
-ordinary-types = { package = "notatype", path = "./crates/packages/types", version = "0.5.39" }
-ordinary-config = { package = "configinator", path = "./crates/packages/config", version = "0.5.39" }
+ordinary-types = { package = "notatype", path = "./crates/packages/types", version = "0.5.40" }
+ordinary-config = { package = "configinator", path = "./crates/packages/config", version = "0.5.40" }
 
-ordinary-app = { package = "skyhook", path = "./crates/servers/app", version = "0.5.39" }
-ordinary-admin = { package = "godfather", path = "./crates/servers/admin", version = "0.5.39" }
+ordinary-app = { package = "skyhook", path = "./crates/servers/app", version = "0.5.40" }
+ordinary-admin = { package = "godfather", path = "./crates/servers/admin", version = "0.5.40" }
 
-ordinary-auth = { package = "cbwaw", path = "./crates/services/auth", version = "0.5.39" }
-ordinary-storage = { package = "stewball", path = "./crates/services/storage", version = "0.5.39" }
-ordinary-action = { package = "startmeup", path = "./crates/services/action", version = "0.5.39" }
-ordinary-template = { package = "stencilr", path = "./crates/services/template", version = "0.5.39" }
-ordinary-integration = { package = "gobetween", path = "./crates/services/integration", version = "0.5.39" }
-ordinary-monitor = { package = "insightful", path = "./crates/services/monitor", version = "0.5.39" }
+ordinary-auth = { package = "cbwaw", path = "./crates/services/auth", version = "0.5.40" }
+ordinary-storage = { package = "stewball", path = "./crates/services/storage", version = "0.5.40" }
+ordinary-action = { package = "startmeup", path = "./crates/services/action", version = "0.5.40" }
+ordinary-template = { package = "stencilr", path = "./crates/services/template", version = "0.5.40" }
+ordinary-integration = { package = "gobetween", path = "./crates/services/integration", version = "0.5.40" }
+ordinary-monitor = { package = "insightful", path = "./crates/services/monitor", version = "0.5.40" }
 
-ordinary-build = { package = "hammertime", path = "./crates/utils/build", version = "0.5.39" }
-ordinary-download = { package = "moar", path = "./crates/utils/download", version = "0.5.39" }
-ordinary-modify = { package = "itsalive", path = "./crates/utils/modify", version = "0.5.39" }
-ordinary-certs = { package = "certifiably", path = "./crates/utils/certs", version = "0.5.39" }
+ordinary-build = { package = "hammertime", path = "./crates/utils/build", version = "0.5.40" }
+ordinary-download = { package = "moar", path = "./crates/utils/download", version = "0.5.40" }
+ordinary-modify = { package = "itsalive", path = "./crates/utils/modify", version = "0.5.40" }
+ordinary-certs = { package = "certifiably", path = "./crates/utils/certs", version = "0.5.40" }
 
 # external
 base64 = "0.22.1"
@@ -44,7 +44,7 @@ blake2 = "0.10.6"
 bytes = "1.11.0"
 bytesize = "2.3.1"
 chacha20poly1305 = "0.10.1"
-saferlmdb = "0.2.3"
+saferlmdb = "0.2.4"
 serde = { version = "1.0.228", features = ["derive"] }
 argon2 = "0.5.3"
 parking_lot = "0.12.5"

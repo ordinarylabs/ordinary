@@ -32,7 +32,7 @@ parking_lot.workspace = true
 
 ordinary-admin = { package = "godfather", path = "../../../servers/admin", default-features = false, features = [
     "client",
-], version = "0.5.39" }
+], version = "0.5.40" }
 ordinary-build.workspace = true
 
 tracing.workspace = true

@@ -34,7 +34,7 @@ qrcodegen.workspace = true
 
 ordinary-admin = { package = "godfather", path = "../../servers/admin", default-features = false, features = [
     "server",
-], version = "0.5.39" }
+], version = "0.5.40" }
 
 ordinary-app.workspace = true
 ordinary-config.workspace = true

@@ -3,29 +3,6 @@
 set -e
 set -x
 
-# preflight checks
-cargo clippy --fix --allow-dirty
-cargo fmt
-cargo test
-
-# build artifacts
-cargo build --release
-cross build --release --target x86_64-unknown-linux-gnu -p ordinaryd
-cross build --release --target aarch64-unknown-linux-gnu -p ordinaryd
-
-# copy artifacts to ./release
-platform=$(rustc -vV | sed -n 's|host: ||p')
-
-mkdir -p release
-
-# ordinary (cli)
-cp ./target/release/ordinary ./release/ordinary-"$platform"
-
-# ordinaryd (daemon)
-cp ./target/release/ordinaryd ./release/ordinaryd-"$platform"
-cp ./target/x86_64-unknown-linux-gnu/release/ordinaryd ./release/ordinaryd-x86_64-unknown-linux-gnu
-cp ./target/aarch64-unknown-linux-gnu/release/ordinaryd ./release/ordinaryd-aarch64-unknown-linux-gnu
-
 # publish
 cargo publish -p insightful --allow-dirty --no-verify
 cargo publish -p notatype --allow-dirty --no-verify
