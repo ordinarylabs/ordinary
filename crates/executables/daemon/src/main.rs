@@ -19,7 +19,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 use ordinary_auth::Auth;
-use ordinary_config::{AdminCapabilities, AppConfig};
+use ordinary_config::{AdminLimits, AppConfig};
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 
@@ -283,21 +283,25 @@ pub struct Cli {
     #[arg(long, default_value_t = false)]
     log_index: bool,
 
-    /// duration between log indexing operations
+    /// min duration between log indexing operations. (seconds)
     #[arg(long, default_value_t = 15)]
-    log_index_interval_s: u64,
+    log_index_interval_min: u64,
+
+    /// duration between log indexing operations. (seconds)
+    #[arg(long, default_value_t = 45)]
+    log_index_interval_max: u64,
 
     /// max period of time logs are indexed/stored
     #[arg(long, default_value_t = 7)]
     log_max_ttl_days: u16,
 
-    /// max number of log lines indexed/stored
-    #[arg(long, default_value_t = 10_000)]
-    log_max_lines: u32,
-
-    /// log clean up interval (seconds)
+    /// min log clean up interval (seconds)
     #[arg(long, default_value_t = 30)]
-    log_cleanup_interval_s: u64,
+    log_clean_interval_min: u64,
+
+    /// max log clean up interval (seconds)
+    #[arg(long, default_value_t = 90)]
+    log_clean_interval_max: u64,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -451,6 +455,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     }
 
+    let limits = AdminLimits::default();
+
     if let Some(project_dir) = cli.project_dir {
         // standalone
         tracing::debug!("installing standalone project...");
@@ -465,32 +471,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
             config.domain = domain_override;
         }
 
-        let capabilities = AdminCapabilities {
-            accounts: true,
-            templates: true,
-            actions: true,
-            integrations: true,
-            secrets: true,
-        };
-
         let data_dir = Path::new(&cli.data_dir).join(&config.domain);
 
         tracing::debug!("setting up DB environment...");
         let store_path = data_dir.join("store");
         std::fs::create_dir_all(&store_path)?;
 
-        let ps = page_size::get();
+        let ps = page_size::get() as u64;
 
         // round up to full OS page
         let remainder = config.storage_size % ps;
         let mapsize = (config.storage_size - remainder) + ps;
 
-        tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+        tracing::info!(mapsize = %bytesize::ByteSize(mapsize));
 
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new()?;
             env_builder.set_maxreaders(126)?;
-            env_builder.set_mapsize(mapsize)?;
+            env_builder.set_mapsize(usize::try_from(mapsize)?)?;
             env_builder.set_maxdbs(13)?;
             env_builder.open(
                 store_path.to_str().expect("store_path not a str"),
@@ -576,7 +574,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tracing::debug!("instantiating app...");
         let app = Arc::new(App::new(
             config.clone(),
-            capabilities,
+            limits,
             auth,
             storage,
             !cli.insecure_cookies,
@@ -668,7 +666,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     .join("target/wasm32-wasip1/release/action.wasm");
                 let action_bytes = std::fs::read(path)?;
 
-                app.set_action(config.idx, &action_bytes)?;
+                app.set_action(config.idx, action_bytes.as_slice())?;
             }
         }
 
@@ -683,7 +681,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     .join("target/wasm32-wasip1/release/template.wasm");
                 let template_bytes = std::fs::read(path)?;
 
-                app.set_template(config.idx, &template_bytes)?;
+                app.set_template(config.idx, template_bytes.as_slice())?;
             }
         }
 
@@ -737,10 +735,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         let log_manager = Arc::new(ordinary_monitor::Manager::new(
             logs_dir,
-            cli.log_index_interval_s,
+            (cli.log_index_interval_min, cli.log_index_interval_max),
             cli.log_max_ttl_days,
-            cli.log_max_lines,
-            cli.log_cleanup_interval_s,
+            (cli.log_clean_interval_min, cli.log_clean_interval_max),
         )?);
 
         let Some(admin_domain) = cli.admin_domain else {

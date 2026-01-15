@@ -3,7 +3,7 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
-use ordinary_config::{AdminCapabilities, CompressionAlgorithm};
+use ordinary_config::{AdminLimits, CompressionAlgorithm};
 
 use axum::Extension;
 use axum::Router;
@@ -79,6 +79,7 @@ use tokio_rustls::{
 };
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::timeout::TimeoutLayer;
 
 const X_FORWARDED_HOST_HEADER_KEY: &str = "X-Forwarded-Host";
 
@@ -205,7 +206,7 @@ pub struct App {
 
 #[derive(Clone)]
 struct AppState {
-    schema: String,
+    schema: Option<String>,
     config: Arc<AppConfig>,
 
     auth: Arc<Auth>,
@@ -226,7 +227,7 @@ impl App {
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub fn new(
         mut config: AppConfig,
-        _capabilities: AdminCapabilities,
+        _limits: AdminLimits,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
         secure_cookies: bool,
@@ -244,7 +245,11 @@ impl App {
 
             let mut registration_actions = vec![];
 
-            let schema = serde_json::to_string(&config)?;
+            let schema = if config.hide_schema == Some(true) {
+                None
+            } else {
+                Some(serde_json::to_string(&config)?)
+            };
 
             let mut secrets = BTreeMap::new();
 
@@ -570,11 +575,19 @@ impl App {
                 router = router.route(
                     "/.ordinary/schema",
                     get(|State(state): State<Arc<AppState>>| async move {
-                        (
-                            StatusCode::OK,
-                            [("content-type", "application/json")],
-                            state.schema.clone(),
-                        )
+                        if let Some(schema) = &state.schema {
+                            (
+                                StatusCode::OK,
+                                [("content-type", "application/json")],
+                                schema.to_owned(),
+                            )
+                        } else {
+                            (
+                                StatusCode::NOT_FOUND,
+                                [("content-type", "text/plain")],
+                                "Not Found".to_owned(),
+                            )
+                        }
                     }),
                 );
             }
@@ -640,11 +653,22 @@ impl App {
 
             if let Some(action_configs) = &state.config.actions {
                 if !action_configs.is_empty() {
-                    // action calls
+                    // todo: handle timeouts
                     router = router.route("/invoke", put(ops::actions::invoke));
                 }
 
                 for config in action_configs {
+                    // todo: default for default should come from admin
+                    let timeout_s = u64::from(
+                        config
+                            .timeout
+                            .unwrap_or(state.config.default_timeout.unwrap_or(10)),
+                    );
+                    let timeout_layer = TimeoutLayer::with_status_code(
+                        StatusCode::REQUEST_TIMEOUT,
+                        Duration::from_secs(timeout_s),
+                    );
+
                     for trigger in &config.triggered_by {
                         match trigger {
                             ActionTrigger::Form {
@@ -653,30 +677,46 @@ impl App {
                                 redirect: _,
                             } => match method {
                                 HttpMethod::GET => {
-                                    router = router.route(route, get(ops::actions::form));
+                                    router = router
+                                        .route(route, get(ops::actions::form))
+                                        .route_layer(timeout_layer);
                                 }
                                 HttpMethod::PUT => {
-                                    router = router.route(route, put(ops::actions::form));
+                                    router = router
+                                        .route(route, put(ops::actions::form))
+                                        .route_layer(timeout_layer);
                                 }
                                 HttpMethod::POST => {
-                                    router = router.route(route, post(ops::actions::form));
+                                    router = router
+                                        .route(route, post(ops::actions::form))
+                                        .route_layer(timeout_layer);
                                 }
                                 HttpMethod::DELETE => {
-                                    router = router.route(route, delete(ops::actions::form));
+                                    router = router
+                                        .route(route, delete(ops::actions::form))
+                                        .route_layer(timeout_layer);
                                 }
                             },
                             ActionTrigger::Rest { route, method } => match method {
                                 HttpMethod::GET => {
-                                    router = router.route(route, get(ops::actions::rest));
+                                    router = router
+                                        .route(route, get(ops::actions::rest))
+                                        .route_layer(timeout_layer);
                                 }
                                 HttpMethod::PUT => {
-                                    router = router.route(route, put(ops::actions::rest));
+                                    router = router
+                                        .route(route, put(ops::actions::rest))
+                                        .route_layer(timeout_layer);
                                 }
                                 HttpMethod::POST => {
-                                    router = router.route(route, post(ops::actions::rest));
+                                    router = router
+                                        .route(route, post(ops::actions::rest))
+                                        .route_layer(timeout_layer);
                                 }
                                 HttpMethod::DELETE => {
-                                    router = router.route(route, delete(ops::actions::rest));
+                                    router = router
+                                        .route(route, delete(ops::actions::rest))
+                                        .route_layer(timeout_layer);
                                 }
                             },
                             _ => {}
@@ -687,17 +727,29 @@ impl App {
 
             if let Some(template_configs) = &state.config.templates {
                 if !template_configs.is_empty() {
-                    // bare-bones template data queries
+                    // todo: handle timeouts
                     router = router.route("/query/{idx}/{*path}", get(ops::templates::query));
                 }
 
                 for config in template_configs {
-                    // templates
-                    router = router.route(&config.route, get(ops::templates::get));
+                    // todo: default for default should come from admin
+                    let timeout_s = u64::from(
+                        config
+                            .timeout
+                            .unwrap_or(state.config.default_timeout.unwrap_or(10)),
+                    );
+                    let timeout_layer = TimeoutLayer::with_status_code(
+                        StatusCode::REQUEST_TIMEOUT,
+                        Duration::from_secs(timeout_s),
+                    );
+
+                    router = router
+                        .route(&config.route, get(ops::templates::get))
+                        .route_layer(timeout_layer);
                 }
             }
 
-            // assets
+            // todo: handle timeouts
             router = router
                 .route("/assets/{*path}", get(ops::assets::get))
                 .fallback(|State(state): State<Arc<AppState>>| async move {
@@ -1012,7 +1064,7 @@ impl App {
                     }
                     Some("json") => mime::APPLICATION_JSON,
                     Some("wasm") => Mime::from_str("application/wasm")?,
-                    _ => return Err("unsupported file type".into()),
+                    _ => mime::APPLICATION_OCTET_STREAM,
                 }
             } else {
                 mime::APPLICATION_OCTET_STREAM
@@ -1032,6 +1084,7 @@ impl App {
         }
     }
 
+    // todo: compress on client
     #[allow(clippy::too_many_lines)]
     fn put_asset_with_compression(
         &self,
@@ -1058,7 +1111,6 @@ impl App {
                         Ok(()) => match encoder.finish() {
                             Ok(compressed) => {
                                 asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                                drop(compressed);
                             }
                             Err(err) => tracing::error!(%err),
                         },
@@ -1066,10 +1118,10 @@ impl App {
                     }
                 }
                 CompressionAlgorithm::Zstd { level } => {
-                    match zstd::stream::encode_all(content, i32::from(*level)) {
+                    match zstd::stream::encode_all(std::io::Cursor::new(content), i32::from(*level))
+                    {
                         Ok(compressed) => {
                             asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                            drop(compressed);
                         }
                         Err(err) => tracing::error!(%err),
                     }
@@ -1085,7 +1137,6 @@ impl App {
                     ) {
                         Ok(_) => {
                             asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                            drop(compressed);
                         }
                         Err(err) => tracing::error!(%err),
                     }
@@ -1097,7 +1148,6 @@ impl App {
                         Ok(()) => match encoder.finish() {
                             Ok(compressed) => {
                                 asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                                drop(compressed);
                             }
                             Err(err) => tracing::error!(%err),
                         },
@@ -1370,6 +1420,10 @@ impl App {
                                     },
                                 ),
                         )
+                        .layer(TimeoutLayer::with_status_code(
+                            StatusCode::REQUEST_TIMEOUT,
+                            Duration::from_secs(5),
+                        ))
                         .layer(PropagateRequestIdLayer::new(request_id_header))
                         .layer(SetResponseHeaderLayer::if_not_present(
                             header::SERVER,

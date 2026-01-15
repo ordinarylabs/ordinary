@@ -73,6 +73,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         returns: ordinary_types::Kind::Json,
         transactional: None,
         triggered_by: vec![],
+        timeout: None,
         wasm_opt: None,
     };
 

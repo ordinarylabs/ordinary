@@ -1,7 +1,7 @@
 use axum::Json;
 use ordinary_app::server::{App, SecurityMode};
 use ordinary_auth::Auth;
-use ordinary_config::{AdminCapabilities, AppConfig, RuntimeMode};
+use ordinary_config::{AdminLimits, AppConfig, RuntimeMode};
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use ordinary_types::ContentObject;
@@ -44,6 +44,14 @@ pub async fn deploy(
     };
 
     span.in_scope(|| {
+        if let Err(err) = config.check_config_against_limits(&state.config.limits) {
+            tracing::error!(%err);
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Bytes::copy_from_slice(err.to_string().as_bytes()),
+            );
+        }
+
         let domain = config.domain.clone();
 
         let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
@@ -95,7 +103,7 @@ pub async fn deploy(
             state.log_headers,
             state.log_ips,
             config,
-            state.config.capabilities.clone(),
+            state.config.limits.clone(),
             auth_clone,
             storage_clone,
             match state
@@ -160,6 +168,14 @@ pub async fn patch(
     };
 
     span.in_scope(|| {
+        if let Err(err) = config.check_config_against_limits(&state.config.limits) {
+            tracing::error!(%err);
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Bytes::copy_from_slice(err.to_string().as_bytes()),
+            );
+        }
+
         let domain = config.domain.clone();
 
         let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
@@ -179,7 +195,7 @@ pub async fn patch(
                 state.log_headers,
                 state.log_ips,
                 config,
-                state.config.capabilities.clone(),
+                state.config.limits.clone(),
                 auth.clone(),
                 storage.clone(),
                 match state
@@ -251,9 +267,17 @@ pub async fn migrate(
     headers: HeaderMap,
     Json(MigrateBody { config, _content }): Json<MigrateBody>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("migrate", domain = config.domain, version = config.version,);
+    let span = tracing::info_span!("migrate", domain = config.domain, version = config.version);
 
     span.in_scope(|| {
+        if let Err(err) = config.check_config_against_limits(&state.config.limits) {
+            tracing::error!(%err);
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Bytes::copy_from_slice(err.to_string().as_bytes()),
+            );
+        }
+
         let domain = config.domain.clone();
 
         let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
@@ -481,18 +505,18 @@ pub fn dbs(
 
     fs::create_dir_all(&data_dir)?;
 
-    let ps = page_size::get();
+    let ps = page_size::get() as u64;
 
     // round up to full OS page
     let remainder = config.storage_size % ps;
     let mapsize = (config.storage_size - remainder) + ps;
 
-    tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+    tracing::info!(mapsize = %bytesize::ByteSize(mapsize));
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(mapsize)?;
+        env_builder.set_mapsize(usize::try_from(mapsize)?)?;
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             match data_dir.to_str() {
@@ -583,7 +607,7 @@ pub fn dbs(
         log_headers,
         log_ips,
         config,
-        capabilities,
+        limits,
         auth,
         storage,
         provision,
@@ -605,7 +629,7 @@ pub fn start(
     log_headers: bool,
     log_ips: bool,
     config: AppConfig,
-    capabilities: AdminCapabilities,
+    limits: AdminLimits,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
     provision: ordinary_app::server::ProvisionMode,
@@ -664,7 +688,7 @@ pub fn start(
 
     match App::new(
         config.clone(),
-        capabilities,
+        limits,
         auth,
         storage,
         secure_cookies,

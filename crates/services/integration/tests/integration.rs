@@ -58,6 +58,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
                 fields: vec![],
             },
             secrets: None,
+            timeout: None,
         },
         Arc::new(storage),
         &BTreeMap::new(),

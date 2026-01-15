@@ -245,7 +245,7 @@ impl Auth {
 
         txn.commit()?;
 
-        // todo: if invite config / run the cleanup on an interval (config.invite.cleanup_interval).
+        // todo: if invite config / run the clean on an interval (config.invite.clean_interval).
         // todo: remove all uuid7s whose timestamp + config.lifetime
         // todo: is less than now.
         // ??

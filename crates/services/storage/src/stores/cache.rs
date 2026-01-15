@@ -294,7 +294,7 @@ impl CacheStore {
                     if let Ok(decompressed) = zstd::stream::decode_all(value)
                         && !decompressed.is_empty()
                     {
-                        let root = flexbuffers::Reader::get_root(decompressed.as_ref())?;
+                        let root = flexbuffers::Reader::get_root(decompressed.as_slice())?;
 
                         let addresses_vec = root.as_vector();
 
@@ -663,7 +663,7 @@ impl CacheStore {
         let size = val.len() + key.len();
 
         if let Some(max_size) = config.max_size
-            && size > max_size
+            && size > usize::try_from(max_size)?
         {
             tracing::warn!(
                 address = addr,
@@ -685,7 +685,7 @@ impl CacheStore {
             .or_insert((0, 0, BTreeMap::new()));
 
         if let Some(max_size) = config.max_size
-            && *total_size + size > max_size
+            && *total_size + size > usize::try_from(max_size)?
         {
             let mut evicted_size: usize = 0;
             let mut lock = self.eviction_queue.lock();
@@ -1132,7 +1132,7 @@ impl CacheStore {
 
         drop(lock);
 
-        if let Ok(compressed) = zstd::stream::encode_all(builder.view(), 3) {
+        if let Ok(compressed) = zstd::stream::encode_all(std::io::Cursor::new(builder.view()), 3) {
             let txn = WriteTransaction::new(self.env.clone())?;
 
             {
@@ -1152,8 +1152,6 @@ impl CacheStore {
             } else {
                 tracing::info!("synced");
             }
-
-            drop(compressed);
         }
 
         Ok(())

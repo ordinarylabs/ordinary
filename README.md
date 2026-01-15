@@ -16,20 +16,25 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 Install the Rust and WebAssembly components.
 
 ```sh
+## rust
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
 ```sh
+## wasm components
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ```
 
 Next, install the `ordinary` CLI, `ordinaryd` (Ordinary Server) and `wasm-bindgen-cli`.
 
 ```sh
-cargo install ordinary
-cargo install ordinaryd
+## additional wasm tools
 cargo install wasm-bindgen-cli
 cargo install wasm-opt
+
+## ordinary binaries
+cargo install ordinary
+cargo install ordinaryd
 ```
 
 Build the example project.

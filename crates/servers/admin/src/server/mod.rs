@@ -10,8 +10,6 @@ use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use ordinary_app::server::App;
 #[cfg(feature = "server")]
-use ordinary_config::AdminCapabilities;
-#[cfg(feature = "server")]
 use ordinary_config::AdminLimits;
 use ordinary_monitor::Manager;
 use ordinary_storage::Storage;
@@ -84,6 +82,7 @@ use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::timeout::TimeoutLayer;
 
 const X_FORWARDED_HOST_HEADER_KEY: &str = "X-Forwarded-Host";
 
@@ -271,7 +270,6 @@ pub struct ServerState {
     pub server_span: Span,
     pub log_manager: Arc<Manager>,
     pub log_index: bool,
-    pub capabilities: String,
     pub limits: String,
     pub config: AdminConfig,
 }
@@ -301,7 +299,6 @@ pub struct Admin {
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AdminConfig {
     env_name: String,
-    capabilities: AdminCapabilities,
     limits: AdminLimits,
 }
 
@@ -321,14 +318,7 @@ impl Admin {
         span.in_scope(|| {
             let config = AdminConfig {
                 env_name: env_name.to_string(),
-                capabilities: AdminCapabilities {
-                    accounts: true,
-                    templates: true,
-                    actions: true,
-                    integrations: true,
-                    secrets: true,
-                },
-                limits: AdminLimits {},
+                limits: AdminLimits::default(),
             };
             let config_file = serde_json::to_string(&config)?;
 
@@ -472,7 +462,7 @@ impl Admin {
                     invite: Some(InviteConfig {
                         mode: InviteMode::Viral,
                         lifetime: 60 * 60 * 24,
-                        cleanup_interval: 60,
+                        clean_interval: (30, 90),
                         claims: Some(admin_invite_claims()),
                     }),
                 }),
@@ -529,7 +519,6 @@ impl Admin {
 
         let admin_domain_clone = admin_domain.clone();
 
-        let capabilities = serde_json::to_string(&self.config.capabilities)?;
         let limits = serde_json::to_string(&self.config.limits)?;
 
         let state = start_span.in_scope(|| {
@@ -553,7 +542,6 @@ impl Admin {
                 server_span,
                 log_manager: self.log_manager.clone(),
                 log_index,
-                capabilities,
                 limits,
                 config: self.config.clone(),
             })
@@ -587,7 +575,7 @@ impl Admin {
                                             state_clone.log_headers,
                                             state_clone.log_ips,
                                             config,
-                                            state_clone.config.capabilities.clone(),
+                                            state_clone.config.limits.clone(),
                                             auth,
                                             storage,
                                             match state_clone
@@ -756,16 +744,6 @@ impl Admin {
             )
             // content ops
             .route("/content_update/{domain}", put(ops::content::update))
-            .route(
-                "/.ordinary/capabilities",
-                get(|State(state): State<Arc<ServerState>>| async move {
-                    (
-                        StatusCode::OK,
-                        [("content-type", "application/json")],
-                        state.capabilities.clone(),
-                    )
-                }),
-            )
             .route(
                 "/.ordinary/limits",
                 get(|State(state): State<Arc<ServerState>>| async move {
@@ -1048,6 +1026,10 @@ impl Admin {
                                     },
                                 ),
                         )
+                        .layer(TimeoutLayer::with_status_code(
+                            StatusCode::REQUEST_TIMEOUT,
+                            Duration::from_secs(5),
+                        ))
                         .layer(PropagateRequestIdLayer::new(request_id_header))
                         .layer(SetResponseHeaderLayer::if_not_present(
                             header::SERVER,

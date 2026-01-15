@@ -252,7 +252,9 @@ impl ModelStore {
 
             let plaintext = if field.compressed == Some(true) {
                 let bytes = field_to_bytes(field, reader);
-                Bytes::copy_from_slice(zstd::stream::encode_all(bytes.as_ref(), 4)?.as_slice())
+                Bytes::copy_from_slice(
+                    zstd::stream::encode_all(std::io::Cursor::new(bytes.as_ref()), 4)?.as_slice(),
+                )
             } else {
                 field_to_bytes(field, reader)
             };
@@ -268,7 +270,7 @@ impl ModelStore {
             }
         } else if field.compressed == Some(true) {
             let bytes = field_to_bytes(field, reader);
-            let compressed = zstd::stream::encode_all(bytes.as_ref(), 4)?;
+            let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes.as_ref()), 4)?;
 
             item.push(flexbuffers::Blob(compressed.as_slice()));
         } else {
@@ -877,18 +879,18 @@ impl ModelStore {
                                     )?;
                                 }
 
-                                let mut cleanup_ids = vec![];
+                                let mut clean_ids = vec![];
 
                                 for existing_id in existing_ref_item_ids {
                                     if !seen_ref_item_ids.contains(&existing_id) {
-                                        cleanup_ids.push(existing_id);
+                                        clean_ids.push(existing_id);
                                     }
                                 }
 
-                                for cleanup_id in cleanup_ids {
+                                for clean_id in clean_ids {
                                     // update foreign
                                     let ref_item = access
-                                        .get::<[u8], [u8]>(&self.item_db, cleanup_id.as_ref())?;
+                                        .get::<[u8], [u8]>(&self.item_db, clean_id.as_ref())?;
 
                                     let root_vec = Reader::get_root(ref_item)?.as_vector();
                                     let mut builder = flexbuffers::Builder::new(
@@ -927,7 +929,7 @@ impl ModelStore {
 
                                     access.put(
                                         &self.item_db,
-                                        cleanup_id.as_ref(),
+                                        clean_id.as_ref(),
                                         updated_ref_item,
                                         &put::Flags::empty(),
                                     )?;

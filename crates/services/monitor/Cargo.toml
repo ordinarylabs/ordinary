@@ -19,6 +19,9 @@ serde.workspace = true
 tantivy.workspace = true
 parking_lot.workspace = true
 tokio.workspace = true
+rand.workspace = true
+chrono.workspace = true
+hashbrown.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

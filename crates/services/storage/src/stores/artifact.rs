@@ -49,17 +49,12 @@ impl ArtifactStore {
             ArtifactKind::Template => [1, idx],
         };
 
-        let compressed = zstd::stream::encode_all(content, 22)?;
+        let compressed = zstd::stream::encode_all(std::io::Cursor::new(content), 22)?;
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
             let mut access = txn.access();
-            access.put(
-                &self.artifact_db,
-                &key,
-                compressed.as_slice(),
-                &put::Flags::empty(),
-            )?;
+            access.put(&self.artifact_db, &key, &compressed, &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -71,8 +66,6 @@ impl ArtifactStore {
                 "size"
             );
         }
-
-        drop(compressed);
 
         Ok(())
     }
@@ -91,7 +84,7 @@ impl ArtifactStore {
 
         let decompressed = zstd::stream::decode_all(result)?;
 
-        Ok(Bytes::copy_from_slice(decompressed.as_slice()))
+        Ok(Bytes::copy_from_slice(&decompressed))
     }
 
     #[instrument(skip(self), err)]

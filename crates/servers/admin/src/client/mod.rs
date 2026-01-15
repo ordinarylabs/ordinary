@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_auth::token::check_exp;
-use ordinary_config::AppConfig;
+use ordinary_config::{AdminLimits, AppConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -30,7 +30,7 @@ pub struct AdminClient<'a> {
 }
 
 fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
-    zstd::stream::encode_all(val, 22)
+    zstd::stream::encode_all(std::io::Cursor::new(val), 22)
 }
 
 fn strip_http(addr: &str) -> &str {
@@ -484,8 +484,21 @@ impl<'a> AdminClient<'a> {
     pub async fn deploy(&self, proj_path: &str) -> Result<u16, Box<dyn Error>> {
         let client = get_client(self.danger_accept_invalid_certs)?;
 
+        let correlation_id = uuid::Uuid::new_v4().to_string();
+
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
+
+        let app_config: AppConfig = serde_json::from_str(config_json.as_str())?;
+        let admin_limits: AdminLimits = client
+            .get(format!("{}/limits", self.addr))
+            .header("x-correlation-id", correlation_id.as_str())
+            .send()
+            .await?
+            .json()
+            .await?;
+
+        app_config.check_config_against_limits(&admin_limits)?;
 
         let access_token = self.get_access().await?;
 
@@ -494,6 +507,7 @@ impl<'a> AdminClient<'a> {
         let res = client
             .put(format!("{}/app_deploy", self.addr))
             .body(compress_zstd(config_json.as_bytes())?)
+            .header("x-correlation-id", correlation_id)
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
@@ -521,8 +535,21 @@ impl<'a> AdminClient<'a> {
     pub async fn patch(&self, proj_path: &str) -> Result<u16, Box<dyn Error>> {
         let client = get_client(self.danger_accept_invalid_certs)?;
 
+        let correlation_id = uuid::Uuid::new_v4().to_string();
+
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = read_to_string(path)?;
+
+        let app_config: AppConfig = serde_json::from_str(config_json.as_str())?;
+        let admin_limits: AdminLimits = client
+            .get(format!("{}/limits", self.addr))
+            .header("x-correlation-id", correlation_id.as_str())
+            .send()
+            .await?
+            .json()
+            .await?;
+
+        app_config.check_config_against_limits(&admin_limits)?;
 
         let access_token = self.get_access().await?;
 
@@ -530,6 +557,7 @@ impl<'a> AdminClient<'a> {
         let patch_res = client
             .put(format!("{}/app_patch", self.addr))
             .body(compress_zstd(config_json.as_bytes())?)
+            .header("x-correlation-id", correlation_id)
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
@@ -899,6 +927,8 @@ impl<'a> AdminClient<'a> {
             let access_token = self.get_access().await?;
             let client = get_client(self.danger_accept_invalid_certs)?;
 
+            let correlation_id = uuid::Uuid::new_v4().to_string();
+
             let paths = Arc::clone(&paths);
             let paths = paths.lock().clone();
 
@@ -929,6 +959,7 @@ impl<'a> AdminClient<'a> {
                         "{}/assets_write/{}/{}",
                         self.addr, config.domain, path
                     ))
+                    .header("x-correlation-id", correlation_id.clone())
                     .header(
                         "Authorization",
                         format!("Bearer {}", b64.encode(&access_token)),
@@ -937,6 +968,7 @@ impl<'a> AdminClient<'a> {
                 if should_compress {
                     request = request
                         .body(compress_zstd(&content[..])?)
+                        .header("x-correlation-id", correlation_id.clone())
                         .header("Content-Encoding", "zstd");
                 } else {
                     request = request.body(content);
@@ -958,6 +990,7 @@ impl<'a> AdminClient<'a> {
         config: &AppConfig,
         access_token: &Vec<u8>,
         danger_accept_invalid_certs: bool,
+        correlation_id: &str,
     ) -> Result<(), Box<dyn Error>> {
         let client = get_client(danger_accept_invalid_certs)?;
 
@@ -976,6 +1009,7 @@ impl<'a> AdminClient<'a> {
                     &config.version,
                 ))
                 .body(compress_zstd(&core_js[..])?)
+                .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
                 .header(
                     "Authorization",
@@ -1004,6 +1038,7 @@ impl<'a> AdminClient<'a> {
                     &config.version,
                 ))
                 .body(compress_zstd(&js_client_js[..])?)
+                .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
                 .header(
                     "Authorization",
@@ -1037,6 +1072,7 @@ impl<'a> AdminClient<'a> {
                     &config.version
                 ))
                 .body(compress_zstd(&client_js[..])?)
+                .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
                 .header(
                     "Authorization",
@@ -1059,6 +1095,7 @@ impl<'a> AdminClient<'a> {
                     &config.version,
                 ))
                 .body(compress_zstd(&client_wasm[..])?)
+                .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
                 .header(
                     "Authorization",
@@ -1082,6 +1119,8 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
+        let correlation_id = uuid::Uuid::new_v4().to_string();
+
         if let Some(templates) = &config.templates {
             let access_token = self.get_access().await?;
 
@@ -1091,6 +1130,7 @@ impl<'a> AdminClient<'a> {
                 &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
+                &correlation_id,
             )
             .await?;
 
@@ -1117,6 +1157,7 @@ impl<'a> AdminClient<'a> {
                             self.addr, config.domain, template.idx
                         ))
                         .body(compress_zstd(&template_bytes[..])?)
+                        .header("x-correlation-id", correlation_id.as_str())
                         .header("Content-Encoding", "zstd")
                         .header(
                             "Authorization",
@@ -1142,6 +1183,8 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
+        let correlation_id = uuid::Uuid::new_v4().to_string();
+
         if let Some(templates) = &config.templates {
             let access_token = self.get_access().await?;
 
@@ -1151,6 +1194,7 @@ impl<'a> AdminClient<'a> {
                 &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
+                &correlation_id,
             )
             .await?;
 
@@ -1176,6 +1220,7 @@ impl<'a> AdminClient<'a> {
                         self.addr, config.domain, template.idx
                     ))
                     .body(compress_zstd(&template_bytes[..])?)
+                    .header("x-correlation-id", correlation_id.as_str())
                     .header("Content-Encoding", "zstd")
                     .header(
                         "Authorization",
@@ -1201,6 +1246,8 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
+        let correlation_id = uuid::Uuid::new_v4().to_string();
+
         if let Some(actions) = &config.actions {
             let access_token = self.get_access().await?;
 
@@ -1210,6 +1257,7 @@ impl<'a> AdminClient<'a> {
                 &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
+                &correlation_id,
             )
             .await?;
 
@@ -1238,6 +1286,7 @@ impl<'a> AdminClient<'a> {
                             self.addr, config.domain, action.idx
                         ))
                         .body(compress_zstd(&action_bytes[..])?)
+                        .header("x-correlation-id", correlation_id.as_str())
                         .header("Content-Encoding", "zstd")
                         .header(
                             "Authorization",
@@ -1264,6 +1313,8 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
+        let correlation_id = uuid::Uuid::new_v4().to_string();
+
         if let Some(actions) = &config.actions {
             let access_token = self.get_access().await?;
 
@@ -1273,6 +1324,7 @@ impl<'a> AdminClient<'a> {
                 &config,
                 &access_token,
                 self.danger_accept_invalid_certs,
+                &correlation_id,
             )
             .await?;
 
@@ -1297,6 +1349,7 @@ impl<'a> AdminClient<'a> {
                         self.addr, config.domain, action.idx
                     ))
                     .body(compress_zstd(&action_bytes[..])?)
+                    .header("x-correlation-id", correlation_id.as_str())
                     .header("Content-Encoding", "zstd")
                     .header(
                         "Authorization",

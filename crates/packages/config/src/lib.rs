@@ -7,21 +7,294 @@ use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt::Write;
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct AdminCapabilities {
-    pub accounts: bool,
-    pub templates: bool,
-    pub actions: bool,
-    pub integrations: bool,
-    pub secrets: bool,
-    // todo: allowed/blocked integration endpoints
-    // todo: available env secrets
+pub struct AssetsLimits {
+    /// Allowed extensions corresponding to
+    /// [MIME](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types) types.
+    ///
+    /// (More to be supported in the future)
+    ///
+    /// Supported:
+    /// - "txt"
+    /// - "xml"
+    /// - "html"
+    /// - "css"
+    /// - "csv"
+    /// - "js"
+    /// - "png"
+    /// - "apng"
+    /// - "gif"
+    /// - "svg"
+    /// - "jpg"
+    /// - "jpeg"
+    /// - "bmp"
+    /// - "tif"
+    /// - "tiff"
+    /// - "webp"
+    /// - "avif"
+    /// - "ico"
+    /// - "pdf"
+    /// - "json"
+    /// - "wasm"
+    ///
+    /// Special:
+    /// - "none" (for no extension; uses "application/octet-stream")
+    /// - "any" (for unsupported extensions; also uses "application/octet-stream")
+    pub allowed_extensions: Vec<String>,
+    /// Limit on total storage for all assets within an app
+    /// (bytes).
+    pub max_storage: u64,
+    /// Limit on individual asset size (bytes).
+    pub max_asset_size: u64,
+}
+
+impl Default for AssetsLimits {
+    fn default() -> Self {
+        Self {
+            allowed_extensions: vec![
+                "txt".into(),
+                "xml".into(),
+                "html".into(),
+                "css".into(),
+                "csv".into(),
+                "js".into(),
+                "png".into(),
+                "apng".into(),
+                "gif".into(),
+                "svg".into(),
+                "jpg".into(),
+                "jpeg".into(),
+                "bmp".into(),
+                "tif".into(),
+                "tiff".into(),
+                "webp".into(),
+                "avif".into(),
+                "ico".into(),
+                "pdf".into(),
+                "json".into(),
+                "wasm".into(),
+            ],
+            max_storage: 100_000_000,
+            max_asset_size: 1_500_000,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ArtifactLimits {
+    pub max_artifact_size: u64,
+}
+
+impl Default for ArtifactLimits {
+    fn default() -> Self {
+        Self {
+            max_artifact_size: 500_000,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct CacheLimits {
+    pub max_size_range: (u64, u64),
+    pub max_count_range: (usize, usize),
+
+    pub sync_interval_ranges: ((u64, u64), (u64, u64)),
+    pub clean_interval_ranges: ((u64, u64), (u64, u64)),
+}
+
+impl Default for CacheLimits {
+    fn default() -> Self {
+        Self {
+            max_size_range: (1_000_000, 10_000_000),
+            max_count_range: (100, 500),
+
+            sync_interval_ranges: ((2, 14), (18, 30)),
+            clean_interval_ranges: ((5, 10), (15, 20)),
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ContentLimits {
+    pub search_enabled: bool,
+
+    pub max_content_definitions: u8,
+    pub max_content_fields: u8,
+
+    pub max_object_size: u64,
+    pub max_field_size: u64,
+}
+
+impl Default for ContentLimits {
+    fn default() -> Self {
+        Self {
+            search_enabled: true,
+
+            max_content_definitions: 255,
+            max_content_fields: 255,
+
+            max_object_size: 400_000,
+            max_field_size: 100_000,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ModelLimits {
+    pub search_enabled: bool,
+
+    pub max_model_definitions: u8,
+    pub max_model_fields: u8,
+
+    pub max_item_size: u64,
+    pub max_field_size: u64,
+}
+
+impl Default for ModelLimits {
+    fn default() -> Self {
+        Self {
+            search_enabled: true,
+
+            max_model_definitions: 255,
+            max_model_fields: 255,
+
+            max_item_size: 400_000,
+            max_field_size: 100_000,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct StorageLimits {
+    /// Maximum total storage for all apps and admin.
+    ///
+    /// Unit: bytes.
+    ///
+    /// Default: 10 GB
+    pub max_storage: u64,
+    /// Maximum per-app storage.
+    ///
+    /// Unit: bytes.
+    ///
+    /// Default: 50 MB
+    pub max_app_storage: u64,
+
+    pub assets: AssetsLimits,
+    pub artifact: ArtifactLimits,
+    pub cache: CacheLimits,
+    pub content: ContentLimits,
+    pub model: ModelLimits,
+}
+
+impl Default for StorageLimits {
+    fn default() -> Self {
+        Self {
+            max_storage: 20_000_000_000,
+            max_app_storage: 50_000_000,
+
+            assets: AssetsLimits::default(),
+            artifact: ArtifactLimits::default(),
+            cache: CacheLimits::default(),
+            content: ContentLimits::default(),
+            model: ModelLimits::default(),
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub struct MonitorLimits {}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct IntegrationLimits {
+    /// Max number of integrations per app.
+    pub count: u8,
+
+    /// Integration request timeout.
+    ///
+    /// Unit: seconds.
+    pub max_timeout: u16,
+}
+
+impl Default for IntegrationLimits {
+    fn default() -> Self {
+        Self {
+            count: 255,
+            max_timeout: 10,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ActionLimits {
+    /// Max number of actions per app.
+    pub count: u8,
+
+    /// Action request timeout.
+    ///
+    /// Unit: seconds.
+    pub max_timeout: u16,
+}
+
+impl Default for ActionLimits {
+    fn default() -> Self {
+        Self {
+            count: 255,
+            max_timeout: 10,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub struct AuthLimits {}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct TemplateLimits {
+    /// Max number of templates per app.
+    pub count: u8,
+
+    /// Template request timeout.
+    ///
+    /// Unit: seconds.
+    pub max_timeout: u16,
+}
+
+impl Default for TemplateLimits {
+    fn default() -> Self {
+        Self {
+            count: 255,
+            max_timeout: 10,
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AdminLimits {
-    // todo: per-tenant storage/bandwidth/cpu/memory
+    /// Max default timeout for all HTTP requests.
+    ///
+    /// Default: 10
+    pub max_default_timeout: u16,
+
+    pub action: ActionLimits,
+    pub auth: AuthLimits,
+    pub integration: IntegrationLimits,
+    pub monitor: MonitorLimits,
+    pub storage: StorageLimits,
+    pub template: TemplateLimits,
+}
+
+impl Default for AdminLimits {
+    fn default() -> Self {
+        Self {
+            max_default_timeout: 10,
+
+            action: ActionLimits::default(),
+            auth: AuthLimits::default(),
+            integration: IntegrationLimits::default(),
+            monitor: MonitorLimits::default(),
+            storage: StorageLimits::default(),
+            template: TemplateLimits::default(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -258,8 +531,8 @@ pub struct InviteConfig {
     pub lifetime: u32,
     /// On what interval to clean up expired token ids.
     ///
-    /// Defaults to 60 seconds.
-    pub cleanup_interval: u32,
+    /// Defaults to 30 - 90 seconds.
+    pub clean_interval: (u32, u32),
     /// Values that can be used internally in the `admin` server to
     /// set default permissions for new accounts.
     ///
@@ -282,7 +555,7 @@ impl Default for InviteConfig {
         InviteConfig {
             mode: InviteMode::Viral,
             lifetime: 60 * 60 * 24 * 7,
-            cleanup_interval: 60,
+            clean_interval: (30, 90),
             claims: None,
         }
     }
@@ -425,7 +698,7 @@ pub struct StoredCache {
     /// Unit: bytes
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub max_size: Option<usize>,
+    pub max_size: Option<u64>,
 
     /// Upper limit on the number of cached responses stored at
     /// a given time, for a given template.
@@ -812,6 +1085,14 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub cache: Option<TemplateCache>,
+
+    /// Max duration for the template.
+    ///
+    /// Unit: seconds
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub timeout: Option<u16>,
+
     /// Used for template-specific variables that don't need to be shared
     /// beyond the scope of the given template, and don't warrant a content
     /// object.
@@ -1125,6 +1406,13 @@ pub struct IntegrationConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub secrets: Option<Vec<String>>,
+
+    /// Max duration for the template.
+    ///
+    /// Unit: seconds
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub timeout: Option<u16>,
 }
 
 /// The language in which the action is written.
@@ -1287,6 +1575,13 @@ pub struct ActionConfig {
     /// http API call, browser form submission, etc.)
     pub triggered_by: Vec<ActionTrigger>,
 
+    /// Max duration for the action.
+    ///
+    /// Unit: seconds
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub timeout: Option<u16>,
+
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub wasm_opt: Option<WasmOpt>,
@@ -1324,7 +1619,14 @@ pub struct AppConfig {
     pub version: String,
 
     /// Storage size in bytes (rounded up to nearest OS page size).
-    pub storage_size: usize,
+    pub storage_size: u64,
+
+    /// Default request timeout.
+    ///
+    /// Unit (seconds).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub default_timeout: Option<u16>,
 
     /// Specifies runtime mode for application on the host.
     ///
@@ -1436,4 +1738,251 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub templates: Option<Vec<TemplateConfig>>,
+}
+
+impl AppConfig {
+    #[allow(clippy::too_many_lines)]
+    pub fn check_config_against_limits(&self, limits: &AdminLimits) -> Result<(), Box<dyn Error>> {
+        if let Some(default_timeout) = self.default_timeout
+            && default_timeout > limits.max_default_timeout
+        {
+            return Err(format!(
+                "default timeout {} greater than limit {}",
+                default_timeout, limits.max_default_timeout
+            )
+            .into());
+        }
+
+        if let Some(templates) = &self.templates {
+            if templates.len() > limits.template.count as usize {
+                return Err(format!(
+                    "template count {} greater than limit {}",
+                    templates.len(),
+                    limits.template.count
+                )
+                .into());
+            }
+
+            for template in templates {
+                if let Some(timeout) = template.timeout
+                    && timeout > limits.template.max_timeout
+                {
+                    return Err(format!(
+                        "template timeout {} greater than limit {} for {}",
+                        timeout, limits.template.max_timeout, template.name
+                    )
+                    .into());
+                }
+
+                if let Some(cache) = &template.cache
+                    && let Some(stored_cache) = &cache.stored
+                {
+                    if let Some(max_size) = stored_cache.max_size
+                        && (max_size < limits.storage.cache.max_size_range.0
+                            || max_size > limits.storage.cache.max_size_range.1)
+                    {
+                        return Err(format!(
+                            "template cache max_size {} is not within range [{}, {}] for {}",
+                            max_size,
+                            limits.storage.cache.max_size_range.0,
+                            limits.storage.cache.max_size_range.1,
+                            template.name
+                        )
+                        .into());
+                    }
+
+                    if let Some(max_count) = stored_cache.max_count
+                        && (max_count < limits.storage.cache.max_count_range.0
+                            || max_count > limits.storage.cache.max_count_range.1)
+                    {
+                        return Err(format!(
+                            "template cache max_count {} is not within range [{}, {}] for {}",
+                            max_count,
+                            limits.storage.cache.max_count_range.0,
+                            limits.storage.cache.max_count_range.1,
+                            template.name
+                        )
+                        .into());
+                    }
+
+                    if let Some((sync_interval_min, sync_interval_max)) = stored_cache.sync_interval
+                    {
+                        if sync_interval_min < limits.storage.cache.sync_interval_ranges.0.0
+                            || sync_interval_min > limits.storage.cache.sync_interval_ranges.0.1
+                        {
+                            return Err(format!(
+                                    "template cache sync_interval min {} is not within range [{}, {}] for {}",
+                                    sync_interval_min,
+                                    limits.storage.cache.sync_interval_ranges.0.0,
+                                    limits.storage.cache.sync_interval_ranges.0.1,
+                                    template.name
+                                )
+                                    .into());
+                        }
+
+                        if sync_interval_max < limits.storage.cache.sync_interval_ranges.1.0
+                            || sync_interval_max > limits.storage.cache.sync_interval_ranges.1.1
+                        {
+                            return Err(format!(
+                                    "template cache sync_interval min {} is not within range [{}, {}] for {}",
+                                    sync_interval_max,
+                                    limits.storage.cache.sync_interval_ranges.1.0,
+                                    limits.storage.cache.sync_interval_ranges.1.1,
+                                    template.name
+                                )
+                                    .into());
+                        }
+                    }
+
+                    if let Some((clean_interval_min, clean_interval_max)) =
+                        stored_cache.clean_interval
+                    {
+                        if clean_interval_min < limits.storage.cache.clean_interval_ranges.0.0
+                            || clean_interval_min > limits.storage.cache.clean_interval_ranges.0.1
+                        {
+                            return Err(format!(
+                                    "template cache clean_interval min {} is not within range [{}, {}] for {}",
+                                    clean_interval_min,
+                                    limits.storage.cache.clean_interval_ranges.0.0,
+                                    limits.storage.cache.clean_interval_ranges.0.1,
+                                    template.name
+                                )
+                                    .into());
+                        }
+
+                        if clean_interval_max < limits.storage.cache.clean_interval_ranges.1.0
+                            || clean_interval_max > limits.storage.cache.clean_interval_ranges.1.1
+                        {
+                            return Err(format!(
+                                    "template cache clean_interval min {} is not within range [{}, {}] for {}",
+                                    clean_interval_max,
+                                    limits.storage.cache.clean_interval_ranges.1.0,
+                                    limits.storage.cache.clean_interval_ranges.1.1,
+                                    template.name
+                                )
+                                    .into());
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(integrations) = &self.integrations {
+            if integrations.len() > limits.integration.count as usize {
+                return Err(format!(
+                    "integration count {} greater than limit {}",
+                    integrations.len(),
+                    limits.integration.count
+                )
+                .into());
+            }
+
+            for integration in integrations {
+                if let Some(timeout) = integration.timeout
+                    && timeout > limits.integration.max_timeout
+                {
+                    return Err(format!(
+                        "integration timeout {} greater than limit {} for {}",
+                        timeout, limits.integration.max_timeout, integration.name,
+                    )
+                    .into());
+                }
+            }
+        }
+
+        if let Some(actions) = &self.actions {
+            if actions.len() > limits.action.count as usize {
+                return Err(format!(
+                    "action count {} greater than limit {}",
+                    actions.len(),
+                    limits.action.count
+                )
+                .into());
+            }
+
+            for action in actions {
+                if let Some(timeout) = action.timeout
+                    && timeout > limits.action.max_timeout
+                {
+                    return Err(format!(
+                        "action timeout {} greater than limit {} for {}",
+                        timeout, limits.action.max_timeout, action.name
+                    )
+                    .into());
+                }
+            }
+        }
+
+        if self.storage_size > limits.storage.max_app_storage {
+            return Err("storage size is greater than limit".into());
+        }
+
+        if let Some(content) = &self.content {
+            if content.definitions.len() > limits.storage.content.max_content_definitions as usize {
+                return Err(format!(
+                    "content definition count {} greater than limit {}",
+                    content.definitions.len(),
+                    limits.storage.content.max_content_definitions
+                )
+                .into());
+            }
+
+            for content_def in &content.definitions {
+                if content_def.fields.len() > limits.storage.content.max_content_fields as usize {
+                    return Err(format!(
+                        "content field count {} greater than limit {} for {}",
+                        content_def.fields.len(),
+                        limits.storage.content.max_content_fields,
+                        content_def.name,
+                    )
+                    .into());
+                }
+
+                for field in &content_def.fields {
+                    if field.searchable == Some(true) && !limits.storage.content.search_enabled {
+                        return Err(format!(
+                            "content field cannot be 'searchable' for field {} on definition {}",
+                            field.name, content_def.name,
+                        )
+                        .into());
+                    }
+                }
+            }
+        }
+
+        if let Some(models) = &self.models {
+            if models.len() > limits.storage.model.max_model_definitions as usize {
+                return Err(format!(
+                    "model definition count {} greater than limit {}",
+                    models.len(),
+                    limits.storage.model.max_model_definitions
+                )
+                .into());
+            }
+
+            for model in models {
+                if model.fields.len() > limits.storage.model.max_model_fields as usize {
+                    return Err(format!(
+                        "model field count {} greater than limit {} for {}",
+                        model.fields.len(),
+                        limits.storage.content.max_content_fields,
+                        model.name,
+                    )
+                    .into());
+                }
+
+                for field in &model.fields {
+                    if field.searchable == Some(true) && !limits.storage.content.search_enabled {
+                        return Err(format!(
+                            "content field cannot be 'searchable' for field {} on definition {}",
+                            field.name, model.name,
+                        )
+                        .into());
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
 }

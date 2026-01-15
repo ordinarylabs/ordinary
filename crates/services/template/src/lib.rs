@@ -617,14 +617,14 @@ impl Template {
             let cache_span = info_span!("cache");
             let cache_span_clone = cache_span.clone();
 
+            // todo: pass this default and a range check from admin
+            let (mut sync_min, mut sync_max) =
+                cache_config_clone.sync_interval.unwrap_or((60, 60 * 3));
+
+            sync_min *= 1000;
+            sync_max *= 1000;
+
             tokio::spawn(async move {
-                // todo: pass this default and a range check from admin
-                let (mut sync_min, mut sync_max) =
-                    cache_config_clone.sync_interval.unwrap_or((60, 60 * 3));
-
-                sync_min *= 1000;
-                sync_max *= 1000;
-
                 loop {
                     // todo: break on app kill
 
@@ -644,14 +644,14 @@ impl Template {
             if let StoredCachePolicy::Permanent = stored_cache.policy {
                 // don't start the cache_clean task
             } else {
+                // todo: pass this default and a range check from admin
+                let (mut clean_min, mut clean_max) =
+                    cache_config_clone.clean_interval.unwrap_or((60, 60 * 3));
+
+                clean_min *= 1000;
+                clean_max *= 1000;
+
                 tokio::spawn(async move {
-                    // todo: pass this default and a range check from admin
-                    let (mut clean_min, mut clean_max) =
-                        cache_config_clone.clean_interval.unwrap_or((60, 60 * 3));
-
-                    clean_min *= 1000;
-                    clean_max *= 1000;
-
                     loop {
                         // todo: break on app kill
 

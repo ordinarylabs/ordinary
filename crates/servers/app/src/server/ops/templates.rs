@@ -273,7 +273,6 @@ pub async fn get(
                                                         res = Bytes::copy_from_slice(
                                                             compressed.as_slice(),
                                                         );
-                                                        drop(compressed);
                                                     }
                                                     Err(err) => tracing::error!(%err),
                                                 },
@@ -282,14 +281,13 @@ pub async fn get(
                                         }
                                         CacheCompression::Zstd { level } => {
                                             match zstd::stream::encode_all(
-                                                res.as_ref(),
+                                                std::io::Cursor::new(res.as_ref()),
                                                 i32::from(*level),
                                             ) {
                                                 Ok(compressed) => {
                                                     res = Bytes::copy_from_slice(
                                                         compressed.as_slice(),
                                                     );
-                                                    drop(compressed);
                                                 }
                                                 Err(err) => tracing::error!(%err),
                                             }
@@ -307,7 +305,6 @@ pub async fn get(
                                                     res = Bytes::copy_from_slice(
                                                         compressed.as_slice(),
                                                     );
-                                                    drop(compressed);
                                                 }
                                                 Err(err) => tracing::error!(%err),
                                             }
@@ -324,7 +321,6 @@ pub async fn get(
                                                         res = Bytes::copy_from_slice(
                                                             compressed.as_slice(),
                                                         );
-                                                        drop(compressed);
                                                     }
                                                     Err(err) => tracing::error!(%err),
                                                 },

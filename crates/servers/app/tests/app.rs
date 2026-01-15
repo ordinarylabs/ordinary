@@ -7,7 +7,7 @@ use tokio::net::TcpListener;
 
 use ordinary_auth::{Auth, AuthClient};
 
-use ordinary_config::{AdminCapabilities, AppConfig, AuthConfig};
+use ordinary_config::{AdminLimits, AppConfig, AuthConfig};
 use skyhook::{self, server::App};
 
 use std::error::Error;
@@ -18,6 +18,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         version: "0.1.0".into(),
         contacts: vec![],
         storage_size: 10_000_000,
+        default_timeout: None,
         runtime: None,
         hide_schema: None,
         client_rendering: None,
@@ -41,14 +42,6 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         flags: None,
     };
 
-    let capabilities = AdminCapabilities {
-        accounts: true,
-        templates: true,
-        actions: true,
-        integrations: true,
-        secrets: true,
-    };
-
     let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
 
@@ -59,6 +52,8 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     }
 
     std::fs::create_dir_all(&store_dir)?;
+
+    let limits = AdminLimits::default();
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
@@ -96,16 +91,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         false,
     )?);
 
-    let app = App::new(
-        config,
-        capabilities,
-        auth,
-        storage,
-        false,
-        false,
-        false,
-        None,
-    )?;
+    let app = App::new(config, limits, auth, storage, false, false, false, None)?;
 
     tokio::spawn(async move {
         app.start::<&str>(
@@ -554,7 +540,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?
         .status();
 
-    // todo...
+    // todo: more testing
 
     Ok(())
 }

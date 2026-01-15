@@ -27,6 +27,8 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
 
         storage_size: 10_000_000,
 
+        default_timeout: None,
+
         runtime: None,
 
         hide_schema: None,
@@ -46,7 +48,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
         assets: None,
         content: None,
         error: None,
-        // todo /
+
         flags: None,
 
         templates: None,
@@ -206,6 +208,7 @@ node_modules";
             transactional: *transactional,
             protected: None,
             wasm_opt: None,
+            timeout: None,
         });
 
         app_config.actions = Some(actions);
@@ -301,6 +304,7 @@ pub fn add_template(
             actions: None,
             minify: None,
             wasm_opt: None,
+            timeout: None,
         });
 
         app_config.templates = Some(templates);
@@ -349,6 +353,7 @@ pub fn add_integration(
             send: ordinary_types::Kind::Json,
             recv: ordinary_types::Kind::Json,
             secrets: None,
+            timeout: None,
         });
 
         app_config.integrations = Some(integrations);

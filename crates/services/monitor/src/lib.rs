@@ -2,7 +2,9 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
-use parking_lot::RwLock;
+use chrono::SecondsFormat;
+use hashbrown::HashMap;
+use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -104,23 +106,23 @@ pub struct Manager {
 
     // todo: needs more than just static interval,
     // todo: but this gets *something* for now.
-    index_interval_s: u64,
+    index_interval: (u64, u64),
     max_ttl_days: u16,
-    max_lines: u32,
-    cleanup_interval_s: u64,
+    clean_interval: (u64, u64),
 
     #[allow(clippy::type_complexity)]
     domain_indexes: Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
+
+    file_cursor: Arc<Mutex<PathBuf>>,
 }
 
 impl Manager {
     pub fn new(
         dir: PathBuf,
 
-        index_interval_s: u64,
+        index_interval: (u64, u64),
         max_ttl_days: u16,
-        max_lines: u32,
-        cleanup_interval_s: u64,
+        clean_interval: (u64, u64),
     ) -> Result<Self, Box<dyn Error>> {
         let start = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)?
@@ -128,16 +130,24 @@ impl Manager {
 
         let span = tracing::info_span!("monitor", start, pid = process::id());
 
+        let cursor_path = dir.join("cursor");
+
+        let file_cursor_path = cursor_path.join("file");
+        let file_cursor = match std::fs::read(&file_cursor_path) {
+            Ok(file) => dir.join(std::str::from_utf8(&file)?),
+            Err(_) => dir.join("."),
+        };
+
         Ok(Manager {
             span,
             dir,
 
-            index_interval_s,
+            index_interval,
             max_ttl_days,
-            max_lines,
-            cleanup_interval_s,
+            clean_interval,
 
             domain_indexes: Arc::new(RwLock::new(BTreeMap::new())),
+            file_cursor: Arc::new(Mutex::new(file_cursor)),
         })
     }
 
@@ -201,20 +211,26 @@ impl Manager {
                 QueryFormat::All => {
                     let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
 
-                    let mut lines = vec![];
-                    tracing::info!(count = docs.len());
+                    let mut lines = String::new();
 
-                    for doc_addr in docs {
-                        let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                    tracing::info!(count = docs.len());
+                    let last_i = docs.len() - 1;
+
+                    for (i, doc_addr) in docs.iter().enumerate() {
+                        let doc: TantivyDocument = searcher.doc(*doc_addr)?;
                         let line = doc.to_json(schema);
-                        lines.push(line);
+
+                        lines.push_str(&line);
+
+                        if i < last_i {
+                            lines.push(',');
+                        }
                     }
 
-                    out = format!("[{}]", lines.join(","));
+                    out.clone_from(&lines);
                 }
                 QueryFormat::Count => {
                     let count = searcher.search(&*query, &tantivy::collector::Count)?;
-
                     out = count.to_string();
                 }
                 QueryFormat::Top => {
@@ -222,16 +238,23 @@ impl Manager {
                         let docs = searcher
                             .search(&*query, &tantivy::collector::TopDocs::with_limit(limit))?;
 
-                        let mut lines = vec![];
-                        tracing::info!(count = docs.len());
+                        let mut lines = String::new();
 
-                        for (_, doc_addr) in docs {
-                            let doc: TantivyDocument = searcher.doc(doc_addr)?;
+                        tracing::info!(count = docs.len());
+                        let last_i = docs.len() - 1;
+
+                        for (i, (_, doc_addr)) in docs.iter().enumerate() {
+                            let doc: TantivyDocument = searcher.doc(*doc_addr)?;
                             let line = doc.to_json(schema);
-                            lines.push(line);
+
+                            lines.push_str(&line);
+
+                            if i < last_i {
+                                lines.push(',');
+                            }
                         }
 
-                        out = format!("[{}]", lines.join(","));
+                        out.clone_from(&lines);
                     }
                 }
             }
@@ -244,8 +267,11 @@ impl Manager {
     #[allow(clippy::type_complexity)]
     fn index(
         dir: &PathBuf,
+        file_cursor_mutex: &Arc<Mutex<PathBuf>>,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
     ) -> Result<(), Box<dyn Error>> {
+        tracing::info!("start");
+
         let cursor_path = dir.join("cursor");
 
         let file_cursor_path = cursor_path.join("file");
@@ -267,12 +293,10 @@ impl Manager {
 
         let di = domain_indexes.read();
 
-        let mut writer_map = BTreeMap::new();
+        let mut writer_map = HashMap::new();
 
         for (domain, (schema, index, _, _)) in di.iter() {
-            let writer: IndexWriter = index.writer(15_000_000)?;
-
-            writer_map.insert(domain, (schema, writer));
+            writer_map.insert(domain, (schema, index, vec![]));
         }
 
         let mut last_log_file = file_cursor.clone();
@@ -306,16 +330,26 @@ impl Manager {
                     }
                 }
 
-                if let Some((schema, writer)) = writer_map.get(&log_domain) {
-                    let doc = TantivyDocument::parse_json(schema, &line)?;
-
-                    writer.add_document(doc)?;
+                if let Some((schema, _, docs)) = writer_map.get_mut(&log_domain) {
+                    docs.push(TantivyDocument::parse_json(schema, &line)?);
                 }
 
                 last_log_line = i;
             }
 
             last_log_file = log_file;
+        }
+
+        for (domain, (_, index, docs)) in writer_map {
+            let mut writer: IndexWriter = index.writer(15_000_000)?;
+
+            for doc in docs {
+                writer.add_document(doc)?;
+            }
+
+            writer.commit()?;
+
+            tracing::info!(domain);
         }
 
         let mut file_cursor = File::create(&file_cursor_path)?;
@@ -331,35 +365,91 @@ impl Manager {
         let mut line_cursor = File::create(&line_cursor_path)?;
         line_cursor.write_all((last_log_line + 1).to_string().as_bytes())?;
 
-        for (domain, (_, mut writer)) in writer_map {
-            writer.commit()?;
-            tracing::info!(domain);
-        }
+        let mut lock = file_cursor_mutex.lock();
+        *lock = last_log_file;
+
+        drop(lock);
+
+        tracing::info!("finish");
 
         Ok(())
     }
 
-    #[instrument(skip(_dir, _domain_indexes, max_lines, max_ttl_days), err)]
+    #[instrument(skip(dir, domain_indexes, max_ttl_days), err)]
     #[allow(clippy::type_complexity)]
-    fn cleanup(
-        _dir: &PathBuf,
-        _domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
-        max_lines: u32,
+    fn clean(
+        dir: &PathBuf,
+        file_cursor: &Arc<Mutex<PathBuf>>,
+        domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
         max_ttl_days: u16,
     ) -> Result<(), Box<dyn Error>> {
-        tracing::info!(max_lines, max_ttl_days, "todo: cleanup");
+        tracing::info!("start");
+
+        let mut log_files = std::fs::read_dir(dir)?
+            .map(|res| res.map(|e| e.path()))
+            .collect::<Result<Vec<_>, std::io::Error>>()?;
+        log_files.sort_by(|a, b| b.cmp(a));
+
+        let file_cursor = file_cursor.lock();
+
+        for log_file in log_files {
+            if log_file > *file_cursor {
+                // todo: roll up, compress, and back up log files
+
+                std::fs::remove_file(&log_file)?;
+                tracing::info!(
+                    log_file = log_file.as_os_str().to_str().unwrap_or("no/path"),
+                    "removed"
+                );
+            }
+        }
+
+        drop(file_cursor);
+
+        let di = domain_indexes.read();
+
+        let exp: i64 = SystemTime::now()
+            .checked_sub(Duration::from_hours(u64::from(max_ttl_days) * 24))
+            .expect("time to work")
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs()
+            .cast_signed();
+
+        if let Some(kill_on_or_before_dt) = chrono::DateTime::from_timestamp_secs(exp) {
+            let kill_on_or_before =
+                kill_on_or_before_dt.to_rfc3339_opts(SecondsFormat::Millis, true);
+
+            for (domain, (_, index, reader, parser)) in di.iter() {
+                let query = parser.parse_query(&format!(
+                    "timestamp:[1970-01-01T00:00:00.000Z TO {kill_on_or_before}}}"
+                ))?;
+
+                let mut writer: IndexWriter = index.writer(15_000_000)?;
+
+                writer.delete_query(query)?;
+
+                writer.commit()?;
+
+                let searcher = reader.searcher();
+                let log_lines = searcher.num_docs();
+
+                tracing::info!(log_lines, domain);
+            }
+        }
+
+        tracing::info!("finish");
 
         Ok(())
     }
 
+    #[allow(clippy::similar_names)]
     pub fn start(&self) -> Result<(JoinHandle<()>, JoinHandle<()>), Box<dyn Error>> {
         let cursor_path = self.dir.join("cursor");
         std::fs::create_dir_all(&cursor_path)?;
 
-        let index_interval_s = self.index_interval_s;
-        let cleanup_interval_s = self.cleanup_interval_s;
+        let index_interval_s = self.index_interval;
+        let clean_interval_s = self.clean_interval;
 
-        let max_lines = self.max_lines;
         let max_ttl_days = self.max_ttl_days;
 
         let dir = self.dir.clone();
@@ -370,24 +460,22 @@ impl Manager {
         let monitor_span = self.span.clone();
         let monitor_span_clone = monitor_span.clone();
 
+        let (mut index_min, mut index_max) = index_interval_s;
+
+        index_min *= 1000;
+        index_max *= 1000;
+
+        let file_cursor_clone = self.file_cursor.clone();
+        let file_cursor_clone2 = self.file_cursor.clone();
+
         let index_handle = tokio::spawn(async move {
             loop {
-                tokio::time::sleep(Duration::from_secs(index_interval_s)).await;
+                let index_interval_ms = rand::random_range(index_min..index_max);
 
-                monitor_span.in_scope(|| match Self::index(&dir, &domain_indexes) {
-                    Ok(()) => {}
-                    Err(err) => tracing::error!(%err),
-                });
-            }
-        });
+                tokio::time::sleep(Duration::from_millis(index_interval_ms)).await;
 
-        let cleanup_handle = tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_secs(cleanup_interval_s)).await;
-
-                monitor_span_clone.in_scope(|| {
-                    match Self::cleanup(&dir_clone, &domain_indexes_clone, max_lines, max_ttl_days)
-                    {
+                monitor_span.in_scope(|| {
+                    match Self::index(&dir, &file_cursor_clone, &domain_indexes) {
                         Ok(()) => {}
                         Err(err) => tracing::error!(%err),
                     }
@@ -395,6 +483,31 @@ impl Manager {
             }
         });
 
-        Ok((index_handle, cleanup_handle))
+        let (mut clean_min, mut clean_max) = clean_interval_s;
+
+        clean_min *= 1000;
+        clean_max *= 1000;
+
+        let clean_handle = tokio::spawn(async move {
+            loop {
+                let clean_interval_ms = rand::random_range(clean_min..clean_max);
+
+                tokio::time::sleep(Duration::from_millis(clean_interval_ms)).await;
+
+                monitor_span_clone.in_scope(|| {
+                    match Self::clean(
+                        &dir_clone,
+                        &file_cursor_clone2,
+                        &domain_indexes_clone,
+                        max_ttl_days,
+                    ) {
+                        Ok(()) => {}
+                        Err(err) => tracing::error!(%err),
+                    }
+                });
+            }
+        });
+
+        Ok((index_handle, clean_handle))
     }
 }

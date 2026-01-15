@@ -9,7 +9,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
 
-    // !! environment cleanup
+    // !! environment clean
 
     let environment_dir = Path::new(".ordinary").join("environments").join("test");
 
@@ -23,10 +23,9 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 
     let log_manager = Arc::new(Manager::new(
         environment_dir.join("logs"),
-        15,
+        (15, 45),
         7,
-        10_000,
-        30,
+        (30, 90),
     )?);
 
     let (_, mfa_secret) = Admin::init(
@@ -86,7 +85,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current()?;
 
-    // !! client cleanup
+    // !! client clean
 
     let client_dir = Path::new(".ordinary")
         .join("clients")
@@ -133,7 +132,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     admin_client.deploy(project).await?;
 
-    // todo...
+    // todo: more tests
 
     // !! reset password
 
