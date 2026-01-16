@@ -7,7 +7,6 @@ use hashbrown::HashMap;
 use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
 use std::{
-    collections::BTreeMap,
     error::Error,
     fmt::{Debug, Display},
     fs::File,
@@ -17,6 +16,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime},
 };
+use tantivy::schema::Field;
 use tantivy::{
     directory::MmapDirectory, query::QueryParser, schema::{DateOptions, Schema, INDEXED, STORED, STRING, TEXT}, Document, Index,
     IndexReader,
@@ -103,6 +103,8 @@ impl Debug for QueryFormat {
 pub struct Manager {
     span: Span,
     dir: PathBuf,
+    schema: Schema,
+    fields: Vec<Field>,
 
     // todo: needs more than just static interval,
     // todo: but this gets *something* for now.
@@ -111,7 +113,7 @@ pub struct Manager {
     clean_interval: (u64, u64),
 
     #[allow(clippy::type_complexity)]
-    domain_indexes: Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
+    domain_indexes: Arc<RwLock<HashMap<String, (Index, IndexReader, QueryParser)>>>,
 
     file_cursor: Arc<Mutex<Option<PathBuf>>>,
 }
@@ -138,21 +140,6 @@ impl Manager {
             Err(_) => None,
         };
 
-        Ok(Manager {
-            span,
-            dir,
-
-            index_interval,
-            max_ttl_days,
-            clean_interval,
-
-            domain_indexes: Arc::new(RwLock::new(BTreeMap::new())),
-            file_cursor: Arc::new(Mutex::new(file_cursor)),
-        })
-    }
-
-    #[instrument(skip(self), err)]
-    pub fn add(&self, domain: String) -> Result<(), Box<dyn Error>> {
         let mut schema_builder = Schema::builder();
 
         let ts_opts = DateOptions::from(INDEXED)
@@ -167,20 +154,37 @@ impl Manager {
 
         let schema = schema_builder.build();
 
+        Ok(Manager {
+            span,
+            dir,
+            schema,
+            fields: vec![timestamp, level, fields, spans],
+
+            index_interval,
+            max_ttl_days,
+            clean_interval,
+
+            domain_indexes: Arc::new(RwLock::new(HashMap::new())),
+            file_cursor: Arc::new(Mutex::new(file_cursor)),
+        })
+    }
+
+    #[instrument(skip(self), err)]
+    pub fn add(&self, domain: String) -> Result<(), Box<dyn Error>> {
         let index_dir = self.dir.join("search").join(&domain);
         std::fs::create_dir_all(&index_dir)?;
 
         let dir = MmapDirectory::open(index_dir)?;
-        let index = Index::open_or_create(dir, schema.clone())?;
+        let index = Index::open_or_create(dir, self.schema.clone())?;
 
         let reader = index
             .reader_builder()
             .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
 
-        let query_parser = QueryParser::for_index(&index, vec![timestamp, level, fields, spans]);
+        let query_parser = QueryParser::for_index(&index, self.fields.clone());
 
         let mut di = self.domain_indexes.write();
-        di.insert(domain, (schema, index, reader.try_into()?, query_parser));
+        di.insert(domain, (index, reader.try_into()?, query_parser));
 
         Ok(())
     }
@@ -203,7 +207,7 @@ impl Manager {
         let di = self.domain_indexes.read();
         let mut out = String::new();
 
-        if let Some((schema, _, reader, parser)) = di.get(&domain) {
+        if let Some((_, reader, parser)) = di.get(&domain) {
             let query = parser.parse_query(&query)?;
             let searcher = reader.searcher();
 
@@ -218,7 +222,7 @@ impl Manager {
 
                     for (i, doc_addr) in docs.iter().enumerate() {
                         let doc: TantivyDocument = searcher.doc(*doc_addr)?;
-                        let line = doc.to_json(schema);
+                        let line = doc.to_json(&self.schema);
 
                         out.push_str(&line);
 
@@ -245,7 +249,7 @@ impl Manager {
 
                         for (i, (_, doc_addr)) in docs.iter().enumerate() {
                             let doc: TantivyDocument = searcher.doc(*doc_addr)?;
-                            let line = doc.to_json(schema);
+                            let line = doc.to_json(&self.schema);
 
                             out.push_str(&line);
 
@@ -268,7 +272,8 @@ impl Manager {
     fn index(
         dir: &PathBuf,
         file_cursor_mutex: &Arc<Mutex<Option<PathBuf>>>,
-        domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
+        domain_indexes: &Arc<RwLock<HashMap<String, (Index, IndexReader, QueryParser)>>>,
+        schema: &Schema,
     ) -> Result<(), Box<dyn Error>> {
         tracing::info!("start");
 
@@ -295,8 +300,8 @@ impl Manager {
 
         let mut writer_map = HashMap::new();
 
-        for (domain, (schema, index, _, _)) in di.iter() {
-            writer_map.insert(domain, (schema, index, vec![]));
+        for (domain, (index, _, _)) in di.iter() {
+            writer_map.insert(domain, (index, vec![]));
         }
 
         let mut last_log_file = file_cursor.clone();
@@ -330,7 +335,7 @@ impl Manager {
                     }
                 }
 
-                if let Some((schema, _, docs)) = writer_map.get_mut(&log_domain) {
+                if let Some((_, docs)) = writer_map.get_mut(&log_domain) {
                     docs.push(TantivyDocument::parse_json(schema, &line)?);
                 }
 
@@ -340,7 +345,7 @@ impl Manager {
             last_log_file = log_file;
         }
 
-        for (domain, (_, index, docs)) in writer_map {
+        for (domain, (index, docs)) in writer_map {
             let mut writer: IndexWriter = index.writer(15_000_000)?;
 
             for doc in docs {
@@ -380,7 +385,7 @@ impl Manager {
     fn clean(
         dir: &PathBuf,
         file_cursor: &Arc<Mutex<Option<PathBuf>>>,
-        domain_indexes: &Arc<RwLock<BTreeMap<String, (Schema, Index, IndexReader, QueryParser)>>>,
+        domain_indexes: &Arc<RwLock<HashMap<String, (Index, IndexReader, QueryParser)>>>,
         max_ttl_days: u16,
     ) -> Result<(), Box<dyn Error>> {
         tracing::info!("start");
@@ -419,11 +424,11 @@ impl Manager {
 
         if let Some(kill_on_or_before_dt) = chrono::DateTime::from_timestamp_secs(exp) {
             let kill_on_or_before =
-                kill_on_or_before_dt.to_rfc3339_opts(SecondsFormat::Millis, true);
+                kill_on_or_before_dt.to_rfc3339_opts(SecondsFormat::Micros, true);
 
-            for (domain, (_, index, reader, parser)) in di.iter() {
+            for (domain, (index, reader, parser)) in di.iter() {
                 let query = parser.parse_query(&format!(
-                    "timestamp:[1970-01-01T00:00:00.000Z TO {kill_on_or_before}}}"
+                    "timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}"
                 ))?;
 
                 let mut writer: IndexWriter = index.writer(15_000_000)?;
@@ -470,6 +475,8 @@ impl Manager {
         let file_cursor_clone = self.file_cursor.clone();
         let file_cursor_clone2 = self.file_cursor.clone();
 
+        let schema = self.schema.clone();
+
         let index_handle = tokio::spawn(async move {
             loop {
                 let index_interval_ms = rand::random_range(index_min..index_max);
@@ -477,7 +484,7 @@ impl Manager {
                 tokio::time::sleep(Duration::from_millis(index_interval_ms)).await;
 
                 monitor_span.in_scope(|| {
-                    match Self::index(&dir, &file_cursor_clone, &domain_indexes) {
+                    match Self::index(&dir, &file_cursor_clone, &domain_indexes, &schema) {
                         Ok(()) => {}
                         Err(err) => tracing::error!(%err),
                     }

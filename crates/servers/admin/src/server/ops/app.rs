@@ -1,13 +1,13 @@
 use axum::Json;
 use ordinary_app::server::{App, SecurityMode};
 use ordinary_auth::Auth;
-use ordinary_config::{AdminLimits, AppConfig, RuntimeMode};
-use ordinary_storage::Storage;
+use ordinary_config::{AppConfig, RuntimeMode};
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
+use ordinary_storage::Storage;
 use ordinary_types::ContentObject;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
-use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
+use rustls_acme::AcmeConfig;
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -16,11 +16,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use tokio::net::TcpStream;
-use tokio_rustls::StartHandshake;
-use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::StartHandshake;
 use tokio_stream::StreamExt;
-use tracing::{Span, instrument};
+use tracing::{instrument, Span};
 
 use crate::server::WrappedApp;
 use crate::server::{ProvisionMode, ServerState};
@@ -61,12 +61,6 @@ pub async fn deploy(
 
         tracing::info!(account, "deploying");
 
-        if state.log_index
-            && let Err(err) = state.log_manager.add(domain.clone())
-        {
-            tracing::error!(%err, "failed to add domain to log manager");
-        }
-
         let mut apps = state.apps.write();
 
         if let Some(WrappedApp { port, .. }) = apps.get(&domain) {
@@ -98,12 +92,8 @@ pub async fn deploy(
         };
 
         match start(
-            state.secure,
-            state.secure_cookies,
-            state.log_headers,
-            state.log_ips,
+            &state,
             config,
-            state.config.limits.clone(),
             auth_clone,
             storage_clone,
             match state
@@ -116,8 +106,6 @@ pub async fn deploy(
                 ProvisionMode::Production => ordinary_app::server::ProvisionMode::Production,
             },
             app_path.join("certs"),
-            state.dedicated_ports,
-            state.server_span.clone(),
             shared_rt,
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
@@ -190,12 +178,8 @@ pub async fn patch(
 
         if let Some((_env, auth, storage)) = dbs.get(&domain) {
             match start(
-                state.secure,
-                state.secure_cookies,
-                state.log_headers,
-                state.log_ips,
+                &state,
                 config,
-                state.config.limits.clone(),
                 auth.clone(),
                 storage.clone(),
                 match state
@@ -208,8 +192,6 @@ pub async fn patch(
                     ProvisionMode::Production => ordinary_app::server::ProvisionMode::Production,
                 },
                 state.apps_dir.join(&domain).join("certs"),
-                state.dedicated_ports,
-                state.server_span.clone(),
                 shared_rt,
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
@@ -601,20 +583,7 @@ pub fn dbs(
 }
 
 #[instrument(
-    skip(
-        secure,
-        secure_cookies,
-        log_headers,
-        log_ips,
-        config,
-        limits,
-        auth,
-        storage,
-        provision,
-        cert_dir_path,
-        dedicated_ports,
-        server_span
-    ),
+    skip(state, config, auth, storage, provision, cert_dir_path, shared_rt,),
     err
 )]
 #[allow(
@@ -624,18 +593,12 @@ pub fn dbs(
     clippy::type_complexity
 )]
 pub fn start(
-    secure: bool,
-    secure_cookies: bool,
-    log_headers: bool,
-    log_ips: bool,
+    state: &Arc<ServerState>,
     config: AppConfig,
-    limits: AdminLimits,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
     provision: ordinary_app::server::ProvisionMode,
     cert_dir_path: PathBuf,
-    dedicated_ports: bool,
-    server_span: Span,
     shared_rt: tokio::runtime::Handle,
 ) -> Result<
     (
@@ -646,7 +609,7 @@ pub fn start(
     ),
     &'static str,
 > {
-    let (state, configs) = match provision {
+    let (acme_state, configs) = match provision {
         ordinary_app::server::ProvisionMode::Localhost => (None, None),
         ordinary_app::server::ProvisionMode::Staging
         | ordinary_app::server::ProvisionMode::Production => {
@@ -686,15 +649,21 @@ pub fn start(
         }
     };
 
+    if state.log_index
+        && let Err(err) = state.log_manager.add(config.domain.clone())
+    {
+        tracing::error!(%err, "failed to add domain to log manager");
+    }
+
     match App::new(
         config.clone(),
-        limits,
+        state.config.limits.clone(),
         auth,
         storage,
-        secure_cookies,
-        log_headers,
-        log_ips,
-        Some(server_span.clone()),
+        state.secure_cookies,
+        state.log_headers,
+        state.log_ips,
+        Some(state.server_span.clone()),
     ) {
         Ok(app) => {
             let app = Arc::new(app);
@@ -710,7 +679,7 @@ pub fn start(
             let (tx, rx) = oneshot::channel();
             let (kill_tx, mut kill_rx) = tokio::sync::broadcast::channel::<()>(1);
 
-            let server_span = server_span.clone();
+            let server_span = state.server_span.clone();
 
             let domain = app_clone.config.domain.clone();
             let domain_clone = domain.clone();
@@ -721,10 +690,10 @@ pub fn start(
                 ordinary_app::server::ProvisionMode::Localhost => "localhost",
             };
 
-            let dedicated_port =
-                provision == ordinary_app::server::ProvisionMode::Localhost || dedicated_ports;
+            let dedicated_port = provision == ordinary_app::server::ProvisionMode::Localhost
+                || state.dedicated_ports;
 
-            let mode = if secure {
+            let mode = if state.secure {
                 SecurityMode::Secure(cert_dir_path, provision)
             } else {
                 SecurityMode::Insecure
@@ -739,7 +708,7 @@ pub fn start(
                 });
                 let acme_span_clone = acme_span.clone();
 
-                if let Some(mut state) = state {
+                if let Some(mut state) = acme_state {
                     tokio::spawn(async move {
                         loop {
                             match match state.next().await {
@@ -783,7 +752,7 @@ pub fn start(
                         Ok::<(), Box<dyn Error>>(())
                     } else {
                         while let Some((_, _, _)) = stream_rx.recv().await {
-                            // todo
+                            // todo: implement
                         }
 
                         Ok::<(), Box<dyn Error>>(())
