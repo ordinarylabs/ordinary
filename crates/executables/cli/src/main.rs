@@ -936,12 +936,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             if clean_json_to_stdio == &true {
                 print!("{json}");
-            } else {
-                let lines: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+            } else if matches!(format.as_str(), "all" | "top") {
+                let mut lines: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+
+                lines.sort_by(|a, b| {
+                    let a = a
+                        .get("timestamp")
+                        .expect("no timestamp")
+                        .as_str()
+                        .expect("timestamp not string");
+                    let b = b
+                        .get("timestamp")
+                        .expect("no timestamp")
+                        .as_str()
+                        .expect("timestamp not string");
+
+                    b.cmp(a)
+                });
 
                 for line in lines {
                     tracing::info!(%line);
                 }
+            } else {
+                tracing::info!(count = %json);
             }
         }
         Commands::ListAdminAccounts { .. } => {

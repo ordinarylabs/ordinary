@@ -227,8 +227,8 @@
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("ordinaryd-0.5.40")) {
-            componentsToInstallSet.add("ordinaryd-0.5.40");
+        if (!installedComponents.components.has("ordinaryd-0.5.41")) {
+            componentsToInstallSet.add("ordinaryd-0.5.41");
         }
 
         if (!installedComponents.components.has("wasm-bindgen-0.2.106")) {

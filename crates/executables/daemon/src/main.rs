@@ -20,8 +20,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use ordinary_auth::Auth;
 use ordinary_config::{AdminLimits, AppConfig};
-use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use ordinary_storage::Storage;
+use ordinary_storage::saferlmdb::{self, EnvBuilder};
 
 use qrcodegen::{QrCode, QrCodeEcc};
 

@@ -1,4 +1,4 @@
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as b64, Engine};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_auth::token::check_exp;
 use ordinary_config::{AdminLimits, AppConfig};
@@ -15,7 +15,7 @@ use std::{fs::read_to_string, path::Path};
 use tracing::instrument;
 
 use crate::admin_account_claims;
-use ed25519_dalek::{ed25519::signature::SignerMut, SigningKey};
+use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use ordinary_auth::{AuthClient, OsRng};
 use reqwest::Client;
 use sha2::{Digest, Sha256};

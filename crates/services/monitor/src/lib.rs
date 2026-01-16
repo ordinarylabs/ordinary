@@ -267,7 +267,7 @@ impl Manager {
         Ok(out)
     }
 
-    #[instrument(skip(dir, file_cursor_mutex, domain_indexes), err)]
+    #[instrument(skip(dir, file_cursor_mutex, domain_indexes, schema), err)]
     #[allow(clippy::type_complexity)]
     fn index(
         dir: &PathBuf,
@@ -312,6 +312,11 @@ impl Manager {
                 continue;
             }
 
+            tracing::info!(
+                log_file = log_file.as_os_str().to_str().unwrap_or("no/path"),
+                "indexing"
+            );
+
             let file = File::open(&log_file)?;
 
             let reader = BufReader::new(file);
@@ -324,19 +329,16 @@ impl Manager {
                 let line = line?;
                 let log = serde_json::from_str::<LogLine>(&line)?;
 
-                let mut log_domain = String::new();
-
                 if let Some(spans) = log.spans {
                     for span in spans {
                         if let Some(domain) = span.domain {
-                            log_domain = domain;
+                            if let Some((_, docs)) = writer_map.get_mut(&domain) {
+                                docs.push(TantivyDocument::parse_json(schema, &line)?);
+                            }
+
                             break;
                         }
                     }
-                }
-
-                if let Some((_, docs)) = writer_map.get_mut(&log_domain) {
-                    docs.push(TantivyDocument::parse_json(schema, &line)?);
                 }
 
                 last_log_line = i;
@@ -399,7 +401,7 @@ impl Manager {
             log_files.sort_by(|a, b| b.cmp(a));
 
             for log_file in log_files {
-                if log_file > *file_cursor && !log_file.is_dir() {
+                if log_file < *file_cursor && !log_file.is_dir() {
                     // todo: roll up, compress, and back up log files
 
                     std::fs::remove_file(&log_file)?;
@@ -438,9 +440,9 @@ impl Manager {
                 writer.commit()?;
 
                 let searcher = reader.searcher();
-                let log_lines = searcher.num_docs();
+                let remaining_log_line_count = searcher.num_docs();
 
-                tracing::info!(log_lines, domain);
+                tracing::info!(remaining_log_line_count, domain);
             }
         }
 
