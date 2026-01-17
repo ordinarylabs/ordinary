@@ -49,7 +49,6 @@ export type InsightsChildren =
 type OptionalPre = '' | `-${string}`
 type SemVer = `${number}.${number}.${number}${OptionalPre}`;
 export type HostComponent =
-    `ordinaryd-${SemVer}`
     | `cargo-${SemVer}`
     | `wasm-bindgen-${SemVer}`
     | `wasm-opt-${number}`

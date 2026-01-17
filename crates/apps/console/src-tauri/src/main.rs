@@ -3,59 +3,61 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
-use std::process::{Command, Stdio};
-
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::{fmt::format::FmtSpan, util::SubscriberInitExt};
+use ordinaryd::{Cli, LogFileRotation, LogLevel, ProvisionMode};
 
 fn main() {
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                "stewball=debug,cbwaw=debug,certifiably=debug,krystalship=debug,godfather=debug,stencilr=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace".to_string()
-                    .into()
-            }),
-        )
-        .with(tracing_subscriber::fmt::layer().with_target(false).with_span_events(FmtSpan::CLOSE))
-        .init();
+    let ordinaryd_args = Cli {
+        init: true,
+        password: "password".into(),
+        mfa_stored: true,
+        data_dir: "./.ordinary".into(),
+        environment: "console".into(),
+        port: Some(8080),
+        redirect_port: None,
+        storage_size: Some(10_000_000),
+        log_headers: true,
+        json_logs: true,
+        insecure: true,
+        insecure_cookies: true,
+        log_level: LogLevel::Debug,
+        log_index: true,
+        log_index_interval_min: 15,
+        log_index_interval_max: 45,
+        log_max_ttl_days: 7,
+        log_clean_interval_min: 30,
+        log_clean_interval_max: 90,
+        log_size: true,
+        stdio_logs: true,
+        stdio_pretty: false,
+        admin_domain: Some("console.ordinary.local".into()),
+        admin_contacts: None,
+        dedicated_ports: true,
+        domain_override: None,
+        with_span_timing: true,
+        user: "root".into(),
+        project_dir: None,
+        provision: ProvisionMode::Localhost,
+        stdio_json: false,
+        log_file_rotation: LogFileRotation::Day,
+        log_ips: false,
+    };
 
-    std::thread::spawn(|| {
-        match Command::new("ordinaryd")
-            .args([
-                "--init",
-                "--password",
-                "password",
-                "--mfa-stored",
-                "--environment",
-                "console",
-                "--port",
-                "8080",
-                "--storage-size",
-                "10000000",
-                "--log-headers",
-                "--json-logs",
-                "--insecure",
-                "--insecure-cookies",
-                "--log-level",
-                "debug",
-                "--log-index",
-                "--log-size",
-                "--stdio-logs",
-                "--admin-domain",
-                "console.ordinary.local",
-                "--dedicated-ports",
-                "--with-span-timing",
-            ])
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .output()
-        {
-            Ok(_) => tracing::info!("done"),
-            Err(msg) => tracing::error!(%msg, "terminated"),
-        }
-    });
+    if let Ok(logs_dir) = ordinaryd::setup(&ordinaryd_args) {
+        std::thread::spawn(move || {
+            let Ok(rt) = tokio::runtime::Runtime::new() else {
+                tracing::error!("failed to start runtime");
+                return;
+            };
+
+            rt.block_on(async {
+                if let Err(err) = ordinaryd::run(&ordinaryd_args, &logs_dir.into_boxed_path()).await
+                {
+                    tracing::error!(%err, "ordinaryd");
+                }
+            });
+        });
+    }
 
     let span = tracing::info_span!("console");
-
     span.in_scope(krystalship_lib::run);
 }

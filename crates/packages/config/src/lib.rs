@@ -736,6 +736,7 @@ pub struct StoredCache {
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpEtagAlgorithm {
+    Rustc,
     Blake3,
 }
 

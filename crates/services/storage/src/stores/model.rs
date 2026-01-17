@@ -714,7 +714,7 @@ impl ModelStore {
     }
 
     #[allow(clippy::too_many_lines)]
-    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()
+    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid = tracing::field::display(Uuid::from_bytes(uuid))
     ), err)]
     pub fn update_model(
         &self,
@@ -1479,7 +1479,7 @@ impl ModelStore {
                                 tracing::info!(
                                     f = field.idx,
                                     nm = field.name,
-                                    v = Uuid::from_bytes(uuid).to_string()
+                                    v = %Uuid::from_bytes(uuid)
                                 );
                             } else {
                                 return Err("uuid is not 16 bytes".into());
@@ -1494,7 +1494,7 @@ impl ModelStore {
                 }
             } else if index_val.len() == 16 {
                 let uuid: [u8; 16] = index_val[0..16].try_into()?;
-                tracing::info!(f = 0, nm = "uuid", v = Uuid::from_bytes(uuid).to_string());
+                tracing::info!(f = 0, nm = "uuid", v = %Uuid::from_bytes(uuid));
             } else {
                 return Err("uuid is not 16 bytes".into());
             }
@@ -1636,7 +1636,7 @@ impl ModelStore {
                                     f = field.idx,
                                     nm = field.name,
                                     exp,
-                                    v = Uuid::from_bytes(uuid).to_string()
+                                    v = %Uuid::from_bytes(uuid)
                                 );
                             } else {
                                 return Err("uuid value is not 16 bytes".into());
@@ -1721,12 +1721,7 @@ impl ModelStore {
                 }
             } else if value.len() == 16 {
                 let uuid: [u8; 16] = value[0..16].try_into()?;
-                tracing::info!(
-                    f = 0,
-                    nm = "uuid",
-                    exp,
-                    v = Uuid::from_bytes(uuid).to_string()
-                );
+                tracing::info!(f = 0, nm = "uuid", exp, v = %Uuid::from_bytes(uuid));
             } else {
                 return Err("uuid value is not 16 bytes".into());
             }
@@ -2070,7 +2065,7 @@ impl ModelStore {
                                     tracing::info!(
                                         f = field.idx,
                                         nm = field.name,
-                                        v = Uuid::from_bytes(uuid).to_string()
+                                        v = %Uuid::from_bytes(uuid)
                                     );
                                 } else {
                                     return Err("uuid value is not 16 bytes".into());
@@ -2305,7 +2300,7 @@ impl ModelStore {
     }
 
     #[allow(clippy::too_many_lines)]
-    #[instrument(skip(self, model_idx, txn), fields(i, nm, uuid = Uuid::from_bytes(uuid).to_string()
+    #[instrument(skip(self, model_idx, txn), fields(i, nm, uuid = tracing::field::display(Uuid::from_bytes(uuid))
     ), err)]
     pub fn delete_model(
         &self,

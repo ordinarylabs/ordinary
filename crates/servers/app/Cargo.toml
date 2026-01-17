@@ -52,6 +52,7 @@ uuid.workspace = true
 aes-gcm.workspace = true
 sha2.workspace = true
 blake3.workspace = true
+rustc-hash.workspace = true
 
 axum-extra = { version = "0.12.5", features = ["cookie"] }
 mime = "0.3.17"

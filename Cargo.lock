@@ -3823,6 +3823,7 @@ dependencies = [
  "hammertime",
  "itsalive",
  "moar",
+ "ordinaryd",
  "parking_lot",
  "qrcodegen",
  "serde_json",
@@ -3830,9 +3831,9 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tokio",
  "totp-rs",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -6798,6 +6799,7 @@ dependencies = [
  "mime",
  "notatype",
  "reqwest 0.13.1",
+ "rustc-hash",
  "rustls-acme",
  "serde",
  "serde_json",
@@ -6996,6 +6998,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "notatype",
  "parking_lot",
+ "rustc-hash",
  "saferlmdb",
  "serde_json",
  "tantivy",

@@ -1,11 +1,5 @@
 <script lang="ts">
-    import {
-        installJsToolchain,
-        installOrdinaryd,
-        installRustToolchain,
-        installWasmBindgenCli,
-        installWasmOpt,
-    } from "../../bridge";
+    import {installJsToolchain, installRustToolchain, installWasmBindgenCli, installWasmOpt,} from "../../bridge";
     import type {ActionLang, HostComponent} from "../../types";
     import JavaScript from "../icons/JavaScript.svelte";
     import Question from "../icons/Question.svelte";
@@ -47,9 +41,6 @@
             }
             if (component.includes("wasm-opt-")) {
                 await installWasmOpt();
-            }
-            if (component.includes("ordinaryd-")) {
-                await installOrdinaryd();
             }
         }
 

@@ -1145,39 +1145,39 @@ impl<'a> AdminClient<'a> {
 
             let client = get_client(self.danger_accept_invalid_certs)?;
 
-            for template in templates {
-                if template.name == template_name {
-                    let bin_path = Path::new(proj_path)
-                        .join(".ordinary/gen/server")
-                        .join(&template.name)
-                        .join("target/wasm32-wasip1/release/template.wasm");
+            if let Some(template) = templates.iter().find(|t| t.name == template_name) {
+                let access_token = self.get_access().await?;
 
-                    let template_bytes = std::fs::read(bin_path)?;
+                let bin_path = Path::new(proj_path)
+                    .join(".ordinary/gen/server")
+                    .join(&template.name)
+                    .join("target/wasm32-wasip1/release/template.wasm");
 
-                    tracing::info!(
-                        "uploading template '{}' to {} with idx {}...",
-                        template.name,
-                        config.domain,
-                        template.idx
-                    );
-                    client
-                        .put(format!(
-                            "{}/template_upload/{}/{}",
-                            self.addr, config.domain, template.idx
-                        ))
-                        .body(compress_zstd(&template_bytes[..])?)
-                        .header("x-correlation-id", correlation_id.as_str())
-                        .header("Content-Encoding", "zstd")
-                        .header(
-                            "Authorization",
-                            format!("Bearer {}", b64.encode(&access_token)),
-                        )
-                        .send()
-                        .await?
-                        .bytes()
-                        .await?;
-                    tracing::info!("successfully uploaded template '{}'.", template.name);
-                }
+                let template_bytes = std::fs::read(bin_path)?;
+
+                tracing::info!(
+                    "uploading template '{}' to {} with idx {}...",
+                    template.name,
+                    config.domain,
+                    template.idx
+                );
+                client
+                    .put(format!(
+                        "{}/template_upload/{}/{}",
+                        self.addr, config.domain, template.idx
+                    ))
+                    .body(compress_zstd(&template_bytes[..])?)
+                    .header("x-correlation-id", correlation_id.as_str())
+                    .header("Content-Encoding", "zstd")
+                    .header(
+                        "Authorization",
+                        format!("Bearer {}", b64.encode(&access_token)),
+                    )
+                    .send()
+                    .await?
+                    .bytes()
+                    .await?;
+                tracing::info!("successfully uploaded template '{}'.", template.name);
             }
         }
 
@@ -1210,6 +1210,8 @@ impl<'a> AdminClient<'a> {
             let client = get_client(self.danger_accept_invalid_certs)?;
 
             for template in templates {
+                let access_token = self.get_access().await?;
+
                 let bin_path = Path::new(proj_path)
                     .join(".ordinary/gen/server")
                     .join(&template.name)
@@ -1272,42 +1274,42 @@ impl<'a> AdminClient<'a> {
 
             let client = get_client(self.danger_accept_invalid_certs)?;
 
-            for action in actions {
-                if action.name == action_name {
-                    let bin_path = Path::new(proj_path)
-                        .join(&action.dir_path)
-                        .join("target/wasm32-wasip1/release/action.wasm");
+            if let Some(action) = actions.iter().find(|t| t.name == action_name) {
+                let access_token = self.get_access().await?;
 
-                    tracing::info!("{:?}, {}", bin_path, bin_path.exists());
+                let bin_path = Path::new(proj_path)
+                    .join(&action.dir_path)
+                    .join("target/wasm32-wasip1/release/action.wasm");
 
-                    let action_bytes = std::fs::read(bin_path)?;
+                tracing::info!("{:?}, {}", bin_path, bin_path.exists());
 
-                    tracing::info!(
-                        "installing action '{}' to {} with idx {}...",
-                        action.name,
-                        config.domain,
-                        action.idx
-                    );
+                let action_bytes = std::fs::read(bin_path)?;
 
-                    client
-                        .put(format!(
-                            "{}/action_install/{}/{}",
-                            self.addr, config.domain, action.idx
-                        ))
-                        .body(compress_zstd(&action_bytes[..])?)
-                        .header("x-correlation-id", correlation_id.as_str())
-                        .header("Content-Encoding", "zstd")
-                        .header(
-                            "Authorization",
-                            format!("Bearer {}", b64.encode(&access_token)),
-                        )
-                        .send()
-                        .await?
-                        .bytes()
-                        .await?;
+                tracing::info!(
+                    "installing action '{}' to {} with idx {}...",
+                    action.name,
+                    config.domain,
+                    action.idx
+                );
 
-                    tracing::info!("successfully installed action '{}'.", action.name);
-                }
+                client
+                    .put(format!(
+                        "{}/action_install/{}/{}",
+                        self.addr, config.domain, action.idx
+                    ))
+                    .body(compress_zstd(&action_bytes[..])?)
+                    .header("x-correlation-id", correlation_id.as_str())
+                    .header("Content-Encoding", "zstd")
+                    .header(
+                        "Authorization",
+                        format!("Bearer {}", b64.encode(&access_token)),
+                    )
+                    .send()
+                    .await?
+                    .bytes()
+                    .await?;
+
+                tracing::info!("successfully installed action '{}'.", action.name);
             }
         }
 
@@ -1340,6 +1342,8 @@ impl<'a> AdminClient<'a> {
             let client = get_client(self.danger_accept_invalid_certs)?;
 
             for action in actions {
+                let access_token = self.get_access().await?;
+
                 let bin_path = Path::new(proj_path)
                     .join(&action.dir_path)
                     .join("target/wasm32-wasip1/release/action.wasm");

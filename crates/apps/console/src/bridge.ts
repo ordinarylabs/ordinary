@@ -40,10 +40,6 @@ export async function installWasmOpt() {
     await invoke('install_wasm_opt');
 }
 
-export async function installOrdinaryd() {
-    await invoke('install_ordinaryd');
-}
-
 export async function installJsToolchain() {
     await invoke('install_js_toolchain');
 }

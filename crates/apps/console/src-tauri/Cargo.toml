@@ -25,9 +25,13 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ordinaryd.workspace = true
+
 ordinary-config.workspace = true
 ordinary-download.workspace = true
 ordinary-modify.workspace = true
+
+tokio.workspace = true
 parking_lot.workspace = true
 
 ordinary-admin = { package = "godfather", path = "../../../servers/admin", default-features = false, features = [
@@ -36,7 +40,6 @@ ordinary-admin = { package = "godfather", path = "../../../servers/admin", defau
 ordinary-build.workspace = true
 
 tracing.workspace = true
-tracing-subscriber = { workspace = true, features = ["json"] }
 
 serde_json.workspace = true
 base64.workspace = true

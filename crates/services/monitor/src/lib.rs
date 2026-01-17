@@ -18,13 +18,13 @@ use std::{
 };
 use tantivy::schema::Field;
 use tantivy::{
-    directory::MmapDirectory, query::QueryParser, schema::{DateOptions, Schema, INDEXED, STORED, STRING, TEXT}, Document, Index,
-    IndexReader,
-    IndexWriter,
-    TantivyDocument,
+    Document, Index, IndexReader, IndexWriter, TantivyDocument,
+    directory::MmapDirectory,
+    query::QueryParser,
+    schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
 use tokio::task::JoinHandle;
-use tracing::{instrument, Span};
+use tracing::{Span, instrument};
 
 #[derive(Deserialize)]
 struct LogSpan {
@@ -33,6 +33,10 @@ struct LogSpan {
     // env: Option<String>,
     domain: Option<String>,
     // id: Option<String>,
+
+    // ip: Option<String>,
+    // path: Option<String>,
+    // query: Option<String>,
 
     // i: Option<u8>,
     // nm: Option<String>,
@@ -46,11 +50,11 @@ struct LogSpan {
 // struct LogFields {
 // message: Option<String>,
 
-// ip: Option<String>,
+// headers: Option<String>,
+
 // version: Option<String>,
 // method: Option<String>,
-// uri: Option<String>,
-// headers: Option<String>,
+
 // status: Option<u16>,
 
 // token: Option<String>,
@@ -112,6 +116,8 @@ pub struct Manager {
     max_ttl_days: u16,
     clean_interval: (u64, u64),
 
+    root_index: Arc<(Index, IndexReader, QueryParser)>,
+
     #[allow(clippy::type_complexity)]
     domain_indexes: Arc<RwLock<HashMap<String, (Index, IndexReader, QueryParser)>>>,
 
@@ -152,17 +158,33 @@ impl Manager {
         let fields = schema_builder.add_json_field("fields", TEXT | STORED);
         let spans = schema_builder.add_json_field("spans", TEXT | STORED);
 
+        let fields = vec![timestamp, level, fields, spans];
+
         let schema = schema_builder.build();
+
+        let index_dir = dir.join("search").join("root");
+        std::fs::create_dir_all(&index_dir)?;
+
+        let mmap_dir = MmapDirectory::open(index_dir)?;
+        let index = Index::open_or_create(mmap_dir, schema.clone())?;
+
+        let reader = index
+            .reader_builder()
+            .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
+
+        let query_parser = QueryParser::for_index(&index, fields.clone());
 
         Ok(Manager {
             span,
             dir,
             schema,
-            fields: vec![timestamp, level, fields, spans],
+            fields,
 
             index_interval,
             max_ttl_days,
             clean_interval,
+
+            root_index: Arc::new((index, reader.try_into()?, query_parser)),
 
             domain_indexes: Arc::new(RwLock::new(HashMap::new())),
             file_cursor: Arc::new(Mutex::new(file_cursor)),
@@ -205,9 +227,16 @@ impl Manager {
         }
 
         let di = self.domain_indexes.read();
+
+        let index = if domain == "root" {
+            Some(&*self.root_index)
+        } else {
+            di.get(&domain)
+        };
+
         let mut out = String::new();
 
-        if let Some((_, reader, parser)) = di.get(&domain) {
+        if let Some((_, reader, parser)) = index {
             let query = parser.parse_query(&query)?;
             let searcher = reader.searcher();
 
@@ -264,14 +293,16 @@ impl Manager {
             }
         }
 
+        drop(di);
         Ok(out)
     }
 
-    #[instrument(skip(dir, file_cursor_mutex, domain_indexes, schema), err)]
-    #[allow(clippy::type_complexity)]
+    #[instrument(skip(dir, file_cursor_mutex, root_index, domain_indexes, schema), err)]
+    #[allow(clippy::type_complexity, clippy::too_many_lines)]
     fn index(
         dir: &PathBuf,
         file_cursor_mutex: &Arc<Mutex<Option<PathBuf>>>,
+        root_index: &Arc<(Index, IndexReader, QueryParser)>,
         domain_indexes: &Arc<RwLock<HashMap<String, (Index, IndexReader, QueryParser)>>>,
         schema: &Schema,
     ) -> Result<(), Box<dyn Error>> {
@@ -298,11 +329,13 @@ impl Manager {
 
         let di = domain_indexes.read();
 
-        let mut writer_map = HashMap::new();
+        let mut index_map = HashMap::new();
 
         for (domain, (index, _, _)) in di.iter() {
-            writer_map.insert(domain, (index, vec![]));
+            index_map.insert(domain, (index, vec![]));
         }
+
+        let mut root_writer: IndexWriter = root_index.0.writer(15_000_000)?;
 
         let mut last_log_file = file_cursor.clone();
         let mut last_log_line = line_cursor;
@@ -313,7 +346,16 @@ impl Manager {
             }
 
             tracing::info!(
-                log_file = log_file.as_os_str().to_str().unwrap_or("no/path"),
+                file = log_file
+                    .file_name()
+                    .unwrap_or(std::ffi::OsStr::new("NONE"))
+                    .to_str()
+                    .unwrap_or("NONE"),
+                line = if log_file == *file_cursor {
+                    last_log_line
+                } else {
+                    0
+                },
                 "indexing"
             );
 
@@ -329,16 +371,23 @@ impl Manager {
                 let line = line?;
                 let log = serde_json::from_str::<LogLine>(&line)?;
 
+                let mut accounted_for = false;
+
                 if let Some(spans) = log.spans {
                     for span in spans {
-                        if let Some(domain) = span.domain {
-                            if let Some((_, docs)) = writer_map.get_mut(&domain) {
-                                docs.push(TantivyDocument::parse_json(schema, &line)?);
-                            }
+                        if let Some(domain) = span.domain
+                            && let Some((_, docs)) = index_map.get_mut(&domain)
+                        {
+                            docs.push(TantivyDocument::parse_json(schema, &line)?);
+                            accounted_for = true;
 
                             break;
                         }
                     }
+                }
+
+                if !accounted_for {
+                    root_writer.add_document(TantivyDocument::parse_json(schema, &line)?)?;
                 }
 
                 last_log_line = i;
@@ -347,7 +396,10 @@ impl Manager {
             last_log_file = log_file;
         }
 
-        for (domain, (index, docs)) in writer_map {
+        root_writer.commit()?;
+        drop(root_writer);
+
+        for (domain, (index, docs)) in index_map {
             let mut writer: IndexWriter = index.writer(15_000_000)?;
 
             for doc in docs {
@@ -356,8 +408,10 @@ impl Manager {
 
             writer.commit()?;
 
-            tracing::info!(domain);
+            tracing::info!(domain, "indexed");
         }
+
+        drop(di);
 
         let mut file_cursor = File::create(&file_cursor_path)?;
         file_cursor.write_all(
@@ -372,21 +426,30 @@ impl Manager {
         let mut line_cursor = File::create(&line_cursor_path)?;
         line_cursor.write_all((last_log_line + 1).to_string().as_bytes())?;
 
+        tracing::info!(
+            file = last_log_file
+                .file_name()
+                .unwrap_or(std::ffi::OsStr::new("NONE"))
+                .to_str()
+                .unwrap_or("NONE"),
+            line = last_log_line,
+            "finish"
+        );
+
         let mut lock = file_cursor_mutex.lock();
         *lock = Some(last_log_file);
 
         drop(lock);
 
-        tracing::info!("finish");
-
         Ok(())
     }
 
-    #[instrument(skip(dir, file_cursor, domain_indexes, max_ttl_days), err)]
+    #[instrument(skip(dir, file_cursor, root_index, domain_indexes, max_ttl_days), err)]
     #[allow(clippy::type_complexity)]
     fn clean(
         dir: &PathBuf,
         file_cursor: &Arc<Mutex<Option<PathBuf>>>,
+        root_index: &Arc<(Index, IndexReader, QueryParser)>,
         domain_indexes: &Arc<RwLock<HashMap<String, (Index, IndexReader, QueryParser)>>>,
         max_ttl_days: u16,
     ) -> Result<(), Box<dyn Error>> {
@@ -406,7 +469,11 @@ impl Manager {
 
                     std::fs::remove_file(&log_file)?;
                     tracing::info!(
-                        log_file = log_file.as_os_str().to_str().unwrap_or("no/path"),
+                        log_file = log_file
+                            .file_name()
+                            .unwrap_or(std::ffi::OsStr::new("NONE"))
+                            .to_str()
+                            .unwrap_or("NONE"),
                         "removed"
                     );
                 }
@@ -428,10 +495,26 @@ impl Manager {
             let kill_on_or_before =
                 kill_on_or_before_dt.to_rfc3339_opts(SecondsFormat::Micros, true);
 
+            let query_string =
+                format!("timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}");
+
+            let query = root_index.2.parse_query(&query_string)?;
+
+            let mut writer: IndexWriter = root_index.0.writer(15_000_000)?;
+
+            writer.delete_query(query)?;
+
+            writer.commit()?;
+
+            let searcher = root_index.1.searcher();
+            let ct = searcher.num_docs();
+
+            tracing::info!(ct, domain = "root", "remaining");
+
+            drop(writer);
+
             for (domain, (index, reader, parser)) in di.iter() {
-                let query = parser.parse_query(&format!(
-                    "timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}"
-                ))?;
+                let query = parser.parse_query(&query_string)?;
 
                 let mut writer: IndexWriter = index.writer(15_000_000)?;
 
@@ -440,9 +523,9 @@ impl Manager {
                 writer.commit()?;
 
                 let searcher = reader.searcher();
-                let remaining_log_line_count = searcher.num_docs();
+                let ct = searcher.num_docs();
 
-                tracing::info!(remaining_log_line_count, domain);
+                tracing::info!(ct, domain, "remaining");
             }
         }
 
@@ -478,6 +561,8 @@ impl Manager {
         let file_cursor_clone2 = self.file_cursor.clone();
 
         let schema = self.schema.clone();
+        let root_index = self.root_index.clone();
+        let root_index_clone = self.root_index.clone();
 
         let index_handle = tokio::spawn(async move {
             loop {
@@ -486,7 +571,13 @@ impl Manager {
                 tokio::time::sleep(Duration::from_millis(index_interval_ms)).await;
 
                 monitor_span.in_scope(|| {
-                    match Self::index(&dir, &file_cursor_clone, &domain_indexes, &schema) {
+                    match Self::index(
+                        &dir,
+                        &file_cursor_clone,
+                        &root_index,
+                        &domain_indexes,
+                        &schema,
+                    ) {
                         Ok(()) => {}
                         Err(err) => tracing::error!(%err),
                     }
@@ -509,6 +600,7 @@ impl Manager {
                     match Self::clean(
                         &dir_clone,
                         &file_cursor_clone2,
+                        &root_index_clone,
                         &domain_indexes_clone,
                         max_ttl_days,
                     ) {

@@ -1,8 +1,8 @@
 use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
-use bytes::Bytes;
-use hashbrown::{HashMap, HashSet};
+use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_config::ContentDefinition;
 use ordinary_types::{ContentObject, Kind, json_to_flexbuffer_vec};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
@@ -54,7 +54,7 @@ impl ContentStore {
             def.fields.sort_by(|a, b| a.idx.cmp(&b.idx));
         }
 
-        let mut content_def_map = HashMap::new();
+        let mut content_def_map = HashMap::default();
         let mut content_search_indexes = vec![];
 
         for def in &content_defs {
@@ -130,17 +130,17 @@ impl ContentStore {
                 access.del_key(&self.content_db, &del_key[..])?;
             }
 
-            let mut seen_instances = HashSet::new();
+            let mut seen_instances = HashSet::default();
 
             for object in objects {
-                let mut keys = HashSet::new();
-                let mut real_fields_map = HashMap::new();
+                let mut keys = HashSet::default();
+                let mut real_fields_map = HashMap::default();
 
                 for field in &object.fields {
                     real_fields_map.insert(field.name.clone(), &field.value);
                 }
 
-                let mut field_name_map = HashMap::new();
+                let mut field_name_map = HashMap::default();
 
                 let mut search = None;
 
@@ -174,10 +174,12 @@ impl ContentStore {
                             match field.kind {
                                 Kind::String | Kind::Url => {
                                     if let Some(value) = real_field_value.as_str() {
-                                        let mut key = vec![content_def.idx, field.idx];
-                                        key.extend_from_slice(value.as_bytes());
+                                        let mut key = BytesMut::new();
+                                        key.put_u8(content_def.idx);
+                                        key.put_u8(field.idx);
+                                        key.put(value.as_bytes());
 
-                                        if keys.get(&key).is_some() {
+                                        if keys.contains(&key) {
                                             return Err(format!(
                                                 "duplicate index value '{}' for definition '{}' on field '{}'",
                                                 value,
@@ -205,10 +207,12 @@ impl ContentStore {
                                     if let Some(value) = real_field_value.as_str() {
                                         let uuid = Uuid::from_str(value)?;
 
-                                        let mut key = vec![content_def.idx, field.idx];
-                                        key.extend_from_slice(uuid.as_bytes());
+                                        let mut key = BytesMut::new();
+                                        key.put_u8(content_def.idx);
+                                        key.put_u8(field.idx);
+                                        key.put(uuid.as_ref());
 
-                                        if keys.get(&key).is_some() {
+                                        if keys.contains(&key) {
                                             return Err(format!(
                                                 "duplicate index value '{}' for definition '{}' on field '{}'",
                                                 value,
@@ -278,7 +282,7 @@ impl ContentStore {
                 for key in keys {
                     let object = object_builder.view();
 
-                    access.put(&self.content_db, &key, object, &put::Flags::empty())?;
+                    access.put(&self.content_db, key.as_ref(), object, &put::Flags::empty())?;
 
                     inserts += 1;
 

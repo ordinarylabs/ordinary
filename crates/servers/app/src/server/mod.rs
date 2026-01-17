@@ -3,7 +3,7 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
-use ordinary_config::{AdminLimits, CompressionAlgorithm};
+use ordinary_config::{AdminLimits, CompressionAlgorithm, HttpEtagAlgorithm};
 
 use axum::Extension;
 use axum::Router;
@@ -71,6 +71,7 @@ use hyper::{HeaderMap, header};
 use mime::Mime;
 use std::error::Error;
 use std::fmt::Display;
+use std::hash::Hasher;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{
     TlsAcceptor,
@@ -804,23 +805,36 @@ impl App {
                                 .make_span_with(move |req: &Request<_>| {
                                     let request_id = req.headers().get(REQUEST_ID_HEADER);
 
+                                    let ip = log_ips.then(|| {
+                                        req.extensions()
+                                            .get::<ConnectInfo<SocketAddr>>()
+                                            .map(|addr| tracing::field::display(addr.ip()))
+                                    });
+
+                                    let query = req.uri().query().map(tracing::field::display);
+
                                     if let Some(server_span) = &server_span {
                                         server_span.in_scope(|| match request_id {
                                             Some(rid) => {
                                                 tracing::info_span!(
                                                     "app",
                                                     domain = *domain,
-                                                    id = match rid.to_str() {
-                                                        Ok(s) => s.to_string(),
-                                                        Err(_) => Uuid::new_v4().to_string(),
-                                                    },
+                                                    id = rid.to_str().unwrap_or(
+                                                        Uuid::new_v4().to_string().as_str()
+                                                    ),
+                                                    ip,
+                                                    path = req.uri().path(),
+                                                    query,
                                                 )
                                             }
                                             None => {
                                                 tracing::info_span!(
                                                     "app",
                                                     domain = *domain,
-                                                    id = Uuid::new_v4().to_string(),
+                                                    id = %Uuid::new_v4(),
+                                                    ip,
+                                                    path = req.uri().path(),
+                                                    query,
                                                 )
                                             }
                                         })
@@ -830,17 +844,22 @@ impl App {
                                                 tracing::info_span!(
                                                     "app",
                                                     domain = *domain,
-                                                    id = match rid.to_str() {
-                                                        Ok(s) => s.to_string(),
-                                                        Err(_) => Uuid::new_v4().to_string(),
-                                                    },
+                                                    id = rid.to_str().unwrap_or(
+                                                        Uuid::new_v4().to_string().as_str()
+                                                    ),
+                                                    ip,
+                                                    path = req.uri().path(),
+                                                    query,
                                                 )
                                             }
                                             None => {
                                                 tracing::info_span!(
                                                     "app",
                                                     domain = *domain,
-                                                    id = Uuid::new_v4().to_string(),
+                                                    id = %Uuid::new_v4(),
+                                                    ip,
+                                                    path = req.uri().path(),
+                                                    query,
                                                 )
                                             }
                                         }
@@ -874,17 +893,9 @@ impl App {
                                         tracing::field::debug(log_headers)
                                     });
 
-                                    let ip = log_ips.then(|| {
-                                        req.extensions()
-                                            .get::<ConnectInfo<SocketAddr>>()
-                                            .map(|addr| tracing::field::display(addr.ip()))
-                                    });
-
                                     tracing::info!(
-                                        ip,
                                         version = ?req.version(),
                                         method = %req.method(),
-                                        uri = %req.uri(),
                                         headers,
                                         "req"
                                     );
@@ -1098,7 +1109,26 @@ impl App {
 
         asset_builder_vec.push(mime.as_ref());
 
-        let mut etag = b64.encode(&blake3::hash(content).as_bytes()[0..18]);
+        let mut etag = if let Some(cache) = &self.config.assets
+            && let Some(http_cache) = &cache.http
+            && let Some(etag_config) = &http_cache.etag
+            && let Some(etag_alg) = &etag_config.alg
+        {
+            match etag_alg {
+                HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..18]),
+                HttpEtagAlgorithm::Rustc => {
+                    let mut hasher = rustc_hash::FxHasher::default();
+                    hasher.write(content);
+
+                    b64.encode(hasher.finish().to_be_bytes())
+                }
+            }
+        } else {
+            let mut hasher = rustc_hash::FxHasher::default();
+            hasher.write(content);
+
+            b64.encode(hasher.finish().to_be_bytes())
+        };
 
         if let Some(compression) = compression {
             etag.push(compression.as_char());
@@ -1323,20 +1353,33 @@ impl App {
                                 .make_span_with(move |req: &Request<_>| {
                                     let request_id = req.headers().get(REQUEST_ID_HEADER);
 
+                                    let ip = log_ips.then(|| {
+                                        req.extensions()
+                                            .get::<ConnectInfo<SocketAddr>>()
+                                            .map(|addr| tracing::field::display(addr.ip()))
+                                    });
+
+                                    let query = req.uri().query().map(tracing::field::display);
+
                                     span_clone.in_scope(|| match request_id {
                                         Some(rid) => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                id = match rid.to_str() {
-                                                    Ok(s) => s.to_string(),
-                                                    Err(_) => Uuid::new_v4().to_string(),
-                                                },
+                                                id = rid
+                                                    .to_str()
+                                                    .unwrap_or(Uuid::new_v4().to_string().as_str()),
+                                                ip,
+                                                path = req.uri().path(),
+                                                query,
                                             )
                                         }
                                         None => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                id = Uuid::new_v4().to_string(),
+                                                id = %Uuid::new_v4(),
+                                                ip,
+                                                path = req.uri().path(),
+                                                query,
                                             )
                                         }
                                     })
@@ -1369,17 +1412,9 @@ impl App {
                                         tracing::field::debug(log_headers)
                                     });
 
-                                    let ip = log_ips.then(|| {
-                                        req.extensions()
-                                            .get::<ConnectInfo<SocketAddr>>()
-                                            .map(|addr| tracing::field::display(addr.ip()))
-                                    });
-
                                     tracing::warn!(
-                                        ip,
                                         version = ?req.version(),
                                         method = %req.method(),
-                                        uri = %req.uri(),
                                         headers,
                                         "req"
                                     );

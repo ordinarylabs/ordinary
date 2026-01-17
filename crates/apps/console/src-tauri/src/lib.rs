@@ -1,17 +1,17 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::used_underscore_binding)]
 
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use ordinary_config::AppConfig;
 use parking_lot::Mutex;
+use qrcodegen::{QrCode, QrCodeEcc};
 use std::fmt::Write;
 use std::fs;
 use std::fs::DirEntry;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
-
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use ordinary_config::AppConfig;
-use qrcodegen::{QrCode, QrCodeEcc};
+use std::time::Duration;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[tauri::command]
@@ -42,19 +42,6 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
         && let Some(version) = stdout.split(' ').nth(2)
     {
         list.push(format!("wasm-opt-{version}",));
-    }
-
-    if let Ok(output) = Command::new("ordinaryd").args(["--version"]).output()
-        && output.status.success()
-        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
-        && let Some(version) = stdout.split(' ').nth(1)
-    {
-        let mut out = format!("ordinaryd-{version}");
-        out.pop();
-
-        if output.status.success() {
-            list.push(out);
-        }
     }
 
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
@@ -139,24 +126,6 @@ async fn install_wasm_opt() -> Result<(), ()> {
         }
         Err(err) => {
             tracing::error!(%err, "failed to install wasm opt CLI");
-        }
-    }
-    Ok(())
-}
-
-#[tauri::command]
-async fn install_ordinaryd() -> Result<(), ()> {
-    tracing::info!("installing ordinaryd...");
-
-    match Command::new("cargo")
-        .args(["install", "ordinaryd"])
-        .output()
-    {
-        Ok(_) => {
-            tracing::info!("ordinaryd installed");
-        }
-        Err(err) => {
-            tracing::error!(%err, "failed to install ordinaryd");
         }
     }
     Ok(())
@@ -298,26 +267,37 @@ async fn login(
         };
     } else if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
-        && let Ok(totp) = TOTP::new(
-            Algorithm::SHA1,
-            6,
-            1,
-            30,
-            secret_bytes,
-            Some("console".to_string()),
-            "root".to_string(),
-        )
-        && let Ok(mfa_code) = totp.generate_current()
     {
-        let client = AdminClient::new("http://localhost:8080", "root", None, false);
+        loop {
+            if let Ok(totp) = TOTP::new(
+                Algorithm::SHA1,
+                6,
+                1,
+                30,
+                secret_bytes.clone(),
+                Some("console".to_string()),
+                "root".to_string(),
+            ) && let Ok(mfa_code) = totp.generate_current()
+            {
+                let client = AdminClient::new(
+                    "http://localhost:8080",
+                    "root",
+                    Some("console.ordinary.local"),
+                    false,
+                );
 
-        match client.login("password", &mfa_code).await {
-            Ok(()) => {
-                tracing::info!("logged in");
+                match client.login("password", &mfa_code).await {
+                    Ok(()) => {
+                        tracing::info!("logged in");
+                        break;
+                    }
+                    Err(err) => {
+                        tracing::error!(%err, "failed to login");
+                    }
+                }
             }
-            Err(err) => {
-                tracing::error!(%err, "failed to login");
-            }
+
+            tokio::time::sleep(Duration::from_secs(3)).await;
         }
     }
 
@@ -325,7 +305,12 @@ async fn login(
 }
 
 async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.deploy(proj_path).await {
         Ok(port) => {
@@ -346,7 +331,12 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
 }
 
 async fn get_patched(proj_path: &str) -> Result<u16, ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.patch(proj_path).await {
         Ok(port) => {
@@ -367,7 +357,12 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.kill(proj_path).await {
         Ok(()) => {
@@ -383,7 +378,12 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.app_accounts_list(proj_path).await {
         Ok(json) => {
@@ -399,7 +399,12 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
 
 #[tauri::command]
 async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.items_list(proj_path, model_idx).await {
         Ok(res) => {
@@ -416,7 +421,12 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.write(proj_path, asset_path).await {
         Ok(()) => {
@@ -433,7 +443,12 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 // asset, theme
 #[tauri::command]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.write_all(proj_path).await {
         Ok(()) => {
@@ -450,7 +465,12 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 // template
 #[tauri::command]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.upload(proj_path, template_name).await {
         Ok(()) => {
@@ -467,7 +487,12 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 // templates
 #[tauri::command]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.upload_all(proj_path).await {
         Ok(()) => {
@@ -484,7 +509,12 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.install(proj_path, action_name).await {
         Ok(()) => {
@@ -501,7 +531,12 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.install_all(proj_path).await {
         Ok(()) => {
@@ -516,7 +551,12 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 }
 
 async fn get_updated(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.update(proj_path).await {
         Ok(()) => {
@@ -538,7 +578,12 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
-    let client = AdminClient::new("http://localhost:8080", "root", None, false);
+    let client = AdminClient::new(
+        "http://localhost:8080",
+        "root",
+        Some("console.ordinary.local"),
+        false,
+    );
 
     match client.app_logs(proj_path, query, "all", &None).await {
         Ok(res) => {
@@ -715,7 +760,6 @@ pub fn run() {
             install_rust_toolchain,
             install_wasm_bindgen,
             install_wasm_opt,
-            install_ordinaryd,
             install_js_toolchain,
             build,
             list_servers,

@@ -4,6 +4,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
+use std::hash::Hasher;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -17,7 +18,7 @@ use flate2::{
     write::{GzEncoder, ZlibEncoder},
 };
 use hyper::HeaderMap;
-use ordinary_config::CompressionAlgorithm;
+use ordinary_config::{CompressionAlgorithm, HttpEtagAlgorithm};
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::Template;
 
@@ -146,7 +147,7 @@ pub async fn get(
                 let cache_span = tracing::info_span!("cache");
 
                 // todo: normalize and join query for refs that are included in config.
-                // todo:
+                //
                 // todo: including every permutation of the QueryString would lead to
                 // todo: unnecessary cache duplicates.
                 let path_and_query = req.uri().path();
@@ -243,8 +244,30 @@ pub async fn get(
                 match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
                 {
                     Ok(mut res) => {
-                        let mut etag = cache_span
-                            .in_scope(|| b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18]));
+                        let mut etag = cache_span.in_scope(|| {
+                            if let Some(cache) = &template.config.cache
+                                && let Some(http_cache) = &cache.http
+                                && let Some(etag_config) = &http_cache.etag
+                                && let Some(etag_alg) = &etag_config.alg
+                            {
+                                match etag_alg {
+                                    HttpEtagAlgorithm::Blake3 => {
+                                        b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18])
+                                    }
+                                    HttpEtagAlgorithm::Rustc => {
+                                        let mut hasher = rustc_hash::FxHasher::default();
+                                        hasher.write(res.as_ref());
+
+                                        b64.encode(hasher.finish().to_be_bytes())
+                                    }
+                                }
+                            } else {
+                                let mut hasher = rustc_hash::FxHasher::default();
+                                hasher.write(res.as_ref());
+
+                                b64.encode(hasher.finish().to_be_bytes())
+                            }
+                        });
 
                         let mut last_modified = String::new();
                         let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
@@ -464,7 +487,29 @@ pub async fn query(
                 Ok(res) => {
                     let mut header_map = HeaderMap::new();
 
-                    let etag = b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18]);
+                    let etag = if let Some(cache) = &template.config.cache
+                        && let Some(http_cache) = &cache.http
+                        && let Some(etag_config) = &http_cache.etag
+                        && let Some(etag_alg) = &etag_config.alg
+                    {
+                        match etag_alg {
+                            HttpEtagAlgorithm::Blake3 => {
+                                b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18])
+                            }
+                            HttpEtagAlgorithm::Rustc => {
+                                let mut hasher = rustc_hash::FxHasher::default();
+                                hasher.write(res.as_ref());
+
+                                b64.encode(hasher.finish().to_be_bytes())
+                            }
+                        }
+                    } else {
+                        let mut hasher = rustc_hash::FxHasher::default();
+                        hasher.write(res.as_ref());
+
+                        b64.encode(hasher.finish().to_be_bytes())
+                    };
+
                     let etag_str = etag.as_str();
 
                     let mut last_modified = String::new();

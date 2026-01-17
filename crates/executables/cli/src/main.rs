@@ -269,7 +269,7 @@ pub enum Commands {
         app: String,
 
         #[arg(long)]
-        /// query
+        /// query <https://quickwit.io/docs/reference/query-language>
         query: String,
 
         #[arg(long)]
@@ -309,19 +309,6 @@ pub enum Commands {
 
         /// Account name
         delete_account: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
-    /// logs for an application admin operations
-    AdminLogs {
-        /// Ordinary server
-        domain: String,
-        account: String,
-
-        /// App domain
-        app_domain: Option<String>,
 
         /// for applications that need to consume stdio
         #[arg(long, default_value_t = false)]
@@ -934,29 +921,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let json = client.app_logs(app, query, format, limit).await?;
 
-            if clean_json_to_stdio == &true {
-                print!("{json}");
-            } else if matches!(format.as_str(), "all" | "top") {
+            if matches!(format.as_str(), "all" | "top") {
                 let mut lines: Vec<serde_json::Value> = serde_json::from_str(&json)?;
 
                 lines.sort_by(|a, b| {
                     let a = a
                         .get("timestamp")
                         .expect("no timestamp")
+                        .as_array()
+                        .expect("timestamp not string")
+                        .first()
+                        .expect("no timestamp")
                         .as_str()
-                        .expect("timestamp not string");
+                        .expect("not string");
                     let b = b
                         .get("timestamp")
                         .expect("no timestamp")
+                        .as_array()
+                        .expect("timestamp not string")
+                        .first()
+                        .expect("no timestamp")
                         .as_str()
-                        .expect("timestamp not string");
+                        .expect("not string");
 
-                    b.cmp(a)
+                    a.cmp(b)
                 });
 
-                for line in lines {
-                    tracing::info!(%line);
+                if clean_json_to_stdio == &true {
+                    print!("{}", serde_json::Value::Array(lines));
+                } else {
+                    for line in lines {
+                        tracing::info!(%line);
+                    }
                 }
+            } else if clean_json_to_stdio == &true {
+                print!("{json}");
             } else {
                 tracing::info!(count = %json);
             }
@@ -966,9 +965,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::DeleteAdminAccount { .. } => {
             println!("todo: delete admin account");
-        }
-        Commands::AdminLogs { .. } => {
-            println!("todo: admin logs");
         }
         Commands::RootListApps { domain: _ } => {
             println!("todo: root list apps");

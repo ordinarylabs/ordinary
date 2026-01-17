@@ -712,7 +712,6 @@ impl Admin {
             .route("/admin_account_invite/{domain}", put(ops::account::invite))
             .route("/admin_accounts_list/{domain}", put(ops::account::list))
             .route("/admin_account_delete/{domain}", put(ops::account::delete))
-            .route("/admin_logs/{domain}", get(ops::logs::admin))
             // app ops
             .route("/app_deploy", put(ops::app::deploy))
             .route("/app_patch", put(ops::app::patch))
@@ -764,22 +763,35 @@ impl Admin {
                             .make_span_with(move |req: &Request<_>| {
                                 let request_id = req.headers().get(REQUEST_ID_HEADER);
 
+                                let ip = log_ips.then(|| {
+                                    req.extensions()
+                                        .get::<ConnectInfo<SocketAddr>>()
+                                        .map(|addr| tracing::field::display(addr.ip()))
+                                });
+
+                                let query = req.uri().query().map(tracing::field::display);
+
                                 server_span_clone.in_scope(|| match request_id {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "admin",
                                             domain = &admin_domain_clone,
-                                            id = match rid.to_str() {
-                                                Ok(s) => s.to_string(),
-                                                Err(_) => Uuid::new_v4().to_string(),
-                                            },
+                                            id = rid
+                                                .to_str()
+                                                .unwrap_or(Uuid::new_v4().to_string().as_str()),
+                                            ip,
+                                            path = req.uri().path(),
+                                            query,
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "admin",
                                             domain = &admin_domain_clone,
-                                            id = Uuid::new_v4().to_string(),
+                                            id = %Uuid::new_v4(),
+                                            ip,
+                                            path = req.uri().path(),
+                                            query,
                                         )
                                     }
                                 })
@@ -810,17 +822,9 @@ impl Admin {
                                     tracing::field::debug(log_headers)
                                 });
 
-                                let ip = log_ips.then(|| {
-                                    req.extensions()
-                                        .get::<ConnectInfo<SocketAddr>>()
-                                        .map(|addr| tracing::field::display(addr.ip()))
-                                });
-
                                 tracing::info!(
-                                    ip,
                                     version = ?req.version(),
                                     method = %req.method(),
-                                    uri = %req.uri(),
                                     headers,
                                     "req"
                                 );
@@ -923,20 +927,33 @@ impl Admin {
                                 .make_span_with(move |req: &Request<_>| {
                                     let request_id = req.headers().get(REQUEST_ID_HEADER);
 
+                                    let ip = log_ips.then(|| {
+                                        req.extensions()
+                                            .get::<ConnectInfo<SocketAddr>>()
+                                            .map(|addr| tracing::field::display(addr.ip()))
+                                    });
+
+                                    let query = req.uri().query().map(tracing::field::display);
+
                                     span.in_scope(|| match request_id {
                                         Some(rid) => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                id = match rid.to_str() {
-                                                    Ok(s) => s.to_string(),
-                                                    Err(_) => Uuid::new_v4().to_string(),
-                                                },
+                                                id = rid
+                                                    .to_str()
+                                                    .unwrap_or(Uuid::new_v4().to_string().as_str()),
+                                                ip,
+                                                path = req.uri().path(),
+                                                query,
                                             )
                                         }
                                         None => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                id = Uuid::new_v4().to_string(),
+                                                id = %Uuid::new_v4(),
+                                                ip,
+                                                path = req.uri().path(),
+                                                query,
                                             )
                                         }
                                     })
@@ -969,17 +986,9 @@ impl Admin {
                                         tracing::field::debug(log_headers)
                                     });
 
-                                    let ip = log_ips.then(|| {
-                                        req.extensions()
-                                            .get::<ConnectInfo<SocketAddr>>()
-                                            .map(|addr| tracing::field::display(addr.ip()))
-                                    });
-
                                     tracing::warn!(
-                                        ip,
                                         version = ?req.version(),
                                         method = %req.method(),
-                                        uri = %req.uri(),
                                         headers,
                                         "req"
                                     );
