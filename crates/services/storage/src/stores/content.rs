@@ -2,7 +2,7 @@ use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_config::ContentDefinition;
 use ordinary_types::{ContentObject, Kind, json_to_flexbuffer_vec};
-use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
@@ -29,7 +29,7 @@ pub struct ContentStore {
     content_db: Arc<Database<'static>>,
 
     content_defs: Vec<ContentDefinition>,
-    content_def_map: HashMap<String, ContentDefinition>,
+    content_def_map: FxHashMap<String, ContentDefinition>,
 
     content_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
 
@@ -54,7 +54,7 @@ impl ContentStore {
             def.fields.sort_by(|a, b| a.idx.cmp(&b.idx));
         }
 
-        let mut content_def_map = HashMap::default();
+        let mut content_def_map = FxHashMap::default();
         let mut content_search_indexes = vec![];
 
         for def in &content_defs {
@@ -130,17 +130,17 @@ impl ContentStore {
                 access.del_key(&self.content_db, &del_key[..])?;
             }
 
-            let mut seen_instances = HashSet::default();
+            let mut seen_instances = FxHashSet::default();
 
             for object in objects {
-                let mut keys = HashSet::default();
-                let mut real_fields_map = HashMap::default();
+                let mut keys = FxHashSet::default();
+                let mut real_fields_map = FxHashMap::default();
 
                 for field in &object.fields {
                     real_fields_map.insert(field.name.clone(), &field.value);
                 }
 
-                let mut field_name_map = HashMap::default();
+                let mut field_name_map = FxHashMap::default();
 
                 let mut search = None;
 
@@ -294,6 +294,7 @@ impl ContentStore {
                 if let Some((doc, _schema, _index, mut writer)) = search {
                     writer.add_document(doc)?;
                     writer.commit()?;
+                    writer.wait_merging_threads()?;
                 }
             }
         }

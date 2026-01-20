@@ -927,6 +927,9 @@ impl Admin {
                                 .make_span_with(move |req: &Request<_>| {
                                     let request_id = req.headers().get(REQUEST_ID_HEADER);
 
+                                    let domain = get_host(req.headers(), req.uri())
+                                        .map(tracing::field::display);
+
                                     let ip = log_ips.then(|| {
                                         req.extensions()
                                             .get::<ConnectInfo<SocketAddr>>()
@@ -939,6 +942,7 @@ impl Admin {
                                         Some(rid) => {
                                             tracing::warn_span!(
                                                 "redirect",
+                                                domain,
                                                 id = rid
                                                     .to_str()
                                                     .unwrap_or(Uuid::new_v4().to_string().as_str()),
@@ -950,6 +954,7 @@ impl Admin {
                                         None => {
                                             tracing::warn_span!(
                                                 "redirect",
+                                                domain,
                                                 id = %Uuid::new_v4(),
                                                 ip,
                                                 path = req.uri().path(),

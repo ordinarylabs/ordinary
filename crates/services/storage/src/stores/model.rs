@@ -705,6 +705,7 @@ impl ModelStore {
                 index_writer.add_document(doc)?;
 
                 index_writer.commit()?;
+                index_writer.wait_merging_threads()?;
             }
 
             Ok(uuid)
@@ -1288,6 +1289,7 @@ impl ModelStore {
                 index_writer.add_document(doc)?;
 
                 index_writer.commit()?;
+                index_writer.wait_merging_threads()?;
             }
         }
 
@@ -2536,6 +2538,7 @@ impl ModelStore {
                     index_writer.delete_term(del_term);
 
                     index_writer.commit()?;
+                    index_writer.wait_merging_threads()?;
                 }
 
                 access.del_key(&self.item_db, item_key.as_ref())?;
