@@ -14,14 +14,20 @@ fn check_if_none_match<'a>(headers: &'a HeaderMap, etag: &'a str) -> Option<&'a 
     if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
         && let Ok(if_none_match_str) = if_none_match.to_str()
     {
-        if (etag.len() == 25 || if_none_match_str.len() == 24) && if_none_match_str == etag {
+        if if_none_match_str.len() < 11 {
+            return None;
+        }
+
+        if (etag.len() == 23
+            || etag.len() == 12
+            || if_none_match_str.len() == 22
+            || if_none_match_str.len() == 11)
+            && if_none_match_str == etag
+        {
             return Some(etag);
         }
 
-        let mut etag_check = if_none_match_str.to_string();
-        etag_check.pop();
-
-        if etag_check == etag {
+        if &if_none_match_str[..if_none_match_str.len() - 1] == etag {
             Some(if_none_match_str)
         } else {
             None

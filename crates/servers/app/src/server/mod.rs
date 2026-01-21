@@ -946,7 +946,7 @@ impl App {
                                 {
                                     let etag_len = curr_etag_str.len();
 
-                                    if (etag_len == 24 || etag_len == 11)
+                                    if (etag_len == 22 || etag_len == 11)
                                         && let Some(compression) =
                                             headers.get(header::CONTENT_ENCODING)
                                         && let Ok(compression_str) = compression.to_str()
@@ -1131,7 +1131,7 @@ impl App {
 
                     b64.encode(hasher.finish().to_be_bytes())
                 }
-                HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..18]),
+                HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..16]),
             }
         } else {
             b64.encode(xxhash_rust::xxh3::xxh3_64(content).to_be_bytes())
