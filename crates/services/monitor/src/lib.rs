@@ -367,10 +367,19 @@ impl Manager {
                 0
             };
 
-            for (i, line) in lines.enumerate() {
-                let line = line?;
-                let log = serde_json::from_str::<LogLine>(&line)?;
-
+            for (i, log, line) in lines.enumerate().filter_map(|(i, line)| {
+                if let Ok(line) = line {
+                    if let Ok(log) = serde_json::from_str::<LogLine>(&line) {
+                        Some((i, log, line))
+                    } else {
+                        tracing::error!(log = line, "failed to parse");
+                        None
+                    }
+                } else {
+                    tracing::error!(line = i, "failed to read");
+                    None
+                }
+            }) {
                 let mut accounted_for = false;
 
                 if let Some(spans) = log.spans {
@@ -392,7 +401,7 @@ impl Manager {
                     root_writer.add_document(TantivyDocument::parse_json(schema, &line)?)?;
                 }
 
-                last_log_line = i;
+                last_log_line = i + i_offset;
             }
 
             last_log_file = log_file;
