@@ -359,9 +359,13 @@ impl Manager {
             let reader = BufReader::new(file);
             let mut lines = reader.lines();
 
-            if log_file == *file_cursor {
+            let i_offset = if log_file == *file_cursor {
                 lines.nth(lock.1);
-            }
+
+                lock.1 + 1
+            } else {
+                0
+            };
 
             for (i, line) in lines.enumerate() {
                 let line = line?;
@@ -375,7 +379,7 @@ impl Manager {
                             && let Some(offsets) = offset_map.get_mut(&domain)
                         {
                             let lines = offsets.entry(log_file.clone()).or_insert(vec![]);
-                            lines.push(i);
+                            lines.push(i + i_offset);
 
                             accounted_for = true;
 
