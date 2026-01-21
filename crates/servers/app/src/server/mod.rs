@@ -3,7 +3,7 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
-use ordinary_config::{AdminLimits, CompressionAlgorithm, HttpEtagAlgorithm};
+use ordinary_config::{AdminLimits, CompressionAlgorithm, HttpEtagAlgorithm, XXH3Variation};
 
 use axum::Extension;
 use axum::Router;
@@ -944,7 +944,9 @@ impl App {
                                 if let Some(curr_etag) = headers.get(header::ETAG)
                                     && let Ok(curr_etag_str) = curr_etag.to_str()
                                 {
-                                    if curr_etag_str.len() < 25
+                                    let etag_len = curr_etag_str.len();
+
+                                    if (etag_len == 24 || etag_len == 11)
                                         && let Some(compression) =
                                             headers.get(header::CONTENT_ENCODING)
                                         && let Ok(compression_str) = compression.to_str()
@@ -1115,19 +1117,24 @@ impl App {
             && let Some(etag_alg) = &etag_config.alg
         {
             match etag_alg {
-                HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..18]),
+                HttpEtagAlgorithm::XXH3(variation) => match variation {
+                    XXH3Variation::Bit64 => {
+                        b64.encode(xxhash_rust::xxh3::xxh3_64(content).to_be_bytes())
+                    }
+                    XXH3Variation::Bit128 => {
+                        b64.encode(xxhash_rust::xxh3::xxh3_128(content).to_be_bytes())
+                    }
+                },
                 HttpEtagAlgorithm::Rustc => {
                     let mut hasher = rustc_hash::FxHasher::default();
                     hasher.write(content);
 
                     b64.encode(hasher.finish().to_be_bytes())
                 }
+                HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..18]),
             }
         } else {
-            let mut hasher = rustc_hash::FxHasher::default();
-            hasher.write(content);
-
-            b64.encode(hasher.finish().to_be_bytes())
+            b64.encode(xxhash_rust::xxh3::xxh3_64(content).to_be_bytes())
         };
 
         if let Some(compression) = compression {

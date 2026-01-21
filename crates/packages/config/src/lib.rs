@@ -735,7 +735,14 @@ pub struct StoredCache {
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum XXH3Variation {
+    Bit64,
+    Bit128,
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpEtagAlgorithm {
+    XXH3(XXH3Variation),
     Rustc,
     Blake3,
 }
@@ -1812,26 +1819,26 @@ impl AppConfig {
                             || sync_interval_min > limits.storage.cache.sync_interval_ranges.0.1
                         {
                             return Err(format!(
-                                    "template cache sync_interval min {} is not within range [{}, {}] for {}",
-                                    sync_interval_min,
-                                    limits.storage.cache.sync_interval_ranges.0.0,
-                                    limits.storage.cache.sync_interval_ranges.0.1,
-                                    template.name
-                                )
-                                    .into());
+                                "template cache sync_interval min {} is not within range [{}, {}] for {}",
+                                sync_interval_min,
+                                limits.storage.cache.sync_interval_ranges.0.0,
+                                limits.storage.cache.sync_interval_ranges.0.1,
+                                template.name
+                            )
+                                .into());
                         }
 
                         if sync_interval_max < limits.storage.cache.sync_interval_ranges.1.0
                             || sync_interval_max > limits.storage.cache.sync_interval_ranges.1.1
                         {
                             return Err(format!(
-                                    "template cache sync_interval min {} is not within range [{}, {}] for {}",
-                                    sync_interval_max,
-                                    limits.storage.cache.sync_interval_ranges.1.0,
-                                    limits.storage.cache.sync_interval_ranges.1.1,
-                                    template.name
-                                )
-                                    .into());
+                                "template cache sync_interval min {} is not within range [{}, {}] for {}",
+                                sync_interval_max,
+                                limits.storage.cache.sync_interval_ranges.1.0,
+                                limits.storage.cache.sync_interval_ranges.1.1,
+                                template.name
+                            )
+                                .into());
                         }
                     }
 
@@ -1842,26 +1849,26 @@ impl AppConfig {
                             || clean_interval_min > limits.storage.cache.clean_interval_ranges.0.1
                         {
                             return Err(format!(
-                                    "template cache clean_interval min {} is not within range [{}, {}] for {}",
-                                    clean_interval_min,
-                                    limits.storage.cache.clean_interval_ranges.0.0,
-                                    limits.storage.cache.clean_interval_ranges.0.1,
-                                    template.name
-                                )
-                                    .into());
+                                "template cache clean_interval min {} is not within range [{}, {}] for {}",
+                                clean_interval_min,
+                                limits.storage.cache.clean_interval_ranges.0.0,
+                                limits.storage.cache.clean_interval_ranges.0.1,
+                                template.name
+                            )
+                                .into());
                         }
 
                         if clean_interval_max < limits.storage.cache.clean_interval_ranges.1.0
                             || clean_interval_max > limits.storage.cache.clean_interval_ranges.1.1
                         {
                             return Err(format!(
-                                    "template cache clean_interval min {} is not within range [{}, {}] for {}",
-                                    clean_interval_max,
-                                    limits.storage.cache.clean_interval_ranges.1.0,
-                                    limits.storage.cache.clean_interval_ranges.1.1,
-                                    template.name
-                                )
-                                    .into());
+                                "template cache clean_interval min {} is not within range [{}, {}] for {}",
+                                clean_interval_max,
+                                limits.storage.cache.clean_interval_ranges.1.0,
+                                limits.storage.cache.clean_interval_ranges.1.1,
+                                template.name
+                            )
+                                .into());
                         }
                     }
                 }

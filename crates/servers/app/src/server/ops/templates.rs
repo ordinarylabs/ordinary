@@ -18,7 +18,7 @@ use flate2::{
     write::{GzEncoder, ZlibEncoder},
 };
 use hyper::HeaderMap;
-use ordinary_config::{CompressionAlgorithm, HttpEtagAlgorithm};
+use ordinary_config::{CompressionAlgorithm, HttpEtagAlgorithm, XXH3Variation};
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::Template;
 
@@ -251,21 +251,26 @@ pub async fn get(
                                 && let Some(etag_alg) = &etag_config.alg
                             {
                                 match etag_alg {
-                                    HttpEtagAlgorithm::Blake3 => {
-                                        b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18])
-                                    }
+                                    HttpEtagAlgorithm::XXH3(variation) => match variation {
+                                        XXH3Variation::Bit64 => b64.encode(
+                                            xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes(),
+                                        ),
+                                        XXH3Variation::Bit128 => b64.encode(
+                                            xxhash_rust::xxh3::xxh3_128(res.as_ref()).to_be_bytes(),
+                                        ),
+                                    },
                                     HttpEtagAlgorithm::Rustc => {
                                         let mut hasher = rustc_hash::FxHasher::default();
                                         hasher.write(res.as_ref());
 
                                         b64.encode(hasher.finish().to_be_bytes())
                                     }
+                                    HttpEtagAlgorithm::Blake3 => {
+                                        b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18])
+                                    }
                                 }
                             } else {
-                                let mut hasher = rustc_hash::FxHasher::default();
-                                hasher.write(res.as_ref());
-
-                                b64.encode(hasher.finish().to_be_bytes())
+                                b64.encode(xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes())
                             }
                         });
 
@@ -493,21 +498,25 @@ pub async fn query(
                         && let Some(etag_alg) = &etag_config.alg
                     {
                         match etag_alg {
-                            HttpEtagAlgorithm::Blake3 => {
-                                b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18])
-                            }
+                            HttpEtagAlgorithm::XXH3(variation) => match variation {
+                                XXH3Variation::Bit64 => b64
+                                    .encode(xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes()),
+                                XXH3Variation::Bit128 => b64.encode(
+                                    xxhash_rust::xxh3::xxh3_128(res.as_ref()).to_be_bytes(),
+                                ),
+                            },
                             HttpEtagAlgorithm::Rustc => {
                                 let mut hasher = rustc_hash::FxHasher::default();
                                 hasher.write(res.as_ref());
 
                                 b64.encode(hasher.finish().to_be_bytes())
                             }
+                            HttpEtagAlgorithm::Blake3 => {
+                                b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..18])
+                            }
                         }
                     } else {
-                        let mut hasher = rustc_hash::FxHasher::default();
-                        hasher.write(res.as_ref());
-
-                        b64.encode(hasher.finish().to_be_bytes())
+                        b64.encode(xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes())
                     };
 
                     let etag_str = etag.as_str();

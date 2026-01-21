@@ -111,6 +111,7 @@ aes-gcm = "0.10.3"
 sha2 = "0.10.9"
 blake3 = "1.8.3"
 rustc-hash = "2.1.1"
+xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 chrono = "0.4.43"
 rand = "0.9.2"
 flate2 = "1.1.8"
