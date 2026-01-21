@@ -54,7 +54,6 @@ fn insert_headers(
     header_map: &mut HeaderMap,
     etag: &str,
     last_modified: &str,
-    include_mime: bool,
 ) {
     if let Ok(etag) = HeaderValue::from_str(etag) {
         header_map.insert(header::ETAG, etag);
@@ -89,10 +88,6 @@ fn insert_headers(
                 header_map.insert(header::EXPIRES, expires);
             }
         }
-    }
-
-    if include_mime && let Ok(mime) = HeaderValue::from_str(template.config.mime.as_str()) {
-        header_map.insert(CONTENT_TYPE, mime);
     }
 }
 
@@ -208,7 +203,7 @@ pub async fn get(
                         let etag = root_vec.idx(1).as_str();
                         let last_modified = root_vec.idx(2).as_str();
 
-                        insert_headers(template, &mut header_map, etag, last_modified, true);
+                        insert_headers(template, &mut header_map, etag, last_modified);
 
                         return if let Some(etag) = check_if_none_match(&req, etag)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
@@ -238,6 +233,8 @@ pub async fn get(
                                     HeaderValue::from_static(compression.as_str()),
                                 );
                             }
+
+                            header_map.insert(CONTENT_TYPE, template.mime.clone());
 
                             let res = root_vec.idx(3).as_blob();
 
@@ -387,13 +384,7 @@ pub async fn get(
 
                         let etag_str = etag.as_str();
 
-                        insert_headers(
-                            template,
-                            &mut header_map,
-                            etag_str,
-                            last_modified_str,
-                            true,
-                        );
+                        insert_headers(template, &mut header_map, etag_str, last_modified_str);
 
                         return if let Some(etag) = check_if_none_match(&req, etag_str)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
@@ -408,6 +399,8 @@ pub async fn get(
                                     HeaderValue::from_static(compression.as_str()),
                                 );
                             }
+
+                            header_map.insert(CONTENT_TYPE, template.mime.clone());
 
                             Ok((StatusCode::OK, header_map, res).into_response())
                         };
@@ -432,7 +425,7 @@ pub async fn get(
                 Ok(res) => {
                     return Ok((
                         StatusCode::NOT_FOUND,
-                        [(CONTENT_TYPE, err_template.config.mime.as_str())],
+                        [(CONTENT_TYPE, err_template.mime.clone())],
                         res,
                     )
                         .into_response());
@@ -534,13 +527,7 @@ pub async fn query(
                         tracing::error!(%err, "failed to write formatted date");
                     }
 
-                    insert_headers(
-                        template,
-                        &mut header_map,
-                        etag_str,
-                        last_modified.as_str(),
-                        false,
-                    );
+                    insert_headers(template, &mut header_map, etag_str, last_modified.as_str());
 
                     return if let Some(etag) = check_if_none_match(&req, etag_str)
                         && let Ok(etag_header) = HeaderValue::from_str(etag)

@@ -13,20 +13,22 @@ readme = "README.md"
 categories = ["virtualization", "wasm", "web-programming", "template-engine"]
 
 [dependencies]
+ordinary-types.workspace = true
+ordinary-storage.workspace = true
+ordinary-config.workspace = true
+ordinary-auth.workspace = true
+
 wasi-common.workspace = true
 wasmtime.workspace = true
 bytes.workspace = true
 parking_lot.workspace = true
 hashbrown.workspace = true
-ordinary-types.workspace = true
-ordinary-storage.workspace = true
-ordinary-config.workspace = true
 flexbuffers.workspace = true
-ordinary-auth.workspace = true
 uuid.workspace = true
 tracing.workspace = true
 tokio.workspace = true
 rand.workspace = true
+http.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

@@ -5,6 +5,7 @@
 use bytes::{Bytes, BytesMut};
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
+use http::HeaderValue;
 use ordinary_auth::Auth;
 use ordinary_config::{
     ContentDefinition, ModelConfig, QueryExpression, StoredCachePolicy, TemplateConfig,
@@ -280,6 +281,7 @@ enum Query {
 #[derive(Clone)]
 pub struct Template {
     pub idx: u8,
+    pub mime: HeaderValue,
     pub config: TemplateConfig,
 
     pub cache_control: Option<String>,
@@ -576,6 +578,8 @@ impl Template {
 
         Ok(Template {
             idx: config.idx,
+            mime: HeaderValue::from_str(config.mime.as_str())?,
+
             config,
 
             cache_control: if cache_control.is_empty() {

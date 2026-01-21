@@ -117,6 +117,7 @@ rand = "0.9.2"
 flate2 = "1.1.8"
 brotli = "8.0.2"
 page_size = "0.6.0"
+http = "1.4.0"
 
 [profile.dev]
 incremental = true
