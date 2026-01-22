@@ -148,7 +148,7 @@ pub fn check_ordinary_auth(
     {
         match state.auth.verify_access_token(&token) {
             Ok((account, claims)) => {
-                let span = tracing::info_span!("permissions", account);
+                let span = tracing::info_span!("permission", account);
 
                 span.in_scope(|| {
                     if account == "root" {
@@ -171,6 +171,23 @@ pub fn check_ordinary_auth(
 
                     for claim_permission in &permissions {
                         if claim_permission.as_u8() == 0 || claim_permission.as_u8() == permission {
+                            tracing::info!(
+                                role = match claim_permission.as_u8() {
+                                    0 => "admin",
+                                    1 => "read",
+                                    2 => "write",
+                                    3 => "update",
+                                    4 => "upload",
+                                    5 => "install",
+                                    6 => "deploy",
+                                    7 => "bridge",
+                                    8 => "kill",
+                                    9 => "erase",
+                                    _ => "invalid",
+                                },
+                                "granted"
+                            );
+
                             return Ok(account.to_string());
                         }
                     }
@@ -708,7 +725,7 @@ impl Admin {
             )
             // root ops
             .route("/root_list_apps", put(ops::app::list))
-            .route("/root_logs", put(ops::logs::root))
+            .route("/root/logs", put(ops::logs::root))
             // admin ops
             .route("/admin_account_invite/{domain}", put(ops::account::invite))
             .route("/admin_accounts_list/{domain}", put(ops::account::list))
@@ -723,7 +740,7 @@ impl Admin {
             .route("/app_account_invite/{domain}", put(ops::app::invite))
             .route("/app_accounts_list/{domain}", get(ops::app::accounts_list))
             .route("/app_items_list/{domain}/{idx}", get(ops::app::items_list))
-            .route("/app_logs/{domain}", get(ops::logs::app))
+            .route("/app/logs", get(ops::logs::app))
             // assets ops
             .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
             // template ops
@@ -1322,11 +1339,11 @@ impl Admin {
                                     }
                                 }
                             } else {
-                                let tls_span = if log_ips {
+                                let tls_span = span.in_scope(|| { if log_ips {
                                     tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
                                 } else {
                                     tracing::info_span!("tls")
-                                };
+                                }});
 
                                 tls_span.in_scope(|| tracing::warn!("no sni"));
                             }

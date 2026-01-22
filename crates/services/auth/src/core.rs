@@ -1346,188 +1346,210 @@ impl Auth {
         }
     }
 
-    #[instrument(skip(self, refresh_token), err)]
-    pub fn access_get(&self, refresh_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
-        let (account, client_verifying_key) = self.verify_refresh_token(&refresh_token[..])?;
+    pub fn access_get(&self, refresh_token: &Bytes) -> Result<Bytes, Box<dyn Error>> {
+        let span = tracing::info_span!("auth");
+        let span = span.in_scope(|| tracing::info_span!("token"));
+        let span = span.in_scope(|| tracing::info_span!("access"));
+        let span = span.in_scope(|| tracing::info_span!("get"));
 
-        let mut claims_builder =
-            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-        let mut dest = claims_builder.start_vector();
+        span.in_scope(|| {
+            let (account, client_verifying_key) = self.verify_refresh_token(&refresh_token[..])?;
 
-        let txn = ReadTransaction::new(self.env.clone())?;
-        let access = txn.access();
+            let mut claims_builder =
+                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut dest = claims_builder.start_vector();
 
-        let account_record: &[u8] = access.get(&self.account_db, account.as_bytes())?;
+            let txn = ReadTransaction::new(self.env.clone())?;
+            let access = txn.access();
 
-        let user_claims = flexbuffers::Reader::get_root(&account_record[420..])?.as_vector();
+            let account_record: &[u8] = access.get(&self.account_db, account.as_bytes())?;
 
-        let mut system_claims = dest.start_vector();
+            let user_claims = flexbuffers::Reader::get_root(&account_record[420..])?.as_vector();
 
-        let token_id = Uuid::new_v4();
+            let mut system_claims = dest.start_vector();
 
-        system_claims.push(flexbuffers::Blob(&token_id.as_bytes()[..]));
-        system_claims.push(self.domain.as_str());
-        system_claims.push(account);
+            let token_id = Uuid::new_v4();
 
-        if let Some(client_verifying_key) = client_verifying_key {
-            system_claims.push(flexbuffers::Blob(&client_verifying_key[..]));
-        }
+            system_claims.push(flexbuffers::Blob(&token_id.as_bytes()[..]));
+            system_claims.push(self.domain.as_str());
+            system_claims.push(account);
 
-        system_claims.end_vector();
+            if let Some(client_verifying_key) = client_verifying_key {
+                system_claims.push(flexbuffers::Blob(&client_verifying_key[..]));
+            }
 
-        for claim in &self.config.access_token.claims {
-            let src = user_claims.idx(claim.idx as usize);
-            claim.kind.copy_to(&src, &mut dest)?;
-        }
+            system_claims.end_vector();
 
-        dest.end_vector();
+            for claim in &self.config.access_token.claims {
+                let src = user_claims.idx(claim.idx as usize);
+                claim.kind.copy_to(&src, &mut dest)?;
+            }
 
-        let access_token = generate_hmac(
-            claims_builder.view(),
-            self.config.access_token.lifetime,
-            self.access_token_key,
-        )?;
+            dest.end_vector();
 
-        tracing::info!(token = token_id.to_string(), "generated");
-        Ok(access_token)
+            let access_token = generate_hmac(
+                claims_builder.view(),
+                self.config.access_token.lifetime,
+                self.access_token_key,
+            )?;
+
+            tracing::info!(token = token_id.to_string(), "generated");
+            Ok(access_token)
+        })
     }
 
     /// returns payload as bytes
-    #[instrument(skip(self, token), err)]
     #[allow(clippy::type_complexity)]
     pub fn verify_access_token<'a>(
         &self,
         token: &'a [u8],
     ) -> Result<(&'a str, VectorReader<&'a [u8]>), Box<dyn Error>> {
-        let claims: &'a [u8] = crate::token::extract_hmac_no_check(token)?;
+        let span = tracing::info_span!("auth");
+        let span = span.in_scope(|| tracing::info_span!("token"));
+        let span = span.in_scope(|| tracing::info_span!("access"));
+        let span = span.in_scope(|| tracing::info_span!("verify"));
 
-        let claims_vec = match flexbuffers::Reader::get_root(
-            &claims[..claims.len().checked_sub(4 + 64).unwrap_or(claims.len())],
-        ) {
-            Ok(v) => v.as_vector(),
-            Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
-        };
+        span.in_scope(|| {
+            let claims: &'a [u8] = crate::token::extract_hmac_no_check(token)?;
 
-        let system_claims = claims_vec.idx(0).as_vector();
+            let claims_vec = match flexbuffers::Reader::get_root(
+                &claims[..claims.len().checked_sub(4 + 64).unwrap_or(claims.len())],
+            ) {
+                Ok(v) => v.as_vector(),
+                Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
+            };
 
-        let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
+            let system_claims = claims_vec.idx(0).as_vector();
 
-        let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
-        let claims_domain = system_claims.idx(1).as_str();
-        let claims_account = system_claims.idx(2).as_str();
+            let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
 
-        if claims_domain == self.domain {
-            let claims_verifier = system_claims.idx(3).as_blob().0;
+            let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
+            let claims_domain = system_claims.idx(1).as_str();
+            let claims_account = system_claims.idx(2).as_str();
 
-            if claims_verifier.is_empty() {
-                crate::token::verify_hmac(token, self.access_token_key)?;
+            if claims_domain == self.domain {
+                let claims_verifier = system_claims.idx(3).as_blob().0;
+
+                if claims_verifier.is_empty() {
+                    crate::token::verify_hmac(token, self.access_token_key)?;
+                } else {
+                    crate::token::verify_client_signature(token, claims_verifier.try_into()?)?;
+                    crate::token::verify_hmac(&token[..token.len() - (4 + 64)], self.access_token_key)?;
+                }
+
+                tracing::info!(
+                    account = claims_account,
+                    token = claims_uuid_str,
+                    "verified"
+                );
+
+                Ok((claims_account, claims_vec))
             } else {
-                crate::token::verify_client_signature(token, claims_verifier.try_into()?)?;
-                crate::token::verify_hmac(&token[..token.len() - (4 + 64)], self.access_token_key)?;
+                Err(format!(
+                    "domain {claims_domain} does not match for user {claims_account} with token {claims_uuid_str}"
+                )
+                .into())
             }
-
-            tracing::info!(
-                account = claims_account,
-                token = claims_uuid_str,
-                "verified"
-            );
-
-            Ok((claims_account, claims_vec))
-        } else {
-            Err(format!(
-                "domain {claims_domain} does not match for user {claims_account} with token {claims_uuid_str}"
-            )
-            .into())
-        }
+        })
     }
 
-    #[inline(always)]
-    #[instrument(skip(self, account, verifier_claim), err)]
     pub(crate) fn generate_refresh_token(
         &self,
         account: &[u8],
         verifier_claim: Option<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
-        let str_account = std::str::from_utf8(account)?;
+        let span = tracing::info_span!("auth");
+        let span = span.in_scope(|| tracing::info_span!("token"));
+        let span = span.in_scope(|| tracing::info_span!("refresh"));
+        let span = span.in_scope(|| tracing::info_span!("generate"));
 
-        let mut claims_builder =
-            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-        let mut system_claims = claims_builder.start_vector();
+        span.in_scope(|| {
+            let str_account = std::str::from_utf8(account)?;
 
-        let token_id = Uuid::new_v4();
+            let mut claims_builder =
+                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut system_claims = claims_builder.start_vector();
 
-        system_claims.push(flexbuffers::Blob(&token_id.as_bytes()[..]));
-        system_claims.push(self.domain.as_str());
-        system_claims.push(str_account);
+            let token_id = Uuid::new_v4();
 
-        if let Some(verifier_claim) = verifier_claim {
-            system_claims.push(flexbuffers::Blob(verifier_claim));
-        }
+            system_claims.push(flexbuffers::Blob(&token_id.as_bytes()[..]));
+            system_claims.push(self.domain.as_str());
+            system_claims.push(str_account);
 
-        system_claims.end_vector();
+            if let Some(verifier_claim) = verifier_claim {
+                system_claims.push(flexbuffers::Blob(verifier_claim));
+            }
 
-        let refresh_token = crate::token::generate_signed(
-            claims_builder.view(),
-            self.config.refresh_token.lifetime,
-            self.token_signing_key,
-        )?;
+            system_claims.end_vector();
 
-        tracing::info!(token = token_id.to_string(), "generated");
+            let refresh_token = crate::token::generate_signed(
+                claims_builder.view(),
+                self.config.refresh_token.lifetime,
+                self.token_signing_key,
+            )?;
 
-        Ok(refresh_token)
+            tracing::info!(token = token_id.to_string(), "generated");
+
+            Ok(refresh_token)
+        })
     }
 
     /// returns account as bytes
-    #[inline(always)]
-    #[instrument(skip(self, token), err)]
     #[allow(clippy::type_complexity)]
     fn verify_refresh_token<'a>(
         &self,
         token: &'a [u8],
     ) -> Result<(&'a str, Option<[u8; 32]>), Box<dyn Error>> {
-        let claims = extract_signed_no_check(token)?;
-        let claims_vec = match flexbuffers::Reader::get_root(
-            &claims[..claims.len().checked_sub(4 + 64).unwrap_or(claims.len())],
-        ) {
-            Ok(v) => v.as_vector(),
-            Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
-        };
+        let span = tracing::info_span!("auth");
+        let span = span.in_scope(|| tracing::info_span!("token"));
+        let span = span.in_scope(|| tracing::info_span!("refresh"));
+        let span = span.in_scope(|| tracing::info_span!("verify"));
 
-        let token_uuid_bytes: [u8; 16] = claims_vec.idx(0).as_blob().0.try_into()?;
+        span.in_scope(|| {
+            let claims = extract_signed_no_check(token)?;
+            let claims_vec = match flexbuffers::Reader::get_root(
+                &claims[..claims.len().checked_sub(4 + 64).unwrap_or(claims.len())],
+            ) {
+                Ok(v) => v.as_vector(),
+                Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
+            };
 
-        let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
-        let claims_domain = claims_vec.idx(1).as_str();
-        let claims_account = claims_vec.idx(2).as_str();
+            let token_uuid_bytes: [u8; 16] = claims_vec.idx(0).as_blob().0.try_into()?;
 
-        let claims_verifier = claims_vec.idx(3).as_blob().0;
+            let claims_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
+            let claims_domain = claims_vec.idx(1).as_str();
+            let claims_account = claims_vec.idx(2).as_str();
 
-        let mut client_verifying_key = None;
+            let claims_verifier = claims_vec.idx(3).as_blob().0;
 
-        if claims_verifier.is_empty() {
-            // todo: use verifying key based on claims_domain (for 3rd party access)
-            crate::token::verify_signed(token, self.token_verifying_key)?;
-        } else {
-            let verifying_key_bytes = claims_verifier.try_into()?;
+            let mut client_verifying_key = None;
 
-            client_verifying_key = Some(verifying_key_bytes);
+            if claims_verifier.is_empty() {
+                // todo: use verifying key based on claims_domain (for 3rd party access)
+                crate::token::verify_signed(token, self.token_verifying_key)?;
+            } else {
+                let verifying_key_bytes = claims_verifier.try_into()?;
 
-            crate::token::verify_client_signature(token, verifying_key_bytes)?;
+                client_verifying_key = Some(verifying_key_bytes);
 
-            // todo: use verifying key based on claims_domain (for 3rd party access)
-            crate::token::verify_signed(
-                &token[..token.len() - (4 + 64)],
-                self.token_verifying_key,
-            )?;
-        }
+                crate::token::verify_client_signature(token, verifying_key_bytes)?;
 
-        tracing::info!(
-            domain = claims_domain,
-            account = claims_account,
-            token = claims_uuid_str,
-            "verified"
-        );
+                // todo: use verifying key based on claims_domain (for 3rd party access)
+                crate::token::verify_signed(
+                    &token[..token.len() - (4 + 64)],
+                    self.token_verifying_key,
+                )?;
+            }
 
-        Ok((claims_account, client_verifying_key))
+            tracing::info!(
+                domain = claims_domain,
+                account = claims_account,
+                token = claims_uuid_str,
+                "verified"
+            );
+
+            Ok((claims_account, client_verifying_key))
+        })
     }
 
     #[instrument(skip(self, token) err)]

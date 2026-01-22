@@ -119,7 +119,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     refresh_token.put(&signature.to_bytes()[..]);
 
     // get access
-    let mut access_token: BytesMut = auth.access_get(refresh_token.into())?.into();
+    let mut access_token: BytesMut = auth.access_get(&refresh_token.into())?.into();
 
     // client exp
     let exp = SystemTime::now()
@@ -152,7 +152,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let refresh_token = AuthClient::decrypt_token(&res, &session_key)?;
 
     // get access
-    let access_token = auth.access_get(refresh_token)?;
+    let access_token = auth.access_get(&refresh_token)?;
 
     let (_account, claims) = auth.verify_access_token(&access_token[..])?;
 

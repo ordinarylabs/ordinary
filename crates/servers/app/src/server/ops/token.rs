@@ -47,7 +47,7 @@ pub async fn fetch_access_cookies(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("token", flv = "cookie");
 
-    span.in_scope(|| match state.auth.access_get(body) {
+    span.in_scope(|| match state.auth.access_get(&body) {
         Ok(token) => {
             let cookie = if state.auth.config.cookies_enabled {
                 Some(access_token_cookie(
@@ -75,7 +75,7 @@ pub async fn fetch_access(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("token", flv = "fetch");
 
-    span.in_scope(|| match state.auth.access_get(body) {
+    span.in_scope(|| match state.auth.access_get(&body) {
         Ok(token) => (StatusCode::OK, token),
         Err(e) => {
             tracing::warn!("{e}");
@@ -101,7 +101,7 @@ pub async fn redirect_access(
             if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
                 if let Ok(access_token) = state
                     .auth
-                    .access_get(Bytes::copy_from_slice(&refresh_token[..]))
+                    .access_get(&Bytes::copy_from_slice(&refresh_token[..]))
                 {
                     return Ok((
                         access_token_cookie(

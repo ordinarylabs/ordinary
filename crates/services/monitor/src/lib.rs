@@ -224,9 +224,9 @@ impl Manager {
     #[instrument(skip(self, domain, query, format, limit), err)]
     pub fn search(
         &self,
-        domain: String,
-        query: String,
-        format: QueryFormat,
+        domain: &str,
+        query: &str,
+        format: &QueryFormat,
         limit: Option<usize>,
     ) -> Result<String, Box<dyn Error>> {
         if let Some(limit) = limit {
@@ -240,13 +240,13 @@ impl Manager {
         let index = if domain == "root" {
             Some(&*self.root_index)
         } else {
-            di.get(&domain)
+            di.get(domain)
         };
 
         let mut out = String::new();
 
         if let Some((_, reader, parser)) = index {
-            let query = parser.parse_query(&query)?;
+            let query = parser.parse_query(query)?;
             let searcher = reader.searcher();
 
             match format {

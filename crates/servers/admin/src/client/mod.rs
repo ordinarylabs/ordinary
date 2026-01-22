@@ -1435,14 +1435,18 @@ impl<'a> AdminClient<'a> {
         let access_token = self.get_access().await?;
         let client = get_client(self.danger_accept_invalid_certs)?;
 
-        let mut params = vec![("query", query.to_string()), ("format", format.to_string())];
+        let mut params = vec![
+            ("domain", config.domain),
+            ("query", query.to_string()),
+            ("format", format.to_string()),
+        ];
 
         if let Some(limit) = limit {
             params.push(("limit", limit.to_string()));
         }
 
         let logs_json = client
-            .get(format!("{}/app_logs/{}", self.addr, config.domain))
+            .get(format!("{}/app/logs", self.addr))
             .query(&params)
             .header(
                 "Authorization",
