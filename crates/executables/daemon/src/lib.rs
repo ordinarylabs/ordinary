@@ -300,7 +300,12 @@ pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 
 pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
     let logs_dir = match &cli.project_dir {
-        Some(project_dir) => Path::new(&cli.data_dir).join(project_dir).join("logs"),
+        Some(project_dir) => {
+            let config_str = std::fs::read_to_string(Path::new(project_dir).join("ordinary.json"))?;
+            let config: AppConfig = serde_json::from_str(&config_str)?;
+
+            Path::new(&cli.data_dir).join(config.domain).join("logs")
+        }
         None => Path::new(&cli.data_dir)
             .join("environments")
             .join(&cli.environment)

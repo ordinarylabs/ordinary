@@ -23,8 +23,8 @@ ordinary-action.workspace = true
 ordinary-template.workspace = true
 ordinary-integration.workspace = true
 ordinary-auth.workspace = true
+ordinary-utils.workspace = true
 
-http-body-util.workspace = true
 serde.workspace = true
 flexbuffers.workspace = true
 serde_json.workspace = true

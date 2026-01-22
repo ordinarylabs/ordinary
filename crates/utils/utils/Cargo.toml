@@ -1,0 +1,21 @@
+[package]
+name = "hydrospanner"
+
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+description = "Shared utils for Ordinary crates."
+readme = "README.md"
+categories = []
+
+[dependencies]
+bytes.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+valuable.workspace = true
+axum.workspace = true
+tokio-rustls.workspace = true

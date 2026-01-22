@@ -119,7 +119,7 @@ fn get_asset_with_compression(
             let etag = vec.idx(2).as_str();
             let last_modified = vec.idx(3).as_str();
 
-            let mut header_map = HeaderMap::new();
+            let mut header_map = HeaderMap::with_capacity(8);
 
             if let Ok(etag) = HeaderValue::from_str(etag) {
                 header_map.insert(header::ETAG, etag);

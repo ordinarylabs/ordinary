@@ -19,6 +19,7 @@ server = [
     "dep:ordinary-app",
     "dep:ordinary-storage",
     "dep:ordinary-monitor",
+    "dep:ordinary-utils",
     "dep:tokio-rustls",
     "dep:rustls-acme",
     "dep:tokio-stream",
@@ -30,6 +31,7 @@ server = [
 ordinary-app = { workspace = true, optional = true }
 ordinary-storage = { workspace = true, optional = true }
 ordinary-monitor = { workspace = true, optional = true }
+ordinary-utils = { workspace = true, optional = true }
 
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }
@@ -61,7 +63,6 @@ hyper-util.workspace = true
 reqwest = { workspace = true, optional = true }
 sha2.workspace = true
 
-http-body-util.workspace = true
 uuid.workspace = true
 
 zstd.workspace = true

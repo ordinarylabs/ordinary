@@ -6,9 +6,9 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
+license.workspace = true
 
 description = "Build & codegen tool for Ordinary projects."
-license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
 

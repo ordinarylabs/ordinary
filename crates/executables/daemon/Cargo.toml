@@ -25,7 +25,7 @@ clap.workspace = true
 tokio.workspace = true
 
 tracing.workspace = true
-tracing-subscriber = { workspace = true, features = ["json"] }
+tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 
 rustls.workspace = true
@@ -34,7 +34,7 @@ qrcodegen.workspace = true
 
 ordinary-admin = { package = "godfather", path = "../../servers/admin", default-features = false, features = [
     "server",
-], version = "0.5.41" }
+], version = "0.5.42" }
 
 ordinary-app.workspace = true
 ordinary-config.workspace = true

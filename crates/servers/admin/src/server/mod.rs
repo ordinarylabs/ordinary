@@ -18,11 +18,10 @@ use parking_lot::RwLock;
 use rand_chacha::rand_core::RngCore;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
-use std::any::Any;
 use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
-use std::{fmt, process};
+use std::process;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
@@ -51,11 +50,7 @@ use rustls_acme::is_tls_alpn_challenge;
 use rustls_acme::{AcmeConfig, caches::DirCache};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
-use tokio_rustls::{
-    TlsAcceptor,
-    rustls::ServerConfig,
-    rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
-};
+use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
 use tower_http::compression::CompressionLayer;
@@ -70,69 +65,20 @@ use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use bytes::Bytes;
-use http_body_util;
-use http_body_util::Full;
 use ordinary_config::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
     MfaConfig, PasswordConfig, RefreshTokenConfig, SignedTokenAlgorithm, TotpConfig,
 };
 use std::error::Error;
-use std::fmt::Display;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 
-const X_FORWARDED_HOST_HEADER_KEY: &str = "X-Forwarded-Host";
-
-fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
-    if let Some(forwarded_values) = headers.get(header::FORWARDED)
-        && let Ok(forwarded_values_str) = forwarded_values.to_str()
-        && let Some(first_value) = forwarded_values_str.split(',').next()
-        && let Some(host) = first_value.split(';').find_map(|pair| {
-            let (key, value) = pair.split_once('=')?;
-            key.trim()
-                .eq_ignore_ascii_case("host")
-                .then(|| value.trim().trim_matches('"'))
-        })
-    {
-        return Some(host.to_owned());
-    }
-
-    if let Some(host) = headers
-        .get(X_FORWARDED_HOST_HEADER_KEY)
-        .and_then(|host| host.to_str().ok())
-    {
-        return Some(host.to_owned());
-    }
-
-    if let Some(host) = headers
-        .get(header::HOST)
-        .and_then(|host| host.to_str().ok())
-    {
-        return Some(host.to_owned());
-    }
-
-    if let Some(authority) = uri.authority() {
-        return authority.as_str().rsplit('@').next().map(ToOwned::to_owned);
-    }
-
-    None
-}
-
-#[allow(clippy::needless_pass_by_value)]
-fn response_for_panic(_: Box<dyn Any + Send + 'static>) -> Response<Full<Bytes>> {
-    #[allow(clippy::declare_interior_mutable_const)]
-    const TEXT_PLAIN: HeaderValue = HeaderValue::from_static("text/plain; charset=utf-8");
-
-    let mut res = Response::new(Full::new(Bytes::from_static(b"500 Internal Server Error")));
-
-    *res.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-    res.headers_mut().insert(header::CONTENT_TYPE, TEXT_PLAIN);
-
-    res
-}
+use ordinary_utils::{
+    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, get_host, response_for_panic,
+    rustls_server_config,
+};
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
 pub fn check_ordinary_auth(
@@ -220,44 +166,6 @@ pub fn check_ordinary_auth(
         tracing::error!("invalid token");
         Err(StatusCode::UNAUTHORIZED)
     }
-}
-
-struct LatencyDisplay(f64);
-impl Display for LatencyDisplay {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut t = self.0;
-
-        for unit in ["ns", "µs", "ms", "s"] {
-            if t < 10.0 {
-                return write!(f, "{t:.2}{unit}");
-            } else if t < 100.0 {
-                return write!(f, "{t:.1}{unit}");
-            } else if t < 1000.0 {
-                return write!(f, "{t:.0}{unit}");
-            }
-            t /= 1000.0;
-        }
-        write!(f, "{:.0}s", t * 1000.0)
-    }
-}
-const REQUEST_ID_HEADER: &str = "x-request-id";
-const REDACTED: &str = "REDACTED";
-
-fn rustls_server_config(
-    key: impl AsRef<Path>,
-    cert: impl AsRef<Path>,
-) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
-    let key = PrivateKeyDer::from_pem_file(key)?;
-
-    let certs = CertificateDer::pem_file_iter(cert)?.flatten().collect();
-
-    let mut config = ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)?;
-
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-
-    Ok(Arc::new(config))
 }
 
 pub struct WrappedApp {
@@ -815,30 +723,8 @@ impl Admin {
                                 })
                             })
                             .on_request(move |req: &Request<_>, _: &Span| {
-                                let headers = log_headers.then(|| {
-                                    let mut log_headers = req.headers().clone();
-
-                                    if log_headers.contains_key("authorization") {
-                                        log_headers.insert(
-                                            "authorization",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
-
-                                    if log_headers.contains_key("proxy-authorization") {
-                                        log_headers.insert(
-                                            "proxy-authorization",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
-
-                                    if log_headers.contains_key("cookie") {
-                                        log_headers
-                                            .insert("cookie", HeaderValue::from_static(REDACTED));
-                                    }
-
-                                    tracing::field::debug(log_headers)
-                                });
+                                let hd = HeadersDebug(req.headers());
+                                let headers = log_headers.then_some(tracing::field::valuable(&hd));
 
                                 tracing::info!(
                                     version = ?req.version(),
@@ -848,18 +734,8 @@ impl Admin {
                                 );
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                let headers = log_headers.then(|| {
-                                    let mut log_headers = res.headers().clone();
-
-                                    if log_headers.contains_key("set-cookie") {
-                                        log_headers.insert(
-                                            "set-cookie",
-                                            HeaderValue::from_static(REDACTED),
-                                        );
-                                    }
-
-                                    tracing::field::debug(log_headers)
-                                });
+                                let hd = HeadersDebug(res.headers());
+                                let headers = log_headers.then_some(tracing::field::valuable(&hd));
 
                                 let status = res.status().as_u16();
                                 let latency = LatencyDisplay(latency.as_nanos() as f64);
@@ -982,32 +858,9 @@ impl Admin {
                                     })
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
-                                    let headers = log_headers.then(|| {
-                                        let mut log_headers = req.headers().clone();
-
-                                        if log_headers.contains_key("authorization") {
-                                            log_headers.insert(
-                                                "authorization",
-                                                HeaderValue::from_static(REDACTED),
-                                            );
-                                        }
-
-                                        if log_headers.contains_key("proxy-authorization") {
-                                            log_headers.insert(
-                                                "proxy-authorization",
-                                                HeaderValue::from_static(REDACTED),
-                                            );
-                                        }
-
-                                        if log_headers.contains_key("cookie") {
-                                            log_headers.insert(
-                                                "cookie",
-                                                HeaderValue::from_static(REDACTED),
-                                            );
-                                        }
-
-                                        tracing::field::debug(log_headers)
-                                    });
+                                    let hd = HeadersDebug(req.headers());
+                                    let headers =
+                                        log_headers.then_some(tracing::field::valuable(&hd));
 
                                     tracing::warn!(
                                         version = ?req.version(),
@@ -1018,18 +871,9 @@ impl Admin {
                                 })
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let headers = log_headers.then(|| {
-                                            let mut log_headers = res.headers().clone();
-
-                                            if log_headers.contains_key("set-cookie") {
-                                                log_headers.insert(
-                                                    "set-cookie",
-                                                    HeaderValue::from_static(REDACTED),
-                                                );
-                                            }
-
-                                            tracing::field::debug(log_headers)
-                                        });
+                                        let hd = HeadersDebug(res.headers());
+                                        let headers =
+                                            log_headers.then_some(tracing::field::valuable(&hd));
 
                                         let status = res.status().as_u16();
                                         let latency = LatencyDisplay(latency.as_nanos() as f64);
@@ -1242,9 +1086,14 @@ impl Admin {
                                 Ok(sh) => sh,
                                 Err(err) => {
                                     if log_ips {
-                                        span.in_scope(|| tracing::error!(%err, ip = %addr.ip(), port = addr.port(), "acceptor"));
+                                        let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
+
+                                        tls_span.in_scope(|| tracing::error!(%err, "acceptor"));
                                     } else {
-                                        span.in_scope(|| tracing::error!(%err, "acceptor"));
+                                        let tls_span =
+                                            span.in_scope(|| tracing::error_span!("tls"));
+
+                                        tls_span.in_scope(|| tracing::error!(%err, "acceptor"));
                                     }
 
                                     return;

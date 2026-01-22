@@ -675,7 +675,7 @@ pub fn start(
         state.log_headers,
         state.log_ips,
         Some(state.server_span.clone()),
-        app_span,
+        app_span.clone(),
     ) {
         Ok(app) => {
             let app = Arc::new(app);
@@ -817,23 +817,38 @@ pub fn start(
                 match runtime {
                     RuntimeMode::Shared => {
                         std::thread::spawn(move || {
-                            tracing::info!(domain, "spawning app on shared runtime");
+                            if let Some(app_span) = app_span {
+                                app_span.in_scope(|| {
+                                    tracing::info!(runtime = "shared", "spawning");
+                                });
+                            } else {
+                                tracing::info!(domain, runtime = "shared", "spawning");
+                            }
 
                             shared_rt.block_on(app_fut);
                         });
                     }
                     RuntimeMode::SingleThreaded => {
                         std::thread::spawn(move || {
-                            tracing::info!(
-                                domain,
-                                "spawning app on isolated single-threaded runtime"
-                            );
+                            if let Some(app_span) = app_span.clone() {
+                                app_span.in_scope(|| {
+                                    tracing::info!(runtime = "single-threaded", "spawning");
+                                });
+                            } else {
+                                tracing::info!(domain, runtime = "single-threaded", "spawning");
+                            }
 
                             let Ok(rt) = tokio::runtime::Builder::new_current_thread()
                                 .enable_all()
                                 .build()
                             else {
-                                tracing::error!(domain, "failed to start runtime");
+                                if let Some(app_span) = app_span.clone() {
+                                    app_span.in_scope(|| {
+                                        tracing::error!("failed to start runtime");
+                                    });
+                                } else {
+                                    tracing::error!(domain, "failed to start runtime");
+                                }
                                 return;
                             };
 
@@ -842,13 +857,23 @@ pub fn start(
                     }
                     RuntimeMode::MultiThreaded => {
                         std::thread::spawn(move || {
-                            tracing::info!(
-                                domain,
-                                "spawning app on isolated multithreaded runtime"
-                            );
+                            if let Some(app_span) = app_span.clone() {
+                                app_span.in_scope(|| {
+                                    tracing::info!(runtime = "multi-threaded", "spawning");
+                                });
+                            } else {
+                                tracing::info!(domain, runtime = "multi-threaded", "spawning");
+                            }
 
                             let Ok(rt) = tokio::runtime::Runtime::new() else {
-                                tracing::error!(domain, "failed to start runtime");
+                                if let Some(app_span) = app_span {
+                                    app_span.in_scope(|| {
+                                        tracing::error!("failed to start runtime");
+                                    });
+                                } else {
+                                    tracing::error!(domain, "failed to start runtime");
+                                }
+
                                 return;
                             };
 
@@ -858,7 +883,13 @@ pub fn start(
                 }
             } else {
                 std::thread::spawn(move || {
-                    tracing::info!(domain, "spawning app on shared runtime");
+                    if let Some(app_span) = app_span {
+                        app_span.in_scope(|| {
+                            tracing::info!(runtime = "shared", "spawning");
+                        });
+                    } else {
+                        tracing::info!(domain, runtime = "shared", "spawning");
+                    }
 
                     shared_rt.block_on(app_fut);
                 });

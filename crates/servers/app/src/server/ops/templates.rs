@@ -144,7 +144,7 @@ pub async fn get(
 
                 let mut compression_opts = ArrayVec::<CacheCompression, 4>::new();
 
-                let mut header_map = HeaderMap::new();
+                let mut header_map = HeaderMap::with_capacity(8);
                 let cache_span = tracing::info_span!("cache");
 
                 // todo: normalize and join query for refs that are included in config.
@@ -489,7 +489,7 @@ pub async fn query(
 
             match template.query(path, params, None, None, &claims) {
                 Ok(res) => {
-                    let mut header_map = HeaderMap::new();
+                    let mut header_map = HeaderMap::with_capacity(8);
 
                     let etag = if let Some(cache) = &template.config.cache
                         && let Some(http_cache) = &cache.http

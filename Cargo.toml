@@ -10,7 +10,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.5.41"
+version = "0.5.42"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -20,25 +20,26 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 # internal
-ordinary-types = { package = "notatype", path = "./crates/packages/types", version = "0.5.41" }
-ordinary-config = { package = "configinator", path = "./crates/packages/config", version = "0.5.41" }
+ordinary-types = { package = "notatype", path = "./crates/packages/types", version = "0.5.42" }
+ordinary-config = { package = "configinator", path = "./crates/packages/config", version = "0.5.42" }
 
-ordinary-app = { package = "skyhook", path = "./crates/servers/app", version = "0.5.41" }
-ordinary-admin = { package = "godfather", path = "./crates/servers/admin", version = "0.5.41" }
+ordinary-app = { package = "skyhook", path = "./crates/servers/app", version = "0.5.42" }
+ordinary-admin = { package = "godfather", path = "./crates/servers/admin", version = "0.5.42" }
 
-ordinary-auth = { package = "cbwaw", path = "./crates/services/auth", version = "0.5.41" }
-ordinary-storage = { package = "stewball", path = "./crates/services/storage", version = "0.5.41" }
-ordinary-action = { package = "startmeup", path = "./crates/services/action", version = "0.5.41" }
-ordinary-template = { package = "stencilr", path = "./crates/services/template", version = "0.5.41" }
-ordinary-integration = { package = "gobetween", path = "./crates/services/integration", version = "0.5.41" }
-ordinary-monitor = { package = "insightful", path = "./crates/services/monitor", version = "0.5.41" }
+ordinary-auth = { package = "cbwaw", path = "./crates/services/auth", version = "0.5.42" }
+ordinary-storage = { package = "stewball", path = "./crates/services/storage", version = "0.5.42" }
+ordinary-action = { package = "startmeup", path = "./crates/services/action", version = "0.5.42" }
+ordinary-template = { package = "stencilr", path = "./crates/services/template", version = "0.5.42" }
+ordinary-integration = { package = "gobetween", path = "./crates/services/integration", version = "0.5.42" }
+ordinary-monitor = { package = "insightful", path = "./crates/services/monitor", version = "0.5.42" }
 
-ordinary-build = { package = "hammertime", path = "./crates/utils/build", version = "0.5.41" }
-ordinary-download = { package = "moar", path = "./crates/utils/download", version = "0.5.41" }
-ordinary-modify = { package = "itsalive", path = "./crates/utils/modify", version = "0.5.41" }
-ordinary-certs = { package = "certifiably", path = "./crates/utils/certs", version = "0.5.41" }
+ordinary-build = { package = "hammertime", path = "./crates/utils/build", version = "0.5.42" }
+ordinary-download = { package = "moar", path = "./crates/utils/download", version = "0.5.42" }
+ordinary-modify = { package = "itsalive", path = "./crates/utils/modify", version = "0.5.42" }
+ordinary-certs = { package = "certifiably", path = "./crates/utils/certs", version = "0.5.42" }
+ordinary-utils = { package = "hydrospanner", path = "./crates/utils/utils", version = "0.5.42" }
 
-ordinaryd = { path = "./crates/executables/daemon", version = "0.5.41" }
+ordinaryd = { path = "./crates/executables/daemon", version = "0.5.42" }
 
 # external
 base64 = "0.22.1"
@@ -74,8 +75,8 @@ tokio = { version = "1.49.0", features = [
     "sync",
     "parking_lot"
 ] }
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
+tracing = { version = "0.1.44", features = ["valuable"] }
+tracing-subscriber = { version = "0.3.22", features = ["env-filter", "parking_lot", "json", "valuable"] }
 tracing-appender = "0.2.4"
 ed25519-dalek = { version = "2.2.0", features = ["rand_core"] }
 qrcodegen = "1.8.0"
@@ -118,6 +119,7 @@ flate2 = "1.1.8"
 brotli = "8.0.2"
 page_size = "0.6.0"
 http = "1.4.0"
+valuable = "0.1.1"
 
 [profile.dev]
 incremental = true

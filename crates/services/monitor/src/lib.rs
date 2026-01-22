@@ -255,7 +255,7 @@ impl Manager {
 
                     out.push('[');
 
-                    tracing::info!(count = docs.len());
+                    tracing::info!(ct = docs.len());
                     let last_i = docs.len() - 1;
 
                     for (i, doc_addr) in docs.iter().enumerate() {
@@ -282,7 +282,7 @@ impl Manager {
 
                         out.push('[');
 
-                        tracing::info!(count = docs.len());
+                        tracing::info!(ct = docs.len());
                         let last_i = docs.len() - 1;
 
                         for (i, (_, doc_addr)) in docs.iter().enumerate() {

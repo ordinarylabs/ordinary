@@ -442,7 +442,7 @@ impl ContentStore {
                             let txn = ReadTransaction::new(self.env.clone())?;
                             let access = txn.access();
 
-                            tracing::info!(count = docs.len());
+                            tracing::info!(ct = docs.len());
 
                             for (_score, doc_addr) in docs {
                                 let doc: TantivyDocument = searcher.doc(doc_addr)?;
