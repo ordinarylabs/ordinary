@@ -491,6 +491,7 @@ impl Admin {
     )]
     pub async fn start<P>(
         &self,
+        server_span: Span,
         mode: SecurityMode<P>,
         listener: TcpListener,
         secure_cookies: bool,
@@ -508,11 +509,13 @@ impl Admin {
     {
         use axum::extract::State;
 
-        let start_span =
-            tracing::info_span!("start", env = &self.config.env_name, domain = admin_domain);
+        let start_span = tracing::info_span!(
+            "start",
+            env = &self.config.env_name,
+            pid = process::id(),
+            domain = admin_domain
+        );
 
-        let server_span =
-            tracing::info_span!("server", env = &self.config.env_name, pid = process::id());
         let server_span_clone = server_span.clone();
         let server_span_clone2 = server_span.clone();
         let server_span_clone3 = server_span.clone();
@@ -539,7 +542,7 @@ impl Admin {
                     SecurityMode::Secure(_, provision) => Some(provision.clone()),
                 },
                 dedicated_ports,
-                server_span,
+                server_span: server_span.clone(),
                 log_manager: self.log_manager.clone(),
                 log_index,
                 limits,
@@ -553,7 +556,7 @@ impl Admin {
             return Err("failed to get shared runtime".into());
         };
 
-        start_span.in_scope(|| -> Result<(), Box<dyn Error>> {
+        server_span.in_scope(|| -> Result<(), Box<dyn Error>> {
             let mut apps = state_clone.apps.write();
 
             for entry in fs::read_dir(&self.apps_dir)?.flatten() {
@@ -563,56 +566,54 @@ impl Admin {
                     Ok(config_str) => match serde_json::from_str::<AppConfig>(&config_str) {
                         Ok(config) => {
                             let domain = config.domain.clone();
-
                             let app_span = tracing::info_span!("app", domain);
 
-                            app_span.in_scope(|| {
-                                match ops::app::dbs(&state_clone, &config, &entry.path()) {
-                                    Ok((auth, storage)) => {
-                                        match ops::app::start(
-                                            &state_clone,
-                                            config,
-                                            auth,
-                                            storage,
-                                            match state_clone
-                                                .provision_mode
-                                                .as_ref()
-                                                .unwrap_or(&ProvisionMode::Localhost)
-                                            {
-                                                ProvisionMode::Localhost => {
-                                                    ordinary_app::server::ProvisionMode::Localhost
-                                                }
-                                                ProvisionMode::Staging => {
-                                                    ordinary_app::server::ProvisionMode::Staging
-                                                }
-                                                ProvisionMode::Production => {
-                                                    ordinary_app::server::ProvisionMode::Production
-                                                }
-                                            },
-                                            entry.path().join("certs"),
-                                            shared_rt.clone(),
-                                        ) {
-                                            Ok((port, app, kill_tx, stream_tx)) => {
-                                                apps.insert(
-                                                    domain,
-                                                    WrappedApp {
-                                                        port,
-                                                        app,
-                                                        kill_tx,
-                                                        stream_tx,
-                                                    },
-                                                );
+                            match ops::app::dbs(&state_clone, &config, &entry.path(), Some(app_span.clone())) {
+                                Ok((auth, storage)) => {
+                                    match ops::app::start(
+                                        &state_clone,
+                                        &config,
+                                        auth,
+                                        storage,
+                                        match state_clone
+                                            .provision_mode
+                                            .as_ref()
+                                            .unwrap_or(&ProvisionMode::Localhost)
+                                        {
+                                            ProvisionMode::Localhost => {
+                                                ordinary_app::server::ProvisionMode::Localhost
                                             }
-                                            Err(err) => {
-                                                tracing::error!(%err, domain, "failed to start app");
+                                            ProvisionMode::Staging => {
+                                                ordinary_app::server::ProvisionMode::Staging
                                             }
+                                            ProvisionMode::Production => {
+                                                ordinary_app::server::ProvisionMode::Production
+                                            }
+                                        },
+                                        entry.path().join("certs"),
+                                        shared_rt.clone(),
+                                        Some(app_span),
+                                    ) {
+                                        Ok((port, app, kill_tx, stream_tx)) => {
+                                            apps.insert(
+                                                domain,
+                                                WrappedApp {
+                                                    port,
+                                                    app,
+                                                    kill_tx,
+                                                    stream_tx,
+                                                },
+                                            );
+                                        }
+                                        Err(err) => {
+                                            tracing::error!(%err, domain, "failed to start app");
                                         }
                                     }
-                                    Err(err) => {
-                                        tracing::error!(%err, domain, "failed to init dbs");
-                                    }
                                 }
-                            });
+                                Err(err) => {
+                                    tracing::error!(%err, domain, "failed to init dbs");
+                                }
+                            }
                         }
                         Err(err) => {
                             if let Some(path_str) = config_path.to_str() {
@@ -927,7 +928,7 @@ impl Admin {
                                 .make_span_with(move |req: &Request<_>| {
                                     let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                    let domain = get_host(req.headers(), req.uri())
+                                    let host = get_host(req.headers(), req.uri())
                                         .map(tracing::field::display);
 
                                     let ip = log_ips.then(|| {
@@ -942,7 +943,7 @@ impl Admin {
                                         Some(rid) => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                domain,
+                                                host,
                                                 id = rid
                                                     .to_str()
                                                     .unwrap_or(Uuid::new_v4().to_string().as_str()),
@@ -954,7 +955,7 @@ impl Admin {
                                         None => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                domain,
+                                                host,
                                                 id = %Uuid::new_v4(),
                                                 ip,
                                                 path = req.uri().path(),
@@ -1233,98 +1234,101 @@ impl Admin {
                                 }
                             };
 
-                            let sni = match start_handshake.client_hello().server_name() {
-                                Some(sni) => sni.to_string(),
-                                None => "none".to_string(),
-                            };
+                            if let Some(sni) = start_handshake.client_hello().server_name() {
+                                let tls_span = span.in_scope(|| {
+                                    if log_ips {
+                                        tracing::info_span!("tls", sni, ip = %addr.ip(), port = addr.port())
+                                    } else {
+                                        tracing::info_span!("tls", sni)
+                                    }
+                                });
 
-                            let tls_span = span.in_scope(|| {
-                                if log_ips {
-                                    tracing::info_span!("tls", sni, ip = %addr.ip(), port = addr.port())
-                                } else {
-                                    tracing::info_span!("tls", sni)
-                                }
-                            });
+                                if sni == *admin_domain {
+                                    if is_tls_alpn_challenge(&start_handshake.client_hello()) {
+                                        acme_span
+                                            .in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
 
-                            if sni == *admin_domain {
-                                if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-                                    acme_span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
+                                        match start_handshake
+                                            .into_stream(challenge_rustls_config)
+                                            .await
+                                        {
+                                            Ok(mut tls) => match tls.shutdown().await {
+                                                Ok(()) => {}
+                                                Err(err) => tls_span
+                                                    .in_scope(|| tracing::error!(%err, "shutdown")),
+                                            },
+                                            Err(err) => {
+                                                tls_span
+                                                    .in_scope(|| tracing::error!(%err, "stream"));
+                                            }
+                                        }
+                                    } else {
+                                        tls_span.in_scope(|| tracing::info!("connecting"));
 
-                                    match start_handshake.into_stream(challenge_rustls_config).await
-                                    {
-                                        Ok(mut tls) => match tls.shutdown().await {
-                                            Ok(()) => {}
-                                            Err(err) => tls_span
-                                                .in_scope(|| tracing::error!(%err, "shutdown")),
-                                        },
-                                        Err(err) => {
-                                            tls_span.in_scope(|| tracing::error!(%err, "stream"));
+                                        match start_handshake
+                                            .into_stream(default_rustls_config)
+                                            .await
+                                        {
+                                            Ok(as_stream) => {
+                                                let stream = TokioIo::new(as_stream);
+
+                                                let hyper_service = hyper::service::service_fn(
+                                                    move |request: Request<Incoming>| {
+                                                        let mut tower_service =
+                                                            Extension(ConnectInfo(addr))
+                                                                .layer(tower_service.clone());
+                                                        tower_service.call(request)
+                                                    },
+                                                );
+
+                                                match hyper_util::server::conn::auto::Builder::new(
+                                                    TokioExecutor::new(),
+                                                )
+                                                .serve_connection_with_upgrades(
+                                                    stream,
+                                                    hyper_service,
+                                                )
+                                                .await
+                                                {
+                                                    Ok(()) => {
+                                                        tls_span.in_scope(|| {
+                                                            tracing::info!("shutdown");
+                                                        });
+                                                    }
+                                                    Err(err) => tls_span.in_scope(
+                                                        || tracing::warn!(%err, "disconnected"),
+                                                    ),
+                                                }
+                                            }
+                                            Err(err) => {
+                                                tls_span
+                                                    .in_scope(|| tracing::warn!(%err, "handshake"));
+                                            }
                                         }
                                     }
                                 } else {
-                                    tls_span.in_scope(|| tracing::info!("connecting"));
+                                    let apps = apps.read();
 
-                                    match start_handshake.into_stream(default_rustls_config).await {
-                                        Ok(as_stream) => {
-                                            let stream = TokioIo::new(as_stream);
-
-                                            let hyper_service = hyper::service::service_fn(
-                                                move |request: Request<Incoming>| {
-                                                    let mut tower_service =
-                                                        Extension(ConnectInfo(addr))
-                                                            .layer(tower_service.clone());
-                                                    tower_service.call(request)
-                                                },
-                                            );
-
-                                            match hyper_util::server::conn::auto::Builder::new(
-                                                TokioExecutor::new(),
-                                            )
-                                            .serve_connection_with_upgrades(stream, hyper_service)
-                                            .await
-                                            {
-                                                Ok(()) => {
-                                                    tls_span
-                                                        .in_scope(|| tracing::info!("shutdown"));
-                                                }
-                                                Err(err) => tls_span.in_scope(
-                                                    || tracing::warn!(%err, "disconnected"),
-                                                ),
-                                            }
+                                    if let Some(app) = apps.get(sni) {
+                                        if let Err(err) = app.stream_tx.send((
+                                            start_handshake,
+                                            addr,
+                                            tls_span.clone(),
+                                        )) {
+                                            tls_span.in_scope(|| tracing::error!(%err, "handoff"));
                                         }
-                                        Err(err) => {
-                                            tls_span.in_scope(|| tracing::warn!(%err, "handshake"));
-                                        }
+                                    } else {
+                                        tls_span.in_scope(|| tracing::warn!("no match"));
                                     }
                                 }
                             } else {
-                                let apps = apps.read();
+                                let tls_span = if log_ips {
+                                    tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                } else {
+                                    tracing::info_span!("tls")
+                                };
 
-                                match apps.get(&sni) {
-                                    Some(app) => {
-                                        match app.stream_tx.send((start_handshake, addr, tls_span))
-                                        {
-                                            Ok(()) => (),
-                                            Err(err) => {
-                                                if log_ips {
-                                                    span
-                                                        .in_scope(|| tracing::error!(sni, ip = %addr.ip(), port = addr.port(), %err, "handoff"));
-                                                } else {
-                                                    span.in_scope(
-                                                        || tracing::error!(sni, %err, "handoff"),
-                                                    );
-                                                }
-                                            }
-                                        }
-                                    }
-                                    None => {
-                                        if log_ips {
-                                            span.in_scope(|| tracing::warn!(sni, ip = %addr.ip(), port = addr.port(), "no match"));
-                                        } else {
-                                            span.in_scope(|| tracing::warn!(sni, "no match"));
-                                        }
-                                    }
-                                }
+                                tls_span.in_scope(|| tracing::warn!("no sni"));
                             }
                         });
                     }

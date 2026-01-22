@@ -505,16 +505,21 @@ impl Action {
                                     let field_idx = root_vec.idx(2).as_u8();
 
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) = storage.content.get_content(
-                                            def_idx,
-                                            field_idx,
-                                            key_or_idx_value,
-                                        ) && let Some(res) = write_wasm_mem(&mut caller, &val)
-                                        {
-                                            return res;
-                                        }
+                                        let content_span = tracing::info_span!("content");
 
-                                        0
+                                        content_span.in_scope(|| {
+                                            if let Ok(val) = storage.content.get(
+                                                def_idx,
+                                                field_idx,
+                                                key_or_idx_value,
+                                            ) && let Some(res) =
+                                                write_wasm_mem(&mut caller, &val)
+                                            {
+                                                return res;
+                                            }
+
+                                            0
+                                        })
                                     });
                                 }
                             }
@@ -543,12 +548,16 @@ impl Action {
 
                                 if allowed_content_defs.contains(&def_idx) {
                                     return storage_span_clone.in_scope(|| {
-                                        if let Ok(val) = storage.content.list_content(def_idx)
-                                            && let Some(res) = write_wasm_mem(&mut caller, &val)
-                                        {
-                                            return res;
-                                        }
-                                        0
+                                        let content_span = tracing::info_span!("content");
+
+                                        content_span.in_scope(|| {
+                                            if let Ok(val) = storage.content.list(def_idx)
+                                                && let Some(res) = write_wasm_mem(&mut caller, &val)
+                                            {
+                                                return res;
+                                            }
+                                            0
+                                        })
                                     });
                                 }
                             }

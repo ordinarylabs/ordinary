@@ -489,7 +489,7 @@ impl CacheStore {
     /// Check the `cache_db` for a hit; returns `Err()` if not.
     #[allow(clippy::type_complexity)]
     #[instrument(skip(self, cache_kind, compression, idx, addr), err)]
-    pub fn check_cache<'a>(
+    pub fn check<'a>(
         &self,
         cache_kind: &CacheRead,
         compression: &'a ArrayVec<CacheCompression, 4>,
@@ -586,7 +586,7 @@ impl CacheStore {
         skip(self, cache_kind, compression, idx, config, addr, dependencies),
         err
     )]
-    pub fn write_cache(
+    pub fn write(
         &self,
         cache_kind: CacheWrite,
         compression: Option<&CacheCompression>,
@@ -1093,7 +1093,7 @@ impl CacheStore {
     /// Syncs in-memory variables to disk
     #[allow(clippy::similar_names)]
     #[instrument(skip(self, cache_kind, idx), err)]
-    pub fn sync_cache(&self, cache_kind: &CacheRead, idx: u8) -> Result<(), Box<dyn Error>> {
+    pub fn sync(&self, cache_kind: &CacheRead, idx: u8) -> Result<(), Box<dyn Error>> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 
         let lock = self.addresses_map.lock();

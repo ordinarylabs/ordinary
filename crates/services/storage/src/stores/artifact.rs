@@ -71,7 +71,7 @@ impl ArtifactStore {
     }
 
     #[instrument(skip(self), err(level = Level::WARN))]
-    pub fn get_artifact(&self, idx: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
+    pub fn get(&self, idx: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
             ArtifactKind::Template => [1, idx],

@@ -561,6 +561,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             cli.log_headers,
             cli.log_ips,
             None,
+            None,
         )?);
 
         let app_clone = app.clone();
@@ -713,12 +714,8 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
 
         std::fs::create_dir_all(&environment_path)?;
 
-        let log_manager = Arc::new(ordinary_monitor::Manager::new(
-            logs_dir.into(),
-            (cli.log_index_interval_min, cli.log_index_interval_max),
-            cli.log_max_ttl_days,
-            (cli.log_clean_interval_min, cli.log_clean_interval_max),
-        )?);
+        let server_span =
+            tracing::info_span!("server", env = &cli.environment, pid = std::process::id());
 
         let Some(admin_domain) = &cli.admin_domain else {
             return Err(
@@ -733,6 +730,15 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                     .into(),
             );
         };
+
+        let log_manager = Arc::new(ordinary_monitor::Manager::new(
+            logs_dir.into(),
+            admin_domain.clone(),
+            (cli.log_index_interval_min, cli.log_index_interval_max),
+            cli.log_max_ttl_days,
+            (cli.log_clean_interval_min, cli.log_clean_interval_max),
+            Some(server_span.clone()),
+        )?);
 
         if cli.init {
             tracing::debug!("initializing admin...");
@@ -805,6 +811,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
 
         admin
             .start(
+                server_span,
                 if cli.insecure {
                     ordinary_admin::server::SecurityMode::Insecure
                 } else {

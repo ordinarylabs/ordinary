@@ -77,7 +77,7 @@ impl AssetStore {
     }
 
     #[instrument(skip(self, path, compression), err(level = Level::WARN))]
-    pub fn get_asset(
+    pub fn get(
         &self,
         path: &str,
         compression: Option<&CompressionAlgorithm>,

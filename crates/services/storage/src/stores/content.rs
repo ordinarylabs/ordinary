@@ -311,7 +311,7 @@ impl ContentStore {
     }
 
     #[instrument(skip(self, def_idx, field_idx, field_value), fields(i, nm), err)]
-    pub fn get_content(
+    pub fn get(
         &self,
         def_idx: u8,
         field_idx: u8,
@@ -362,7 +362,7 @@ impl ContentStore {
     }
 
     #[instrument(skip(self, def_idx), fields(i, nm), err)]
-    pub fn list_content(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
+    pub fn list(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);

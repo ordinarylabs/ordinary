@@ -618,7 +618,10 @@ impl Template {
             let cache_config_clone = stored_cache.clone();
             let idx = self.config.idx;
 
-            let cache_span = info_span!("cache");
+            let template_span =
+                info_span!("template", i = &self.config.idx, nm = &self.config.name);
+
+            let cache_span = template_span.in_scope(|| info_span!("cache"));
             let cache_span_clone = cache_span.clone();
 
             // todo: pass this default and a range check from admin
@@ -637,8 +640,7 @@ impl Template {
                     tokio::time::sleep(Duration::from_millis(cache_sync_interval_ms)).await;
 
                     cache_span.in_scope(|| {
-                        if let Err(err) = storage_clone.cache.sync_cache(&CacheRead::Template, idx)
-                        {
+                        if let Err(err) = storage_clone.cache.sync(&CacheRead::Template, idx) {
                             tracing::error!(%err, "failed to sync cache");
                         }
                     });
@@ -767,9 +769,11 @@ impl Template {
                 match query {
                     Query::Content(def_idx, field_idx, _kind) => {
                         let content_obj = span.in_scope(|| {
-                            self.storage
-                                .content
-                                .get_content(*def_idx, *field_idx, &indexed_val)
+                            let content_span = info_span!("content");
+
+                            content_span.in_scope(|| {
+                                self.storage.content.get(*def_idx, *field_idx, &indexed_val)
+                            })
                         })?;
 
                         let root = flexbuffers::Reader::get_root(&content_obj[..])?;
@@ -783,8 +787,11 @@ impl Template {
                         fields_builder.end_vector();
                     }
                     Query::ContentMulti(def_idx) => {
-                        let content_objs =
-                            span.in_scope(|| self.storage.content.list_content(*def_idx))?;
+                        let content_objs = span.in_scope(|| {
+                            let content_span = info_span!("content");
+
+                            content_span.in_scope(|| self.storage.content.list(*def_idx))
+                        })?;
 
                         let root = flexbuffers::Reader::get_root(&content_objs[..])?;
 

@@ -20,7 +20,7 @@ use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_stream::StreamExt;
-use tracing::{Span, instrument};
+use tracing::Span;
 
 use crate::server::WrappedApp;
 use crate::server::{ProvisionMode, ServerState};
@@ -83,7 +83,7 @@ pub async fn deploy(
         // todo: user, which attempted to register
         // todo: with the un-deployed domain.
 
-        let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path) {
+        let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path, None) {
             Ok(value) => value,
             Err(err) => {
                 tracing::error!(%err);
@@ -93,7 +93,7 @@ pub async fn deploy(
 
         match start(
             &state,
-            config,
+            &config,
             auth_clone,
             storage_clone,
             match state
@@ -107,6 +107,7 @@ pub async fn deploy(
             },
             app_path.join("certs"),
             shared_rt,
+            None,
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 let config_path = app_path.join("config.json");
@@ -179,7 +180,7 @@ pub async fn patch(
         if let Some((_env, auth, storage)) = dbs.get(&domain) {
             match start(
                 &state,
-                config,
+                &config,
                 auth.clone(),
                 storage.clone(),
                 match state
@@ -193,6 +194,7 @@ pub async fn patch(
                 },
                 state.apps_dir.join(&domain).join("certs"),
                 shared_rt,
+                None,
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(WrappedApp {
@@ -477,8 +479,20 @@ pub async fn invite(
     })
 }
 
-#[instrument(skip(state, config, app_path), err)]
 pub fn dbs(
+    state: &Arc<ServerState>,
+    config: &AppConfig,
+    app_path: &std::path::Path,
+    app_span: Option<Span>,
+) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
+    if let Some(app_span) = app_span {
+        app_span.in_scope(|| inner_dbs(state, config, app_path))
+    } else {
+        inner_dbs(state, config, app_path)
+    }
+}
+
+fn inner_dbs(
     state: &Arc<ServerState>,
     config: &AppConfig,
     app_path: &std::path::Path,
@@ -582,10 +596,6 @@ pub fn dbs(
     Ok((auth_clone, storage_clone))
 }
 
-#[instrument(
-    skip(state, config, auth, storage, provision, cert_dir_path, shared_rt,),
-    err
-)]
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -594,12 +604,13 @@ pub fn dbs(
 )]
 pub fn start(
     state: &Arc<ServerState>,
-    config: AppConfig,
+    config: &AppConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
     provision: ordinary_app::server::ProvisionMode,
     cert_dir_path: PathBuf,
     shared_rt: tokio::runtime::Handle,
+    app_span: Option<Span>,
 ) -> Result<
     (
         u16,
@@ -664,6 +675,7 @@ pub fn start(
         state.log_headers,
         state.log_ips,
         Some(state.server_span.clone()),
+        app_span,
     ) {
         Ok(app) => {
             let app = Arc::new(app);

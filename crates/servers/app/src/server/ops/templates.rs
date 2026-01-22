@@ -190,7 +190,7 @@ pub async fn get(
                     });
 
                     if let Ok(Some((hit, compression))) = cache_span.in_scope(|| {
-                        state.storage.cache.check_cache(
+                        state.storage.cache.check(
                             &CacheRead::Template,
                             &compression_opts,
                             template.idx,
@@ -364,7 +364,7 @@ pub async fn get(
                                     etag.push(compression.as_char());
                                 }
 
-                                if let Err(err) = state.storage.cache.write_cache(
+                                if let Err(err) = state.storage.cache.write(
                                     CacheWrite::Template(etag.as_str(), last_modified_str, &res),
                                     cache_compression,
                                     template.idx,

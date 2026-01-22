@@ -12,7 +12,6 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, Write},
     path::PathBuf,
-    process,
     sync::Arc,
     time::{Duration, SystemTime},
 };
@@ -27,12 +26,13 @@ use tracing::{Span, instrument};
 
 #[derive(Deserialize)]
 struct LogSpan {
-    // name: String,
+    name: String,
 
     // env: Option<String>,
-    domain: Option<String>,
     // id: Option<String>,
-
+    domain: Option<String>,
+    host: Option<String>,
+    sni: Option<String>,
     // ip: Option<String>,
     // path: Option<String>,
     // query: Option<String>,
@@ -119,21 +119,26 @@ pub struct Manager {
     domain_indexes: Arc<RwLock<BTreeMap<String, (Index, IndexReader, QueryParser)>>>,
 
     cursors: Arc<Mutex<(Option<PathBuf>, usize)>>,
+
+    admin_domain: String,
 }
 
 impl Manager {
     pub fn new(
         dir: PathBuf,
+        admin_domain: String,
 
         index_interval: (u64, u64),
         max_ttl_days: u16,
         clean_interval: (u64, u64),
-    ) -> Result<Self, Box<dyn Error>> {
-        let start = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_millis();
 
-        let span = tracing::info_span!("monitor", start, pid = process::id());
+        server_span: Option<Span>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let span = if let Some(span) = server_span {
+            span.in_scope(|| tracing::info_span!("monitor"))
+        } else {
+            tracing::info_span!("monitor")
+        };
 
         let cursor_path = dir.join("cursor");
 
@@ -191,6 +196,8 @@ impl Manager {
 
             domain_indexes: Arc::new(RwLock::new(BTreeMap::default())),
             cursors: Arc::new(Mutex::new((file_cursor, line_cursor))),
+
+            admin_domain,
         })
     }
 
@@ -299,7 +306,10 @@ impl Manager {
         Ok(out)
     }
 
-    #[instrument(skip(dir, cursors_mutex, root_index, domain_indexes, schema), err)]
+    #[instrument(
+        skip(dir, cursors_mutex, root_index, domain_indexes, schema, admin_domain),
+        err
+    )]
     #[allow(clippy::type_complexity, clippy::too_many_lines)]
     fn index(
         dir: &PathBuf,
@@ -307,6 +317,7 @@ impl Manager {
         root_index: &Arc<(Index, IndexReader, QueryParser)>,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Index, IndexReader, QueryParser)>>>,
         schema: &Schema,
+        admin_domain: &String,
     ) -> Result<(), Box<dyn Error>> {
         let mut lock = cursors_mutex.lock();
 
@@ -384,14 +395,21 @@ impl Manager {
 
                 if let Some(spans) = log.spans {
                     for span in spans {
-                        if let Some(domain) = span.domain
+                        let domain = match span.name.as_str() {
+                            "app" => span.domain,
+                            "redirect" => span.host,
+                            "tls" => span.sni,
+                            _ => None,
+                        };
+
+                        if let Some(domain) = domain
+                            && &domain != admin_domain
                             && let Some(offsets) = offset_map.get_mut(&domain)
                         {
                             let lines = offsets.entry(log_file.clone()).or_insert(vec![]);
                             lines.push(i + i_offset);
 
                             accounted_for = true;
-
                             break;
                         }
                     }
@@ -585,6 +603,7 @@ impl Manager {
         let schema = self.schema.clone();
         let root_index = self.root_index.clone();
         let root_index_clone = self.root_index.clone();
+        let admin_domain = self.admin_domain.clone();
 
         let index_handle = std::thread::spawn(move || {
             loop {
@@ -593,7 +612,14 @@ impl Manager {
                 std::thread::sleep(Duration::from_millis(index_interval_ms));
 
                 monitor_span.in_scope(|| {
-                    match Self::index(&dir, &cursors_clone, &root_index, &domain_indexes, &schema) {
+                    match Self::index(
+                        &dir,
+                        &cursors_clone,
+                        &root_index,
+                        &domain_indexes,
+                        &schema,
+                        &admin_domain,
+                    ) {
                         Ok(()) => {}
                         Err(err) => tracing::error!(%err),
                     }

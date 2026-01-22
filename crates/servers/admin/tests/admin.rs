@@ -21,11 +21,15 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 
     let storage_size = 16384 * 64 * 10;
 
+    let server_span = tracing::info_span!("test");
+
     let log_manager = Arc::new(Manager::new(
         environment_dir.join("logs"),
+        "admin.example.com".into(),
         (15, 45),
         7,
         (30, 90),
+        Some(server_span.clone()),
     )?);
 
     let (_, mfa_secret) = Admin::init(
@@ -48,6 +52,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
     tokio::spawn(async move {
         admin
             .start::<&str>(
+                server_span,
                 godfather::server::SecurityMode::Insecure,
                 listener,
                 false,

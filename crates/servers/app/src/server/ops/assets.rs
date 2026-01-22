@@ -108,91 +108,98 @@ fn get_asset_with_compression(
     headers: &HeaderMap,
     compression: Option<&CompressionAlgorithm>,
 ) -> Option<Response> {
-    if let Ok(asset) = state.storage.asset.get_asset(path, compression)
-        && let Ok(reader) = flexbuffers::Reader::get_root(asset.as_ref())
-    {
-        let vec = reader.as_vector();
+    let span = tracing::info_span!("asset");
 
-        let etag = vec.idx(2).as_str();
-        let last_modified = vec.idx(3).as_str();
+    span.in_scope(|| {
+        if let Ok(asset) = state.storage.asset.get(path, compression)
+            && let Ok(reader) = flexbuffers::Reader::get_root(asset.as_ref())
+        {
+            let vec = reader.as_vector();
 
-        let mut header_map = HeaderMap::new();
+            let etag = vec.idx(2).as_str();
+            let last_modified = vec.idx(3).as_str();
 
-        if let Ok(etag) = HeaderValue::from_str(etag) {
-            header_map.insert(header::ETAG, etag);
-        }
-        if let Ok(last_modified) = HeaderValue::from_str(last_modified) {
-            header_map.insert(header::LAST_MODIFIED, last_modified);
-        }
-        if let Some(assets) = &state.config.assets {
-            if let Some(http_cache_control) = &assets.internal_cache_control_header_value
-                && let Ok(cache_control) = HeaderValue::from_str(http_cache_control.as_str())
-            {
-                header_map.insert(header::CACHE_CONTROL, cache_control);
+            let mut header_map = HeaderMap::new();
+
+            if let Ok(etag) = HeaderValue::from_str(etag) {
+                header_map.insert(header::ETAG, etag);
             }
-
-            if let Some(http_cache) = &assets.http
-                && let Some(expires_s) = http_cache.expires
-            {
-                let now = SystemTime::now();
-                if let Some(future) = now.checked_add(std::time::Duration::from_secs(expires_s))
-                    && let Ok(duration_since) = future.duration_since(SystemTime::UNIX_EPOCH)
-                    && let Ok(future_s) = i64::try_from(duration_since.as_secs())
-                    && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
+            if let Ok(last_modified) = HeaderValue::from_str(last_modified) {
+                header_map.insert(header::LAST_MODIFIED, last_modified);
+            }
+            if let Some(assets) = &state.config.assets {
+                if let Some(http_cache_control) = &assets.internal_cache_control_header_value
+                    && let Ok(cache_control) = HeaderValue::from_str(http_cache_control.as_str())
                 {
-                    let mut date_string = String::new();
-                    let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+                    header_map.insert(header::CACHE_CONTROL, cache_control);
+                }
 
-                    if formatted.write_to(&mut date_string).is_ok()
-                        && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
+                if let Some(http_cache) = &assets.http
+                    && let Some(expires_s) = http_cache.expires
+                {
+                    let now = SystemTime::now();
+                    if let Some(future) = now.checked_add(std::time::Duration::from_secs(expires_s))
+                        && let Ok(duration_since) = future.duration_since(SystemTime::UNIX_EPOCH)
+                        && let Ok(future_s) = i64::try_from(duration_since.as_secs())
+                        && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
                     {
-                        header_map.insert(header::EXPIRES, expires);
+                        let mut date_string = String::new();
+                        let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+
+                        if formatted.write_to(&mut date_string).is_ok()
+                            && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
+                        {
+                            header_map.insert(header::EXPIRES, expires);
+                        }
                     }
                 }
             }
-        }
 
-        if let Some(etag) = check_if_none_match(headers, etag)
-            && let Ok(etag_header) = HeaderValue::from_str(etag)
-        {
-            header_map.insert(header::ETAG, etag_header);
+            if let Some(etag) = check_if_none_match(headers, etag)
+                && let Ok(etag_header) = HeaderValue::from_str(etag)
+            {
+                header_map.insert(header::ETAG, etag_header);
 
-            return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
-        } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
-            && let Ok(if_modified_since_str) = if_modified_since.to_str()
-            && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
-                if_modified_since_str,
-                "%a, %d %b %Y %H:%M:%S GMT",
-            )
-            && let Ok(last_modified_dt) =
-                chrono::NaiveDateTime::parse_from_str(last_modified, "%a, %d %b %Y %H:%M:%S GMT")
-            && if_modified_since_dt.and_utc().timestamp() >= last_modified_dt.and_utc().timestamp()
-        {
-            return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
-        }
+                return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
+            } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+                && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
+                    if_modified_since_str,
+                    "%a, %d %b %Y %H:%M:%S GMT",
+                )
+                && let Ok(last_modified_dt) = chrono::NaiveDateTime::parse_from_str(
+                    last_modified,
+                    "%a, %d %b %Y %H:%M:%S GMT",
+                )
+                && if_modified_since_dt.and_utc().timestamp()
+                    >= last_modified_dt.and_utc().timestamp()
+            {
+                return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
+            }
 
-        let mime = vec.idx(0).as_str();
+            let mime = vec.idx(0).as_str();
 
-        if let Ok(mime) = HeaderValue::from_str(mime) {
-            header_map.insert(header::CONTENT_TYPE, mime);
-        }
+            if let Ok(mime) = HeaderValue::from_str(mime) {
+                header_map.insert(header::CONTENT_TYPE, mime);
+            }
 
-        if let Some(compression) = compression {
-            header_map.insert(
-                header::CONTENT_ENCODING,
-                HeaderValue::from_static(compression.as_str()),
+            if let Some(compression) = compression {
+                header_map.insert(
+                    header::CONTENT_ENCODING,
+                    HeaderValue::from_static(compression.as_str()),
+                );
+            }
+
+            return Some(
+                (
+                    StatusCode::OK,
+                    header_map,
+                    bytes::Bytes::copy_from_slice(vec.idx(1).as_blob().0),
+                )
+                    .into_response(),
             );
         }
 
-        return Some(
-            (
-                StatusCode::OK,
-                header_map,
-                bytes::Bytes::copy_from_slice(vec.idx(1).as_blob().0),
-            )
-                .into_response(),
-        );
-    }
-
-    None
+        None
+    })
 }

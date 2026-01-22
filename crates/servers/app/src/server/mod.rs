@@ -235,8 +235,13 @@ impl App {
         log_headers: bool,
         log_ips: bool,
         server_span: Option<Span>,
+        app_span: Option<Span>,
     ) -> Result<App, Box<dyn Error>> {
-        let app_span = tracing::info_span!("app", domain = config.domain);
+        let app_span = if let Some(app_span) = app_span {
+            app_span
+        } else {
+            tracing::info_span!("app", domain = config.domain)
+        };
 
         app_span.in_scope(|| {
             if let Some(assets) = &mut config.assets {
@@ -349,16 +354,23 @@ impl App {
                         }
                     }
 
-                    let src = match storage
-                        .artifact
-                        .get_artifact(action_config.idx, ArtifactKind::Action)
-                    {
-                        Ok(val) => Some(val),
-                        Err(err) => {
-                            tracing::warn!("action '{}' not stored - {err}", action_config.name);
-                            None
+                    let artifact_span = tracing::info_span!("artifact");
+
+                    let src = artifact_span.in_scope(|| {
+                        match storage
+                            .artifact
+                            .get(action_config.idx, ArtifactKind::Action)
+                        {
+                            Ok(val) => Some(val),
+                            Err(err) => {
+                                tracing::warn!(
+                                    "action '{}' not stored - {err}",
+                                    action_config.name
+                                );
+                                None
+                            }
                         }
-                    };
+                    });
 
                     if let Ok(action) = Action::new(
                         src,
@@ -392,19 +404,23 @@ impl App {
                     template_route_map
                         .insert(template_config.route.clone(), template_config.idx as usize);
 
-                    let src = match storage
-                        .artifact
-                        .get_artifact(template_config.idx, ArtifactKind::Template)
-                    {
-                        Ok(val) => Some(val),
-                        Err(err) => {
-                            tracing::warn!(
-                                "template '{}' not stored - {err}",
-                                template_config.name
-                            );
-                            None
+                    let artifact_span = tracing::info_span!("artifact");
+
+                    let src = artifact_span.in_scope(|| {
+                        match storage
+                            .artifact
+                            .get(template_config.idx, ArtifactKind::Template)
+                        {
+                            Ok(val) => Some(val),
+                            Err(err) => {
+                                tracing::warn!(
+                                    "template '{}' not stored - {err}",
+                                    template_config.name
+                                );
+                                None
+                            }
                         }
-                    };
+                    });
 
                     match Template::new(
                         src,
@@ -1360,7 +1376,7 @@ impl App {
                                 .make_span_with(move |req: &Request<_>| {
                                     let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                    let domain = get_host(req.headers(), req.uri())
+                                    let host = get_host(req.headers(), req.uri())
                                         .map(tracing::field::display);
 
                                     let ip = log_ips.then(|| {
@@ -1375,7 +1391,7 @@ impl App {
                                         Some(rid) => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                domain,
+                                                host,
                                                 id = rid
                                                     .to_str()
                                                     .unwrap_or(Uuid::new_v4().to_string().as_str()),
@@ -1387,7 +1403,7 @@ impl App {
                                         None => {
                                             tracing::warn_span!(
                                                 "redirect",
-                                                domain,
+                                                host,
                                                 id = %Uuid::new_v4(),
                                                 ip,
                                                 path = req.uri().path(),
