@@ -4,6 +4,7 @@ set -e
 set -x
 
 # publish
+cargo publish -p hydrospanner --allow-dirty --no-verify
 cargo publish -p insightful --allow-dirty --no-verify
 cargo publish -p notatype --allow-dirty --no-verify
 cargo publish -p configinator --allow-dirty --no-verify

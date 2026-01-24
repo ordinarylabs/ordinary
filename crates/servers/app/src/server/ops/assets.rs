@@ -3,12 +3,12 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, Utc};
 use hyper::HeaderMap;
 use hyper::http::HeaderValue;
 use ordinary_config::CompressionAlgorithm;
 use std::sync::Arc;
-use std::time::SystemTime;
+use time::format_description::well_known::Rfc2822;
+use time::{Duration, OffsetDateTime, UtcDateTime};
 
 fn check_if_none_match<'a>(headers: &'a HeaderMap, etag: &'a str) -> Option<&'a str> {
     if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
@@ -137,20 +137,12 @@ fn get_asset_with_compression(
                 if let Some(http_cache) = &assets.http
                     && let Some(expires_s) = http_cache.expires
                 {
-                    let now = SystemTime::now();
-                    if let Some(future) = now.checked_add(std::time::Duration::from_secs(expires_s))
-                        && let Ok(duration_since) = future.duration_since(SystemTime::UNIX_EPOCH)
-                        && let Ok(future_s) = i64::try_from(duration_since.as_secs())
-                        && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
-                    {
-                        let mut date_string = String::new();
-                        let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+                    let future = UtcDateTime::now() + Duration::seconds(expires_s.cast_signed());
 
-                        if formatted.write_to(&mut date_string).is_ok()
-                            && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
-                        {
-                            header_map.insert(header::EXPIRES, expires);
-                        }
+                    if let Ok(formatted) = future.format(&super::super::GMT_FORMAT)
+                        && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+                    {
+                        header_map.insert(header::EXPIRES, expires);
                     }
                 }
             }
@@ -163,16 +155,10 @@ fn get_asset_with_compression(
                 return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
             } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
                 && let Ok(if_modified_since_str) = if_modified_since.to_str()
-                && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
-                    if_modified_since_str,
-                    "%a, %d %b %Y %H:%M:%S GMT",
-                )
-                && let Ok(last_modified_dt) = chrono::NaiveDateTime::parse_from_str(
-                    last_modified,
-                    "%a, %d %b %Y %H:%M:%S GMT",
-                )
-                && if_modified_since_dt.and_utc().timestamp()
-                    >= last_modified_dt.and_utc().timestamp()
+                && let Ok(if_modified_since) =
+                    OffsetDateTime::parse(if_modified_since_str, &Rfc2822)
+                && let Ok(last_modified) = OffsetDateTime::parse(last_modified, &Rfc2822)
+                && if_modified_since >= last_modified
             {
                 return Some((StatusCode::NOT_MODIFIED, header_map).into_response());
             }

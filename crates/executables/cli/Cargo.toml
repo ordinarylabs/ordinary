@@ -21,7 +21,7 @@ categories = [
 [dependencies]
 ordinary-admin = { package = "godfather", path = "../../servers/admin", default-features = false, features = [
     "client",
-], version = "0.5.42" }
+], version = "0.5.43" }
 
 clap.workspace = true
 

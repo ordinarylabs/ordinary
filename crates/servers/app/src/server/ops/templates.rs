@@ -7,12 +7,10 @@ use axum_extra::extract::CookieJar;
 use std::hash::Hasher;
 use std::io::Write;
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use arrayvec::ArrayVec;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use brotli::enc::BrotliEncoderParams;
-use chrono::{DateTime, Utc};
 use flate2::{
     Compression,
     write::{GzEncoder, ZlibEncoder},
@@ -21,6 +19,8 @@ use hyper::HeaderMap;
 use ordinary_config::{CompressionAlgorithm, HttpEtagAlgorithm, XXH3Variation};
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::Template;
+use time::format_description::well_known::Rfc2822;
+use time::{Duration, OffsetDateTime, UtcDateTime};
 
 fn check_if_none_match<'a>(req: &'a Request, etag: &'a str) -> Option<&'a str> {
     if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
@@ -73,20 +73,12 @@ fn insert_headers(
         && let Some(http_cache) = &cache.http
         && let Some(expires_s) = http_cache.expires
     {
-        let now = SystemTime::now();
-        if let Some(future) = now.checked_add(std::time::Duration::from_secs(expires_s))
-            && let Ok(duration_since) = future.duration_since(SystemTime::UNIX_EPOCH)
-            && let Ok(future_s) = i64::try_from(duration_since.as_secs())
-            && let Some(datetime) = DateTime::<Utc>::from_timestamp(future_s, 0)
-        {
-            let mut date_string = String::new();
-            let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT");
+        let future = UtcDateTime::now() + Duration::seconds(expires_s.cast_signed());
 
-            if formatted.write_to(&mut date_string).is_ok()
-                && let Ok(expires) = HeaderValue::from_str(date_string.as_str())
-            {
-                header_map.insert(header::EXPIRES, expires);
-            }
+        if let Ok(formatted) = future.format(&super::super::GMT_FORMAT)
+            && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+        {
+            header_map.insert(header::EXPIRES, expires);
         }
     }
 }
@@ -214,16 +206,11 @@ pub async fn get(
                         } else if let Some(if_modified_since) =
                             req.headers().get(header::IF_MODIFIED_SINCE)
                             && let Ok(if_modified_since_str) = if_modified_since.to_str()
-                            && let Ok(if_modified_since_dt) = chrono::NaiveDateTime::parse_from_str(
-                                if_modified_since_str,
-                                "%a, %d %b %Y %H:%M:%S GMT",
-                            )
-                            && let Ok(last_modified_dt) = chrono::NaiveDateTime::parse_from_str(
-                                last_modified,
-                                "%a, %d %b %Y %H:%M:%S GMT",
-                            )
-                            && if_modified_since_dt.and_utc().timestamp()
-                                >= last_modified_dt.and_utc().timestamp()
+                            && let Ok(if_modified_since) =
+                                OffsetDateTime::parse(if_modified_since_str, &Rfc2822)
+                            && let Ok(last_modified) =
+                                OffsetDateTime::parse(if_modified_since_str, &Rfc2822)
+                            && if_modified_since >= last_modified
                         {
                             Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
                         } else {
@@ -277,12 +264,11 @@ pub async fn get(
                             }
                         });
 
-                        let mut last_modified = String::new();
-                        let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
-
-                        if let Err(err) = formatted.write_to(&mut last_modified) {
-                            tracing::error!(%err, "failed to write formatted date");
-                        }
+                        let Ok(last_modified) =
+                            UtcDateTime::now().format(&super::super::GMT_FORMAT)
+                        else {
+                            return Ok(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+                        };
 
                         let last_modified_str = last_modified.as_str();
 
@@ -520,12 +506,10 @@ pub async fn query(
 
                     let etag_str = etag.as_str();
 
-                    let mut last_modified = String::new();
-                    let formatted = Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
-
-                    if let Err(err) = formatted.write_to(&mut last_modified) {
-                        tracing::error!(%err, "failed to write formatted date");
-                    }
+                    let Ok(last_modified) = UtcDateTime::now().format(&super::super::GMT_FORMAT)
+                    else {
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    };
 
                     insert_headers(template, &mut header_map, etag_str, last_modified.as_str());
 

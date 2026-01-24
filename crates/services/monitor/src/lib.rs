@@ -2,7 +2,6 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
-use chrono::SecondsFormat;
 use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -16,7 +15,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     sync::Arc,
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 use sysinfo::MINIMUM_CPU_UPDATE_INTERVAL;
 use tantivy::schema::Field;
@@ -26,6 +25,7 @@ use tantivy::{
     query::QueryParser,
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
+use time::format_description;
 use tracing::{Span, instrument};
 
 struct CpuTimeDisplay(u64);
@@ -429,22 +429,16 @@ impl Manager {
             .collect::<Result<Vec<_>, std::io::Error>>()?;
         log_files.sort();
 
-        let exp: i64 = SystemTime::now()
-            .checked_sub(Duration::from_hours(u64::from(max_ttl_hours)))
-            .expect("time to work")
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs()
-            .cast_signed();
+        let format = format_description::parse(
+            "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:6]Z",
+        )?;
 
-        let query_string =
-            if let Some(kill_on_or_before_dt) = chrono::DateTime::from_timestamp_secs(exp) {
-                let kill_on_or_before =
-                    kill_on_or_before_dt.to_rfc3339_opts(SecondsFormat::Micros, true);
+        let kill_on_or_before = (time::UtcDateTime::now()
+            - time::Duration::days(i64::from(max_ttl_hours.cast_signed())))
+        .format(&format)?;
 
-                format!("timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}")
-            } else {
-                return Err("failed to create date time".into());
-            };
+        let del_query_str =
+            format!("timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}");
 
         let di = domain_indexes.read();
 
@@ -562,7 +556,7 @@ impl Manager {
             last_log_file.clone_from(log_file);
         }
 
-        let del_query = root_index.2.parse_query(&query_string)?;
+        let del_query = root_index.2.parse_query(&del_query_str)?;
 
         let searcher = root_index.1.searcher();
         let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
@@ -631,7 +625,7 @@ impl Manager {
                     Self::archive(dir, log_size, domain, &mut file_lines, file_name, &tmp_path)?;
                 }
 
-                let del_query = query_parser.parse_query(&query_string)?;
+                let del_query = query_parser.parse_query(&del_query_str)?;
                 let searcher = reader.searcher();
                 let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
                 writer.delete_query(del_query)?;

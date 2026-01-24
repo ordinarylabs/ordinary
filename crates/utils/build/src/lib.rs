@@ -3,6 +3,7 @@
 #![allow(clippy::missing_errors_doc, clippy::cast_precision_loss)]
 
 use std::ffi::OsStr;
+use std::fmt::{Display, Formatter};
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir},
@@ -12,6 +13,14 @@ use std::{
     process::Command,
     sync::Arc,
 };
+
+struct PercentageDisplay(f64);
+
+impl Display for PercentageDisplay {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:.2}%", self.0)
+    }
+}
 
 mod css;
 mod generate;
@@ -235,10 +244,10 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                     let action_bytes = std::fs::read(action_path)?;
 
                     tracing::info!(
-                        "action '{}', lang: {:?}, bin size: {}",
-                        action_config.name,
-                        action_config.lang,
-                        bytesize::ByteSize(action_bytes.len() as u64).display().si(),
+                        name = action_config.name,
+                        language = ?action_config.lang,
+                        size.bin = %bytesize::ByteSize(action_bytes.len() as u64).display().si(),
+                        "action"
                     );
                 } else {
                     tracing::error!(
@@ -250,7 +259,10 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 set_current_dir(&project_dir)?;
             } else {
-                tracing::info!("action '{}' has not changed; skipping.", action_config.name);
+                tracing::info!(
+                    name = action_config.name,
+                    "action has not changed; skipping."
+                );
             }
         }
     }
@@ -355,8 +367,8 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 if !no_cache && file_path.exists() && std::fs::read(&file_path)? == template_final {
                     tracing::info!(
-                        "template '{}' has not changed; skipping.",
-                        template_config.name
+                        name = template_config.name,
+                        "template has not changed; skipping."
                     );
                     continue;
                 }
@@ -429,39 +441,39 @@ extensions = ["js", "json"]
 
                     if template_config.minify == Some(true) {
                         tracing::info!(
-                            "template '{}', mime: {}, bin size: {}, source size: {}, minified: {}, reduction = {:.2}%",
-                            template_config.name,
-                            template_config.mime,
-                            bytesize::ByteSize(template_bytes.len() as u64)
+                            name = template_config.name,
+                            mime = template_config.mime,
+                            size.bin = %bytesize::ByteSize(template_bytes.len() as u64)
                                 .display()
                                 .si(),
-                            bytesize::ByteSize(template_string.len() as u64)
+                            size.source = %bytesize::ByteSize(template_string.len() as u64)
                                 .display()
                                 .si(),
-                            bytesize::ByteSize(template_final.len() as u64)
+                            size.minified = %bytesize::ByteSize(template_final.len() as u64)
                                 .display()
                                 .si(),
-                            ((template_string.len() as f64 - template_final.len() as f64)
+                            size.reduction = %PercentageDisplay(((template_string.len() as f64 - template_final.len() as f64)
                                 / template_string.len() as f64)
-                                * 100.0
+                                * 100.0),
+                            "template"
                         );
                     } else {
                         tracing::info!(
-                            "template '{}', mime: {}, bin size: {}, source size: {}",
-                            template_config.name,
-                            template_config.mime,
-                            bytesize::ByteSize(template_bytes.len() as u64)
+                            name = template_config.name,
+                            mime = template_config.mime,
+                            size.bin = %bytesize::ByteSize(template_bytes.len() as u64)
                                 .display()
                                 .si(),
-                            bytesize::ByteSize(template_final.len() as u64)
+                            size.source = %bytesize::ByteSize(template_string.len() as u64)
                                 .display()
                                 .si(),
+                            "template"
                         );
                     }
                 } else {
                     tracing::error!(
-                        "failed for template '{}'\n\n{}",
-                        template_config.name,
+                        name = template_config.name,
+                        "failed for template\n{}",
                         String::from_utf8_lossy(&output.stderr)
                     );
                 }
@@ -601,12 +613,14 @@ extensions = ["js", "json"]
                         content_file.write_all(minified.as_bytes())?;
 
                         tracing::info!(
-                            "css '{}', source size: {}, minified: {}, reduction = {:.2}%",
-                            rel_path.display(),
-                            bytesize::ByteSize(file_str_len as u64).display().si(),
-                            bytesize::ByteSize(minified.len() as u64).display().si(),
-                            ((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
-                                * 100.0
+                            path = %rel_path.display(),
+                            ext = "css",
+                            size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
+                            size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
+                            size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                * 100.0)
+                            ,
+                            "asset"
                         );
                     }
                 }
@@ -623,12 +637,14 @@ extensions = ["js", "json"]
                         content_file.write_all(minified.as_bytes())?;
 
                         tracing::info!(
-                            "js '{}', source size: {}, minified: {}, reduction = {:.2}%",
-                            rel_path.display(),
-                            bytesize::ByteSize(file_str_len as u64).display().si(),
-                            bytesize::ByteSize(minified.len() as u64).display().si(),
-                            ((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
-                                * 100.0
+                            path = %rel_path.display(),
+                            ext= "js",
+                            size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
+                            size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
+                            size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                * 100.0)
+                            ,
+                            "asset"
                         );
                     }
                 }

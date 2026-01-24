@@ -74,11 +74,21 @@ use ordinary_utils::{
 use std::error::Error;
 use std::fmt::Debug;
 use std::hash::Hasher;
+use time::format_description::BorrowedFormatItem;
+use time::{UtcDateTime, format_description};
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
+
+pub static GMT_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
+    std::sync::LazyLock::new(|| {
+        format_description::parse(
+            "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT",
+        )
+        .expect("failed to create format")
+    });
 
 #[derive(Deserialize, Debug)]
 struct ClientEvent {
@@ -323,8 +333,9 @@ impl App {
                             Ok(val) => Some(val),
                             Err(err) => {
                                 tracing::warn!(
-                                    "template '{}' not stored - {err}",
-                                    template_config.name
+                                    name = template_config.name,
+                                    err = err,
+                                    "template not stored",
                                 );
                                 None
                             }
@@ -1104,11 +1115,7 @@ impl App {
         asset_builder_vec.push(etag.as_str());
 
         // Last-Modified
-        let mut date_string = String::new();
-        let formatted = chrono::Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
-
-        formatted.write_to(&mut date_string)?;
-        asset_builder_vec.push(date_string.as_str());
+        asset_builder_vec.push(UtcDateTime::now().format(&GMT_FORMAT)?.as_str());
 
         asset_builder_vec.end_vector();
 
