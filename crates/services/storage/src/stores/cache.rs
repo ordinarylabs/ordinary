@@ -534,7 +534,7 @@ impl CacheStore {
                 drop(lock);
 
                 if self.log_size {
-                    tracing::info!(size = %bytesize::ByteSize((key.len() + result.len()) as u64), compressed = compression.as_str(), "hit");
+                    tracing::info!(size = %bytesize::ByteSize((key.len() + result.len()) as u64).display().si_short(), compressed = compression.as_str(), "hit");
                 } else {
                     tracing::info!(compressed = compression.as_str(), "hit");
                 }
@@ -565,7 +565,7 @@ impl CacheStore {
             drop(lock);
 
             if self.log_size {
-                tracing::info!(size = %bytesize::ByteSize((key.len() + result.len()) as u64), compressed = "false", "hit");
+                tracing::info!(size = %bytesize::ByteSize((key.len() + result.len()) as u64).display().si_short(), compressed = "false", "hit");
             } else {
                 tracing::info!(compressed = "false", "hit");
             }
@@ -815,7 +815,7 @@ impl CacheStore {
 
         if self.log_size {
             tracing::info!(
-                size = %bytesize::ByteSize(size as u64),
+                size = %bytesize::ByteSize(size as u64).display().si_short(),
                 compressed = compression_str,
                 "stored"
             );
@@ -1132,7 +1132,7 @@ impl CacheStore {
 
         drop(lock);
 
-        if let Ok(compressed) = zstd::stream::encode_all(std::io::Cursor::new(builder.view()), 3) {
+        if let Ok(compressed) = zstd::stream::encode_all(std::io::Cursor::new(builder.view()), 17) {
             let txn = WriteTransaction::new(self.env.clone())?;
 
             {
@@ -1148,7 +1148,7 @@ impl CacheStore {
             txn.commit()?;
 
             if self.log_size {
-                tracing::info!(size = %bytesize::ByteSize(compressed.len() as u64), "synced");
+                tracing::info!(size = %bytesize::ByteSize(compressed.len() as u64).display().si_short(), "synced");
             } else {
                 tracing::info!("synced");
             }

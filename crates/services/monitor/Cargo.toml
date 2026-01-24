@@ -20,6 +20,10 @@ tantivy.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
 chrono.workspace = true
+zstd.workspace = true
+bytesize.workspace = true
+sysinfo.workspace = true
+num_threads.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

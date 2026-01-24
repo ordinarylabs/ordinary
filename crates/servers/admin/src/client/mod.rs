@@ -30,7 +30,7 @@ pub struct AdminClient<'a> {
 }
 
 fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
-    zstd::stream::encode_all(std::io::Cursor::new(val), 22)
+    zstd::stream::encode_all(std::io::Cursor::new(val), 17)
 }
 
 fn strip_http(addr: &str) -> &str {

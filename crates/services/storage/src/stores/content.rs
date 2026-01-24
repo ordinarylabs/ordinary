@@ -300,7 +300,7 @@ impl ContentStore {
         }
 
         if self.log_size {
-            tracing::info!(inserts, size = %bytesize::ByteSize(size as u64));
+            tracing::info!(inserts, size = %bytesize::ByteSize(size as u64).display().si_short());
         } else {
             tracing::info!(inserts);
         }

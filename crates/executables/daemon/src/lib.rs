@@ -264,23 +264,15 @@ pub struct Cli {
 
     /// min duration between log indexing operations. (seconds)
     #[arg(long, default_value_t = 15)]
-    pub log_index_interval_min: u64,
+    pub log_sync_interval_min: u64,
 
     /// duration between log indexing operations. (seconds)
     #[arg(long, default_value_t = 45)]
-    pub log_index_interval_max: u64,
+    pub log_sync_interval_max: u64,
 
     /// max period of time logs are indexed/stored
     #[arg(long, default_value_t = 7)]
     pub log_max_ttl_days: u16,
-
-    /// min log clean up interval (seconds)
-    #[arg(long, default_value_t = 30)]
-    pub log_clean_interval_min: u64,
-
-    /// max log clean up interval (seconds)
-    #[arg(long, default_value_t = 90)]
-    pub log_clean_interval_max: u64,
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -314,10 +306,16 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
 
     let json_log = if cli.json_logs {
         let appender = match cli.log_file_rotation {
-            LogFileRotation::Day => tracing_appender::rolling::daily(&logs_dir, "D"),
-            LogFileRotation::Hour => tracing_appender::rolling::hourly(&logs_dir, "H"),
-            LogFileRotation::Minute => tracing_appender::rolling::minutely(&logs_dir, "M"),
-            LogFileRotation::Never => tracing_appender::rolling::never(&logs_dir, "N"),
+            LogFileRotation::Day => tracing_appender::rolling::daily(logs_dir.join("files"), "log"),
+            LogFileRotation::Hour => {
+                tracing_appender::rolling::hourly(logs_dir.join("files"), "log")
+            }
+            LogFileRotation::Minute => {
+                tracing_appender::rolling::minutely(logs_dir.join("files"), "log")
+            }
+            LogFileRotation::Never => {
+                tracing_appender::rolling::never(logs_dir.join("files"), "log")
+            }
         };
 
         let json_log = tracing_subscriber::fmt::layer()
@@ -468,7 +466,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         let remainder = config.storage_size % ps;
         let mapsize = (config.storage_size - remainder) + ps;
 
-        tracing::info!(mapsize = %bytesize::ByteSize(mapsize));
+        tracing::info!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
 
         let env = Arc::new(unsafe {
             let mut env_builder = EnvBuilder::new()?;
@@ -739,10 +737,10 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         let log_manager = Arc::new(ordinary_monitor::Manager::new(
             logs_dir.into(),
             admin_domain.clone(),
-            (cli.log_index_interval_min, cli.log_index_interval_max),
+            (cli.log_sync_interval_min, cli.log_sync_interval_max),
             cli.log_max_ttl_days,
-            (cli.log_clean_interval_min, cli.log_clean_interval_max),
             Some(server_span.clone()),
+            cli.log_size,
         )?);
 
         if cli.init {

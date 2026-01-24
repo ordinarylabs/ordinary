@@ -61,7 +61,7 @@ impl AssetStore {
                     Some(c) => c.as_str(),
                     None => "none"
                 },
-                size = %bytesize::ByteSize((key.len() + asset.len()) as u64)
+                size = %bytesize::ByteSize((key.len() + asset.len()) as u64).display().si_short()
             );
         } else {
             tracing::info!(

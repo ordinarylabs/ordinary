@@ -792,8 +792,13 @@ impl App {
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
                                     let hd = HeadersDebug(req.headers());
+
+                                    #[cfg(tracing_unstable)]
                                     let headers =
                                         log_headers.then_some(tracing::field::valuable(&hd));
+
+                                    #[cfg(not(tracing_unstable))]
+                                    let headers = log_headers.then_some(tracing::field::debug(&hd));
 
                                     tracing::info!(
                                         version = ?req.version(),
@@ -805,8 +810,14 @@ impl App {
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
                                         let hd = HeadersDebug(res.headers());
+
+                                        #[cfg(tracing_unstable)]
                                         let headers =
                                             log_headers.then_some(tracing::field::valuable(&hd));
+
+                                        #[cfg(not(tracing_unstable))]
+                                        let headers =
+                                            log_headers.then_some(tracing::field::debug(&hd));
 
                                         let status = res.status().as_u16();
                                         let latency = LatencyDisplay(latency.as_nanos() as f64);
@@ -1291,8 +1302,13 @@ impl App {
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
                                     let hd = HeadersDebug(req.headers());
+
+                                    #[cfg(tracing_unstable)]
                                     let headers =
                                         log_headers.then_some(tracing::field::valuable(&hd));
+
+                                    #[cfg(not(tracing_unstable))]
+                                    let headers = log_headers.then_some(tracing::field::debug(&hd));
 
                                     tracing::warn!(
                                         version = ?req.version(),
@@ -1304,8 +1320,14 @@ impl App {
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
                                         let hd = HeadersDebug(res.headers());
+
+                                        #[cfg(tracing_unstable)]
                                         let headers =
                                             log_headers.then_some(tracing::field::valuable(&hd));
+
+                                        #[cfg(not(tracing_unstable))]
+                                        let headers =
+                                            log_headers.then_some(tracing::field::debug(&hd));
 
                                         let status = res.status().as_u16();
                                         let latency = LatencyDisplay(latency.as_nanos() as f64);

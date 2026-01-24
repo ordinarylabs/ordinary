@@ -6,6 +6,9 @@ use chrono::SecondsFormat;
 use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use std::fmt::Formatter;
+use std::io::LineWriter;
+use std::path::Path;
 use std::{
     error::Error,
     fmt::{Debug, Display},
@@ -15,6 +18,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime},
 };
+use sysinfo::MINIMUM_CPU_UPDATE_INTERVAL;
 use tantivy::schema::Field;
 use tantivy::{
     Document, Index, IndexReader, IndexWriter, TantivyDocument,
@@ -23,6 +27,22 @@ use tantivy::{
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
 use tracing::{Span, instrument};
+
+struct CpuTimeDisplay(u64);
+
+impl Display for CpuTimeDisplay {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}ms", self.0)
+    }
+}
+
+struct CpuPercentageDisplay(f32);
+
+impl Display for CpuPercentageDisplay {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:.2}%", self.0)
+    }
+}
 
 #[derive(Deserialize)]
 struct LogSpan {
@@ -82,7 +102,7 @@ pub enum QueryFormat {
 }
 
 impl QueryFormat {
-    fn format(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn format(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match *self {
             Self::All => write!(f, "all"),
             Self::Count => write!(f, "count"),
@@ -92,13 +112,13 @@ impl QueryFormat {
 }
 
 impl Display for QueryFormat {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         self.format(f)
     }
 }
 
 impl Debug for QueryFormat {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         self.format(f)
     }
 }
@@ -109,9 +129,8 @@ pub struct Manager {
     schema: Schema,
     fields: Vec<Field>,
 
-    index_interval: (u64, u64),
+    sync_interval: (u64, u64),
     max_ttl_days: u16,
-    clean_interval: (u64, u64),
 
     root_index: Arc<(Index, IndexReader, QueryParser)>,
 
@@ -121,6 +140,10 @@ pub struct Manager {
     cursors: Arc<Mutex<(Option<PathBuf>, usize)>>,
 
     admin_domain: String,
+    log_size: bool,
+
+    pid: sysinfo::Pid,
+    system: Arc<Mutex<sysinfo::System>>,
 }
 
 impl Manager {
@@ -128,11 +151,11 @@ impl Manager {
         dir: PathBuf,
         admin_domain: String,
 
-        index_interval: (u64, u64),
+        sync_interval: (u64, u64),
         max_ttl_days: u16,
-        clean_interval: (u64, u64),
 
         server_span: Option<Span>,
+        log_size: bool,
     ) -> Result<Self, Box<dyn Error>> {
         let span = if let Some(span) = server_span {
             span.in_scope(|| tracing::info_span!("monitor"))
@@ -141,10 +164,11 @@ impl Manager {
         };
 
         let cursor_path = dir.join("cursor");
+        std::fs::create_dir_all(&cursor_path)?;
 
         let file_cursor_path = cursor_path.join("file");
         let file_cursor = match std::fs::read(&file_cursor_path) {
-            Ok(file) => Some(dir.join(std::str::from_utf8(&file)?)),
+            Ok(file) => Some(dir.join("files").join(std::str::from_utf8(&file)?)),
             Err(_) => None,
         };
 
@@ -182,15 +206,19 @@ impl Manager {
 
         let query_parser = QueryParser::for_index(&index, fields.clone());
 
+        let archive_path = dir.join("archive").join("root");
+        std::fs::create_dir_all(&archive_path)?;
+
+        let system = sysinfo::System::new_all();
+
         Ok(Manager {
             span,
             dir,
             schema,
             fields,
 
-            index_interval,
+            sync_interval,
             max_ttl_days,
-            clean_interval,
 
             root_index: Arc::new((index, reader.try_into()?, query_parser)),
 
@@ -198,6 +226,10 @@ impl Manager {
             cursors: Arc::new(Mutex::new((file_cursor, line_cursor))),
 
             admin_domain,
+            log_size,
+
+            pid: sysinfo::Pid::from(std::process::id() as usize),
+            system: Arc::new(Mutex::new(system)),
         })
     }
 
@@ -205,6 +237,9 @@ impl Manager {
     pub fn add(&self, domain: String) -> Result<(), Box<dyn Error>> {
         let index_dir = self.dir.join("search").join(&domain);
         std::fs::create_dir_all(&index_dir)?;
+
+        let cursor_path = self.dir.join("archive").join(&domain);
+        std::fs::create_dir_all(&cursor_path)?;
 
         let dir = MmapDirectory::open(index_dir)?;
         let index = Index::open_or_create(dir, self.schema.clone())?;
@@ -307,33 +342,113 @@ impl Manager {
     }
 
     #[instrument(
-        skip(dir, cursors_mutex, root_index, domain_indexes, schema, admin_domain),
+        skip(
+            dir,
+            cursors_mutex,
+            root_index,
+            domain_indexes,
+            schema,
+            admin_domain,
+            max_ttl_hours,
+            log_size,
+            system,
+            pid,
+        ),
         err
     )]
-    #[allow(clippy::type_complexity, clippy::too_many_lines)]
-    fn index(
-        dir: &PathBuf,
+    #[allow(
+        clippy::type_complexity,
+        clippy::too_many_lines,
+        clippy::too_many_arguments,
+        clippy::cast_precision_loss
+    )]
+    fn sync(
+        dir: &Path,
         cursors_mutex: &Arc<Mutex<(Option<PathBuf>, usize)>>,
         root_index: &Arc<(Index, IndexReader, QueryParser)>,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Index, IndexReader, QueryParser)>>>,
         schema: &Schema,
         admin_domain: &String,
+        max_ttl_hours: u32,
+        log_size: bool,
+        system: &Arc<Mutex<sysinfo::System>>,
+        pid: sysinfo::Pid,
     ) -> Result<(), Box<dyn Error>> {
+        let mut sys = system.lock();
+
+        sys.refresh_all();
+
+        if let Some(process) = sys.process(pid) {
+            let cpu_ct = sys.cpus().len();
+            let du = process.disk_usage();
+
+            tracing::info!(
+                system.cpu.count = cpu_ct,
+                system.cpu.usage =  %CpuPercentageDisplay(sys.global_cpu_usage()),
+
+                system.memory.total = %bytesize::ByteSize(sys.total_memory()).display().si_short(),
+                system.memory.used = %bytesize::ByteSize(sys.used_memory()).display().si_short(),
+                system.memory.free = %bytesize::ByteSize(sys.free_memory()).display().si_short(),
+                system.memory.available = %bytesize::ByteSize(sys.available_memory()).display().si_short(),
+
+                process.cpu.usage = %CpuPercentageDisplay(process.cpu_usage() / cpu_ct as f32),
+                process.cpu.time = %CpuTimeDisplay(process.accumulated_cpu_time()),
+
+                process.threads = num_threads::num_threads(),
+
+                process.memory.real = %bytesize::ByteSize(process.memory()).display().si_short(),
+                process.memory.virtual = %bytesize::ByteSize(process.virtual_memory()).display().si_short(),
+
+                process.disk.read = %bytesize::ByteSize(du.total_read_bytes).display().si_short(),
+                process.disk.write = %bytesize::ByteSize(du.total_written_bytes).display().si_short(),
+                "info"
+            );
+        }
+
+        drop(sys);
+
         let mut lock = cursors_mutex.lock();
 
         let file_cursor = match &lock.0 {
             Some(fc) => fc,
-            None => &dir.join("."),
+            None => &dir.join("files"),
         };
 
-        let mut log_files = std::fs::read_dir(dir)?
+        tracing::info!(
+            cursor.file = file_cursor
+                .file_name()
+                .expect("log file to have name")
+                .to_str()
+                .expect("log file name to str"),
+            cursor.line = lock.1,
+            "syncing"
+        );
+
+        let mut log_files = std::fs::read_dir(dir.join("files"))?
             .map(|res| res.map(|e| e.path()))
             .collect::<Result<Vec<_>, std::io::Error>>()?;
         log_files.sort();
 
+        let exp: i64 = SystemTime::now()
+            .checked_sub(Duration::from_hours(u64::from(max_ttl_hours)))
+            .expect("time to work")
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs()
+            .cast_signed();
+
+        let query_string =
+            if let Some(kill_on_or_before_dt) = chrono::DateTime::from_timestamp_secs(exp) {
+                let kill_on_or_before =
+                    kill_on_or_before_dt.to_rfc3339_opts(SecondsFormat::Micros, true);
+
+                format!("timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}")
+            } else {
+                return Err("failed to create date time".into());
+            };
+
         let di = domain_indexes.read();
 
-        let mut offset_map = BTreeMap::default();
+        let mut offset_map: BTreeMap<&String, BTreeMap<&PathBuf, Vec<usize>>> = BTreeMap::default();
         let mut file_handles = BTreeMap::default();
 
         for (domain, _) in di.iter() {
@@ -345,38 +460,48 @@ impl Manager {
         let mut last_log_file = file_cursor.clone();
         let mut last_log_line = lock.1;
 
-        for log_file in log_files {
-            if log_file < *file_cursor || log_file.is_dir() {
+        let mut lines_added = 0;
+
+        for log_file in &log_files {
+            if log_file < file_cursor {
                 continue;
             }
 
+            let file_name = log_file
+                .file_name()
+                .expect("log file to have name")
+                .to_str()
+                .expect("log file name to str");
+
             tracing::info!(
-                file = log_file
-                    .file_name()
-                    .unwrap_or(std::ffi::OsStr::new("NONE"))
-                    .to_str()
-                    .unwrap_or("NONE"),
-                start_line = if log_file == *file_cursor {
+                file = file_name,
+                start_line = if log_file == file_cursor {
                     last_log_line
                 } else {
                     0
                 },
-                "indexing"
+                "preparing"
             );
 
-            let file = File::open(&log_file)?;
-            file_handles.insert(log_file.clone(), File::open(&log_file)?);
+            let mut file_lines = 0;
+
+            let file = File::open(log_file)?;
+            file_handles.insert(log_file.clone(), File::open(log_file)?);
 
             let reader = BufReader::new(file);
             let mut lines = reader.lines();
 
-            let i_offset = if log_file == *file_cursor {
+            let i_offset = if log_file == file_cursor {
                 lines.nth(lock.1);
 
                 lock.1 + 1
             } else {
                 0
             };
+
+            let tmp_path = dir.join("archive").join("root").join(file_name);
+            let tmp_file = File::create(&tmp_path)?;
+            let mut tmp_file = LineWriter::new(tmp_file);
 
             for (i, log, line) in lines.enumerate().filter_map(|(i, line)| {
                 if let Ok(line) = line {
@@ -406,8 +531,11 @@ impl Manager {
                             && &domain != admin_domain
                             && let Some(offsets) = offset_map.get_mut(&domain)
                         {
-                            let lines = offsets.entry(log_file.clone()).or_insert(vec![]);
-                            lines.push(i + i_offset);
+                            if let Some(lines) = offsets.get_mut(log_file) {
+                                lines.push(i + i_offset);
+                            } else {
+                                offsets.insert(log_file, vec![i + i_offset]);
+                            }
 
                             accounted_for = true;
                             break;
@@ -416,25 +544,64 @@ impl Manager {
                 }
 
                 if !accounted_for {
+                    tmp_file.write_all(line.as_bytes())?;
+                    tmp_file.write_all(b"\n")?;
+
                     root_writer.add_document(TantivyDocument::parse_json(schema, &line)?)?;
+                    lines_added += 1;
+                    file_lines += 1;
                 }
 
                 last_log_line = i + i_offset;
             }
 
-            last_log_file = log_file;
+            tmp_file.flush()?;
+
+            Self::archive(dir, log_size, "root", &mut file_lines, file_name, &tmp_path)?;
+
+            last_log_file.clone_from(log_file);
         }
 
+        let del_query = root_index.2.parse_query(&query_string)?;
+
+        let searcher = root_index.1.searcher();
+        let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
+        root_writer.delete_query(del_query)?;
+
         root_writer.commit()?;
+
+        root_writer.garbage_collect_files();
         root_writer.wait_merging_threads()?;
 
-        tracing::info!(domain = "root", "indexed");
+        let searcher = root_index.1.searcher();
+        let total = searcher.num_docs();
+
+        tracing::info!(
+            domain = "root",
+            added = lines_added,
+            removed = removed_lines,
+            total,
+            "indexed"
+        );
 
         for (domain, offsets) in offset_map {
-            if let Some((index, _, _)) = di.get(domain) {
+            if let Some((index, reader, query_parser)) = di.get(domain) {
+                let mut lines_added = 0;
                 let mut writer: IndexWriter = index.writer(15_000_000)?;
 
-                for (path, line_ns) in &offsets {
+                for (path, line_ns) in offsets {
+                    let mut file_lines = 0;
+
+                    let file_name = path
+                        .file_name()
+                        .expect("log file to have name")
+                        .to_str()
+                        .expect("log file name to str");
+
+                    let tmp_path = dir.join("archive").join(domain).join(file_name);
+                    let tmp_file = File::create(&tmp_path)?;
+                    let mut tmp_file = LineWriter::new(tmp_file);
+
                     if let Some(file) = file_handles.get(path) {
                         let reader = BufReader::new(file);
                         let mut lines = reader.lines();
@@ -448,16 +615,42 @@ impl Manager {
                             if let Some(line) = lines.nth(next)
                                 && let Ok(line) = line
                             {
+                                tmp_file.write_all(line.as_bytes())?;
+                                tmp_file.write_all(b"\n")?;
+
                                 writer.add_document(TantivyDocument::parse_json(schema, &line)?)?;
+
+                                lines_added += 1;
+                                file_lines += 1;
                             }
                         }
                     }
+
+                    tmp_file.flush()?;
+
+                    Self::archive(dir, log_size, domain, &mut file_lines, file_name, &tmp_path)?;
                 }
 
+                let del_query = query_parser.parse_query(&query_string)?;
+                let searcher = reader.searcher();
+                let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
+                writer.delete_query(del_query)?;
+
                 writer.commit()?;
+
+                writer.garbage_collect_files();
                 writer.wait_merging_threads()?;
 
-                tracing::info!(domain, "indexed");
+                let searcher = reader.searcher();
+                let total = searcher.num_docs();
+
+                tracing::info!(
+                    domain,
+                    added = lines_added,
+                    removed = removed_lines,
+                    total,
+                    "indexed"
+                );
             }
         }
 
@@ -476,149 +669,119 @@ impl Manager {
         let mut line_cursor = File::create(dir.join("cursor").join("line"))?;
         line_cursor.write_all((last_log_line + 1).to_string().as_bytes())?;
 
+        for log_file in &log_files {
+            if log_file < &last_log_file {
+                std::fs::remove_file(log_file)?;
+                tracing::info!(
+                    file = log_file
+                        .file_name()
+                        .expect("log file to have name")
+                        .to_str()
+                        .expect("log file name to str"),
+                    "removed"
+                );
+            }
+        }
+
         *lock = (Some(last_log_file), last_log_line + 1);
         drop(lock);
 
         Ok(())
     }
 
-    #[instrument(skip(dir, file_cursor, root_index, domain_indexes, max_ttl_days), err)]
-    #[allow(clippy::type_complexity)]
-    fn clean(
-        dir: &PathBuf,
-        file_cursor: &Arc<Mutex<(Option<PathBuf>, usize)>>,
-        root_index: &Arc<(Index, IndexReader, QueryParser)>,
-        domain_indexes: &Arc<RwLock<BTreeMap<String, (Index, IndexReader, QueryParser)>>>,
-        max_ttl_days: u16,
+    fn archive(
+        dir: &Path,
+        log_size: bool,
+        domain: &str,
+        file_lines: &mut i32,
+        file_name: &str,
+        tmp_path: &PathBuf,
     ) -> Result<(), Box<dyn Error>> {
-        let file_cursor = file_cursor.lock();
+        let mut dest_name: String;
 
-        if let Some(file_cursor) = &file_cursor.0 {
-            let mut log_files = std::fs::read_dir(dir)?
-                .map(|res| res.map(|e| e.path()))
-                .collect::<Result<Vec<_>, std::io::Error>>()?;
-            log_files.sort_by(|a, b| b.cmp(a));
+        // todo: offer option to upload to object store instead
+        let archive_file = {
+            let mut j = 0;
+            let file_name = file_name.to_owned();
 
-            for log_file in log_files {
-                if log_file < *file_cursor && !log_file.is_dir() {
-                    // todo: roll up, compress, and back up log files
+            loop {
+                dest_name = format!("{file_name}.{j}.zst");
 
-                    std::fs::remove_file(&log_file)?;
-                    tracing::info!(
-                        log_file = log_file
-                            .file_name()
-                            .unwrap_or(std::ffi::OsStr::new("NONE"))
-                            .to_str()
-                            .unwrap_or("NONE"),
-                        "removed"
-                    );
+                let archive_path = dir.join("archive").join(domain).join(&dest_name);
+
+                if let Ok(file) = File::create_new(&archive_path) {
+                    break file;
                 }
+
+                j += 1;
             }
+        };
+
+        let mut encoder = zstd::Encoder::new(archive_file, 17)?;
+
+        let mut tmp_file = File::open(tmp_path)?;
+
+        let size = std::io::copy(&mut tmp_file, &mut encoder)?;
+        let archive_file = encoder.finish()?;
+
+        std::fs::remove_file(tmp_path)?;
+
+        let compressed = archive_file.metadata()?.len();
+
+        if log_size {
+            tracing::info!(domain, file = dest_name, lines = file_lines, size.source = %bytesize::ByteSize(size).display().si_short(), size.compressed = %bytesize::ByteSize(compressed).display().si_short(), "archived");
+        } else {
+            tracing::info!(domain, file = dest_name, lines = file_lines, "archived");
         }
-
-        drop(file_cursor);
-
-        let di = domain_indexes.read();
-
-        let exp: i64 = SystemTime::now()
-            .checked_sub(Duration::from_hours(u64::from(max_ttl_days) * 24))
-            .expect("time to work")
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs()
-            .cast_signed();
-
-        if let Some(kill_on_or_before_dt) = chrono::DateTime::from_timestamp_secs(exp) {
-            let kill_on_or_before =
-                kill_on_or_before_dt.to_rfc3339_opts(SecondsFormat::Micros, true);
-
-            let query_string =
-                format!("timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}");
-
-            let query = root_index.2.parse_query(&query_string)?;
-
-            let mut writer: IndexWriter = root_index.0.writer(15_000_000)?;
-
-            writer.garbage_collect_files();
-
-            writer.delete_query(query)?;
-
-            writer.commit()?;
-            writer.wait_merging_threads()?;
-
-            let searcher = root_index.1.searcher();
-            let ct = searcher.num_docs();
-
-            tracing::info!(ct, domain = "root", "remaining");
-
-            for (domain, (index, reader, parser)) in di.iter() {
-                let query = parser.parse_query(&query_string)?;
-
-                let mut writer: IndexWriter = index.writer(15_000_000)?;
-
-                writer.garbage_collect_files();
-
-                writer.delete_query(query)?;
-
-                writer.commit()?;
-                writer.wait_merging_threads()?;
-
-                let searcher = reader.searcher();
-                let ct = searcher.num_docs();
-
-                tracing::info!(ct, domain, "remaining");
-            }
-        }
-
         Ok(())
     }
 
     #[allow(clippy::similar_names)]
-    pub fn start(
-        &self,
-    ) -> Result<(std::thread::JoinHandle<()>, std::thread::JoinHandle<()>), Box<dyn Error>> {
-        let cursor_path = self.dir.join("cursor");
-        std::fs::create_dir_all(&cursor_path)?;
-
-        let index_interval_s = self.index_interval;
-        let clean_interval_s = self.clean_interval;
-
-        let max_ttl_days = self.max_ttl_days;
+    pub fn start(&self) -> Result<std::thread::JoinHandle<()>, Box<dyn Error>> {
+        let sync_interval_s = self.sync_interval;
+        let max_ttl_hours = u32::from(self.max_ttl_days * 24);
 
         let dir = self.dir.clone();
-        let dir_clone = dir.clone();
         let domain_indexes = self.domain_indexes.clone();
-        let domain_indexes_clone = domain_indexes.clone();
 
         let monitor_span = self.span.clone();
-        let monitor_span_clone = monitor_span.clone();
 
-        let (mut index_min, mut index_max) = index_interval_s;
+        let (mut sync_min, mut sync_max) = sync_interval_s;
 
-        index_min *= 1000;
-        index_max *= 1000;
+        sync_min *= 1000;
+        sync_max *= 1000;
 
         let cursors_clone = self.cursors.clone();
-        let cursors_clone2 = self.cursors.clone();
 
         let schema = self.schema.clone();
         let root_index = self.root_index.clone();
-        let root_index_clone = self.root_index.clone();
         let admin_domain = self.admin_domain.clone();
+        let log_size = self.log_size;
+        let system = self.system.clone();
+        let pid = self.pid;
 
-        let index_handle = std::thread::spawn(move || {
+        let sync_handle = std::thread::spawn(move || {
             loop {
-                let index_interval_ms = rand::random_range(index_min..index_max);
+                let sync_interval_ms = rand::random_range(sync_min..sync_max);
 
-                std::thread::sleep(Duration::from_millis(index_interval_ms));
+                if Duration::from_millis(sync_interval_ms) < MINIMUM_CPU_UPDATE_INTERVAL {
+                    std::thread::sleep(MINIMUM_CPU_UPDATE_INTERVAL);
+                } else {
+                    std::thread::sleep(Duration::from_millis(sync_interval_ms));
+                }
 
                 monitor_span.in_scope(|| {
-                    match Self::index(
+                    match Self::sync(
                         &dir,
                         &cursors_clone,
                         &root_index,
                         &domain_indexes,
                         &schema,
                         &admin_domain,
+                        max_ttl_hours,
+                        log_size,
+                        &system,
+                        pid,
                     ) {
                         Ok(()) => {}
                         Err(err) => tracing::error!(%err),
@@ -627,32 +790,6 @@ impl Manager {
             }
         });
 
-        let (mut clean_min, mut clean_max) = clean_interval_s;
-
-        clean_min *= 1000;
-        clean_max *= 1000;
-
-        let clean_handle = std::thread::spawn(move || {
-            loop {
-                let clean_interval_ms = rand::random_range(clean_min..clean_max);
-
-                std::thread::sleep(Duration::from_millis(clean_interval_ms));
-
-                monitor_span_clone.in_scope(|| {
-                    match Self::clean(
-                        &dir_clone,
-                        &cursors_clone2,
-                        &root_index_clone,
-                        &domain_indexes_clone,
-                        max_ttl_days,
-                    ) {
-                        Ok(()) => {}
-                        Err(err) => tracing::error!(%err),
-                    }
-                });
-            }
-        });
-
-        Ok((index_handle, clean_handle))
+        Ok(sync_handle)
     }
 }

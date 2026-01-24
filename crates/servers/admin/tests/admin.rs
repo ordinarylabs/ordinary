@@ -28,8 +28,8 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
         "admin.example.com".into(),
         (15, 45),
         7,
-        (30, 90),
         Some(server_span.clone()),
+        true,
     )?);
 
     let (_, mfa_secret) = Admin::init(

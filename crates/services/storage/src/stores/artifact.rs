@@ -49,7 +49,7 @@ impl ArtifactStore {
             ArtifactKind::Template => [1, idx],
         };
 
-        let compressed = zstd::stream::encode_all(std::io::Cursor::new(content), 22)?;
+        let compressed = zstd::stream::encode_all(std::io::Cursor::new(content), 17)?;
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -61,8 +61,8 @@ impl ArtifactStore {
 
         if self.log_size {
             tracing::info!(
-                actual = %bytesize::ByteSize((key.len() + content.len()) as u64),
-                compressed = %bytesize::ByteSize((key.len() + compressed.len()) as u64),
+                size.source = %bytesize::ByteSize((key.len() + content.len()) as u64).display().si_short(),
+                size.compressed = %bytesize::ByteSize((key.len() + compressed.len()) as u64).display().si_short(),
                 "size"
             );
         }

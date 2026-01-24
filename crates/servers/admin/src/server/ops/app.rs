@@ -507,7 +507,7 @@ fn inner_dbs(
     let remainder = config.storage_size % ps;
     let mapsize = (config.storage_size - remainder) + ps;
 
-    tracing::info!(mapsize = %bytesize::ByteSize(mapsize));
+    tracing::info!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;

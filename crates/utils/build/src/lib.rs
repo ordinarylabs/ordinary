@@ -238,7 +238,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                         "action '{}', lang: {:?}, bin size: {}",
                         action_config.name,
                         action_config.lang,
-                        bytesize::ByteSize(action_bytes.len() as u64),
+                        bytesize::ByteSize(action_bytes.len() as u64).display().si(),
                     );
                 } else {
                     tracing::error!(
@@ -432,9 +432,15 @@ extensions = ["js", "json"]
                             "template '{}', mime: {}, bin size: {}, source size: {}, minified: {}, reduction = {:.2}%",
                             template_config.name,
                             template_config.mime,
-                            bytesize::ByteSize(template_bytes.len() as u64),
-                            bytesize::ByteSize(template_string.len() as u64),
-                            bytesize::ByteSize(template_final.len() as u64),
+                            bytesize::ByteSize(template_bytes.len() as u64)
+                                .display()
+                                .si(),
+                            bytesize::ByteSize(template_string.len() as u64)
+                                .display()
+                                .si(),
+                            bytesize::ByteSize(template_final.len() as u64)
+                                .display()
+                                .si(),
                             ((template_string.len() as f64 - template_final.len() as f64)
                                 / template_string.len() as f64)
                                 * 100.0
@@ -444,8 +450,12 @@ extensions = ["js", "json"]
                             "template '{}', mime: {}, bin size: {}, source size: {}",
                             template_config.name,
                             template_config.mime,
-                            bytesize::ByteSize(template_bytes.len() as u64),
-                            bytesize::ByteSize(template_final.len() as u64),
+                            bytesize::ByteSize(template_bytes.len() as u64)
+                                .display()
+                                .si(),
+                            bytesize::ByteSize(template_final.len() as u64)
+                                .display()
+                                .si(),
                         );
                     }
                 } else {
@@ -593,8 +603,8 @@ extensions = ["js", "json"]
                         tracing::info!(
                             "css '{}', source size: {}, minified: {}, reduction = {:.2}%",
                             rel_path.display(),
-                            bytesize::ByteSize(file_str_len as u64),
-                            bytesize::ByteSize(minified.len() as u64),
+                            bytesize::ByteSize(file_str_len as u64).display().si(),
+                            bytesize::ByteSize(minified.len() as u64).display().si(),
                             ((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
                                 * 100.0
                         );
@@ -615,8 +625,8 @@ extensions = ["js", "json"]
                         tracing::info!(
                             "js '{}', source size: {}, minified: {}, reduction = {:.2}%",
                             rel_path.display(),
-                            bytesize::ByteSize(file_str_len as u64),
-                            bytesize::ByteSize(minified.len() as u64),
+                            bytesize::ByteSize(file_str_len as u64).display().si(),
+                            bytesize::ByteSize(minified.len() as u64).display().si(),
                             ((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
                                 * 100.0
                         );

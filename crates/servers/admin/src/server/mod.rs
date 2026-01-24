@@ -317,7 +317,7 @@ impl Admin {
             let remainder = storage_size % ps;
             let mapsize = (storage_size - remainder) + ps;
 
-            tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64));
+            tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64).display().si_short());
 
             let env = Arc::new(unsafe {
                 let mut env_builder = EnvBuilder::new()?;
@@ -724,7 +724,12 @@ impl Admin {
                             })
                             .on_request(move |req: &Request<_>, _: &Span| {
                                 let hd = HeadersDebug(req.headers());
+
+                                #[cfg(tracing_unstable)]
                                 let headers = log_headers.then_some(tracing::field::valuable(&hd));
+
+                                #[cfg(not(tracing_unstable))]
+                                let headers = log_headers.then_some(tracing::field::debug(&hd));
 
                                 tracing::info!(
                                     version = ?req.version(),
@@ -735,7 +740,12 @@ impl Admin {
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
                                 let hd = HeadersDebug(res.headers());
+
+                                #[cfg(tracing_unstable)]
                                 let headers = log_headers.then_some(tracing::field::valuable(&hd));
+
+                                #[cfg(not(tracing_unstable))]
+                                let headers = log_headers.then_some(tracing::field::debug(&hd));
 
                                 let status = res.status().as_u16();
                                 let latency = LatencyDisplay(latency.as_nanos() as f64);
@@ -859,8 +869,13 @@ impl Admin {
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
                                     let hd = HeadersDebug(req.headers());
+
+                                    #[cfg(tracing_unstable)]
                                     let headers =
                                         log_headers.then_some(tracing::field::valuable(&hd));
+
+                                    #[cfg(not(tracing_unstable))]
+                                    let headers = log_headers.then_some(tracing::field::debug(&hd));
 
                                     tracing::warn!(
                                         version = ?req.version(),
@@ -872,8 +887,14 @@ impl Admin {
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
                                         let hd = HeadersDebug(res.headers());
+
+                                        #[cfg(tracing_unstable)]
                                         let headers =
                                             log_headers.then_some(tracing::field::valuable(&hd));
+
+                                        #[cfg(not(tracing_unstable))]
+                                        let headers =
+                                            log_headers.then_some(tracing::field::debug(&hd));
 
                                         let status = res.status().as_u16();
                                         let latency = LatencyDisplay(latency.as_nanos() as f64);

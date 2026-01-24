@@ -688,11 +688,12 @@ impl ModelStore {
 
             if self.log_size {
                 if size > 0 {
-                    tracing::info!(inserts, size = %bytesize::ByteSize(size as u64));
+                    tracing::info!(inserts, size = %bytesize::ByteSize(size as u64).display().si_short());
                 } else {
                     tracing::info!(
                         inserts,
-                        size = format!("-{}", bytesize::ByteSize(-size as u64))
+                        size =
+                            format!("-{}", bytesize::ByteSize(-size as u64).display().si_short())
                     );
                 }
             } else {
