@@ -495,9 +495,12 @@ impl<'a> AdminClient<'a> {
         permissions_vec.end_vector();
         builder_vec.end_vector();
 
+        let params = [("domain", app_domain)];
+
         let res = client
-            .put(format!("{}/admin/accounts/invite/{app_domain}", self.addr))
+            .put(format!("{}/admin/accounts/invite", self.addr))
             .body(compress_zstd(builder.view())?)
+            .query(&params)
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
@@ -631,7 +634,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("killing app...");
         client
             .put(format!("{}/app/kill/{}", self.addr, config.domain))
-            .body(compress_zstd(config_json.as_bytes())?)
+            .query(&[("domain", config.domain)])
             .header("Content-Encoding", "zstd")
             .header(
                 "Authorization",
@@ -655,31 +658,23 @@ impl<'a> AdminClient<'a> {
         proj_path: Option<&str>,
     ) -> Result<String, Box<dyn Error>> {
         let client = get_client(self.danger_accept_invalid_certs)?;
+        let mut params = vec![];
 
-        let config = match proj_path {
-            Some(proj_path) => {
-                let path = Path::new(proj_path).join("ordinary.json");
-                let config_json = read_to_string(path)?;
+        if let Some(proj_path) = proj_path {
+            let path = Path::new(proj_path).join("ordinary.json");
+            let config_json = read_to_string(path)?;
 
-                let config: AppConfig = serde_json::from_str(&config_json)?;
+            let config: AppConfig = serde_json::from_str(&config_json)?;
 
-                Some(config)
-            }
-            None => None,
-        };
+            params.push(("domain", config.domain));
+        }
 
         let access_token = self.get_access().await?;
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!(
-                "{}/admin/accounts/list{}",
-                self.addr,
-                match config {
-                    Some(config) => format!("/{}", config.domain),
-                    None => String::new(),
-                }
-            ))
+            .get(format!("{}/admin/accounts/list", self.addr))
+            .query(&params)
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
@@ -737,7 +732,8 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!("{}/app/accounts/list/{}", self.addr, config.domain))
+            .get(format!("{}/app/accounts/list", self.addr))
+            .query(&[("domain", config.domain)])
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
@@ -801,10 +797,8 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!(
-                "{}/app/items/list/{}/{}",
-                self.addr, config.domain, model_idx
-            ))
+            .get(format!("{}/app/items/list", self.addr,))
+            .query(&[("domain", config.domain), ("idx", model_idx.to_string())])
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
@@ -894,10 +888,8 @@ impl<'a> AdminClient<'a> {
             }
 
             let mut request = client
-                .put(format!(
-                    "{}/app/assets/write/{}/{}",
-                    self.addr, config.domain, asset_path
-                ))
+                .put(format!("{}/app/assets/write", self.addr))
+                .query(&[("domain", config.domain), ("path", asset_path.to_owned())])
                 .header(
                     "Authorization",
                     format!("Bearer {}", b64.encode(access_token)),
@@ -1002,10 +994,8 @@ impl<'a> AdminClient<'a> {
                 };
 
                 let mut request = client
-                    .put(format!(
-                        "{}/app/assets/write/{}/{}",
-                        self.addr, config.domain, path
-                    ))
+                    .put(format!("{}/app/assets/write", self.addr))
+                    .query(&[("domain", config.domain.clone()), ("path", path)])
                     .header("x-correlation-id", correlation_id.clone())
                     .header(
                         "Authorization",
@@ -1049,11 +1039,11 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/js/core.js to assets...", &config.version);
             client
-                .put(format!(
-                    "{addr}/app/assets/write/{}/{}/js/core.js",
-                    strip_http(&config.domain),
-                    &config.version,
-                ))
+                .put(format!("{addr}/app/assets/write",))
+                .query(&[
+                    ("domain", config.domain.clone()),
+                    ("path", format!("{}/js/core.js", &config.version)),
+                ])
                 .body(compress_zstd(&core_js[..])?)
                 .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
@@ -1078,11 +1068,11 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/js/client.js to assets...", &config.version);
             client
-                .put(format!(
-                    "{addr}/app/assets/write/{}/{}/js/client.js",
-                    strip_http(&config.domain),
-                    &config.version,
-                ))
+                .put(format!("{addr}/app/assets/write"))
+                .query(&[
+                    ("domain", config.domain.clone()),
+                    ("path", format!("{}/js/client.js", &config.version)),
+                ])
                 .body(compress_zstd(&js_client_js[..])?)
                 .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
@@ -1112,11 +1102,11 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
             client
-                .put(format!(
-                    "{addr}/app/assets/write/{}/{}/wasm/client.js",
-                    strip_http(&config.domain),
-                    &config.version
-                ))
+                .put(format!("{addr}/app/assets/write"))
+                .query(&[
+                    ("domain", config.domain.clone()),
+                    ("path", format!("{}/wasm/client.js", &config.version)),
+                ])
                 .body(compress_zstd(&client_js[..])?)
                 .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
@@ -1135,11 +1125,11 @@ impl<'a> AdminClient<'a> {
                 &config.version
             );
             client
-                .put(format!(
-                    "{addr}/app/assets/write/{}/{}/wasm/client_bg.wasm",
-                    strip_http(&config.domain),
-                    &config.version,
-                ))
+                .put(format!("{addr}/app/assets/write"))
+                .query(&[
+                    ("domain", config.domain.clone()),
+                    ("path", format!("{}/wasm/client_bg.wasm", &config.version)),
+                ])
                 .body(compress_zstd(&client_wasm[..])?)
                 .header("x-correlation-id", correlation_id)
                 .header("Content-Encoding", "zstd")
@@ -1199,11 +1189,12 @@ impl<'a> AdminClient<'a> {
                     template.idx
                 );
                 client
-                    .put(format!(
-                        "{}/app/templates/upload/{}/{}",
-                        self.addr, config.domain, template.idx
-                    ))
+                    .put(format!("{}/app/templates/upload", self.addr))
                     .body(compress_zstd(&template_bytes[..])?)
+                    .query(&[
+                        ("domain", config.domain.clone()),
+                        ("idx", template.idx.to_string()),
+                    ])
                     .header("x-correlation-id", correlation_id.as_str())
                     .header("Content-Encoding", "zstd")
                     .header(
@@ -1263,11 +1254,12 @@ impl<'a> AdminClient<'a> {
                     template.idx
                 );
                 client
-                    .put(format!(
-                        "{}/app/templates/upload/{}/{}",
-                        self.addr, config.domain, template.idx
-                    ))
+                    .put(format!("{}/app/templates/upload", self.addr))
                     .body(compress_zstd(&template_bytes[..])?)
+                    .query(&[
+                        ("domain", config.domain.clone()),
+                        ("idx", template.idx.to_string()),
+                    ])
                     .header("x-correlation-id", correlation_id.as_str())
                     .header("Content-Encoding", "zstd")
                     .header(
@@ -1330,10 +1322,8 @@ impl<'a> AdminClient<'a> {
                 );
 
                 client
-                    .put(format!(
-                        "{}/app/actions/install/{}/{}",
-                        self.addr, config.domain, action.idx
-                    ))
+                    .put(format!("{}/app/actions/install", self.addr))
+                    .query(&[("domain", config.domain), ("idx", action.idx.to_string())])
                     .body(compress_zstd(&action_bytes[..])?)
                     .header("x-correlation-id", correlation_id.as_str())
                     .header("Content-Encoding", "zstd")
@@ -1387,18 +1377,20 @@ impl<'a> AdminClient<'a> {
 
                 let action_bytes = std::fs::read(bin_path)?;
 
+                // todo: use tracing fields instead of interpolating everything
                 tracing::info!(
                     "installing action '{}' to {} with idx {}...",
-                    action.name,
-                    config.domain,
-                    action.idx
+                    &action.name,
+                    &config.domain,
+                    &action.idx
                 );
                 client
-                    .put(format!(
-                        "{}/app/actions/install/{}/{}",
-                        self.addr, config.domain, action.idx
-                    ))
+                    .put(format!("{}/app/actions/install", self.addr))
                     .body(compress_zstd(&action_bytes[..])?)
+                    .query(&[
+                        ("domain", config.domain.clone()),
+                        ("idx", action.idx.to_string()),
+                    ])
                     .header("x-correlation-id", correlation_id.as_str())
                     .header("Content-Encoding", "zstd")
                     .header(
@@ -1436,11 +1428,9 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("updating content on deployment server...");
             client
-                .put(format!(
-                    "{}/app/content/update/{}",
-                    self.addr, config.domain
-                ))
+                .put(format!("{}/app/content/update", self.addr))
                 .body(compress_zstd(content_json.as_bytes())?)
+                .query(&[("domain", config.domain)])
                 .header("Content-Encoding", "zstd")
                 .header(
                     "Authorization",

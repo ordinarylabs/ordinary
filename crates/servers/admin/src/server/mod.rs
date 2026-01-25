@@ -644,35 +644,26 @@ impl Admin {
             .route("/root/apps/list", get(ops::app::list))
             .route("/root/logs", get(ops::logs::root))
             // admin ops
-            .route("/admin/accounts/invite/{domain}", put(ops::account::invite))
-            .route("/admin/accounts/list/{domain}", get(ops::account::list))
-            .route("/admin/accounts/delete/{domain}", put(ops::account::delete))
+            .route("/admin/accounts/invite", put(ops::account::invite))
+            .route("/admin/accounts/list", get(ops::account::list))
+            .route("/admin/accounts/delete", put(ops::account::delete))
             // app ops
             .route("/app/deploy", put(ops::app::deploy))
             .route("/app/patch", put(ops::app::patch))
             .route("/app/migrate", put(ops::app::migrate))
             .route("/app/bridge", put(ops::app::bridge))
-            .route("/app/kill/{domain}", put(ops::app::kill))
-            .route("/app/erase/{domain}", put(ops::app::erase))
-            .route("/app/accounts/invite/{domain}", put(ops::app::invite))
-            .route("/app/accounts/list/{domain}", get(ops::app::accounts_list))
-            .route("/app/items/list/{domain}/{idx}", get(ops::app::items_list))
+            .route("/app/kill", put(ops::app::kill))
+            .route("/app/erase", put(ops::app::erase))
+            .route("/app/accounts/invite", put(ops::app::invite))
+            .route("/app/accounts/list", get(ops::app::accounts_list))
+            .route("/app/items/list", get(ops::app::items_list))
             .route("/app/logs", get(ops::logs::app))
             // assets ops
-            .route(
-                "/app/assets/write/{domain}/{*path}",
-                put(ops::assets::write),
-            )
+            .route("/app/assets/write", put(ops::assets::write))
             // template ops
-            .route(
-                "/app/templates/upload/{domain}/{*path}",
-                put(ops::template::upload),
-            )
+            .route("/app/templates/upload", put(ops::template::upload))
             // action ops
-            .route(
-                "/app/actions/install/{domain}/{*path}",
-                put(ops::action::install),
-            )
+            .route("/app/actions/install", put(ops::action::install))
             // content ops
             .route("/app/content/update/{domain}", put(ops::content::update))
             .route(

@@ -1,21 +1,29 @@
 use crate::server::WrappedApp;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use ordinary_types::ContentObject;
+use serde::Deserialize;
 use std::sync::Arc;
+
+#[derive(Deserialize)]
+pub struct Params {
+    domain: String,
+}
 
 pub async fn update(
     State(state): State<Arc<crate::server::ServerState>>,
-    Path(domain): Path<String>,
+    Query(query): Query<Params>,
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("update", domain);
+    let span = tracing::info_span!("app", domain = &query.domain);
+    let span = span.in_scope(|| tracing::info_span!("content"));
+    let span = span.in_scope(|| tracing::info_span!("update"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 3, &domain) {
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 3, &query.domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
@@ -26,7 +34,7 @@ pub async fn update(
             Ok(objects) => {
                 let apps = state.apps.read();
 
-                if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
+                if let Some(WrappedApp { app, .. }) = apps.get(&query.domain) {
                     if let Err(err) = app.update_content(&objects) {
                         tracing::error!(%err, "failed to update content");
                     } else {
