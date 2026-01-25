@@ -118,14 +118,18 @@ impl<'a> AdminClient<'a> {
         )?;
 
         tracing::info!("registration starting...");
-        let registration_start_res = client
-            .put(format!("{}/registration_start", self.addr))
+        let res = client
+            .put(format!("{}/account/registration/start", self.addr))
             .body(compress_zstd(&registration_start_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
-            .await?
-            .bytes()
             .await?;
+
+        if !res.status().is_success() {
+            return Err("failed 'registration' request".into());
+        }
+
+        let registration_start_res = res.bytes().await?;
 
         let (private_key, registration_finish_req) = AuthClient::registration_finish_req(
             self.account.as_bytes(),
@@ -135,14 +139,18 @@ impl<'a> AdminClient<'a> {
         )?;
 
         tracing::info!("finishing registration...");
-        let registration_finish_res = client
-            .put(format!("{}/registration_finish", self.addr))
+        let res = client
+            .put(format!("{}/account/registration/finish", self.addr))
             .body(compress_zstd(&registration_finish_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
-            .await?
-            .bytes()
             .await?;
+
+        if !res.status().is_success() {
+            return Err("failed 'registration' request".into());
+        }
+
+        let registration_finish_res = res.bytes().await?;
 
         tracing::info!("registration finished.");
 
@@ -171,14 +179,18 @@ impl<'a> AdminClient<'a> {
             AuthClient::login_start_req(self.account.as_bytes(), &password)?;
 
         tracing::info!("login starting...");
-        let login_start_res = client
-            .put(format!("{}/login_start", self.addr))
+        let res = client
+            .put(format!("{}/account/login/start", self.addr))
             .body(compress_zstd(&login_start_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
-            .await?
-            .bytes()
             .await?;
+
+        if !res.status().is_success() {
+            return Err("failed 'login' request".into());
+        }
+
+        let login_start_res = res.bytes().await?;
 
         let (login_finish_req, session_key) = AuthClient::login_finish_req(
             self.account.as_bytes(),
@@ -190,14 +202,18 @@ impl<'a> AdminClient<'a> {
         )?;
 
         tracing::info!("finishing login...");
-        let login_finish_res = client
-            .put(format!("{}/login_finish", self.addr))
+        let res = client
+            .put(format!("{}/account/login/finish", self.addr))
             .body(compress_zstd(&login_finish_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
-            .await?
-            .bytes()
             .await?;
+
+        if !res.status().is_success() {
+            return Err("failed 'login' request".into());
+        }
+
+        let login_finish_res = res.bytes().await?;
 
         tracing::info!("login finished.");
         let refresh_token = AuthClient::decrypt_token(&login_finish_res, &session_key)?;
@@ -306,14 +322,18 @@ impl<'a> AdminClient<'a> {
 
             let req = AuthClient::access_get_req(&refresh_token);
 
-            let access_token = client
-                .put(format!("{}/access_get", self.addr))
+            let res = client
+                .put(format!("{}/account/access/get", self.addr))
                 .body(compress_zstd(&req[..])?)
                 .header("Content-Encoding", "zstd")
                 .send()
-                .await?
-                .bytes()
                 .await?;
+
+            if !res.status().is_success() {
+                return Err("failed 'access' request".into());
+            }
+
+            let access_token = res.bytes().await?;
 
             tracing::info!("writing access token to ./.ordinary/clients...");
             std::fs::write(client_dir.join("access_token"), &access_token)?;
@@ -351,7 +371,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("reset login starting...");
         let login_start_res = client
-            .put(format!("{}/reset_password_login_start", self.addr))
+            .put(format!("{}/account/password/reset/login/start", self.addr))
             .body(compress_zstd(&login_start_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -373,7 +393,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("finishing reset login...");
         let login_finish_res = client
-            .put(format!("{}/reset_password_login_finish", self.addr))
+            .put(format!("{}/account/password/reset/login/finish", self.addr))
             .body(compress_zstd(&login_finish_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -398,7 +418,10 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("reset re-registration starting...");
         let registration_start_res = client
-            .put(format!("{}/reset_password_registration_start", self.addr))
+            .put(format!(
+                "{}/account/password/reset/registration/start",
+                self.addr
+            ))
             .body(compress_zstd(&registration_start_req[..])?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -419,7 +442,10 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("finishing reset re-registration...");
         client
-            .put(format!("{}/reset_password_registration_finish", self.addr))
+            .put(format!(
+                "{}/account/password/reset/registration/finish",
+                self.addr
+            ))
             .body(compress_zstd(&registration_finish_req[..])?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -435,6 +461,12 @@ impl<'a> AdminClient<'a> {
 
         Ok(())
     }
+
+    // todo: /account/password/forgot/
+    // todo: /account/mfa/totp/reset/
+    // todo: /account/mfa/totp/lost/
+    // todo: /account/delete/
+    // todo: /account/recovery-codes/reset/
 
     /// invite admin account
     #[instrument(skip(self), err)]
@@ -464,7 +496,7 @@ impl<'a> AdminClient<'a> {
         builder_vec.end_vector();
 
         let res = client
-            .put(format!("{}/admin_account_invite/{app_domain}", self.addr))
+            .put(format!("{}/admin/accounts/invite/{app_domain}", self.addr))
             .body(compress_zstd(builder.view())?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -474,6 +506,10 @@ impl<'a> AdminClient<'a> {
             .header("Content-Type", "application/json")
             .send()
             .await?;
+
+        if !res.status().is_success() {
+            return Err("failed 'invite' request".into());
+        }
 
         let invite_token = res.bytes().await?;
 
@@ -506,7 +542,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("deploying app...");
 
         let res = client
-            .put(format!("{}/app_deploy", self.addr))
+            .put(format!("{}/app/deploy", self.addr))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("x-correlation-id", correlation_id)
             .header("Content-Encoding", "zstd")
@@ -556,7 +592,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("patching app...");
         let patch_res = client
-            .put(format!("{}/app_patch", self.addr))
+            .put(format!("{}/app/patch", self.addr))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("x-correlation-id", correlation_id)
             .header("Content-Encoding", "zstd")
@@ -594,7 +630,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("killing app...");
         client
-            .put(format!("{}/app_kill/{}", self.addr, config.domain))
+            .put(format!("{}/app/kill/{}", self.addr, config.domain))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("Content-Encoding", "zstd")
             .header(
@@ -637,7 +673,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("fetching...");
         let res = client
             .get(format!(
-                "{}/admin_accounts_list{}",
+                "{}/admin/accounts/list{}",
                 self.addr,
                 match config {
                     Some(config) => format!("/{}", config.domain),
@@ -701,7 +737,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!("{}/app_accounts_list/{}", self.addr, config.domain))
+            .get(format!("{}/app/accounts/list/{}", self.addr, config.domain))
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
@@ -766,7 +802,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("fetching...");
         let res = client
             .get(format!(
-                "{}/app_items_list/{}/{}",
+                "{}/app/items/list/{}/{}",
                 self.addr, config.domain, model_idx
             ))
             .header(
@@ -859,7 +895,7 @@ impl<'a> AdminClient<'a> {
 
             let mut request = client
                 .put(format!(
-                    "{}/assets_write/{}/{}",
+                    "{}/app/assets/write/{}/{}",
                     self.addr, config.domain, asset_path
                 ))
                 .header(
@@ -967,7 +1003,7 @@ impl<'a> AdminClient<'a> {
 
                 let mut request = client
                     .put(format!(
-                        "{}/assets_write/{}/{}",
+                        "{}/app/assets/write/{}/{}",
                         self.addr, config.domain, path
                     ))
                     .header("x-correlation-id", correlation_id.clone())
@@ -1014,7 +1050,7 @@ impl<'a> AdminClient<'a> {
             tracing::info!("writing {}/js/core.js to assets...", &config.version);
             client
                 .put(format!(
-                    "{addr}/assets_write/{}/{}/js/core.js",
+                    "{addr}/app/assets/write/{}/{}/js/core.js",
                     strip_http(&config.domain),
                     &config.version,
                 ))
@@ -1043,7 +1079,7 @@ impl<'a> AdminClient<'a> {
             tracing::info!("writing {}/js/client.js to assets...", &config.version);
             client
                 .put(format!(
-                    "{addr}/assets_write/{}/{}/js/client.js",
+                    "{addr}/app/assets/write/{}/{}/js/client.js",
                     strip_http(&config.domain),
                     &config.version,
                 ))
@@ -1077,7 +1113,7 @@ impl<'a> AdminClient<'a> {
             tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
             client
                 .put(format!(
-                    "{addr}/assets_write/{}/{}/wasm/client.js",
+                    "{addr}/app/assets/write/{}/{}/wasm/client.js",
                     strip_http(&config.domain),
                     &config.version
                 ))
@@ -1100,7 +1136,7 @@ impl<'a> AdminClient<'a> {
             );
             client
                 .put(format!(
-                    "{addr}/assets_write/{}/{}/wasm/client_bg.wasm",
+                    "{addr}/app/assets/write/{}/{}/wasm/client_bg.wasm",
                     strip_http(&config.domain),
                     &config.version,
                 ))
@@ -1164,7 +1200,7 @@ impl<'a> AdminClient<'a> {
                 );
                 client
                     .put(format!(
-                        "{}/template_upload/{}/{}",
+                        "{}/app/templates/upload/{}/{}",
                         self.addr, config.domain, template.idx
                     ))
                     .body(compress_zstd(&template_bytes[..])?)
@@ -1228,7 +1264,7 @@ impl<'a> AdminClient<'a> {
                 );
                 client
                     .put(format!(
-                        "{}/template_upload/{}/{}",
+                        "{}/app/templates/upload/{}/{}",
                         self.addr, config.domain, template.idx
                     ))
                     .body(compress_zstd(&template_bytes[..])?)
@@ -1295,7 +1331,7 @@ impl<'a> AdminClient<'a> {
 
                 client
                     .put(format!(
-                        "{}/action_install/{}/{}",
+                        "{}/app/actions/install/{}/{}",
                         self.addr, config.domain, action.idx
                     ))
                     .body(compress_zstd(&action_bytes[..])?)
@@ -1359,7 +1395,7 @@ impl<'a> AdminClient<'a> {
                 );
                 client
                     .put(format!(
-                        "{}/action_install/{}/{}",
+                        "{}/app/actions/install/{}/{}",
                         self.addr, config.domain, action.idx
                     ))
                     .body(compress_zstd(&action_bytes[..])?)
@@ -1400,7 +1436,10 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("updating content on deployment server...");
             client
-                .put(format!("{}/content_update/{}", self.addr, config.domain))
+                .put(format!(
+                    "{}/app/content/update/{}",
+                    self.addr, config.domain
+                ))
                 .body(compress_zstd(content_json.as_bytes())?)
                 .header("Content-Encoding", "zstd")
                 .header(

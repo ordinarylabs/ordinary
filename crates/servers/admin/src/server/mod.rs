@@ -566,103 +566,115 @@ impl Admin {
         let service = Router::new()
             .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
             // auth ops
-            .route("/registration_start", put(ops::auth::registration_start))
-            .route("/registration_finish", put(ops::auth::registration_finish))
-            .route("/login_start", put(ops::auth::login_start))
-            .route("/login_finish", put(ops::auth::login_finish))
-            .route("/access_get", put(ops::auth::access_get))
-            .route("/logout", put(ops::auth::logout))
+            .route(
+                "/account/registration/start",
+                put(ops::auth::registration_start),
+            )
+            .route(
+                "/account/registration/finish",
+                put(ops::auth::registration_finish),
+            )
+            .route("/account/login/start", put(ops::auth::login_start))
+            .route("/account/login/finish", put(ops::auth::login_finish))
+            .route("/account/access/get", put(ops::auth::access_get))
+            .route("/account/logout", put(ops::auth::logout))
             // reset password
             .route(
-                "/reset_password_login_start",
+                "/account/password/reset/login/start",
                 put(ops::auth::password_reset_login_start),
             )
             .route(
-                "/reset_password_login_finish",
+                "/account/password/reset/login/finish",
                 put(ops::auth::password_reset_login_finish),
             )
             .route(
-                "/reset_password_registration_start",
+                "/account/password/reset/registration/start",
                 put(ops::auth::password_reset_registration_start),
             )
             .route(
-                "/reset_password_registration_finish",
+                "/account/password/reset/registration/finish",
                 put(ops::auth::password_reset_registration_finish),
             )
             // forgot password
             .route(
-                "/forgot_password_start",
+                "/account/password/forgot/start",
                 put(ops::auth::password_forgot_start),
             )
             .route(
-                "/forgot_password_finish",
+                "/account/password/forgot/finish",
                 put(ops::auth::password_forgot_finish),
             )
             // reset totp mfa
             .route(
-                "/reset_totp_mfa_start",
+                "/account/mfa/totp/reset/start",
                 put(ops::auth::mfa_reset_totp_start),
             )
             .route(
-                "/reset_totp_mfa_finish",
+                "/account/mfa/totp/reset/finish",
                 put(ops::auth::mfa_reset_totp_finish),
             )
             // lost totp mfa
-            .route("/lost_totp_mfa_start", put(ops::auth::mfa_lost_totp_start))
             .route(
-                "/lost_totp_mfa_finish",
+                "/account/mfa/totp/lost/start",
+                put(ops::auth::mfa_lost_totp_start),
+            )
+            .route(
+                "/account/mfa/totp/lost/finish",
                 put(ops::auth::mfa_lost_totp_finish),
             )
             // delete account
             .route(
-                "/delete_account_start",
+                "/account/delete/start",
                 put(ops::auth::account_delete_start),
             )
             .route(
-                "/delete_account_finish",
+                "/account/delete/finish",
                 put(ops::auth::account_delete_finish),
             )
             // reset recovery codes
             .route(
-                "/reset_recovery_codes_start",
+                "/account/recovery-codes/reset/start",
                 put(ops::auth::recovery_reset_codes_start),
             )
             .route(
-                "/reset_recovery_codes_finish",
+                "/account/recovery-codes/reset/finish",
                 put(ops::auth::recovery_reset_codes_finish),
             )
             // root ops
-            .route("/root_list_apps", put(ops::app::list))
-            .route("/root/logs", put(ops::logs::root))
+            .route("/root/apps/list", get(ops::app::list))
+            .route("/root/logs", get(ops::logs::root))
             // admin ops
-            .route("/admin_account_invite/{domain}", put(ops::account::invite))
-            .route("/admin_accounts_list/{domain}", put(ops::account::list))
-            .route("/admin_account_delete/{domain}", put(ops::account::delete))
+            .route("/admin/accounts/invite/{domain}", put(ops::account::invite))
+            .route("/admin/accounts/list/{domain}", get(ops::account::list))
+            .route("/admin/accounts/delete/{domain}", put(ops::account::delete))
             // app ops
-            .route("/app_deploy", put(ops::app::deploy))
-            .route("/app_patch", put(ops::app::patch))
-            .route("/app_migrate", put(ops::app::migrate))
-            .route("/app_bridge", put(ops::app::bridge))
-            .route("/app_kill/{domain}", put(ops::app::kill))
-            .route("/app_erase/{domain}", put(ops::app::erase))
-            .route("/app_account_invite/{domain}", put(ops::app::invite))
-            .route("/app_accounts_list/{domain}", get(ops::app::accounts_list))
-            .route("/app_items_list/{domain}/{idx}", get(ops::app::items_list))
+            .route("/app/deploy", put(ops::app::deploy))
+            .route("/app/patch", put(ops::app::patch))
+            .route("/app/migrate", put(ops::app::migrate))
+            .route("/app/bridge", put(ops::app::bridge))
+            .route("/app/kill/{domain}", put(ops::app::kill))
+            .route("/app/erase/{domain}", put(ops::app::erase))
+            .route("/app/accounts/invite/{domain}", put(ops::app::invite))
+            .route("/app/accounts/list/{domain}", get(ops::app::accounts_list))
+            .route("/app/items/list/{domain}/{idx}", get(ops::app::items_list))
             .route("/app/logs", get(ops::logs::app))
             // assets ops
-            .route("/assets_write/{domain}/{*path}", put(ops::assets::write))
+            .route(
+                "/app/assets/write/{domain}/{*path}",
+                put(ops::assets::write),
+            )
             // template ops
             .route(
-                "/template_upload/{domain}/{*path}",
+                "/app/templates/upload/{domain}/{*path}",
                 put(ops::template::upload),
             )
             // action ops
             .route(
-                "/action_install/{domain}/{*path}",
+                "/app/actions/install/{domain}/{*path}",
                 put(ops::action::install),
             )
             // content ops
-            .route("/content_update/{domain}", put(ops::content::update))
+            .route("/app/content/update/{domain}", put(ops::content::update))
             .route(
                 "/.ordinary/limits",
                 get(|State(state): State<Arc<ServerState>>| async move {
