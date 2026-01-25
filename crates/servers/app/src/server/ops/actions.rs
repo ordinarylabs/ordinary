@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use axum::Form;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
+use axum::{Form, Json};
 use axum_extra::extract::CookieJar;
 use flexbuffers::BuilderOptions;
 use ordinary_config::ActionTrigger;
@@ -292,7 +292,7 @@ pub async fn rest(
     State(state): State<Arc<crate::server::AppState>>,
     path: MatchedPath,
     headers: HeaderMap,
-    body: Bytes,
+    Json(json_body): Json<serde_json::Value>,
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
@@ -311,18 +311,6 @@ pub async fn rest(
 
                 let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
-
-                let json_body = if body.is_empty() {
-                    serde_json::Value::Null
-                } else {
-                    match serde_json::from_slice(&body[..]) {
-                        Ok(b) => b,
-                        Err(err) => {
-                            tracing::error!("{err}");
-                            return (StatusCode::INTERNAL_SERVER_ERROR, "error!".to_string());
-                        }
-                    }
-                };
 
                 if let Err(err) =
                     json_to_flexbuffer_vec(&action.config.accepts, &json_body, &mut payload_vec)

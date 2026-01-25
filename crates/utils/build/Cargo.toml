@@ -25,10 +25,10 @@ swc_html_minifier = "43.0.0"
 swc_html_parser = "18.0.0"
 swc_common = "18.0.1"
 swc_html_codegen = "19.0.0"
-swc_ecma_minifier = "43.0.1"
+swc_ecma_minifier = "43.0.2"
 swc = "53.0.0"
 
-lightningcss = "1.0.0-alpha.68"
+lightningcss = "1.0.0-alpha.70"
 
 anyhow = "1.0.100"
 

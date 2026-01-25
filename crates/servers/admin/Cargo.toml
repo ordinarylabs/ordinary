@@ -71,6 +71,7 @@ bytesize.workspace = true
 totp-rs = "5.7.0"
 ordinary-certs.workspace = true
 page_size.workspace = true
+futures-util.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

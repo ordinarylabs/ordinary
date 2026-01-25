@@ -14,7 +14,7 @@ categories = []
 
 [dependencies]
 tracing.workspace = true
-rcgen = "0.14.3"
+rcgen = "0.14.7"
 
 [lints.clippy]
 unwrap_used = "deny"

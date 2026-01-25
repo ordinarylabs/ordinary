@@ -55,7 +55,7 @@ blake3.workspace = true
 rustc-hash.workspace = true
 xxhash-rust.workspace = true
 
-axum-extra = { version = "0.12.5", features = ["cookie"] }
+axum-extra.workspace = true
 mime = "0.3.17"
 cookie = "0.18.1"
 

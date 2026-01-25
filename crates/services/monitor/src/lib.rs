@@ -2,6 +2,7 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
+use axum::BoxError;
 use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -132,10 +133,10 @@ pub struct Manager {
     sync_interval: (u64, u64),
     max_ttl_days: u16,
 
-    root_index: Arc<(Index, IndexReader, QueryParser)>,
+    root_index: Arc<(Index, Arc<IndexReader>, QueryParser)>,
 
     #[allow(clippy::type_complexity)]
-    domain_indexes: Arc<RwLock<BTreeMap<String, (Index, IndexReader, QueryParser)>>>,
+    domain_indexes: Arc<RwLock<BTreeMap<String, (Index, Arc<IndexReader>, QueryParser)>>>,
 
     cursors: Arc<Mutex<(Option<PathBuf>, usize)>>,
 
@@ -220,7 +221,7 @@ impl Manager {
             sync_interval,
             max_ttl_days,
 
-            root_index: Arc::new((index, reader.try_into()?, query_parser)),
+            root_index: Arc::new((index, Arc::new(reader.try_into()?), query_parser)),
 
             domain_indexes: Arc::new(RwLock::new(BTreeMap::default())),
             cursors: Arc::new(Mutex::new((file_cursor, line_cursor))),
@@ -251,19 +252,19 @@ impl Manager {
         let query_parser = QueryParser::for_index(&index, self.fields.clone());
 
         let mut di = self.domain_indexes.write();
-        di.insert(domain, (index, reader.try_into()?, query_parser));
+        di.insert(domain, (index, Arc::new(reader.try_into()?), query_parser));
 
         Ok(())
     }
 
-    #[instrument(skip(self, domain, query, format, limit), err)]
-    pub fn search(
+    #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
+    pub fn search_all(
         &self,
         domain: &str,
         query: &str,
         format: &QueryFormat,
-        limit: Option<usize>,
-    ) -> Result<String, Box<dyn Error>> {
+        limit: &Option<usize>,
+    ) -> Result<Vec<Result<String, BoxError>>, Box<dyn Error>> {
         if let Some(limit) = limit {
             tracing::info!(query, %format, limit);
         } else {
@@ -278,67 +279,113 @@ impl Manager {
             di.get(domain)
         };
 
-        let mut out = String::new();
+        if let Some((_, reader, parser)) = index {
+            let query = parser.parse_query(query)?;
+            let searcher = reader.searcher();
+
+            let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
+
+            tracing::info!(ct = docs.len());
+
+            let mut json = Vec::with_capacity(docs.len());
+
+            for doc in &docs {
+                // todo: stream these as processed instead of buffering all into `json`
+                if let Ok(doc) = searcher.doc::<TantivyDocument>(*doc) {
+                    let mut line = doc.to_json(&self.schema);
+                    line.push('\n');
+
+                    json.push(Ok(line));
+                }
+            }
+
+            return Ok(json);
+        }
+
+        Err("failed to search".into())
+    }
+
+    #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
+    pub fn search_count(
+        &self,
+        domain: &str,
+        query: &str,
+        format: &QueryFormat,
+        limit: &Option<usize>,
+    ) -> Result<usize, Box<dyn Error>> {
+        if let Some(limit) = limit {
+            tracing::info!(query, %format, limit);
+        } else {
+            tracing::info!(query, %format);
+        }
+
+        let di = self.domain_indexes.read();
+
+        let index = if domain == "root" {
+            Some(&*self.root_index)
+        } else {
+            di.get(domain)
+        };
 
         if let Some((_, reader, parser)) = index {
             let query = parser.parse_query(query)?;
             let searcher = reader.searcher();
 
-            match format {
-                QueryFormat::All => {
-                    let docs = searcher.search(&*query, &tantivy::collector::DocSetCollector)?;
+            return Ok(searcher.search(&*query, &tantivy::collector::Count)?);
+        }
 
-                    out.push('[');
+        Err("failed to search".into())
+    }
 
-                    tracing::info!(ct = docs.len());
-                    let last_i = docs.len() - 1;
+    #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
+    pub fn search_top(
+        &self,
+        domain: &str,
+        query: &str,
+        format: &QueryFormat,
+        limit: &Option<usize>,
+    ) -> Result<Vec<Result<String, BoxError>>, Box<dyn Error>> {
+        if let Some(limit) = limit {
+            tracing::info!(query, %format, limit);
+        } else {
+            tracing::info!(query, %format);
+        }
 
-                    for (i, doc_addr) in docs.iter().enumerate() {
-                        let doc: TantivyDocument = searcher.doc(*doc_addr)?;
-                        let line = doc.to_json(&self.schema);
+        let di = self.domain_indexes.read();
 
-                        out.push_str(&line);
+        let index = if domain == "root" {
+            Some(&*self.root_index)
+        } else {
+            di.get(domain)
+        };
 
-                        if i < last_i {
-                            out.push(',');
-                        }
+        if let Some((_, reader, parser)) = index {
+            let query = parser.parse_query(query)?;
+            let searcher = reader.searcher();
+
+            if let Some(limit) = limit {
+                let docs =
+                    searcher.search(&*query, &tantivy::collector::TopDocs::with_limit(*limit))?;
+
+                tracing::info!(ct = docs.len());
+
+                let mut json = Vec::with_capacity(docs.len());
+
+                for (_, doc) in &docs {
+                    // todo: stream these as processed instead of buffering all into `json`
+                    if let Ok(doc) = searcher.doc::<TantivyDocument>(*doc) {
+                        let mut line = doc.to_json(&self.schema);
+                        line.push('\n');
+
+                        json.push(Ok(line));
                     }
-
-                    out.push(']');
                 }
-                QueryFormat::Count => {
-                    let count = searcher.search(&*query, &tantivy::collector::Count)?;
-                    out.clone_from(&count.to_string());
-                }
-                QueryFormat::Top => {
-                    if let Some(limit) = limit {
-                        let docs = searcher
-                            .search(&*query, &tantivy::collector::TopDocs::with_limit(limit))?;
 
-                        out.push('[');
-
-                        tracing::info!(ct = docs.len());
-                        let last_i = docs.len() - 1;
-
-                        for (i, (_, doc_addr)) in docs.iter().enumerate() {
-                            let doc: TantivyDocument = searcher.doc(*doc_addr)?;
-                            let line = doc.to_json(&self.schema);
-
-                            out.push_str(&line);
-
-                            if i < last_i {
-                                out.push(',');
-                            }
-                        }
-
-                        out.push(']');
-                    }
-                }
+                return Ok(json);
             }
         }
 
-        drop(di);
-        Ok(out)
+        Err("failed to search".into())
     }
 
     #[instrument(
@@ -365,8 +412,8 @@ impl Manager {
     fn sync(
         dir: &Path,
         cursors_mutex: &Arc<Mutex<(Option<PathBuf>, usize)>>,
-        root_index: &Arc<(Index, IndexReader, QueryParser)>,
-        domain_indexes: &Arc<RwLock<BTreeMap<String, (Index, IndexReader, QueryParser)>>>,
+        root_index: &Arc<(Index, Arc<IndexReader>, QueryParser)>,
+        domain_indexes: &Arc<RwLock<BTreeMap<String, (Index, Arc<IndexReader>, QueryParser)>>>,
         schema: &Schema,
         admin_domain: &String,
         max_ttl_hours: u32,

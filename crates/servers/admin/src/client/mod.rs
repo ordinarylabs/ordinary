@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 use ordinary_auth::token::check_exp;
 use ordinary_config::{AdminLimits, AppConfig};
 use ordinary_types::flexbuffer_reader_to_json;
@@ -8,6 +8,7 @@ use serde_json::Value;
 use std::error::Error;
 use std::ffi::OsStr;
 use std::fs::DirEntry;
+use std::io::BufRead;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -1417,6 +1418,7 @@ impl<'a> AdminClient<'a> {
         Ok(())
     }
 
+    #[allow(clippy::missing_panics_doc)]
     #[instrument(skip(self), err)]
     pub async fn app_logs(
         &self,
@@ -1424,7 +1426,7 @@ impl<'a> AdminClient<'a> {
         query: &str,
         format: &str,
         limit: &Option<usize>,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> Result<Value, Box<dyn Error>> {
         tracing::info!("fetching logs...");
 
         let path = Path::new(proj_path).join("ordinary.json");
@@ -1445,7 +1447,7 @@ impl<'a> AdminClient<'a> {
             params.push(("limit", limit.to_string()));
         }
 
-        let logs_json = client
+        let res = client
             .get(format!("{}/app/logs", self.addr))
             .query(&params)
             .header(
@@ -1453,12 +1455,48 @@ impl<'a> AdminClient<'a> {
                 format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()
-            .await?
-            .text()
             .await?;
 
-        tracing::info!("logs fetched.");
-        Ok(logs_json)
+        tracing::info!("fetched");
+
+        if matches!(format, "all" | "top") {
+            let lines = res.bytes().await?.reader().lines();
+
+            let mut json = Vec::new();
+
+            for line in lines {
+                let line: Value = serde_json::from_str(line?.as_str())?;
+                json.push(line);
+            }
+
+            json.sort_by(|a, b| {
+                let a = a
+                    .get("timestamp")
+                    .expect("no timestamp")
+                    .as_array()
+                    .expect("timestamp not string")
+                    .first()
+                    .expect("no timestamp")
+                    .as_str()
+                    .expect("not string");
+                let b = b
+                    .get("timestamp")
+                    .expect("no timestamp")
+                    .as_array()
+                    .expect("timestamp not string")
+                    .first()
+                    .expect("no timestamp")
+                    .as_str()
+                    .expect("not string");
+
+                a.cmp(b)
+            });
+
+            Ok(Value::Array(json))
+        } else {
+            let count = res.text().await?.parse::<usize>()?;
+            Ok(Value::Number(count.into()))
+        }
     }
 }
 

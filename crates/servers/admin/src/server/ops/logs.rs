@@ -1,6 +1,9 @@
+use crate::server::ServerState;
+use axum::body::Body;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
+use futures_util::stream::iter;
 use hyper::HeaderMap;
 use ordinary_monitor::QueryFormat;
 use serde::Deserialize;
@@ -15,44 +18,27 @@ pub struct Params {
 }
 
 pub async fn root(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     query: Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let format = query.format.clone();
-    let limit = query.limit;
-    let query = query.query.clone();
-
     let span = tracing::info_span!("root");
     let span = span.in_scope(|| tracing::info_span!("root_logs"));
 
     span.in_scope(move || {
         match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
             Ok(account) => account,
-            Err(code) => return (code, [("content-type", "plain/text")], String::new()),
+            Err(code) => return code.into_response(),
         };
 
         let monitor_span = tracing::info_span!("monitor");
 
-        monitor_span.in_scope(
-            || match state.log_manager.search("root", &query, &format, limit) {
-                Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json),
-                Err(err) => {
-                    tracing::error!(%err);
-
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        [("content-type", "plain/text")],
-                        String::new(),
-                    )
-                }
-            },
-        )
+        monitor_span.in_scope(|| search(&state, &query))
     })
 }
 
 pub async fn app(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<ServerState>>,
     query: Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -62,27 +48,73 @@ pub async fn app(
     span.in_scope(move || {
         match crate::server::check_ordinary_auth(&state, &headers, 1, query.domain.as_str()) {
             Ok(account) => account,
-            Err(code) => return (code, [("content-type", "plain/text")], String::new()),
+            Err(code) => return code.into_response(),
         };
 
         let monitor_span = tracing::info_span!("monitor");
 
-        monitor_span.in_scope(|| {
-            match state
-                .log_manager
-                .search(&query.domain, &query.query, &query.format, query.limit)
-            {
-                Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json),
+        monitor_span.in_scope(|| search(&state, &query))
+    })
+}
+
+fn search(state: &Arc<ServerState>, query: &Query<Params>) -> Response {
+    match query.format {
+        QueryFormat::All => {
+            match state.log_manager.search_all(
+                &query.domain,
+                &query.query,
+                &query.format,
+                &query.limit,
+            ) {
+                Ok(json) => (
+                    StatusCode::OK,
+                    [("content-type", "application/jsonl")],
+                    Body::from_stream(iter(json)),
+                )
+                    .into_response(),
                 Err(err) => {
                     tracing::error!(%err);
-
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        [("content-type", "plain/text")],
-                        String::new(),
-                    )
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
                 }
             }
-        })
-    })
+        }
+        QueryFormat::Top => {
+            match state.log_manager.search_top(
+                &query.domain,
+                &query.query,
+                &query.format,
+                &query.limit,
+            ) {
+                Ok(json) => (
+                    StatusCode::OK,
+                    [("content-type", "application/jsonl")],
+                    Body::from_stream(iter(json)),
+                )
+                    .into_response(),
+                Err(err) => {
+                    tracing::error!(%err);
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                }
+            }
+        }
+        QueryFormat::Count => {
+            match state.log_manager.search_count(
+                &query.domain,
+                &query.query,
+                &query.format,
+                &query.limit,
+            ) {
+                Ok(count) => (
+                    StatusCode::OK,
+                    [("content-type", "text/plain")],
+                    count.to_string(),
+                )
+                    .into_response(),
+                Err(err) => {
+                    tracing::error!(%err);
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                }
+            }
+        }
+    }
 }
