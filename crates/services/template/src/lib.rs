@@ -907,13 +907,22 @@ impl Template {
 
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
-        self.storage
-            .artifact
-            .put_artifact(self.idx, ArtifactKind::Template, src)?;
+        let storage_span = info_span!("storage");
+        let span = storage_span.in_scope(|| info_span!("artifact"));
 
-        self.storage
-            .cache
-            .artifact_evict(CacheRead::Template, self.idx)?;
+        span.in_scope(|| {
+            self.storage
+                .artifact
+                .put(self.idx, ArtifactKind::Template, src)
+        })?;
+
+        let span = storage_span.in_scope(|| info_span!("cache"));
+
+        span.in_scope(|| {
+            self.storage
+                .cache
+                .artifact_evict(CacheRead::Template, self.idx)
+        })?;
 
         let mut lock = self.module.write();
         let module = Module::new(&self.engine, src)?;

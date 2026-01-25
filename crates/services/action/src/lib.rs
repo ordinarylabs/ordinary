@@ -19,7 +19,7 @@ use ordinary_config::{
 };
 
 use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
-use tracing::instrument;
+use tracing::{info_span, instrument};
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -297,13 +297,22 @@ impl Action {
 
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
-        self.storage
-            .artifact
-            .put_artifact(self.idx, ArtifactKind::Action, src)?;
+        let storage_span = info_span!("storage");
+        let span = storage_span.in_scope(|| info_span!("artifact"));
 
-        self.storage
-            .cache
-            .artifact_evict(CacheRead::Action, self.idx)?;
+        span.in_scope(|| {
+            self.storage
+                .artifact
+                .put(self.idx, ArtifactKind::Action, src)
+        })?;
+
+        let span = storage_span.in_scope(|| info_span!("cache"));
+
+        span.in_scope(|| {
+            self.storage
+                .cache
+                .artifact_evict(CacheRead::Action, self.idx)
+        })?;
 
         let mut lock = self.module.write();
         let module = Module::new(&self.engine, src)?;

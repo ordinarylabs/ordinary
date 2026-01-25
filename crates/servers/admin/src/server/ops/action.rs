@@ -24,23 +24,23 @@ pub async fn install(
     let span = span.in_scope(|| tracing::info_span!("install"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 5, &domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 5, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        tracing::info!(account, "installing");
+        tracing::info!("installing");
 
         let apps = state.apps.read();
 
         if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
             match app.set_action(idx, &body[..]) {
                 Ok(name) => {
-                    tracing::info!(name, "action installed");
+                    tracing::info!(name, "installed");
                     return (StatusCode::OK, Bytes::new());
                 }
                 Err(err) => {
-                    tracing::error!("{err}");
+                    tracing::error!(%err, "failed");
                 }
             }
         }

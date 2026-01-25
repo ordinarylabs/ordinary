@@ -24,24 +24,24 @@ pub async fn write(
     let span = span.in_scope(|| tracing::info_span!("write"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 2, &query.domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 2, &query.domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
-        tracing::info!(account, "writing");
+        tracing::info!("writing");
 
         let apps = state.apps.read();
 
         if let Some(WrappedApp { app, .. }) = apps.get(&query.domain) {
             if let Err(err) = app.put_asset(&query.path, &body) {
-                tracing::error!(%err, "failed to write asset");
+                tracing::error!(%err, "failed");
             } else {
-                tracing::info!("written to assets");
-                return (StatusCode::OK, Bytes::new());
+                tracing::info!("written");
+                return StatusCode::OK.into_response();
             }
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
     })
 }

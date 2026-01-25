@@ -1011,9 +1011,9 @@ impl<'a> AdminClient<'a> {
                 }
 
                 request.send().await?.bytes().await?;
-
-                tracing::info!("all assets written.");
             }
+
+            tracing::info!("all assets written.");
         }
 
         Ok(())

@@ -23,27 +23,27 @@ pub async fn upload(
     let span = span.in_scope(|| tracing::info_span!("upload"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 4, &domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 4, &domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
-        tracing::info!(account, "uploading");
+        tracing::info!("uploading");
 
         let apps = state.apps.read();
 
         if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
             match app.set_template(idx, &body[..]) {
                 Ok(name) => {
-                    tracing::info!(name, "template uploaded");
-                    return (StatusCode::OK, Bytes::new());
+                    tracing::info!(name, "uploaded");
+                    return StatusCode::OK.into_response();
                 }
                 Err(err) => {
-                    tracing::error!(%err, "failed to set template");
+                    tracing::error!(%err, "failed");
                 }
             }
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
     })
 }

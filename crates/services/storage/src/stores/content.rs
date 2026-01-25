@@ -102,7 +102,7 @@ impl ContentStore {
 
     #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, objects), err)]
-    pub fn update_content(&self, objects: &Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+    pub fn update(&self, objects: &Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
         // todo: write objects even if not indexed, queryable or searchable. "all" is still valid
 
         let mut size = 0;

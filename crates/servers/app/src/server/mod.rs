@@ -929,87 +929,100 @@ impl App {
     }
 
     pub fn update_content(&self, objects: &Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
-        self.state.storage.content.update_content(objects)?;
-        self.state
-            .storage
-            .cache
-            .dependency_evict(vec![CacheDependency::Content])?;
+        let storage_span = tracing::info_span!("storage");
+        let span = storage_span.in_scope(|| tracing::info_span!("content"));
+
+        span.in_scope(|| self.state.storage.content.update(objects))?;
+
+        let span = storage_span.in_scope(|| tracing::info_span!("cache"));
+        span.in_scope(|| {
+            self.state
+                .storage
+                .cache
+                .dependency_evict(vec![CacheDependency::Content])
+        })?;
+
         Ok(())
     }
 
     pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
-        if let Some(assets_config) = &self.config.assets {
-            let mut no_compress = false;
+        let storage_span = tracing::info_span!("storage");
+        let span = storage_span.in_scope(|| tracing::info_span!("asset"));
 
-            let mime = if let Some(ext) = Path::new(path).extension() {
-                match ext.to_str() {
-                    Some("txt") => mime::TEXT_PLAIN_UTF_8,
-                    Some("xml") => mime::TEXT_XML,
-                    Some("html") => mime::TEXT_HTML_UTF_8,
-                    Some("css") => mime::TEXT_CSS_UTF_8,
-                    Some("csv") => mime::TEXT_CSV_UTF_8,
-                    Some("js") => mime::TEXT_JAVASCRIPT,
-                    Some("png") => {
-                        no_compress = true;
-                        mime::IMAGE_PNG
+        span.in_scope(|| {
+            if let Some(assets_config) = &self.config.assets {
+                let mut no_compress = false;
+
+                let mime = if let Some(ext) = Path::new(path).extension() {
+                    match ext.to_str() {
+                        Some("txt") => mime::TEXT_PLAIN_UTF_8,
+                        Some("xml") => mime::TEXT_XML,
+                        Some("html") => mime::TEXT_HTML_UTF_8,
+                        Some("css") => mime::TEXT_CSS_UTF_8,
+                        Some("csv") => mime::TEXT_CSV_UTF_8,
+                        Some("js") => mime::TEXT_JAVASCRIPT,
+                        Some("png") => {
+                            no_compress = true;
+                            mime::IMAGE_PNG
+                        }
+                        Some("apng") => {
+                            no_compress = true;
+                            Mime::from_str("image/apng")?
+                        }
+                        Some("gif") => {
+                            no_compress = true;
+                            mime::IMAGE_GIF
+                        }
+                        Some("svg") => mime::IMAGE_SVG,
+                        Some("jpg" | "jpeg") => {
+                            no_compress = true;
+                            mime::IMAGE_JPEG
+                        }
+                        Some("bmp") => {
+                            no_compress = true;
+                            mime::IMAGE_BMP
+                        }
+                        Some("tif" | "tiff") => {
+                            no_compress = true;
+                            Mime::from_str("image/tiff")?
+                        }
+                        Some("webp") => {
+                            no_compress = true;
+                            Mime::from_str("image/webp")?
+                        }
+                        Some("avif") => {
+                            no_compress = true;
+                            Mime::from_str("image/avif")?
+                        }
+                        Some("ico") => {
+                            no_compress = true;
+                            Mime::from_str("image/vnd.microsoft.icon")?
+                        }
+                        Some("pdf") => {
+                            no_compress = true; // todo: make configurable — lots of pdfs leverage internal compression
+                            mime::APPLICATION_PDF
+                        }
+                        Some("json") => mime::APPLICATION_JSON,
+                        Some("wasm") => Mime::from_str("application/wasm")?,
+                        _ => mime::APPLICATION_OCTET_STREAM,
                     }
-                    Some("apng") => {
-                        no_compress = true;
-                        Mime::from_str("image/apng")?
+                } else {
+                    mime::APPLICATION_OCTET_STREAM
+                };
+
+                if !no_compress && let Some(precompression) = &assets_config.precompression {
+                    for alg in precompression {
+                        self.put_asset_with_compression(path, content, Some(alg), &mime)?;
                     }
-                    Some("gif") => {
-                        no_compress = true;
-                        mime::IMAGE_GIF
-                    }
-                    Some("svg") => mime::IMAGE_SVG,
-                    Some("jpg" | "jpeg") => {
-                        no_compress = true;
-                        mime::IMAGE_JPEG
-                    }
-                    Some("bmp") => {
-                        no_compress = true;
-                        mime::IMAGE_BMP
-                    }
-                    Some("tif" | "tiff") => {
-                        no_compress = true;
-                        Mime::from_str("image/tiff")?
-                    }
-                    Some("webp") => {
-                        no_compress = true;
-                        Mime::from_str("image/webp")?
-                    }
-                    Some("avif") => {
-                        no_compress = true;
-                        Mime::from_str("image/avif")?
-                    }
-                    Some("ico") => {
-                        no_compress = true;
-                        Mime::from_str("image/vnd.microsoft.icon")?
-                    }
-                    Some("pdf") => {
-                        no_compress = true; // todo: make configurable — lots of pdfs leverage internal compression
-                        mime::APPLICATION_PDF
-                    }
-                    Some("json") => mime::APPLICATION_JSON,
-                    Some("wasm") => Mime::from_str("application/wasm")?,
-                    _ => mime::APPLICATION_OCTET_STREAM,
                 }
+
+                self.put_asset_with_compression(path, content, None, &mime)?;
+
+                Ok(())
             } else {
-                mime::APPLICATION_OCTET_STREAM
-            };
-
-            if !no_compress && let Some(precompression) = &assets_config.precompression {
-                for alg in precompression {
-                    self.put_asset_with_compression(path, content, Some(alg), &mime)?;
-                }
+                Err("no assets configured for this project".into())
             }
-
-            self.put_asset_with_compression(path, content, None, &mime)?;
-
-            Ok(())
-        } else {
-            Err("no assets configured for this project".into())
-        }
+        })
     }
 
     // todo: compress on client
@@ -1122,7 +1135,7 @@ impl App {
         self.state
             .storage
             .asset
-            .put_asset(path, asset_builder.view(), compression)?;
+            .put(path, asset_builder.view(), compression)?;
 
         Ok(())
     }

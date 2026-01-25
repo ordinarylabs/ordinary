@@ -7,6 +7,24 @@ use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+// todo: basic command format
+// todo: <tool> <noun> <verb> <item>
+//
+// todo: i.e
+// todo: - `ordinary app create`
+// todo: - `ordinary app deploy`
+//
+// todo: - `ordinary template create xyz`
+// todo: - `ordinary template upload xyz`
+//
+//
+// todo: local account management
+//
+// todo: i.e
+// todo: - `ordinary account login @me1@host.com --password=****** --mfa=000000`
+// todo: - `ordinary account list`
+// todo: - `ordinary account switch @me2@host.com`
+
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]

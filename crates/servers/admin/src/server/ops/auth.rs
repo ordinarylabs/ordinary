@@ -126,15 +126,13 @@ pub async fn access_get(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.access_get(&body) {
+    match state.auth.access_get(&body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
             (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
         }
-    })
+    }
 }
 
 // todo: pub async fn deployment_get() {}

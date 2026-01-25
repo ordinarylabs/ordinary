@@ -28,7 +28,7 @@ pub async fn invite(
             Err(code) => return (code, Bytes::new()),
         };
 
-        tracing::info!(account, "inviting");
+        tracing::info!("inviting");
 
         let Some(invite_config) = &state.auth.config.invite else {
             return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
@@ -91,8 +91,9 @@ pub async fn list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        let _domain = match crate::server::check_ordinary_auth(&state, &headers, 1, &query.domain) {
-            Ok(domain) => domain,
+        let _account = match crate::server::check_ordinary_auth(&state, &headers, 1, &query.domain)
+        {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
@@ -115,8 +116,9 @@ pub async fn delete(
     span.in_scope(|| {
         tracing::info!("deleting");
 
-        let _domain = match crate::server::check_ordinary_auth(&state, &headers, 0, &query.domain) {
-            Ok(domain) => domain,
+        let _account = match crate::server::check_ordinary_auth(&state, &headers, 0, &query.domain)
+        {
+            Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 

@@ -32,7 +32,7 @@ impl AssetStore {
     }
 
     #[instrument(skip(self, asset, path, compression), err)]
-    pub fn put_asset(
+    pub fn put(
         &self,
         path: &str,
         asset: &[u8],
@@ -106,7 +106,7 @@ impl AssetStore {
     }
 
     #[instrument(skip(self, path), err)]
-    pub fn del_asset(
+    pub fn delete(
         &self,
         path: &str,
         compression: Option<&CompressionAlgorithm>,

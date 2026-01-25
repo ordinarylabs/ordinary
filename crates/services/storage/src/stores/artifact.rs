@@ -38,12 +38,7 @@ impl ArtifactStore {
     }
 
     #[instrument(skip(self, content, idx, kind), err)]
-    pub fn put_artifact(
-        &self,
-        idx: u8,
-        kind: ArtifactKind,
-        content: &[u8],
-    ) -> Result<(), Box<dyn Error>> {
+    pub fn put(&self, idx: u8, kind: ArtifactKind, content: &[u8]) -> Result<(), Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
             ArtifactKind::Template => [1, idx],
@@ -88,7 +83,7 @@ impl ArtifactStore {
     }
 
     #[instrument(skip(self), err)]
-    pub fn del_artifact(&self, idx: u8, kind: ArtifactKind) -> Result<(), Box<dyn Error>> {
+    pub fn delete(&self, idx: u8, kind: ArtifactKind) -> Result<(), Box<dyn Error>> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
             ArtifactKind::Template => [1, idx],
