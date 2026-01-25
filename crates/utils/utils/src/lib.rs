@@ -1,9 +1,15 @@
 use axum::response::Response;
+use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use blake2::{
+    Blake2bVar,
+    digest::{Update, VariableOutput},
+};
 use bytes::Bytes;
 use http_body_util::Full;
 use hyper::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
 use hyper::http::HeaderValue;
 use hyper::{HeaderMap, StatusCode, Uri, header};
+use ordinary_config::RedactedHashAlg;
 use std::any::Any;
 use std::error::Error;
 use std::fmt;
@@ -19,8 +25,40 @@ use valuable::{Mappable, Valuable, Value, Visit};
 pub const REQUEST_ID_HEADER: &str = "x-request-id";
 const X_FORWARDED_HOST_HEADER_KEY: &str = "X-Forwarded-Host";
 
-// todo: hash for 'redacted' fields
-pub struct HeadersDebug<'a>(pub &'a HeaderMap);
+pub struct WrappedRedactedHashingAlg(pub RedactedHashAlg);
+
+impl WrappedRedactedHashingAlg {
+    fn hash(&self, header_value: &str) -> String {
+        let span = tracing::info_span!("redacted:hash");
+
+        span.in_scope(|| match self.0 {
+            RedactedHashAlg::Blake2 => {
+                let mut out = [0u8; 32];
+
+                let mut hasher = match Blake2bVar::new(32) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        tracing::error!(%err);
+                        return "redacted".into();
+                    }
+                };
+
+                hasher.update(header_value.as_bytes());
+                if let Err(err) = hasher.finalize_variable(&mut out) {
+                    tracing::error!(%err);
+                    return "redacted".into();
+                }
+
+                b64.encode(out)
+            }
+            RedactedHashAlg::Blake3 => b64.encode(blake3::hash(header_value.as_bytes()).as_bytes()),
+        })
+    }
+}
+pub struct HeadersDebug<'a>(
+    pub &'a HeaderMap,
+    pub Arc<Option<WrappedRedactedHashingAlg>>,
+);
 
 impl Valuable for HeadersDebug<'_> {
     fn as_value(&self) -> Value<'_> {
@@ -32,7 +70,11 @@ impl Valuable for HeadersDebug<'_> {
             if let Ok(v) = v.to_str() {
                 if k == AUTHORIZATION || k == PROXY_AUTHORIZATION || k == COOKIE || k == SET_COOKIE
                 {
-                    visit.visit_entry(k.as_str().as_value(), "redacted".as_value());
+                    if let Some(hasher) = &*self.1 {
+                        visit.visit_entry(k.as_str().as_value(), hasher.hash(v).as_value());
+                    } else {
+                        visit.visit_entry(k.as_str().as_value(), "redacted".as_value());
+                    }
                 } else {
                     visit.visit_entry(k.as_str().as_value(), v.as_value());
                 }

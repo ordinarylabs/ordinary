@@ -3276,10 +3276,15 @@ name = "hydrospanner"
 version = "0.5.44"
 dependencies = [
  "axum",
+ "base64 0.22.1",
+ "blake2",
+ "blake3",
  "bytes",
+ "configinator",
  "http-body-util",
  "hyper",
  "tokio-rustls",
+ "tracing",
  "valuable",
 ]
 
@@ -6825,6 +6830,7 @@ name = "skyhook"
 version = "0.5.44"
 dependencies = [
  "aes-gcm",
+ "ahash 0.8.12",
  "arrayvec",
  "axum",
  "axum-extra",

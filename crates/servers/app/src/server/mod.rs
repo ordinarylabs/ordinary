@@ -3,7 +3,9 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
-use ordinary_config::{AdminLimits, CompressionAlgorithm, HttpEtagAlgorithm, XXH3Variation};
+use ordinary_config::{
+    AdminLimits, CompressionAlgorithm, HttpCache, HttpEtagAlgorithm, XXH3Variation,
+};
 
 use axum::Extension;
 use axum::Router;
@@ -62,14 +64,15 @@ use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
+use ahash::AHasher;
 use brotli::enc::BrotliEncoderParams;
 use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
 use hyper::{HeaderMap, header};
 use mime::Mime;
 use ordinary_utils::{
-    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, get_host, response_for_panic,
-    rustls_server_config,
+    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
+    response_for_panic, rustls_server_config,
 };
 use std::error::Error;
 use std::fmt::Debug;
@@ -89,6 +92,41 @@ pub static GMT_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
         )
         .expect("failed to create format")
     });
+
+#[must_use]
+pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
+    if let Some(http_cache) = http_cache
+        && let Some(etag_config) = &http_cache.etag
+        && let Some(etag_alg) = &etag_config.alg
+    {
+        return match etag_alg {
+            HttpEtagAlgorithm::AHash => {
+                let mut hasher = AHasher::default();
+                hasher.write(content);
+                b64.encode(hasher.finish().to_be_bytes())
+            }
+            HttpEtagAlgorithm::XXH3(variation) => match variation {
+                XXH3Variation::Bit64 => {
+                    b64.encode(xxhash_rust::xxh3::xxh3_64(content).to_be_bytes())
+                }
+                XXH3Variation::Bit128 => {
+                    b64.encode(xxhash_rust::xxh3::xxh3_128(content).to_be_bytes())
+                }
+            },
+            HttpEtagAlgorithm::Rustc => {
+                let mut hasher = rustc_hash::FxHasher::default();
+                hasher.write(content);
+
+                b64.encode(hasher.finish().to_be_bytes())
+            }
+            HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..16]),
+        };
+    }
+
+    let mut hasher = AHasher::default();
+    hasher.write(content);
+    b64.encode(hasher.finish().to_be_bytes())
+}
 
 #[derive(Deserialize, Debug)]
 struct ClientEvent {
@@ -372,6 +410,17 @@ impl App {
                     }
                 }
             }
+
+            let redacted_hash = if let Some(logging) = &config.logging
+                && let Some(server) = &logging.server
+                && let Some(credentials) = &server.credentials
+            {
+                Arc::new(Some(WrappedRedactedHashingAlg(credentials.clone())))
+            } else {
+                Arc::new(None)
+            };
+
+            let redacted_hash_clone = redacted_hash.clone();
 
             let config = Arc::new(config);
 
@@ -802,7 +851,7 @@ impl App {
                                     }
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
-                                    let hd = HeadersDebug(req.headers());
+                                    let hd = HeadersDebug(req.headers(), redacted_hash.clone());
 
                                     #[cfg(tracing_unstable)]
                                     let headers =
@@ -820,7 +869,10 @@ impl App {
                                 })
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let hd = HeadersDebug(res.headers());
+                                        let hd = HeadersDebug(
+                                            res.headers(),
+                                            redacted_hash_clone.clone(),
+                                        );
 
                                         #[cfg(tracing_unstable)]
                                         let headers =
@@ -1039,30 +1091,12 @@ impl App {
 
         asset_builder_vec.push(mime.as_ref());
 
-        let mut etag = if let Some(cache) = &self.config.assets
-            && let Some(http_cache) = &cache.http
-            && let Some(etag_config) = &http_cache.etag
-            && let Some(etag_alg) = &etag_config.alg
+        let mut etag = if let Some(config) = &self.config.assets
+            && let Some(http_cache) = &config.http
         {
-            match etag_alg {
-                HttpEtagAlgorithm::XXH3(variation) => match variation {
-                    XXH3Variation::Bit64 => {
-                        b64.encode(xxhash_rust::xxh3::xxh3_64(content).to_be_bytes())
-                    }
-                    XXH3Variation::Bit128 => {
-                        b64.encode(xxhash_rust::xxh3::xxh3_128(content).to_be_bytes())
-                    }
-                },
-                HttpEtagAlgorithm::Rustc => {
-                    let mut hasher = rustc_hash::FxHasher::default();
-                    hasher.write(content);
-
-                    b64.encode(hasher.finish().to_be_bytes())
-                }
-                HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..16]),
-            }
+            get_etag_hash(content, Some(http_cache))
         } else {
-            b64.encode(xxhash_rust::xxh3::xxh3_64(content).to_be_bytes())
+            get_etag_hash(content, None)
         };
 
         if let Some(compression) = compression {
@@ -1244,6 +1278,17 @@ impl App {
         let span = tracing::info_span!("server", pid = process::id(), domain = &self.config.domain);
         let span_clone = span.clone();
 
+        let redacted_hash = if let Some(logging) = &self.config.logging
+            && let Some(server) = &logging.server
+            && let Some(credentials) = &server.credentials
+        {
+            Arc::new(Some(WrappedRedactedHashingAlg(credentials.clone())))
+        } else {
+            Arc::new(None)
+        };
+
+        let redacted_hash_clone = redacted_hash.clone();
+
         if let Some(listener) = redirect_listener {
             let domain = self.config.domain.clone();
 
@@ -1321,7 +1366,7 @@ impl App {
                                     })
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
-                                    let hd = HeadersDebug(req.headers());
+                                    let hd = HeadersDebug(req.headers(), redacted_hash.clone());
 
                                     #[cfg(tracing_unstable)]
                                     let headers =
@@ -1339,7 +1384,10 @@ impl App {
                                 })
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let hd = HeadersDebug(res.headers());
+                                        let hd = HeadersDebug(
+                                            res.headers(),
+                                            redacted_hash_clone.clone(),
+                                        );
 
                                         #[cfg(tracing_unstable)]
                                         let headers =

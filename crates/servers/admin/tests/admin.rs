@@ -64,6 +64,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
                 None,
                 false,
                 false,
+                None,
             )
             .await
             .expect("server crashed");

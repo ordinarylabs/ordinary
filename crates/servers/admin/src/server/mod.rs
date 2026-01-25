@@ -67,7 +67,8 @@ use crate::{admin_account_claims, admin_invite_claims};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
-    MfaConfig, PasswordConfig, RefreshTokenConfig, SignedTokenAlgorithm, TotpConfig,
+    MfaConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig, SignedTokenAlgorithm,
+    TotpConfig,
 };
 use std::error::Error;
 use tokio_rustls::rustls::server::Acceptor;
@@ -76,8 +77,8 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 
 use ordinary_utils::{
-    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, get_host, response_for_panic,
-    rustls_server_config,
+    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
+    response_for_panic, rustls_server_config,
 };
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
@@ -428,6 +429,7 @@ impl Admin {
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
         log_index: bool,
+        redacted_hash: Option<RedactedHashAlg>,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -562,6 +564,16 @@ impl Admin {
         })?;
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
+
+        let redacted_hash = if let Some(redacted_hash) = redacted_hash {
+            Arc::new(Some(WrappedRedactedHashingAlg(redacted_hash)))
+        } else {
+            Arc::new(None)
+        };
+
+        let redacted_hash_clone = redacted_hash.clone();
+        let redacted_hash_clone1 = redacted_hash.clone();
+        let redacted_hash_clone2 = redacted_hash.clone();
 
         let service = Router::new()
             .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
@@ -726,7 +738,7 @@ impl Admin {
                                 })
                             })
                             .on_request(move |req: &Request<_>, _: &Span| {
-                                let hd = HeadersDebug(req.headers());
+                                let hd = HeadersDebug(req.headers(), redacted_hash.clone());
 
                                 #[cfg(tracing_unstable)]
                                 let headers = log_headers.then_some(tracing::field::valuable(&hd));
@@ -742,7 +754,7 @@ impl Admin {
                                 );
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                let hd = HeadersDebug(res.headers());
+                                let hd = HeadersDebug(res.headers(), redacted_hash_clone.clone());
 
                                 #[cfg(tracing_unstable)]
                                 let headers = log_headers.then_some(tracing::field::valuable(&hd));
@@ -871,7 +883,8 @@ impl Admin {
                                     })
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
-                                    let hd = HeadersDebug(req.headers());
+                                    let hd =
+                                        HeadersDebug(req.headers(), redacted_hash_clone1.clone());
 
                                     #[cfg(tracing_unstable)]
                                     let headers =
@@ -889,7 +902,10 @@ impl Admin {
                                 })
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let hd = HeadersDebug(res.headers());
+                                        let hd = HeadersDebug(
+                                            res.headers(),
+                                            redacted_hash_clone2.clone(),
+                                        );
 
                                         #[cfg(tracing_unstable)]
                                         let headers =

@@ -2,7 +2,7 @@ use clap::Parser;
 use ordinary_admin::server::Admin;
 use ordinary_app::server::App;
 use ordinary_auth::Auth;
-use ordinary_config::{AdminLimits, AppConfig};
+use ordinary_config::{AdminLimits, AppConfig, RedactedHashAlg};
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
 use qrcodegen::{QrCode, QrCodeEcc};
@@ -249,6 +249,9 @@ pub struct Cli {
     /// whether HTTP request and response headers are logged
     #[arg(long, default_value_t = false)]
     pub log_headers: bool,
+
+    #[arg(long, default_value_t = String::from("none"))]
+    pub redacted_header_hash: String,
 
     /// whether IP Addresses are logged with HTTP requests
     #[arg(long, default_value_t = false)]
@@ -812,6 +815,12 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
 
         tracing::debug!("starting admin...");
 
+        let redacted_hash = match cli.redacted_header_hash.as_str() {
+            "blake2" => Some(RedactedHashAlg::Blake2),
+            "blake3" => Some(RedactedHashAlg::Blake3),
+            _ => None,
+        };
+
         admin
             .start(
                 server_span,
@@ -843,6 +852,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                 redirect_listener,
                 cli.dedicated_ports,
                 cli.log_index,
+                redacted_hash,
             )
             .await?;
     }

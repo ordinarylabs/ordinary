@@ -1,14 +1,11 @@
+use crate::server::get_etag_hash;
+use arrayvec::ArrayVec;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
-use std::hash::Hasher;
-use std::io::Write;
-use std::sync::Arc;
-
-use arrayvec::ArrayVec;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use brotli::enc::BrotliEncoderParams;
 use flate2::{
@@ -16,9 +13,11 @@ use flate2::{
     write::{GzEncoder, ZlibEncoder},
 };
 use hyper::HeaderMap;
-use ordinary_config::{CompressionAlgorithm, HttpEtagAlgorithm, XXH3Variation};
+use ordinary_config::CompressionAlgorithm;
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::Template;
+use std::io::Write;
+use std::sync::Arc;
 use time::format_description::well_known::Rfc2822;
 use time::{Duration, OffsetDateTime, UtcDateTime};
 
@@ -235,32 +234,12 @@ pub async fn get(
                 {
                     Ok(mut res) => {
                         let mut etag = cache_span.in_scope(|| {
-                            if let Some(cache) = &template.config.cache
-                                && let Some(http_cache) = &cache.http
-                                && let Some(etag_config) = &http_cache.etag
-                                && let Some(etag_alg) = &etag_config.alg
+                            if let Some(config) = &template.config.cache
+                                && let Some(http_cache) = &config.http
                             {
-                                match etag_alg {
-                                    HttpEtagAlgorithm::XXH3(variation) => match variation {
-                                        XXH3Variation::Bit64 => b64.encode(
-                                            xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes(),
-                                        ),
-                                        XXH3Variation::Bit128 => b64.encode(
-                                            xxhash_rust::xxh3::xxh3_128(res.as_ref()).to_be_bytes(),
-                                        ),
-                                    },
-                                    HttpEtagAlgorithm::Rustc => {
-                                        let mut hasher = rustc_hash::FxHasher::default();
-                                        hasher.write(res.as_ref());
-
-                                        b64.encode(hasher.finish().to_be_bytes())
-                                    }
-                                    HttpEtagAlgorithm::Blake3 => {
-                                        b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..16])
-                                    }
-                                }
+                                get_etag_hash(res.as_ref(), Some(http_cache))
                             } else {
-                                b64.encode(xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes())
+                                get_etag_hash(res.as_ref(), None)
                             }
                         });
 
@@ -477,31 +456,12 @@ pub async fn query(
                 Ok(res) => {
                     let mut header_map = HeaderMap::with_capacity(8);
 
-                    let etag = if let Some(cache) = &template.config.cache
-                        && let Some(http_cache) = &cache.http
-                        && let Some(etag_config) = &http_cache.etag
-                        && let Some(etag_alg) = &etag_config.alg
+                    let etag = if let Some(config) = &template.config.cache
+                        && let Some(http_cache) = &config.http
                     {
-                        match etag_alg {
-                            HttpEtagAlgorithm::XXH3(variation) => match variation {
-                                XXH3Variation::Bit64 => b64
-                                    .encode(xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes()),
-                                XXH3Variation::Bit128 => b64.encode(
-                                    xxhash_rust::xxh3::xxh3_128(res.as_ref()).to_be_bytes(),
-                                ),
-                            },
-                            HttpEtagAlgorithm::Rustc => {
-                                let mut hasher = rustc_hash::FxHasher::default();
-                                hasher.write(res.as_ref());
-
-                                b64.encode(hasher.finish().to_be_bytes())
-                            }
-                            HttpEtagAlgorithm::Blake3 => {
-                                b64.encode(&blake3::hash(res.as_ref()).as_bytes()[0..16])
-                            }
-                        }
+                        get_etag_hash(res.as_ref(), Some(http_cache))
                     } else {
-                        b64.encode(xxhash_rust::xxh3::xxh3_64(res.as_ref()).to_be_bytes())
+                        get_etag_hash(res.as_ref(), None)
                     };
 
                     let etag_str = etag.as_str();

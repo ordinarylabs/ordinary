@@ -298,7 +298,7 @@ impl Default for AdminLimits {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-struct ClientLoggingConfig {
+pub struct ClientLoggingConfig {
     /// bottom end of the delayed delivery range (seconds)
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -319,32 +319,38 @@ struct ClientLoggingConfig {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-struct ServerLoggingConfig {
+pub enum RedactedHashAlg {
+    Blake2,
+    Blake3,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ServerLoggingConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    ips: Option<bool>,
+    pub ips: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    headers: Option<bool>,
+    pub headers: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    credentials: Option<bool>,
+    pub credentials: Option<RedactedHashAlg>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    timing: Option<bool>,
+    pub timing: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    sizes: Option<bool>,
+    pub sizes: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct LoggingConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    client: Option<ClientLoggingConfig>,
+    pub client: Option<ClientLoggingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    server: Option<ServerLoggingConfig>,
+    pub server: Option<ServerLoggingConfig>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -740,8 +746,12 @@ pub enum XXH3Variation {
     Bit128,
 }
 
+/// Hashing algorithm options for generating etags.
+///
+/// `AHash` is the default if none is selected.
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpEtagAlgorithm {
+    AHash,
     XXH3(XXH3Variation),
     Rustc,
     Blake3,
