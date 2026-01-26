@@ -42,7 +42,7 @@ export async function getHeaders({
     return {
         ...(requestId ? {'x-request-id': crypto.randomUUID()} : {}),
         ...(correlationId ? {'x-correlation-id': getCorrelationId()} : {}),
-        ...(authorization ? {'authorization': `Bearer ${await base64encode(token)}`} : {}),
+        ...(authorization ? {'authorization': `Bearer ${base64encode(token)}`} : {}),
     }
 }
 
@@ -68,7 +68,7 @@ export async function getSchema() {
     const json = await res.json();
 
     const [compression, compressed] = await compress(JSON.stringify(json), 'application/json');
-    const encoded = await base64encode(compressed);
+    const encoded = base64encode(compressed);
 
     localStorage.setItem(SCHEMA, `${compression},${encoded}`);
 
@@ -121,24 +121,17 @@ async function getFlags() {
     return flags;
 }
 
-export async function base64encode(value) {
-    return (await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-
-        reader.readAsDataURL(new Blob([value], {type: 'application/octet-stream'}));
-    })).split('base64,')[1];
+export function base64encode(value) {
+    return value.toBase64({
+        omitPadding: true,
+        alphabet: "base64url"
+    });
 }
 
 export function base64decode(value) {
-    const string = atob(value);
-    const bytes = new Uint8Array(new ArrayBuffer(string.length));
-
-    for (let i = 0; i < string.length; i++) {
-        bytes[i] = string.charCodeAt(i);
-    }
-
-    return bytes;
+    return Uint8Array.fromBase64(value, {
+        alphabet: "base64url",
+    });
 }
 
 async function compress(value, mime) {
@@ -172,8 +165,8 @@ export async function tryCompress(value, mime, force) {
     };
 }
 
-export async function setTokenSigningKey(key) {
-    const encoded = await base64encode(key);
+export function setTokenSigningKey(key) {
+    const encoded = base64encode(key);
     // ?? encrypt/decrypt with a hashed passcode that lives in SessionStorage
     localStorage.setItem(TOKEN_SIGNING_KEY, encoded);
 
@@ -209,8 +202,8 @@ async function trySigningToken(token) {
     return new Uint8Array([...withExp, ...new Uint8Array(signature)]);
 }
 
-export async function setRefresh(token) {
-    const encoded = await base64encode(token);
+export function setRefresh(token) {
+    const encoded = base64encode(token);
     localStorage.setItem(REFRESH_TOKEN, encoded);
     localStorage.removeItem(ACCESS_TOKEN);
 }
@@ -239,14 +232,14 @@ async function refetchAccess(withCookies) {
     const schema = await getSchema();
 
     if (withCookies && schema.auth.cookies_enabled) {
-        access_res = await fetch('/access', {
+        access_res = await fetch('/account/access/get', {
             method: 'POST',
             body: signed_token,
             credentials: 'include',
             headers: await getHeaders(),
         });
     } else {
-        access_res = await fetch('/access', {
+        access_res = await fetch('/account/access/get', {
             method: 'PUT',
             body: signed_token,
             headers: await getHeaders(),
@@ -254,13 +247,13 @@ async function refetchAccess(withCookies) {
     }
 
     const token = await access_res.bytes();
-    await setAccess(token);
+    setAccess(token);
 
     return token;
 }
 
-async function setAccess(token) {
-    const encoded = await base64encode(token);
+function setAccess(token) {
+    const encoded = base64encode(token);
     localStorage.setItem(ACCESS_TOKEN, encoded);
 }
 

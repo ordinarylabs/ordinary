@@ -3284,7 +3284,10 @@ dependencies = [
  "http-body-util",
  "hyper",
  "tokio-rustls",
+ "tower",
+ "tower-http",
  "tracing",
+ "uuid",
  "valuable",
 ]
 

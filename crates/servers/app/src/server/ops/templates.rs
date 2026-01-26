@@ -117,10 +117,13 @@ pub async fn get(
                         if let Ok(token) = b64.decode(token.value()) {
                             token
                         } else {
-                            return Err((StatusCode::UNAUTHORIZED, Redirect::to("/access")));
+                            return Err((
+                                StatusCode::UNAUTHORIZED,
+                                Redirect::to("/account/access"),
+                            ));
                         }
                     } else {
-                        return Err((StatusCode::UNAUTHORIZED, Redirect::to("/access")));
+                        return Err((StatusCode::UNAUTHORIZED, Redirect::to("/account/access")));
                     };
 
                     match state.auth.verify_access_token(&token) {
@@ -128,7 +131,10 @@ pub async fn get(
                             claims = Some(real_claims);
                         }
                         Err(_) => {
-                            return Err((StatusCode::UNAUTHORIZED, Redirect::to("/access")));
+                            return Err((
+                                StatusCode::UNAUTHORIZED,
+                                Redirect::to("/account/access"),
+                            ));
                         }
                     }
                 }

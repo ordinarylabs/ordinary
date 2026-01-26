@@ -492,7 +492,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         tracing_subscriber::registry()
             .with(
                 tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                    "itsalive=debug,godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace"
+                    "hydrospanner=debug,itsalive=debug,godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace"
                         .into()
                 }),
             )

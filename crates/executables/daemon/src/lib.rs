@@ -389,6 +389,7 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
 
     let directives = [
         ("krystalship", &log_level_str),      // studio
+        ("hydrospanner", &log_level_str),     // utils
         ("certifiably", &log_level_str),      // certs
         ("cbwaw", &log_level_str),            // auth
         ("godfather", &log_level_str),        // admin

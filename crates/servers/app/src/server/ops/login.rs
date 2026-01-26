@@ -142,7 +142,7 @@ pub async fn form(
                                         &state.auth.config,
                                         state.secure_cookies,
                                     ),
-                                    Redirect::to("/access"),
+                                    Redirect::to("/account/access"),
                                 ));
                             }
                             Err(err) => tracing::error!("{err}"),

@@ -18,7 +18,6 @@ use parking_lot::RwLock;
 use rand_chacha::rand_core::RngCore;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
-use std::convert::Infallible;
 use std::fs::File;
 use std::io::Write;
 use std::process;
@@ -78,7 +77,7 @@ use tower_http::timeout::TimeoutLayer;
 
 use ordinary_utils::{
     HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
-    response_for_panic, rustls_server_config,
+    redirect_service, response_for_panic, rustls_server_config,
 };
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
@@ -484,6 +483,8 @@ impl Admin {
         };
 
         server_span.in_scope(|| -> Result<(), Box<dyn Error>> {
+            // todo: sleep this for 2 seconds or something to wait for the server to get started up
+
             let mut apps = state_clone.apps.write();
 
             for entry in fs::read_dir(&self.apps_dir)?.flatten() {
@@ -560,6 +561,7 @@ impl Admin {
                 }
             }
 
+            drop(apps);
             Ok(())
         })?;
 
@@ -573,7 +575,6 @@ impl Admin {
 
         let redacted_hash_clone = redacted_hash.clone();
         let redacted_hash_clone1 = redacted_hash.clone();
-        let redacted_hash_clone2 = redacted_hash.clone();
 
         let service = Router::new()
             .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
@@ -738,7 +739,8 @@ impl Admin {
                                 })
                             })
                             .on_request(move |req: &Request<_>, _: &Span| {
-                                let hd = HeadersDebug(req.headers(), redacted_hash.clone());
+                                let hd = log_headers
+                                    .then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
 
                                 #[cfg(tracing_unstable)]
                                 let headers = log_headers.then_some(tracing::field::valuable(&hd));
@@ -754,7 +756,10 @@ impl Admin {
                                 );
                             })
                             .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                let hd = HeadersDebug(res.headers(), redacted_hash_clone.clone());
+                                let hd = log_headers.then_some(HeadersDebug(
+                                    res.headers(),
+                                    redacted_hash_clone.clone(),
+                                ));
 
                                 #[cfg(tracing_unstable)]
                                 let headers = log_headers.then_some(tracing::field::valuable(&hd));
@@ -782,6 +787,10 @@ impl Admin {
                                 },
                             ),
                     )
+                    .layer(TimeoutLayer::with_status_code(
+                        StatusCode::REQUEST_TIMEOUT,
+                        Duration::from_secs(10),
+                    ))
                     .layer(PropagateRequestIdLayer::new(request_id))
                     .layer(SetResponseHeaderLayer::if_not_present(
                         header::SERVER,
@@ -801,150 +810,50 @@ impl Admin {
 
                 let span = server_span_clone3;
 
-                span.in_scope(|| tracing::info!("listening on {}", local_addr));
+                span.in_scope(
+                    || tracing::info!(server = "redirect", addr = %local_addr, "listening"),
+                );
 
-                let service = get(
-                    async move |uri: Uri,
-                                headers: HeaderMap,
-                                State(state): State<Arc<ServerState>>|
-                                -> Result<Redirect, StatusCode> {
-                        // todo: handle localhost redirecting
+                let handler = async move |uri: Uri,
+                                          headers: HeaderMap,
+                                          State(state): State<Arc<ServerState>>|
+                            -> Result<Redirect, StatusCode> {
+                    // todo: handle localhost redirecting
 
-                        if let Some(host) = get_host(&headers, &uri) {
-                            if host == admin_domain {
-                                tracing::warn!(host, "redirecting");
-                                Ok(Redirect::permanent(&format!(
-                                    "https://{admin_domain}{}",
-                                    uri.path()
-                                )))
-                            } else {
-                                let apps = state.apps.read();
-
-                                match apps.get(&host) {
-                                    Some(app) => Ok(Redirect::permanent(&format!(
-                                        "https://{}{}",
-                                        app.app.config.domain,
-                                        uri.path()
-                                    ))),
-                                    None => Err(StatusCode::NOT_FOUND),
-                                }
-                            }
-                        } else {
-                            Err(StatusCode::NOT_FOUND)
+                    if let Some(host) = get_host(&headers, &uri) {
+                        if host == admin_domain
+                            && let Some(path_and_query) = uri.path_and_query()
+                        {
+                            return Ok(Redirect::permanent(&format!(
+                                "https://{admin_domain}{}",
+                                path_and_query.as_str()
+                            )));
                         }
-                    },
-                )
-                .with_state(state)
-                .layer::<_, Infallible>(
-                    ServiceBuilder::new()
-                        .layer(SetRequestIdLayer::new(
-                            request_id_header.clone(),
-                            MakeRequestUuid,
-                        ))
-                        .layer(
-                            TraceLayer::new_for_http()
-                                .make_span_with(move |req: &Request<_>| {
-                                    let request_id = req.headers().get(REQUEST_ID_HEADER);
 
-                                    let host = get_host(req.headers(), req.uri())
-                                        .map(tracing::field::display);
+                        let apps = state.apps.read();
 
-                                    let ip = log_ips.then(|| {
-                                        req.extensions()
-                                            .get::<ConnectInfo<SocketAddr>>()
-                                            .map(|addr| tracing::field::display(addr.ip()))
-                                    });
+                        if let Some(app) = apps.get(&host)
+                            && let Some(path_and_query) = uri.path_and_query()
+                        {
+                            return Ok(Redirect::permanent(&format!(
+                                "https://{}{}",
+                                app.app.config.domain,
+                                path_and_query.as_str()
+                            )));
+                        }
+                    }
 
-                                    let query = req.uri().query().map(tracing::field::display);
+                    Err(StatusCode::NOT_FOUND)
+                };
 
-                                    span.in_scope(|| match request_id {
-                                        Some(rid) => {
-                                            tracing::warn_span!(
-                                                "redirect",
-                                                host,
-                                                id = rid
-                                                    .to_str()
-                                                    .unwrap_or(Uuid::new_v4().to_string().as_str()),
-                                                ip,
-                                                path = req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                        None => {
-                                            tracing::warn_span!(
-                                                "redirect",
-                                                host,
-                                                id = %Uuid::new_v4(),
-                                                ip,
-                                                path = req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                    })
-                                })
-                                .on_request(move |req: &Request<_>, _: &Span| {
-                                    let hd =
-                                        HeadersDebug(req.headers(), redacted_hash_clone1.clone());
-
-                                    #[cfg(tracing_unstable)]
-                                    let headers =
-                                        log_headers.then_some(tracing::field::valuable(&hd));
-
-                                    #[cfg(not(tracing_unstable))]
-                                    let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                                    tracing::warn!(
-                                        version = ?req.version(),
-                                        method = %req.method(),
-                                        headers,
-                                        "req"
-                                    );
-                                })
-                                .on_response(
-                                    move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let hd = HeadersDebug(
-                                            res.headers(),
-                                            redacted_hash_clone2.clone(),
-                                        );
-
-                                        #[cfg(tracing_unstable)]
-                                        let headers =
-                                            log_headers.then_some(tracing::field::valuable(&hd));
-
-                                        #[cfg(not(tracing_unstable))]
-                                        let headers =
-                                            log_headers.then_some(tracing::field::debug(&hd));
-
-                                        let status = res.status().as_u16();
-                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                        if status >= 500 {
-                                            tracing::error!(status, headers, %latency, "res");
-                                        } else if status >= 400 {
-                                            tracing::warn!(status, headers, %latency, "res");
-                                        } else {
-                                            tracing::info!(status, headers, %latency, "res");
-                                        }
-                                    },
-                                )
-                                .on_failure(
-                                    |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
-                                        tracing::error!(
-                                            err = %error,
-                                            "fail"
-                                        );
-                                    },
-                                ),
-                        )
-                        .layer(TimeoutLayer::with_status_code(
-                            StatusCode::REQUEST_TIMEOUT,
-                            Duration::from_secs(5),
-                        ))
-                        .layer(PropagateRequestIdLayer::new(request_id_header))
-                        .layer(SetResponseHeaderLayer::if_not_present(
-                            header::SERVER,
-                            HeaderValue::from_static("Ordinary"),
-                        )),
+                let service = redirect_service(
+                    span,
+                    redacted_hash_clone1,
+                    log_ips,
+                    log_headers,
+                    request_id_header,
+                    handler,
+                    state,
                 );
 
                 if let Err(err) = axum::serve(
@@ -965,7 +874,14 @@ impl Admin {
         match mode {
             SecurityMode::Insecure => {
                 span.in_scope(|| {
-                    tracing::info!(provision = "none", "listening on {}", local_addr);
+                    span.in_scope(|| {
+                        tracing::info!(
+                            server = "primary",
+                            addr = %local_addr,
+                            provision = "none",
+                            "listening"
+                        );
+                    });
                 });
 
                 axum::serve(
@@ -987,7 +903,12 @@ impl Admin {
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
 
                     span.in_scope(|| {
-                        tracing::info!(provision = "localhost", "listening on {}", local_addr);
+                        tracing::info!(
+                            server = "primary",
+                            addr = %local_addr,
+                            provision = "localhost",
+                            "listening"
+                        );
                     });
 
                     loop {
@@ -1097,7 +1018,12 @@ impl Admin {
                     });
 
                     span.in_scope(|| {
-                        tracing::info!(provision = provision_str, "listening on {}", local_addr);
+                        tracing::info!(
+                            server = "primary",
+                            addr = %local_addr,
+                            provision = provision_str,
+                            "listening"
+                        );
                     });
 
                     let admin_domain = Arc::new(admin_domain);
@@ -1228,11 +1154,13 @@ impl Admin {
                                     }
                                 }
                             } else {
-                                let tls_span = span.in_scope(|| { if log_ips {
-                                    tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
-                                } else {
-                                    tracing::info_span!("tls")
-                                }});
+                                let tls_span = span.in_scope(|| {
+                                    if log_ips {
+                                        tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                    } else {
+                                        tracing::info_span!("tls")
+                                    }
+                                });
 
                                 tls_span.in_scope(|| tracing::warn!("no sni"));
                             }

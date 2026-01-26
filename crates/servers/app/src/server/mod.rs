@@ -12,11 +12,10 @@ use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
-use axum::response::Redirect;
 use axum::response::Response;
+use axum::response::{IntoResponse, Redirect};
 use axum::routing::{delete, get, post, put};
 use std::collections::BTreeMap;
-use std::convert::Infallible;
 use std::io::Read;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -72,7 +71,7 @@ use hyper::{HeaderMap, header};
 use mime::Mime;
 use ordinary_utils::{
     HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
-    response_for_panic, rustls_server_config,
+    redirect_service, response_for_panic, rustls_server_config,
 };
 use std::error::Error;
 use std::fmt::Debug;
@@ -567,12 +566,9 @@ impl App {
                                 [("content-type", "application/json")],
                                 schema.to_owned(),
                             )
+                                .into_response()
                         } else {
-                            (
-                                StatusCode::NOT_FOUND,
-                                [("content-type", "text/plain")],
-                                "Not Found".to_owned(),
-                            )
+                            StatusCode::NOT_FOUND.into_response()
                         }
                     }),
                 );
@@ -580,67 +576,70 @@ impl App {
 
             if state.config.auth.is_some() {
                 router = router // token
-                    .route("/access", put(ops::token::fetch_access))
+                    .route("/account/access/get", put(ops::token::fetch_access))
                     // auth
-                    .route("/registration_start", put(ops::registration::start))
-                    .route("/registration_finish", put(ops::registration::finish))
-                    .route("/login_start", put(ops::login::start))
-                    .route("/login_finish", put(ops::login::finish))
+                    .route("/account/registration/start", put(ops::registration::start))
+                    .route("/account/registration/finish", put(ops::registration::finish))
+                    .route("/account/login/start", put(ops::login::start))
+                    .route("/account/login/finish", put(ops::login::finish))
                     // for javascript-only
-                    .route("/register", put(ops::registration::hash_only))
-                    .route("/login", put(ops::login::hash_only))
+                    .route("/account/register", put(ops::registration::hash_only))
+                    .route("/account/login", put(ops::login::hash_only))
                     // reset password
                     .route(
-                        "/reset_password_login_start",
+                        "/account/password/reset/login/start",
                         put(ops::password::reset_login_start),
                     )
                     .route(
-                        "/reset_password_login_finish",
+                        "/account/password/reset/login/finish",
                         put(ops::password::reset_login_finish),
                     )
                     .route(
-                        "/reset_password_registration_start",
+                        "/account/password/reset/registration/start",
                         put(ops::password::reset_registration_start),
                     )
                     .route(
-                        "/reset_password_registration_finish",
+                        "/account/password/reset/registration/finish",
                         put(ops::password::reset_registration_finish),
                     )
                     // forgot password
-                    .route("/forgot_password_start", put(ops::password::forgot_start))
-                    .route("/forgot_password_finish", put(ops::password::forgot_finish))
+                    .route("/account/password/forgot/start", put(ops::password::forgot_start))
+                    .route("/account/password/forgot/finish", put(ops::password::forgot_finish))
                     // reset totp mfa
-                    .route("/reset_totp_mfa_start", put(ops::mfa::reset_totp_start))
-                    .route("/reset_totp_mfa_finish", put(ops::mfa::reset_totp_finish))
+                    .route("/account/mfa/totp/reset/start", put(ops::mfa::reset_totp_start))
+                    .route("/account/mfa/totp/reset/finish", put(ops::mfa::reset_totp_finish))
                     // lost totp mfa
-                    .route("/lost_totp_mfa_start", put(ops::mfa::lost_totp_start))
-                    .route("/lost_totp_mfa_finish", put(ops::mfa::lost_totp_finish))
+                    .route("/account/mfa/totp/lost/start", put(ops::mfa::lost_totp_start))
+                    .route("/account/mfa/totp/lost/finish", put(ops::mfa::lost_totp_finish))
                     // delete account
-                    .route("/delete_account_start", put(ops::account::delete_start))
-                    .route("/delete_account_finish", put(ops::account::delete_finish))
+                    .route("/account/delete/start", put(ops::account::delete_start))
+                    .route("/account/delete/finish", put(ops::account::delete_finish))
                     // reset recovery codes
                     .route(
-                        "/reset_recovery_codes_start",
+                        "/account/recovery-codes/reset/start",
                         put(ops::recovery::reset_codes_start),
                     )
                     .route(
-                        "/reset_recovery_codes_finish",
+                        "/account/recovery-codes/reset/finish",
                         put(ops::recovery::reset_codes_finish),
                     );
 
                 if state.auth.config.cookies_enabled {
                     router = router
-                        .route("/register", post(ops::registration::form))
-                        .route("/login", post(ops::login::form))
-                        .route("/access", get(ops::token::redirect_access))
-                        .route("/access", post(ops::token::fetch_access_cookies));
+                        .route("/account/register", post(ops::registration::form))
+                        .route("/account/login", post(ops::login::form))
+                        .route("/account/access", get(ops::token::redirect_access))
+                        .route(
+                            "/account/access/get",
+                            post(ops::token::fetch_access_cookies),
+                        );
                 }
             }
 
             if let Some(action_configs) = &state.config.actions {
                 if !action_configs.is_empty() {
                     // todo: handle timeouts
-                    router = router.route("/invoke", put(ops::actions::invoke));
+                    router = router.route("/action/invoke/{idx}", put(ops::actions::invoke));
                 }
 
                 for config in action_configs {
@@ -714,7 +713,8 @@ impl App {
             if let Some(template_configs) = &state.config.templates {
                 if !template_configs.is_empty() {
                     // todo: handle timeouts
-                    router = router.route("/query/{idx}/{*path}", get(ops::templates::query));
+                    router =
+                        router.route("/template/query/{idx}/{*path}", get(ops::templates::query));
                 }
 
                 for config in template_configs {
@@ -756,17 +756,14 @@ impl App {
                                     StatusCode::NOT_FOUND,
                                     [(CONTENT_TYPE, err_template.config.mime.clone())],
                                     res,
-                                );
+                                )
+                                    .into_response();
                             }
                             Err(err) => tracing::warn!("{err}"),
                         }
                     }
 
-                    (
-                        StatusCode::NOT_FOUND,
-                        [(CONTENT_TYPE, "text/plain".into())],
-                        Bytes::copy_from_slice(b"Not found"),
-                    )
+                    StatusCode::NOT_FOUND.into_response()
                 });
 
             let domain = Arc::new(config.domain.clone());
@@ -851,7 +848,10 @@ impl App {
                                     }
                                 })
                                 .on_request(move |req: &Request<_>, _: &Span| {
-                                    let hd = HeadersDebug(req.headers(), redacted_hash.clone());
+                                    let hd = log_headers.then_some(HeadersDebug(
+                                        req.headers(),
+                                        redacted_hash.clone(),
+                                    ));
 
                                     #[cfg(tracing_unstable)]
                                     let headers =
@@ -869,10 +869,10 @@ impl App {
                                 })
                                 .on_response(
                                     move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let hd = HeadersDebug(
+                                        let hd = log_headers.then_some(HeadersDebug(
                                             res.headers(),
                                             redacted_hash_clone.clone(),
-                                        );
+                                        ));
 
                                         #[cfg(tracing_unstable)]
                                         let headers =
@@ -1287,8 +1287,6 @@ impl App {
             Arc::new(None)
         };
 
-        let redacted_hash_clone = redacted_hash.clone();
-
         if let Some(listener) = redirect_listener {
             let domain = self.config.domain.clone();
 
@@ -1302,10 +1300,9 @@ impl App {
             tokio::spawn(async move {
                 span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
 
-                let service = get(
+                let handler =
                     async move |uri: Uri, headers: HeaderMap| -> Result<Redirect, StatusCode> {
                         // todo: handle localhost redirecting
-
                         if let Some(host) = get_host(&headers, &uri)
                             && host == domain
                         {
@@ -1316,117 +1313,16 @@ impl App {
                         }
 
                         Err(StatusCode::NOT_FOUND)
-                    },
-                )
-                .layer::<_, Infallible>(
-                    ServiceBuilder::new()
-                        .layer(SetRequestIdLayer::new(
-                            request_id_header.clone(),
-                            MakeRequestUuid,
-                        ))
-                        .layer(
-                            TraceLayer::new_for_http()
-                                .make_span_with(move |req: &Request<_>| {
-                                    let request_id = req.headers().get(REQUEST_ID_HEADER);
+                    };
 
-                                    let host = get_host(req.headers(), req.uri())
-                                        .map(tracing::field::display);
-
-                                    let ip = log_ips.then(|| {
-                                        req.extensions()
-                                            .get::<ConnectInfo<SocketAddr>>()
-                                            .map(|addr| tracing::field::display(addr.ip()))
-                                    });
-
-                                    let query = req.uri().query().map(tracing::field::display);
-
-                                    span_clone.in_scope(|| match request_id {
-                                        Some(rid) => {
-                                            tracing::warn_span!(
-                                                "redirect",
-                                                host,
-                                                id = rid
-                                                    .to_str()
-                                                    .unwrap_or(Uuid::new_v4().to_string().as_str()),
-                                                ip,
-                                                path = req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                        None => {
-                                            tracing::warn_span!(
-                                                "redirect",
-                                                host,
-                                                id = %Uuid::new_v4(),
-                                                ip,
-                                                path = req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                    })
-                                })
-                                .on_request(move |req: &Request<_>, _: &Span| {
-                                    let hd = HeadersDebug(req.headers(), redacted_hash.clone());
-
-                                    #[cfg(tracing_unstable)]
-                                    let headers =
-                                        log_headers.then_some(tracing::field::valuable(&hd));
-
-                                    #[cfg(not(tracing_unstable))]
-                                    let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                                    tracing::warn!(
-                                        version = ?req.version(),
-                                        method = %req.method(),
-                                        headers,
-                                        "req"
-                                    );
-                                })
-                                .on_response(
-                                    move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let hd = HeadersDebug(
-                                            res.headers(),
-                                            redacted_hash_clone.clone(),
-                                        );
-
-                                        #[cfg(tracing_unstable)]
-                                        let headers =
-                                            log_headers.then_some(tracing::field::valuable(&hd));
-
-                                        #[cfg(not(tracing_unstable))]
-                                        let headers =
-                                            log_headers.then_some(tracing::field::debug(&hd));
-
-                                        let status = res.status().as_u16();
-                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                        if status >= 500 {
-                                            tracing::error!(status, headers, %latency, "res");
-                                        } else if status >= 400 {
-                                            tracing::warn!(status, headers, %latency, "res");
-                                        } else {
-                                            tracing::info!(status, headers, %latency, "res");
-                                        }
-                                    },
-                                )
-                                .on_failure(
-                                    |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
-                                        tracing::error!(
-                                            err = %error,
-                                            "fail"
-                                        );
-                                    },
-                                ),
-                        )
-                        .layer(TimeoutLayer::with_status_code(
-                            StatusCode::REQUEST_TIMEOUT,
-                            Duration::from_secs(5),
-                        ))
-                        .layer(PropagateRequestIdLayer::new(request_id_header))
-                        .layer(SetResponseHeaderLayer::if_not_present(
-                            header::SERVER,
-                            HeaderValue::from_static("Ordinary"),
-                        )),
+                let service = redirect_service(
+                    span_clone,
+                    redacted_hash,
+                    log_ips,
+                    log_headers,
+                    request_id_header,
+                    handler,
+                    (),
                 );
 
                 if let Err(err) = axum::serve(

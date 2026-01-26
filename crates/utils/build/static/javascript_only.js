@@ -71,7 +71,7 @@ export async function register(
         ...(invite_token ? base64decode(invite_token) : []),
     ]);
 
-    const res = await fetch('/register', {
+    const res = await fetch('/account/register', {
         method: 'PUT',
         body,
         headers: await getHeaders(),
@@ -147,7 +147,7 @@ export async function login(
             await crypto.subtle.exportKey("pkcs8", keypair.privateKey),
         );
 
-        await setTokenSigningKey(privKeyBytes);
+        setTokenSigningKey(privKeyBytes);
 
         body = new Uint8Array([
             encoded_account.length,
@@ -158,7 +158,7 @@ export async function login(
         ]);
     }
 
-    const res = await fetch('/login', {
+    const res = await fetch('/account/login', {
         method: 'PUT',
         body,
         credentials: get_cookies ? 'include' : 'omit',
@@ -167,7 +167,7 @@ export async function login(
 
     const refresh_token = await res.bytes();
 
-    await setRefresh(refresh_token);
+    setRefresh(refresh_token);
 
     return refresh_token;
 }

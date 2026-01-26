@@ -1,7 +1,6 @@
 import {
     ALG,
     base64decode,
-    getAccess,
     getHeaders,
     getSchema,
     setRefresh,
@@ -205,7 +204,7 @@ export async function register(
         invite_token ? base64decode(invite_token) : invite_token,
     );
 
-    const start_res = await fetch('/registration_start', {
+    const start_res = await fetch('/account/registration/start', {
         method: 'PUT',
         body: start_req.request,
         headers: await getHeaders({cookies: false}),
@@ -216,7 +215,7 @@ export async function register(
         account, password_hash, start_req.client_state, server_message
     );
 
-    const finish_res = await fetch('/registration_finish', {
+    const finish_res = await fetch('/account/registration/finish', {
         method: 'PUT',
         body: finish_req.request,
         headers: await getHeaders({cookies: false}),
@@ -242,7 +241,7 @@ export async function login(
     const [password_hash, mfa_hash] = await hash(domain, account, password, mfa_code);
     const start_req = login_start_req(account, password_hash);
 
-    const start_res = await fetch('/login_start', {
+    const start_res = await fetch('/account/login/start', {
         method: 'PUT',
         body: start_req.request,
         headers: await getHeaders({cookies: false}),
@@ -259,13 +258,13 @@ export async function login(
         await crypto.subtle.exportKey("pkcs8", keypair.privateKey),
     );
 
-    await setTokenSigningKey(privKeyBytes);
+    setTokenSigningKey(privKeyBytes);
 
     const finish_req = login_finish_req(
         account, password_hash, mfa_hash, start_req.client_state, server_message, pubKeyBytes
     );
 
-    const finish_res = await fetch('/login_finish', {
+    const finish_res = await fetch('/account/login/finish', {
         method: 'PUT',
         body: finish_req.request,
         credentials: 'omit',
@@ -275,7 +274,7 @@ export async function login(
 
     const refresh_token = decrypt_token(encrypted_token, finish_req.session_key);
 
-    await setRefresh(refresh_token);
+    setRefresh(refresh_token);
 }
 
 export async function invoke(actionId, payload) {
@@ -288,19 +287,17 @@ export async function invoke(actionId, payload) {
 
         if ((action.name === actionId || action.idx === actionId) && action.triggered_by.includes("Ordinary")) {
             const req = invoke_req(
-                action.idx,
                 JSON.stringify(payload),
                 JSON.stringify(action.accepts),
-                action.protected ? await getAccess(false) : new Uint8Array([]),
             );
 
             const send = await tryCompress(req, 'application/octet-stream');
 
-            const res = await fetch('/invoke', {
+            const res = await fetch(`/action/invoke/${action.idx}`, {
                 method: 'PUT',
                 body: send.body,
                 headers: {
-                    ...(await getHeaders({cookies: false})),
+                    ...(await getHeaders({cookies: false, authorization: action.protected})),
                     ...send.headers,
                 },
             });

@@ -277,10 +277,8 @@ pub fn access_get_req(refresh_token: Vec<u8>) -> Result<Vec<u8>, String> {
 }
 
 fn invoke_req_from_json_and_kind_str(
-    idx: u8,
     json_str: &str,
     kind_str: &str,
-    token: Vec<u8>,
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let kind: Kind = serde_json::from_str(kind_str)?;
     let value: serde_json::Value = serde_json::from_str(json_str)?;
@@ -288,13 +286,7 @@ fn invoke_req_from_json_and_kind_str(
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut builder_vec = builder.start_vector();
 
-    builder_vec.push(idx);
-
     json_to_flexbuffer_vec(&kind, &value, &mut builder_vec)?;
-
-    if token.len() > 0 {
-        builder_vec.push(flexbuffers::Blob(&token[..]));
-    }
 
     builder_vec.end_vector();
 
@@ -302,13 +294,8 @@ fn invoke_req_from_json_and_kind_str(
 }
 
 #[wasm_bindgen]
-pub fn invoke_req(
-    idx: u8,
-    json_str: String,
-    kind_str: String,
-    token: Vec<u8>,
-) -> Result<Vec<u8>, String> {
-    match invoke_req_from_json_and_kind_str(idx, &json_str, &kind_str, token) {
+pub fn invoke_req(json_str: String, kind_str: String) -> Result<Vec<u8>, String> {
+    match invoke_req_from_json_and_kind_str(&json_str, &kind_str) {
         Ok(val) => Ok(val),
         Err(err) => Err(err.to_string()),
     }
