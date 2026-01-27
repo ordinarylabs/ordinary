@@ -44,6 +44,7 @@
       "minify": true,
       "path": "./templates/index.html",
       "route": "/",
+      "wasm_opt": "Level4",
       "cache": {
         "stored": {
           "policy": "Permanent",
@@ -65,7 +66,8 @@
       "name": "error",
       "mime": "text/html",
       "path": "./templates/error.html",
-      "route": "/error"
+      "route": "/error",
+      "wasm_opt": "Level4"
     }
   ]
 }

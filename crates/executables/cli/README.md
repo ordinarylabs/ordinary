@@ -9,14 +9,13 @@ Commandline tools for the Ordinary ecosystem.
 
 ## Installation
 
-`cargo`
-
 ```sh
+## wasm components
+rustup target add wasm32-wasip1 wasm32-unknown-unknown
+
+## ordinary executables
 cargo install ordinary
 cargo install ordinaryd
-
-## optional
-cargo install wasm-opt
 ```
 
 ## Quick Start

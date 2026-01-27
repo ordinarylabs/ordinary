@@ -11,9 +11,6 @@ Includes:
 ```sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 
-## optional
-cargo install wasm-opt
-
 cargo install ordinary
 cargo install ordinaryd
 ```

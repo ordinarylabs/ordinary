@@ -13,6 +13,8 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 
 ## Getting Started
 
+### Install
+
 Install the Rust and WebAssembly components.
 
 ```sh
@@ -28,17 +30,14 @@ rustup target add wasm32-wasip1 wasm32-unknown-unknown
 Next, install the `ordinary` CLI, `ordinaryd` (Ordinary Server).
 
 ```sh
-## ordinary binaries
+## ordinary executables
 cargo install ordinary
 cargo install ordinaryd
 ```
 
-Optionally install `wasm-opt`.
+Optionally [install](/scripts/install/binaryen) Binaryen `wasm-opt`.
 
-```sh
-## optional
-cargo install wasm-opt
-```
+### Build
 
 Build the example project.
 
@@ -46,13 +45,15 @@ Build the example project.
 ordinary --verbose build ./examples/static
 ```
 
+### Run
+
 Run the example standalone.
 
 ```sh
-ordinaryd --project-dir ./examples/static --port 8080 --insecure --stdio-logs --log-headers --log-level debug
+ordinaryd --project-dir ./examples/static --port 8080 --insecure --insecure-cookies --stdio-logs --log-level debug --log-ips --log-headers --log-size
 ```
 
-## Run The Example Project in a Container
+## Using Containers
 
 Build the image.
 

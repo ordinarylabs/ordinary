@@ -9,9 +9,6 @@ rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ## install cc linker components
 sudo apt update && sudo apt install build-essential
 
-## install wasm-opt (optional)
-cargo install wasm-opt
-
 ## build examples/static
 cargo run --release -p ordinary build ./examples/static
 

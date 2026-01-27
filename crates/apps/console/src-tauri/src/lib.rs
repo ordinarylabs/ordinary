@@ -5,13 +5,14 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::AppConfig;
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
+use std::env::home_dir;
 use std::fmt::Write;
-use std::fs;
 use std::fs::DirEntry;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
+use std::{env, fs};
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[tauri::command]
@@ -28,7 +29,13 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
         list.push(format!("cargo-{version}"));
     }
 
-    if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
+    let wasm_opt_path = home_dir()
+        .expect("home dir doesn't exist")
+        .join(".ordinary")
+        .join("bin")
+        .join("wasm-opt");
+
+    if let Ok(output) = Command::new(wasm_opt_path).args(["--version"]).output()
         && output.status.success()
         && let Ok(stdout) = std::str::from_utf8(&output.stdout)
         && let Some(version) = stdout.split(' ').nth(2)
@@ -95,14 +102,8 @@ async fn install_wasm_opt() -> Result<(), ()> {
     tracing::info!("installing wasm opt CLI...");
 
     // todo: switch to the `binaryen` install https://github.com/WebAssembly/binaryen/releases
-    match Command::new("cargo").args(["install", "wasm-opt"]).output() {
-        Ok(_) => {
-            tracing::info!("wasm opt CLI installed");
-        }
-        Err(err) => {
-            tracing::error!(%err, "failed to install wasm opt CLI");
-        }
-    }
+    // todo: /install/binaryen/
+
     Ok(())
 }
 

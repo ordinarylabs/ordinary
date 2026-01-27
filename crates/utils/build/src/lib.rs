@@ -2,6 +2,7 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_precision_loss)]
 
+use std::env::home_dir;
 use std::ffi::OsStr;
 use std::fmt::{Display, Formatter};
 use std::{
@@ -69,8 +70,21 @@ const JS_ONLY_JS: &str = include_str!(concat!(
 
 const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let wasm_opt_path = home_dir()
+        .expect("home dir doesn't exist")
+        .join(".ordinary")
+        .join("bin")
+        .join("wasm-opt");
+
+    if !wasm_opt_path.exists() {
+        tracing::warn!(
+            "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, see: https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/scripts/install/binaryen",
+            wasm_opt_path.display()
+        );
+    }
+
     let start_dir = current_dir()?;
 
     let path = Path::new(path);
@@ -225,25 +239,21 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                 if output.status.success() {
                     let action_path = "target/wasm32-wasip1/release/action.wasm";
 
-                    if let Some(wasm_opt) = action_config.wasm_opt {
-                        if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
-                            && output.status.success()
-                        {
-                            let opt_output = Command::new("wasm-opt")
-                                .args([
-                                    "--all-features",
-                                    action_path,
-                                    "-o",
-                                    action_path,
-                                    wasm_opt.as_flag(),
-                                ])
-                                .output()?;
+                    if let Some(wasm_opt) = action_config.wasm_opt
+                        && wasm_opt_path.exists()
+                    {
+                        let opt_output = Command::new(&wasm_opt_path)
+                            .args([
+                                "--all-features",
+                                action_path,
+                                "-o",
+                                action_path,
+                                wasm_opt.as_flag(),
+                            ])
+                            .output()?;
 
-                            if !opt_output.status.success() {
-                                print!("{}", std::str::from_utf8(&opt_output.stderr)?);
-                            }
-                        } else {
-                            tracing::warn!("wasm-opt not installed");
+                        if !opt_output.status.success() {
+                            print!("{}", std::str::from_utf8(&opt_output.stderr)?);
                         }
                     }
 
@@ -427,25 +437,21 @@ extensions = ["js", "json"]
                 if output.status.success() {
                     let template_wasm_path = "target/wasm32-wasip1/release/template.wasm";
 
-                    if let Some(wasm_opt) = template_config.wasm_opt {
-                        if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
-                            && output.status.success()
-                        {
-                            let opt_output = Command::new("wasm-opt")
-                                .args([
-                                    "--all-features",
-                                    template_wasm_path,
-                                    "-o",
-                                    template_wasm_path,
-                                    wasm_opt.as_flag(),
-                                ])
-                                .output()?;
+                    if let Some(wasm_opt) = template_config.wasm_opt
+                        && wasm_opt_path.exists()
+                    {
+                        let opt_output = Command::new(&wasm_opt_path)
+                            .args([
+                                "--all-features",
+                                template_wasm_path,
+                                "-o",
+                                template_wasm_path,
+                                wasm_opt.as_flag(),
+                            ])
+                            .output()?;
 
-                            if !opt_output.status.success() {
-                                print!("{}", std::str::from_utf8(&opt_output.stderr)?);
-                            }
-                        } else {
-                            tracing::warn!("wasm-opt not installed");
+                        if !opt_output.status.success() {
+                            print!("{}", std::str::from_utf8(&opt_output.stderr)?);
                         }
                     }
 
@@ -551,10 +557,8 @@ extensions = ["js", "json"]
             "web",
         ])?;
 
-        if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
-            && output.status.success()
-        {
-            let opt_output = Command::new("wasm-opt")
+        if wasm_opt_path.exists() {
+            let opt_output = Command::new(wasm_opt_path)
                 .args([
                     "--all-features",
                     "wasm/client_bg.wasm",
@@ -567,8 +571,6 @@ extensions = ["js", "json"]
             if !opt_output.status.success() {
                 print!("{}", std::str::from_utf8(&opt_output.stderr)?);
             }
-        } else {
-            tracing::warn!("wasm-opt not installed");
         }
     }
 
