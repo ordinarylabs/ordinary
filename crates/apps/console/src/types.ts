@@ -50,6 +50,5 @@ type OptionalPre = '' | `-${string}`
 type SemVer = `${number}.${number}.${number}${OptionalPre}`;
 export type HostComponent =
     | `cargo-${SemVer}`
-    | `wasm-bindgen-${SemVer}`
     | `wasm-opt-${number}`
     | `pnpm-${SemVer}`;

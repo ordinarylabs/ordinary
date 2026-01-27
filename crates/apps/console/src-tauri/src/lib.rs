@@ -28,14 +28,6 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
         list.push(format!("cargo-{version}"));
     }
 
-    if let Ok(output) = Command::new("wasm-bindgen").args(["--version"]).output()
-        && output.status.success()
-        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
-        && let Some(version) = stdout.split(' ').nth(1)
-    {
-        list.push(format!("wasm-bindgen-{}", version.trim()));
-    }
-
     if let Ok(output) = Command::new("wasm-opt").args(["--version"]).output()
         && output.status.success()
         && let Ok(stdout) = std::str::from_utf8(&output.stdout)
@@ -99,27 +91,10 @@ async fn install_rust_toolchain() -> Result<(), ()> {
 }
 
 #[tauri::command]
-async fn install_wasm_bindgen() -> Result<(), ()> {
-    tracing::info!("installing wasm bindgen CLI...");
-
-    match Command::new("cargo")
-        .args(["install", "wasm-bindgen-cli"])
-        .output()
-    {
-        Ok(_) => {
-            tracing::info!("wasm bindgen CLI installed");
-        }
-        Err(err) => {
-            tracing::error!(%err, "failed to install wasm bindgen CLI");
-        }
-    }
-    Ok(())
-}
-
-#[tauri::command]
 async fn install_wasm_opt() -> Result<(), ()> {
     tracing::info!("installing wasm opt CLI...");
 
+    // todo: switch to the `binaryen` install https://github.com/WebAssembly/binaryen/releases
     match Command::new("cargo").args(["install", "wasm-opt"]).output() {
         Ok(_) => {
             tracing::info!("wasm opt CLI installed");
@@ -758,7 +733,6 @@ pub fn run() {
             new_content_obj,
             check_for_installed_components,
             install_rust_toolchain,
-            install_wasm_bindgen,
             install_wasm_opt,
             install_js_toolchain,
             build,

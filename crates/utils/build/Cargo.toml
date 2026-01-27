@@ -28,6 +28,8 @@ swc_html_codegen = "19.0.0"
 swc_ecma_minifier = "43.0.2"
 swc = "53.0.0"
 
+wasm-bindgen-cli = "0.2.108"
+
 lightningcss = "1.0.0-alpha.70"
 
 anyhow = "1.0.100"

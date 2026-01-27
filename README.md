@@ -25,16 +25,19 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ```
 
-Next, install the `ordinary` CLI, `ordinaryd` (Ordinary Server) and `wasm-bindgen-cli`.
+Next, install the `ordinary` CLI, `ordinaryd` (Ordinary Server).
 
 ```sh
-## additional wasm tools
-cargo install wasm-bindgen-cli
-cargo install wasm-opt
-
 ## ordinary binaries
 cargo install ordinary
 cargo install ordinaryd
+```
+
+Optionally install `wasm-opt`.
+
+```sh
+## optional
+cargo install wasm-opt
 ```
 
 Build the example project.

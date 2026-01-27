@@ -9,10 +9,7 @@ rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ## install cc linker components
 sudo apt update && sudo apt install build-essential
 
-## install wasm bindgen cli
-cargo install wasm-bindgen-cli
-
-## install wasm opt
+## install wasm-opt (optional)
 cargo install wasm-opt
 
 ## build examples/static

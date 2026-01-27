@@ -14,7 +14,8 @@ Commandline tools for the Ordinary ecosystem.
 ```sh
 cargo install ordinary
 cargo install ordinaryd
-cargo install wasm-bindgen-cli
+
+## optional
 cargo install wasm-opt
 ```
 

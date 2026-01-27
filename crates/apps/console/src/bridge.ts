@@ -32,10 +32,6 @@ export async function installRustToolchain() {
     await invoke('install_rust_toolchain');
 }
 
-export async function installWasmBindgenCli() {
-    await invoke('install_wasm_bindgen');
-}
-
 export async function installWasmOpt() {
     await invoke('install_wasm_opt');
 }

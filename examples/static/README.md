@@ -11,7 +11,7 @@ Includes:
 ```sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 
-cargo install wasm-bindgen-cli
+## optional
 cargo install wasm-opt
 
 cargo install ordinary

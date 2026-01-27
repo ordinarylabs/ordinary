@@ -1,5 +1,5 @@
 <script lang="ts">
-    import {installJsToolchain, installRustToolchain, installWasmBindgenCli, installWasmOpt,} from "../../bridge";
+    import {installJsToolchain, installRustToolchain, installWasmOpt,} from "../../bridge";
     import type {ActionLang, HostComponent} from "../../types";
     import JavaScript from "../icons/JavaScript.svelte";
     import Question from "../icons/Question.svelte";
@@ -36,9 +36,6 @@
         }
 
         if (component) {
-            if (component.includes("wasm-bindgen-")) {
-                await installWasmBindgenCli();
-            }
             if (component.includes("wasm-opt-")) {
                 await installWasmOpt();
             }
