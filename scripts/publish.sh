@@ -4,7 +4,6 @@ set -e
 set -x
 
 # publish
-cargo publish -p hydrospanner --allow-dirty --no-verify
 cargo publish -p insightful --allow-dirty --no-verify
 cargo publish -p notatype --allow-dirty --no-verify
 cargo publish -p configinator --allow-dirty --no-verify
@@ -12,6 +11,7 @@ cargo publish -p scramblr --allow-dirty --no-verify
 cargo publish -p certifiably --allow-dirty --no-verify
 cargo publish -p cbwaw --allow-dirty --no-verify
 cargo publish -p hammertime --allow-dirty --no-verify
+cargo publish -p hydrospanner --allow-dirty --no-verify
 cargo publish -p stewball --allow-dirty --no-verify
 cargo publish -p gobetween --allow-dirty --no-verify
 cargo publish -p startmeup --allow-dirty --no-verify
