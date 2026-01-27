@@ -35,7 +35,7 @@ cargo install ordinary
 cargo install ordinaryd
 ```
 
-Optionally [install](/scripts/install/binaryen) Binaryen `wasm-opt`.
+Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
 
 ### Build
 
