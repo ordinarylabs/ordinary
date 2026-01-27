@@ -4,18 +4,16 @@
 [![dependency status](https://deps.rs/crate/ordinary/latest/status.svg)](https://deps.rs/crate/ordinary)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-A web server, proxy, auth provider, CMS, asset manager, content cache,
+A web server, CMS, asset manager, proxy, content cache, auth provider,
 relational database, ORM, edge runtime, and observability platform, all rolled into one.
 
 *(or at least that's the goal...)*
-
-"Build, measure, learn" with an intuitive design studio, developer CLI, and anonymized application insights.
 
 ## Getting Started
 
 ### Install
 
-Install the Rust and WebAssembly components.
+Install Rust and WebAssembly components.
 
 ```sh
 ## rust
@@ -27,15 +25,15 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ```
 
-Next, install the `ordinary` CLI, `ordinaryd` (Ordinary Server).
+Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
+
+Install the `ordinary` CLI and `ordinaryd` server.
 
 ```sh
 ## ordinary executables
 cargo install ordinary
 cargo install ordinaryd
 ```
-
-Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
 
 ### Build
 
@@ -74,7 +72,7 @@ experts to collaborate on the creation of Ordinary Web Experiences.
 
 All levels of project development should be *able* to be preformed from the Ordinary Console, but this is not mandatory,
 as all underlying config and project files are in familiar formats which can be engaged with via your typical
-development workflows (i.e your fav terminal and text editor).
+development workflows (i.e. your fav terminal and text editor).
 
 All commands that the Ordinary Console executes behind the scenes are available as commands for the `ordinary` CLI (also
 very WIP and needs to be properly documented).
@@ -137,7 +135,7 @@ thread in the deployment environment.
 ## Clients
 
 The clients for each application are served from the app server as a WebAssembly module. Inside the client module are
-all of the instructions for rendering your application-specific templates.
+all the instructions for rendering your application-specific templates.
 
 ## Presentation
 
