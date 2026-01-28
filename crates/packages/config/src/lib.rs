@@ -43,7 +43,7 @@ pub struct AssetsLimits {
     pub allowed_extensions: Vec<String>,
     /// Limit on total storage for all assets within an app
     /// (bytes).
-    pub max_storage: u64,
+    pub max_store_size: u64,
     /// Limit on individual asset size (bytes).
     pub max_asset_size: u64,
 }
@@ -74,7 +74,7 @@ impl Default for AssetsLimits {
                 "json".into(),
                 "wasm".into(),
             ],
-            max_storage: 100_000_000,
+            max_store_size: 100_000_000,
             max_asset_size: 1_500_000,
         }
     }
@@ -82,12 +82,14 @@ impl Default for AssetsLimits {
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ArtifactLimits {
+    pub max_store_size: u64,
     pub max_artifact_size: u64,
 }
 
 impl Default for ArtifactLimits {
     fn default() -> Self {
         Self {
+            max_store_size: 10_000_000,
             max_artifact_size: 500_000,
         }
     }
@@ -121,6 +123,7 @@ pub struct ContentLimits {
     pub max_content_definitions: u8,
     pub max_content_fields: u8,
 
+    pub max_store_size: u64,
     pub max_object_size: u64,
     pub max_field_size: u64,
 }
@@ -133,8 +136,9 @@ impl Default for ContentLimits {
             max_content_definitions: 255,
             max_content_fields: 255,
 
+            max_store_size: 10_000_000,
             max_object_size: 400_000,
-            max_field_size: 100_000,
+            max_field_size: 200_000,
         }
     }
 }
@@ -1749,7 +1753,7 @@ pub struct AppConfig {
     /// With the option to render on the client, only the result of the server
     /// query needs to be sent, in a compact, optimized, format.
     ///
-    /// Currently all rendering is happening server-side, and only HTML is being sent.
+    /// Currently, all rendering is happening server-side, and only HTML is being sent.
     ///
     /// In an ideal/future state multiple modes will be supported, even up to a full
     /// 'noscript' config.

@@ -67,9 +67,11 @@ pub async fn registration_finish(
                             let asdf = invite_claims_vec.idx(2).as_str();
                             builder_vec.push(asdf);
                         } else if claim.idx == 2
-                            && let Err(err) = claim
-                                .kind
-                                .copy_to(&invite_claims_vec.idx(3), &mut builder_vec)
+                            && let Err(err) = claim.kind.copy_to(
+                                &invite_claims_vec.idx(3),
+                                &mut builder_vec,
+                                None,
+                            )
                         {
                             tracing::error!(%err);
                         }

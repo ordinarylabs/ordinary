@@ -15,7 +15,7 @@ pub use stores::{
 use std::{error::Error, path::Path, str::FromStr, sync::Arc};
 
 use flexbuffers::Reader;
-use ordinary_config::{ContentDefinition, ModelConfig};
+use ordinary_config::{ContentDefinition, ModelConfig, StorageLimits};
 use ordinary_types::{Field, Kind, TimeUnit};
 use saferlmdb::{
     ConstAccessor, Environment, ReadTransaction, Stat, WriteAccessor, WriteTransaction,
@@ -401,6 +401,7 @@ pub struct Storage {
 impl Storage {
     #[allow(clippy::too_many_lines)]
     pub fn new(
+        limits: StorageLimits,
         model_configs: Vec<ModelConfig>,
         content_defs: Vec<ContentDefinition>,
         encryption_key: [u8; 32],
@@ -411,11 +412,18 @@ impl Storage {
         Ok(Self {
             env: env.clone(),
 
-            model: ModelStore::new(model_configs, encryption_key, env, &search_dir, log_size)?,
-            content: ContentStore::new(content_defs, env, &search_dir, log_size)?,
-            artifact: ArtifactStore::new(env, log_size)?,
-            asset: AssetStore::new(env, log_size)?,
-            cache: CacheStore::new(env, log_size)?,
+            model: ModelStore::new(
+                limits.model,
+                model_configs,
+                encryption_key,
+                env,
+                &search_dir,
+                log_size,
+            )?,
+            content: ContentStore::new(limits.content, content_defs, env, &search_dir, log_size)?,
+            artifact: ArtifactStore::new(limits.artifact, env, log_size)?,
+            asset: AssetStore::new(limits.assets, env, log_size)?,
+            cache: CacheStore::new(limits.cache, env, log_size)?,
             secrets: SecretsStore::new(env, encryption_key)?,
         })
     }

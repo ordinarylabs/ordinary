@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "The Ordinary Server"
+description = "Ordinary Server"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["command-line-utilities", "web-programming::http-server", "wasm"]

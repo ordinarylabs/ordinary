@@ -19,7 +19,7 @@ use ordinary_config::{
 };
 
 use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
-use tracing::{info_span, instrument};
+use tracing::instrument;
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -297,8 +297,8 @@ impl Action {
 
     #[instrument(skip(self, src), err)]
     pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
-        let storage_span = info_span!("storage");
-        let span = storage_span.in_scope(|| info_span!("artifact"));
+        let storage_span = tracing::info_span!("storage");
+        let span = storage_span.in_scope(|| tracing::info_span!("artifact"));
 
         span.in_scope(|| {
             self.storage
@@ -306,7 +306,7 @@ impl Action {
                 .put(self.idx, ArtifactKind::Action, src)
         })?;
 
-        let span = storage_span.in_scope(|| info_span!("cache"));
+        let span = storage_span.in_scope(|| tracing::info_span!("cache"));
 
         span.in_scope(|| {
             self.storage
@@ -463,6 +463,7 @@ impl Action {
                                     if let Err(err) = claim.kind.copy_to(
                                         &src_claims.idx(claim.idx as usize - 1),
                                         &mut claims_builder,
+                                        None,
                                     ) {
                                         tracing::error!(%err);
                                         return 0;
@@ -767,6 +768,7 @@ impl Action {
                                                     && let Err(err) = field.kind.copy_to(
                                                         &payload.idx(field.idx as usize - 1),
                                                         &mut item,
+                                                        None,
                                                     )
                                                 {
                                                     tracing::error!(%err);
@@ -872,6 +874,7 @@ impl Action {
                                                     && let Err(err) = field.kind.copy_to(
                                                         &payload.idx(field.idx as usize - 1),
                                                         &mut item,
+                                                        None,
                                                     )
                                                 {
                                                     tracing::error!(%err);
@@ -1361,7 +1364,9 @@ impl Action {
                                         );
                                         let mut item = builder.start_vector();
 
-                                        if let Err(err) = send_kind.copy_to(&payload, &mut item) {
+                                        if let Err(err) =
+                                            send_kind.copy_to(&payload, &mut item, None)
+                                        {
                                             tracing::error!(%err);
                                             return 0;
                                         }
@@ -1426,9 +1431,11 @@ impl Action {
                                         );
                                         let mut accepts = builder.start_vector();
 
-                                        if let Err(err) =
-                                            action.config.accepts.copy_to(&payload, &mut accepts)
-                                        {
+                                        if let Err(err) = action.config.accepts.copy_to(
+                                            &payload,
+                                            &mut accepts,
+                                            None,
+                                        ) {
                                             tracing::error!(%err);
                                             return 0;
                                         }

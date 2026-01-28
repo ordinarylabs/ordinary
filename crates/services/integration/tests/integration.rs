@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use gobetween::Integration;
-use ordinary_config::{IntegrationConfig, IntegrationProtocol};
+use ordinary_config::{IntegrationConfig, IntegrationProtocol, StorageLimits};
 use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
@@ -31,6 +31,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let storage = Storage::new(
+        StorageLimits::default(),
         vec![],
         vec![],
         [0u8; 32],

@@ -1,4 +1,4 @@
-use ordinary_config::{ModelConfig, UuidVersion};
+use ordinary_config::{ModelConfig, StorageLimits, UuidVersion};
 use ordinary_types::{Field, Kind};
 use saferlmdb::EnvBuilder;
 use std::collections::BTreeMap;
@@ -186,6 +186,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let content_defs = vec![];
 
     let storage = Storage::new(
+        StorageLimits::default(),
         model_configs,
         content_defs,
         [0u8; 32],

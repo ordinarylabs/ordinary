@@ -1,6 +1,6 @@
 use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
 use bytes::{BufMut, Bytes, BytesMut};
-use ordinary_config::ContentDefinition;
+use ordinary_config::{ContentDefinition, ContentLimits};
 use ordinary_types::{ContentObject, Kind, json_to_flexbuffer_vec};
 use rustc_hash::{FxHashMap, FxHashSet};
 use saferlmdb::{
@@ -19,6 +19,7 @@ use tracing::instrument;
 use uuid::Uuid;
 
 pub struct ContentStore {
+    pub limits: ContentLimits,
     env: Arc<Environment>,
 
     /// stores the content to be piped into template renderers
@@ -38,6 +39,7 @@ pub struct ContentStore {
 
 impl ContentStore {
     pub fn new(
+        limits: ContentLimits,
         mut content_defs: Vec<ContentDefinition>,
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
@@ -60,34 +62,37 @@ impl ContentStore {
         for def in &content_defs {
             content_def_map.insert(def.name.clone(), def.clone());
 
-            let mut schema_builder = Schema::builder();
+            if limits.search_enabled {
+                let mut schema_builder = Schema::builder();
 
-            let should_build = build_schema_for_fields(&mut schema_builder, &def.fields, false);
+                let should_build = build_schema_for_fields(&mut schema_builder, &def.fields, false);
 
-            if should_build {
-                let schema = schema_builder.build();
+                if should_build {
+                    let schema = schema_builder.build();
 
-                let index_dir = search_dir
-                    .as_ref()
-                    .join("content")
-                    .join(def.idx.to_string());
-                std::fs::create_dir_all(&index_dir)?;
+                    let index_dir = search_dir
+                        .as_ref()
+                        .join("content")
+                        .join(def.idx.to_string());
+                    std::fs::create_dir_all(&index_dir)?;
 
-                let dir = MmapDirectory::open(index_dir)?;
-                let index = Index::open_or_create(dir, schema.clone())?;
+                    let dir = MmapDirectory::open(index_dir)?;
+                    let index = Index::open_or_create(dir, schema.clone())?;
 
-                let reader = index
-                    .reader_builder()
-                    .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
+                    let reader = index
+                        .reader_builder()
+                        .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
 
-                content_search_indexes.push(Some((schema, index, reader.try_into()?)));
-            } else {
-                content_search_indexes.push(None);
-                drop(schema_builder);
+                    content_search_indexes.push(Some((schema, index, reader.try_into()?)));
+                } else {
+                    content_search_indexes.push(None);
+                    drop(schema_builder);
+                }
             }
         }
 
         Ok(Self {
+            limits,
             env: env.clone(),
             content_db,
 
@@ -157,7 +162,15 @@ impl ContentStore {
                             seen_instances.insert(object.instance_of.clone());
                         }
 
-                        search = Some((TantivyDocument::default(), schema, index, writer));
+                        if self.limits.search_enabled {
+                            search = Some((TantivyDocument::default(), schema, index, writer));
+                        } else {
+                            tracing::warn!(
+                                i = content_def.idx,
+                                nm = content_def.name,
+                                "search disabled"
+                            );
+                        }
                     }
 
                     let mut first_indexed = true;
@@ -264,9 +277,19 @@ impl ContentStore {
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut object_vector = object_builder.start_vector();
 
+                let mut field_too_large = false;
+
                 for field in sorted_fields {
                     if let Some((field_idx, kind, searchable)) = field_name_map.get(&field.name) {
                         json_to_flexbuffer_vec(kind, &field.value, &mut object_vector)?;
+                        let field_str = field.value.to_string();
+
+                        if field_str.len() as u64 > self.limits.max_field_size {
+                            field_too_large = true;
+
+                            tracing::warn!(def = object.instance_of, object = ?object.fields,  field = field_str, "field too large");
+                            break;
+                        }
 
                         if searchable == &Some(true)
                             && let Some((doc, schema, _index, _writer)) = &mut search
@@ -279,28 +302,52 @@ impl ContentStore {
 
                 object_vector.end_vector();
 
-                for key in keys {
-                    let object = object_builder.view();
+                if !field_too_large {
+                    let mut object_too_large = false;
+                    let object_bytes = object_builder.view();
 
-                    access.put(&self.content_db, key.as_ref(), object, &put::Flags::empty())?;
+                    for key in keys {
+                        let object_size = (object_bytes.len() + key.len()) as u64;
 
-                    inserts += 1;
+                        if object_size > self.limits.max_object_size {
+                            object_too_large = true;
 
-                    if self.log_size {
-                        size += object.len() + key.len();
+                            tracing::warn!(def = object.instance_of, object = ?object.fields, "object exceeds size limit");
+                            break;
+                        }
+
+                        if size + object_size > self.limits.max_store_size {
+                            object_too_large = true;
+
+                            tracing::warn!(def = object.instance_of, object = ?object.fields, "object store size limit exceeded");
+                            break;
+                        }
+
+                        access.put(
+                            &self.content_db,
+                            key.as_ref(),
+                            object_bytes,
+                            &put::Flags::empty(),
+                        )?;
+
+                        inserts += 1;
+
+                        if self.log_size {
+                            size += object_size;
+                        }
                     }
-                }
 
-                if let Some((doc, _schema, _index, mut writer)) = search {
-                    writer.add_document(doc)?;
-                    writer.commit()?;
-                    writer.wait_merging_threads()?;
+                    if !object_too_large && let Some((doc, _schema, _index, mut writer)) = search {
+                        writer.add_document(doc)?;
+                        writer.commit()?;
+                        writer.wait_merging_threads()?;
+                    }
                 }
             }
         }
 
         if self.log_size {
-            tracing::info!(inserts, size = %bytesize::ByteSize(size as u64).display().si_short());
+            tracing::info!(inserts, size = %bytesize::ByteSize(size).display().si_short());
         } else {
             tracing::info!(inserts);
         }

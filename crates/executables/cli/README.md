@@ -31,3 +31,25 @@ Run new project at http://localhost:8080.
 ```
 ordinaryd --project-dir example.com --port 8080 --insecure --stdio-logs --log-headers --log-level debug
 ```
+
+## Usage
+
+### New
+
+Create a new project.
+
+```sh
+ordinary new <project-path> <domain>
+```
+
+### Build
+
+Build an existing project.
+
+```sh
+ordinary build <project-path>
+```
+
+#### Flags
+
+- `--ignore-cache` build without checking the cache.

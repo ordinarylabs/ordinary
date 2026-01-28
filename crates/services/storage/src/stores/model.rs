@@ -7,7 +7,7 @@ use chacha20poly1305::aead::{Aead, OsRng};
 use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305, XNonce};
 use flexbuffers::Reader;
 use hashbrown::{HashMap, HashSet};
-use ordinary_config::{ModelConfig, UuidVersion};
+use ordinary_config::{ModelConfig, ModelLimits, UuidVersion};
 use ordinary_types::{Field, Kind, TimeUnit};
 use parking_lot::Mutex;
 use saferlmdb::{
@@ -25,6 +25,8 @@ use tracing::instrument;
 use uuid::Uuid;
 
 pub struct ModelStore {
+    pub limits: ModelLimits,
+
     env: Arc<Environment>,
 
     /// Vec of auto incrementing ints per-model
@@ -58,6 +60,7 @@ pub struct ModelStore {
 impl ModelStore {
     #[allow(clippy::too_many_lines)]
     pub fn new(
+        limits: ModelLimits,
         mut model_configs: Vec<ModelConfig>,
         encryption_key: [u8; 32],
         env: &Arc<Environment>,
@@ -94,30 +97,33 @@ impl ModelStore {
         for config in &model_configs {
             model_config_map.insert(config.name.clone(), config.clone());
 
-            let mut schema_builder = Schema::builder();
+            if limits.search_enabled {
+                let mut schema_builder = Schema::builder();
 
-            let should_build = build_schema_for_fields(&mut schema_builder, &config.fields, true);
+                let should_build =
+                    build_schema_for_fields(&mut schema_builder, &config.fields, true);
 
-            if should_build {
-                let schema = schema_builder.build();
+                if should_build {
+                    let schema = schema_builder.build();
 
-                let index_dir = search_dir
-                    .as_ref()
-                    .join("model")
-                    .join(config.idx.to_string());
-                std::fs::create_dir_all(&index_dir)?;
+                    let index_dir = search_dir
+                        .as_ref()
+                        .join("model")
+                        .join(config.idx.to_string());
+                    std::fs::create_dir_all(&index_dir)?;
 
-                let dir = MmapDirectory::open(index_dir)?;
-                let index = Index::open_or_create(dir, schema.clone())?;
+                    let dir = MmapDirectory::open(index_dir)?;
+                    let index = Index::open_or_create(dir, schema.clone())?;
 
-                let reader = index
-                    .reader_builder()
-                    .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
+                    let reader = index
+                        .reader_builder()
+                        .reload_policy(tantivy::ReloadPolicy::OnCommitWithDelay);
 
-                model_search_indexes.push(Some((schema, index, reader.try_into()?)));
-            } else {
-                model_search_indexes.push(None);
-                drop(schema_builder);
+                    model_search_indexes.push(Some((schema, index, reader.try_into()?)));
+                } else {
+                    model_search_indexes.push(None);
+                    drop(schema_builder);
+                }
             }
 
             let txn = ReadTransaction::new(env.clone())?;
@@ -213,6 +219,7 @@ impl ModelStore {
         }
 
         Ok(Self {
+            limits,
             env: env.clone(),
 
             auto_ints,
@@ -261,6 +268,22 @@ impl ModelStore {
 
             match cipher.encrypt(&nonce, plaintext.as_ref()) {
                 Ok(mut v) => {
+                    if v.len() as u64 > self.limits.max_field_size {
+                        if field.compressed == Some(true) {
+                            return Err(format!(
+                                "i = {}, nm = {}, encrypted + compressed field exceeds size limits",
+                                field.idx, field.name
+                            )
+                            .into());
+                        }
+
+                        return Err(format!(
+                            "i = {}, nm = {}, encrypted field exceeds size limits",
+                            field.idx, field.name
+                        )
+                        .into());
+                    }
+
                     v.extend_from_slice(&nonce);
                     item.push(flexbuffers::Blob(v.as_ref()));
                 }
@@ -272,9 +295,26 @@ impl ModelStore {
             let bytes = field_to_bytes(field, reader);
             let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes.as_ref()), 4)?;
 
+            if compressed.len() as u64 > self.limits.max_field_size {
+                return Err(format!(
+                    "i = {}, nm = {}, compressed field exceeds size limits",
+                    field.idx, field.name
+                )
+                .into());
+            }
+
             item.push(flexbuffers::Blob(compressed.as_slice()));
         } else {
-            field.kind.copy_to(reader, item)?;
+            let mut size = 0;
+            field.kind.copy_to(reader, item, Some(&mut size))?;
+
+            if size as u64 > self.limits.max_field_size {
+                return Err(format!(
+                    "i = {}, nm = {}, field exceeds size limits",
+                    field.idx, field.name
+                )
+                .into());
+            }
         }
 
         Ok(())
@@ -362,7 +402,8 @@ impl ModelStore {
 
             let mut search = None;
 
-            if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
+            if self.limits.search_enabled
+                && let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
                 && let Some((schema, index, _reader)) = searchable
             {
                 let mut doc = TantivyDocument::default();
@@ -463,6 +504,7 @@ impl ModelStore {
                                             ref_field.kind.copy_to(
                                                 &root_vec.idx(ref_field.idx as usize),
                                                 &mut builder_vec,
+                                                None,
                                             )?;
                                         }
                                     }
@@ -536,6 +578,7 @@ impl ModelStore {
                                         ref_field.kind.copy_to(
                                             &root_vec.idx(ref_field.idx as usize),
                                             &mut builder_vec,
+                                            None,
                                         )?;
                                     }
                                 }
@@ -678,6 +721,10 @@ impl ModelStore {
 
                 let item = builder.view();
 
+                if item.len() as u64 > self.limits.max_item_size {
+                    return Err("item size exceeds limits".into());
+                }
+
                 access.put(&self.item_db, item_key.as_ref(), item, &put::Flags::empty())?;
 
                 inserts += 1;
@@ -757,7 +804,8 @@ impl ModelStore {
                 let item_key = access.get::<[u8], [u8]>(&self.index_db, index_key.as_ref())?;
                 let item_key = Bytes::copy_from_slice(item_key);
 
-                if let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
+                if self.limits.search_enabled
+                    && let Some(searchable) = self.model_search_indexes.get(model_idx as usize)
                     && let Some((schema, index, _reader)) = searchable
                 {
                     let mut doc = TantivyDocument::default();
@@ -866,6 +914,7 @@ impl ModelStore {
                                             ref_field.kind.copy_to(
                                                 &root_vec.idx(ref_field.idx as usize),
                                                 &mut builder_vec,
+                                                None,
                                             )?;
                                         }
                                     }
@@ -922,6 +971,7 @@ impl ModelStore {
                                             ref_field.kind.copy_to(
                                                 &root_vec.idx(ref_field.idx as usize),
                                                 &mut builder_vec,
+                                                None,
                                             )?;
                                         }
                                     }
@@ -1023,10 +1073,12 @@ impl ModelStore {
                                             ref_field.kind.copy_to(
                                                 &root_vec.idx(ref_field.idx as usize),
                                                 &mut builder_vec,
+                                                None,
                                             )?;
                                             ref_field.kind.copy_to(
                                                 &existing_root_vec.idx(ref_field.idx as usize),
                                                 &mut existing_builder_vec,
+                                                None,
                                             )?;
                                         }
                                     }
@@ -1271,13 +1323,13 @@ impl ModelStore {
                 }
 
                 item.end_vector();
+                let item = builder.view();
 
-                access.put(
-                    &self.item_db,
-                    item_key.as_ref(),
-                    builder.view(),
-                    &put::Flags::empty(),
-                )?;
+                if item.len() as u64 > self.limits.max_item_size {
+                    return Err("item size exceeds limits".into());
+                }
+
+                access.put(&self.item_db, item_key.as_ref(), item, &put::Flags::empty())?;
             }
 
             txn.commit()?;
@@ -1441,7 +1493,7 @@ impl ModelStore {
                     } else {
                         field
                             .kind
-                            .copy_to(&root_vec.idx(field.idx as usize), item_vec)?;
+                            .copy_to(&root_vec.idx(field.idx as usize), item_vec, None)?;
                     }
                 }
             }
@@ -2391,6 +2443,7 @@ impl ModelStore {
                                             ref_field.kind.copy_to(
                                                 &root_vec.idx(ref_field.idx as usize),
                                                 &mut builder_vec,
+                                                None,
                                             )?;
                                         }
                                     }
@@ -2440,6 +2493,7 @@ impl ModelStore {
                                         ref_field.kind.copy_to(
                                             &root_vec.idx(ref_field.idx as usize),
                                             &mut builder_vec,
+                                            None,
                                         )?;
                                     }
                                 }

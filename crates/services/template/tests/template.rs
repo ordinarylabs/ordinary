@@ -1,6 +1,6 @@
 use hashbrown::HashMap;
 use ordinary_auth::Auth;
-use ordinary_config::TemplateConfig;
+use ordinary_config::{StorageLimits, TemplateConfig};
 use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
@@ -42,6 +42,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let content_defs = vec![];
 
     let storage = Arc::new(Storage::new(
+        StorageLimits::default(),
         model_configs.clone(),
         content_defs.clone(),
         [0u8; 32],

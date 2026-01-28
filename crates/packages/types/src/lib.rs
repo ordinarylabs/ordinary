@@ -260,6 +260,7 @@ impl Kind {
         &self,
         src: &flexbuffers::Reader<&[u8]>,
         dest: &mut VectorBuilder,
+        size: Option<&mut usize>,
     ) -> Result<(), Box<dyn Error>> {
         match self {
             Self::Ref {
@@ -270,65 +271,128 @@ impl Kind {
                 if many == &Some(true) {
                     let mut ref_ids = dest.start_vector();
 
-                    for ref_id in &src.as_vector() {
-                        ref_ids.push(ref_id.as_blob());
+                    if let Some(size) = size {
+                        for ref_id in &src.as_vector() {
+                            *size += ref_id.as_blob().0.len();
+                            ref_ids.push(ref_id.as_blob());
+                        }
+                    } else {
+                        for ref_id in &src.as_vector() {
+                            ref_ids.push(ref_id.as_blob());
+                        }
                     }
                 } else {
+                    if let Some(size) = size {
+                        *size += src.as_blob().0.len();
+                    }
+
                     dest.push(src.as_blob());
                 }
             }
             Self::Void => (),
             Self::Bool => {
+                if let Some(size) = size {
+                    *size += 1;
+                }
+
                 let val = src.as_bool();
                 dest.push(val);
             }
             Self::I8 => {
+                if let Some(size) = size {
+                    *size += 1;
+                }
+
                 let val = src.as_i8();
                 dest.push(val);
             }
             Self::U8 => {
+                if let Some(size) = size {
+                    *size += 1;
+                }
+
                 let val = src.as_u8();
                 dest.push(val);
             }
             Self::I16 => {
+                if let Some(size) = size {
+                    *size += 2;
+                }
+
                 let val = src.as_i16();
                 dest.push(val);
             }
             Self::U16 => {
+                if let Some(size) = size {
+                    *size += 2;
+                }
+
                 let val = src.as_u16();
                 dest.push(val);
             }
             Self::I32 => {
+                if let Some(size) = size {
+                    *size += 4;
+                }
+
                 let val = src.as_i32();
                 dest.push(val);
             }
             Self::U32 => {
+                if let Some(size) = size {
+                    *size += 4;
+                }
+
                 let val = src.as_u32();
                 dest.push(val);
             }
             Self::I64 => {
+                if let Some(size) = size {
+                    *size += 8;
+                }
+
                 let val = src.as_i64();
                 dest.push(val);
             }
             Self::U64 => {
+                if let Some(size) = size {
+                    *size += 8;
+                }
+
                 let val = src.as_u64();
                 dest.push(val);
             }
             Self::F32 => {
+                if let Some(size) = size {
+                    *size += 4;
+                }
+
                 let val = src.as_f32();
                 dest.push(val);
             }
             Self::F64 => {
+                if let Some(size) = size {
+                    *size += 8;
+                }
+
                 let val = src.as_f64();
                 dest.push(val);
             }
             Self::Timestamp { unit } => match unit {
                 TimeUnit::Seconds => {
+                    if let Some(size) = size {
+                        *size += 8;
+                    }
+
                     let val = src.as_i64();
                     dest.push(val);
                 }
             },
             Self::Uuid => {
+                if let Some(size) = size {
+                    *size += 16;
+                }
+
                 let uuid = src.as_blob();
 
                 if uuid.0.len() != 16 {
@@ -338,10 +402,17 @@ impl Kind {
                 dest.push(uuid);
             }
             Self::Blob => {
+                if let Some(size) = size {
+                    *size += src.as_blob().0.len();
+                }
+
                 dest.push(src.as_blob());
             }
             Self::Url => {
                 let val = src.as_str();
+                if let Some(size) = size {
+                    *size += val.len();
+                }
 
                 Url::parse(val)?;
 
@@ -349,18 +420,32 @@ impl Kind {
             }
             Self::String | Self::Json | Self::Markdown => {
                 let val = src.as_str();
+                if let Some(size) = size {
+                    *size += val.len();
+                }
+
                 dest.push(val);
             }
             Self::List { kind } => {
                 let mut list = dest.start_vector();
 
-                for item in &src.as_vector() {
-                    kind.copy_to(&item, &mut list)?;
+                if let Some(size) = size {
+                    for item in &src.as_vector() {
+                        kind.copy_to(&item, &mut list, Some(size))?;
+                    }
+                } else {
+                    for item in &src.as_vector() {
+                        kind.copy_to(&item, &mut list, None)?;
+                    }
                 }
 
                 list.end_vector();
             }
             Self::Enum { name: _, opts } => {
+                if let Some(size) = size {
+                    *size += 1;
+                }
+
                 let val = src.as_u8();
 
                 for opt in opts {
@@ -374,9 +459,16 @@ impl Kind {
                 let mut obj = dest.start_vector();
                 let src_vec = src.as_vector();
 
-                for field in fields {
-                    let item = src_vec.idx(field.idx as usize);
-                    field.kind.copy_to(&item, &mut obj)?;
+                if let Some(size) = size {
+                    for field in fields {
+                        let item = src_vec.idx(field.idx as usize);
+                        field.kind.copy_to(&item, &mut obj, Some(size))?;
+                    }
+                } else {
+                    for field in fields {
+                        let item = src_vec.idx(field.idx as usize);
+                        field.kind.copy_to(&item, &mut obj, None)?;
+                    }
                 }
 
                 obj.end_vector();

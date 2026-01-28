@@ -598,6 +598,7 @@ fn inner_dbs(
     };
 
     let storage = Arc::new(Storage::new(
+        state.config.limits.storage.clone(),
         if let Some(models) = &config.models {
             models.clone()
         } else {

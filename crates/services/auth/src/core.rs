@@ -1120,6 +1120,7 @@ impl Auth {
                 claims_field.kind.copy_to(
                     &claims_reader.as_vector().idx(claims_field.idx as usize),
                     &mut first_user_vec,
+                    None,
                 )?;
             }
         }
@@ -1138,6 +1139,7 @@ impl Auth {
                     claims_field.kind.copy_to(
                         &claims_reader.as_vector().idx(claims_field.idx as usize),
                         &mut user_vec,
+                        None,
                     )?;
                 }
             }
@@ -1168,7 +1170,7 @@ impl Auth {
         for claim in &self.config.access_token.claims {
             let src = claims_vec.idx(claim.idx as usize);
 
-            claim.kind.copy_to(&src, &mut dest)?;
+            claim.kind.copy_to(&src, &mut dest, None)?;
         }
 
         dest.end_vector();
@@ -1232,7 +1234,7 @@ impl Auth {
             for claim in config_claims {
                 claim
                     .kind
-                    .copy_to(&custom_claims.idx(claim.idx as usize), &mut dest)?;
+                    .copy_to(&custom_claims.idx(claim.idx as usize), &mut dest, None)?;
             }
         }
 
@@ -1382,7 +1384,7 @@ impl Auth {
 
             for claim in &self.config.access_token.claims {
                 let src = user_claims.idx(claim.idx as usize);
-                claim.kind.copy_to(&src, &mut dest)?;
+                claim.kind.copy_to(&src, &mut dest, None)?;
             }
 
             dest.end_vector();

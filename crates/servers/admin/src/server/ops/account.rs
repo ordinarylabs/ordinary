@@ -56,7 +56,9 @@ pub async fn invite(
             } else if claim.idx == 2 {
                 builder_vec.push(query.domain.as_str());
             } else if claim.idx == 3
-                && let Err(err) = claim.kind.copy_to(&claims_vec.idx(1), &mut builder_vec)
+                && let Err(err) = claim
+                    .kind
+                    .copy_to(&claims_vec.idx(1), &mut builder_vec, None)
             {
                 tracing::error!(%err);
                 return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());

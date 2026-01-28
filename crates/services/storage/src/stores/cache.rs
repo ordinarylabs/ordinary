@@ -1,7 +1,7 @@
 use arrayvec::ArrayVec;
 use bytes::{BufMut, Bytes, BytesMut};
 use hashbrown::HashMap;
-use ordinary_config::{StoredCache as StoredCacheConfig, StoredCachePolicy};
+use ordinary_config::{CacheLimits, StoredCache as StoredCacheConfig, StoredCachePolicy};
 use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
@@ -252,6 +252,7 @@ type EvictionQueue = Arc<Mutex<BinaryHeap<FRsEvictionCandidate>>>;
 type DependencyMap = Arc<Mutex<HashMap<CacheDependency, BTreeSet<(u8, u8, String, u8)>>>>;
 
 pub struct CacheStore {
+    pub limits: CacheLimits,
     env: Arc<Environment>,
 
     /// stores cached results
@@ -267,7 +268,11 @@ pub struct CacheStore {
 
 impl CacheStore {
     #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-    pub fn new(env: &Arc<Environment>, log_size: bool) -> Result<Self, Box<dyn Error>> {
+    pub fn new(
+        limits: CacheLimits,
+        env: &Arc<Environment>,
+        log_size: bool,
+    ) -> Result<Self, Box<dyn Error>> {
         // todo: get from `cache_db` on startup
         let eviction_queue = BinaryHeap::new();
 
@@ -414,6 +419,7 @@ impl CacheStore {
         }
 
         Ok(Self {
+            limits,
             env: env.clone(),
             cache_db,
             log_size,

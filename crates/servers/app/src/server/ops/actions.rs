@@ -42,10 +42,11 @@ pub async fn invoke(
             let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
             let mut payload_vec = builder.start_vector();
 
-            if let Err(err) = action
-                .config
-                .accepts
-                .copy_to(&root.as_vector().idx(0), &mut payload_vec)
+            if let Err(err) =
+                action
+                    .config
+                    .accepts
+                    .copy_to(&root.as_vector().idx(0), &mut payload_vec, None)
             {
                 tracing::error!(%err);
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -126,10 +127,11 @@ pub async fn form(
                         for field in &state.auth.config.access_token.claims {
                             // todo: use the check to validate any claims
 
-                            if let Err(err) = field
-                                .kind
-                                .copy_to(&claims_root.idx(field.idx as usize), &mut claims_vec)
-                            {
+                            if let Err(err) = field.kind.copy_to(
+                                &claims_root.idx(field.idx as usize),
+                                &mut claims_vec,
+                                None,
+                            ) {
                                 tracing::error!(%err);
                                 return Err(StatusCode::INTERNAL_SERVER_ERROR);
                             }
@@ -294,8 +296,7 @@ pub async fn rest(
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
 
-                if let Some(value) = check_auth_header(&state, &headers, &action, &mut payload_vec)
-                {
+                if let Some(value) = check_auth_header(&state, &headers, action, &mut payload_vec) {
                     return value.into_response();
                 }
 
@@ -367,6 +368,7 @@ fn check_auth_header(
                                     if let Err(err) = field.kind.copy_to(
                                         &claims_root.idx(field.idx as usize),
                                         &mut claims_vec,
+                                        None,
                                     ) {
                                         tracing::error!(%err);
                                         return Some(StatusCode::INTERNAL_SERVER_ERROR);

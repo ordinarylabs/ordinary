@@ -542,6 +542,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         };
 
         let storage = Arc::new(Storage::new(
+            limits.storage.clone(),
             if let Some(models) = &config.models {
                 models.clone()
             } else {
@@ -646,8 +647,11 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             )?;
         }
 
-        tracing::debug!("installing actions...");
         if let Some(actions) = config.actions {
+            if !actions.is_empty() {
+                tracing::debug!("installing actions...")
+            }
+
             for config in actions {
                 let path = project_path
                     .join(&config.dir_path)
@@ -658,8 +662,11 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             }
         }
 
-        tracing::debug!("installing templates...");
         if let Some(templates) = config.templates {
+            if !templates.is_empty() {
+                tracing::debug!("installing templates...")
+            }
+
             for config in templates {
                 let path = project_path
                     .join(".ordinary")

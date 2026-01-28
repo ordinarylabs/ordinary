@@ -156,6 +156,7 @@ pub enum SecurityMode<T: AsRef<Path>> {
 pub struct App {
     pub config: Arc<AppConfig>,
     state: Arc<AppState>,
+    limits: AdminLimits,
     pub service: Router,
     pub log_ips: bool,
     pub log_headers: bool,
@@ -184,7 +185,7 @@ impl App {
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub fn new(
         mut config: AppConfig,
-        _limits: AdminLimits,
+        limits: AdminLimits,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
         secure_cookies: bool,
@@ -950,6 +951,7 @@ impl App {
             Ok(App {
                 config,
                 state,
+                limits,
                 service,
                 log_ips,
                 log_headers,
@@ -1006,7 +1008,19 @@ impl App {
                 let mut no_compress = false;
 
                 let mime = if let Some(ext) = Path::new(path).extension() {
-                    match ext.to_str() {
+                    let ext_str = ext.to_str();
+
+                    if !self
+                        .limits
+                        .storage
+                        .assets
+                        .allowed_extensions
+                        .contains(&ext_str.unwrap_or_default().to_owned())
+                    {
+                        return Err("extension is not allowed".into());
+                    }
+
+                    match ext_str {
                         Some("txt") => mime::TEXT_PLAIN_UTF_8,
                         Some("xml") => mime::TEXT_XML,
                         Some("html") => mime::TEXT_HTML_UTF_8,

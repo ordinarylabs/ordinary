@@ -125,6 +125,7 @@ http = "1.4.0"
 valuable = "0.1.1"
 sysinfo = "0.38.0"
 num_threads = "0.1.7"
+criterion = "0.8.1"
 
 [profile.dev]
 incremental = true

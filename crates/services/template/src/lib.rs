@@ -221,7 +221,7 @@ impl Include {
     ) -> Result<(), Box<dyn Error>> {
         match self {
             Include::Field(idx, kind) => {
-                kind.copy_to(&reader.idx(*idx as usize), builder)?;
+                kind.copy_to(&reader.idx(*idx as usize), builder, None)?;
             }
             Include::Fields(idx, fields, is_list) => {
                 let mut nested = builder.start_vector();

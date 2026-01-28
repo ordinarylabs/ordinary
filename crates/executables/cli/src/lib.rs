@@ -53,8 +53,8 @@ pub struct Cli {
 pub enum Commands {
     /// create a new project
     New {
-        /// project name
-        name: String,
+        /// project path
+        path: String,
         /// project domain
         domain: String,
     },
@@ -523,7 +523,7 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
 
     match &cli.command {
         // commands for creating and modifying projects, locally
-        Commands::New { name, domain } => ordinary_modify::create_project(name, domain)?,
+        Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
         Commands::Add { add_commands } => match add_commands {
             AddCommands::Action {
                 project,
