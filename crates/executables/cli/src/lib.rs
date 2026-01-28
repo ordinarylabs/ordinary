@@ -1,12 +1,13 @@
+use crate::commands::account::Account;
 use clap::{Parser, Subcommand};
+use clap_verbosity_flag::Verbosity;
 use ordinary_admin::client::AdminClient;
-use qrcodegen::{QrCode, QrCodeEcc};
 use serde_json::Value;
 use std::error::Error;
+use tracing::Level;
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-
 // todo: basic command format
 // todo: <tool> <noun> <verb> <item>
 //
@@ -16,25 +17,18 @@ use tracing_subscriber::util::SubscriberInitExt;
 //
 // todo: - `ordinary template create xyz`
 // todo: - `ordinary template upload xyz`
-//
-//
-// todo: local account management
-//
-// todo: i.e
-// todo: - `ordinary account login @me1@host.com --password=****** --mfa=000000`
-// todo: - `ordinary account list`
-// todo: - `ordinary account switch @me2@host.com`
+
+mod commands;
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
+    #[command(flatten)]
+    verbosity: Verbosity,
+
     #[command(subcommand)]
     pub command: Commands,
-
-    /// whether to print events to stdio
-    #[arg(long, default_value_t = false)]
-    pub verbose: bool,
 
     /// whether to pretty print events to stdio
     #[arg(long, default_value_t = false)]
@@ -58,11 +52,6 @@ pub enum Commands {
         /// project domain
         domain: String,
     },
-    /// add component
-    Add {
-        #[command(subcommand)]
-        add_commands: AddCommands,
-    },
     /// build a project
     Build {
         /// project path
@@ -82,44 +71,16 @@ pub enum Commands {
         dest: String,
     },
 
-    /// register as admin account on the Ordinary server
-    Register {
-        domain: String,
-
-        account: String,
-        password: String,
-        invite_code: String,
-    },
-    /// log in as admin account on the Ordinary server
-    Login {
-        domain: String,
-
-        account: String,
-        password: String,
-        mfa_code: String,
-    },
-    /// log out of the Ordinary server
-    Logout { domain: String },
-    /// reset your account password
-    ResetPassword {
-        domain: String,
-        account: String,
-        old_password: String,
-        new_password: String,
-        mfa_code: String,
+    /// account management
+    Account {
+        #[command(subcommand)]
+        account: Account,
     },
 
-    /// generate an invite code for an admin account
-    InviteAdminAccount {
-        domain: String,
-        account: String,
-
-        /// domain the invited account will be assigned to
-        invite_domain: String,
-        /// name of the new admin account
-        invite_account: String,
-
-        permissions: Vec<Permission>,
+    /// add component
+    Add {
+        #[command(subcommand)]
+        add_commands: AddCommands,
     },
 
     /// deploy an app config to an Ordinary Server
@@ -418,6 +379,37 @@ impl Permission {
             Self::Erase => 9,
         }
     }
+
+    pub fn from_u8(n: u8) -> Permission {
+        match n {
+            0 => Self::Admin,
+            1 => Self::Read,
+            2 => Self::Write,
+            3 => Self::Update,
+            4 => Self::Upload,
+            5 => Self::Install,
+            6 => Self::Deploy,
+            7 => Self::Bridge,
+            8 => Self::Kill,
+            9 => Self::Erase,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Update => "update",
+            Self::Upload => "upload",
+            Self::Install => "install",
+            Self::Deploy => "deploy",
+            Self::Bridge => "bridge",
+            Self::Kill => "kill",
+            Self::Erase => "erase",
+        }
+    }
 }
 
 impl clap::ValueEnum for Permission {
@@ -488,13 +480,42 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         )
     };
 
-    if cli.verbose || cli.pretty {
+    let log_level_str = cli
+        .verbosity
+        .tracing_level()
+        .unwrap_or(Level::INFO)
+        .as_str()
+        .to_ascii_lowercase();
+
+    let directives = [
+        ("itsalive", &log_level_str),         // studio
+        ("hammertime", &log_level_str),       // utils
+        ("krystalship", &log_level_str),      // studio
+        ("hydrospanner", &log_level_str),     // utils
+        ("certifiably", &log_level_str),      // certs
+        ("cbwaw", &log_level_str),            // auth
+        ("godfather", &log_level_str),        // admin
+        ("skyhook", &log_level_str),          // app
+        ("stencilr", &log_level_str),         // templates
+        ("startmeup", &log_level_str),        // actions
+        ("gobetween", &log_level_str),        // integrations
+        ("stewball", &log_level_str),         // storage
+        ("insightful", &log_level_str),       // storage
+        ("tower_http", &log_level_str),       // http
+        ("axum::rejection", &"trace".into()), // http
+    ];
+
+    let mut directives_string = format!("ordinaryd={}", &log_level_str);
+
+    for (lib, lvl) in directives {
+        directives_string = format!("{directives_string},{lib}={lvl}",);
+    }
+
+    if cli.verbosity.is_present() || cli.pretty {
         tracing_subscriber::registry()
             .with(
-                tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                    "hydrospanner=debug,itsalive=debug,godfather=debug,cbwaw=debug,certifiably=debug,hammertime=debug,stewball=debug,stencilr=debug,ordinary=debug,skyhook=debug,startmeup=debug,tower_http=debug,axum::rejection=trace"
-                        .into()
-                }),
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| directives_string.into()),
             )
             .with(pretty_layer)
             .with(ugly_layer)
@@ -522,6 +543,11 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
     };
 
     match &cli.command {
+        Commands::Account { account } => {
+            account
+                .handle(admin_domain, cli.danger_accept_invalid_certs)
+                .await?;
+        }
         // commands for creating and modifying projects, locally
         Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
         Commands::Add { add_commands } => match add_commands {
@@ -572,120 +598,6 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
         } => ordinary_build::build(project, *ignore_cache)?,
         Commands::Download { project, url, dest } => {
             ordinary_download::download(project, url, dest).await?;
-        }
-
-        Commands::Register {
-            domain,
-            account,
-            password,
-            invite_code,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
-            );
-
-            let (totp, recovery_codes_str) = client.register(password, invite_code).await?;
-
-            let mfa_url = totp.get_url();
-            let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
-
-            let border: i32 = 4;
-            for y in -border..qr.size() + border {
-                for x in -border..qr.size() + border {
-                    let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
-                    print!("{c}{c}");
-                }
-                println!();
-            }
-            println!("{mfa_url}");
-
-            let mut recovery_code = String::new();
-            let mut recovery_codes: Vec<String> = vec![];
-
-            for (i, c) in recovery_codes_str.chars().enumerate() {
-                if i > 0 && i % 11 == 0 {
-                    recovery_codes.push(recovery_code.clone());
-                    recovery_code = c.to_string();
-                } else if i == recovery_codes_str.len() - 1 {
-                    recovery_code.push(c);
-                    recovery_codes.push(recovery_code.clone());
-                } else {
-                    recovery_code.push(c);
-                }
-            }
-
-            println!("recovery codes:");
-
-            for code in recovery_codes {
-                println!("- {code}");
-            }
-        }
-
-        // commands for interacting with `ordinaryd` (Ordinary Server)
-        Commands::Login {
-            domain,
-            account,
-            password,
-            mfa_code,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
-            );
-
-            client.login(password, mfa_code).await?;
-        }
-        Commands::Logout { domain: _ } => {
-            println!("todo: logout");
-        }
-        Commands::ResetPassword {
-            domain,
-            account,
-            old_password,
-            new_password,
-            mfa_code,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
-            );
-
-            client
-                .reset_password(old_password, mfa_code, new_password)
-                .await?;
-        }
-
-        Commands::InviteAdminAccount {
-            domain,
-            account,
-            invite_domain,
-            invite_account,
-            permissions,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
-            );
-
-            let permissions = permissions
-                .iter()
-                .map(Permission::as_u8)
-                .collect::<Vec<u8>>();
-
-            let invite_token = client
-                .invite_admin_account(invite_domain, invite_account, permissions)
-                .await?;
-
-            println!("invite token: {invite_token}");
         }
 
         Commands::Deploy {

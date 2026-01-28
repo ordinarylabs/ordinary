@@ -24,6 +24,7 @@ ordinary-admin = { package = "godfather", path = "../../servers/admin", default-
 ], version = "0.5.45" }
 
 clap.workspace = true
+clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 
 ordinary-download.workspace = true
 ordinary-modify.workspace = true
@@ -35,6 +36,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 serde_json.workspace = true
 qrcodegen.workspace = true
+time.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

@@ -117,7 +117,7 @@ pub async fn deploy(
                     File::create(config_path).expect("failed to create config file");
                 config_file
                     .write_all(
-                        serde_json::to_string(&*app.config)
+                        serde_json::to_string_pretty(&*app.config)
                             .expect("failed to serialize config")
                             .as_bytes(),
                     )
@@ -216,7 +216,7 @@ pub async fn patch(
                         File::create(config_path).expect("failed to create config file");
                     config_file
                         .write_all(
-                            serde_json::to_string(&*app.config)
+                            serde_json::to_string_pretty(&*app.config)
                                 .expect("failed to serialize config")
                                 .as_bytes(),
                         )

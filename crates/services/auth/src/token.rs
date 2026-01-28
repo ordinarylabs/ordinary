@@ -27,6 +27,17 @@ pub fn check_exp(token: &[u8]) -> Result<bool, Box<dyn Error>> {
     Ok(exp >= now)
 }
 
+pub fn get_exp(token: &[u8]) -> Result<u32, Box<dyn Error>> {
+    let exp = if token.len() > 4 {
+        let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
+        u32::from_be_bytes(exp_as_bytes)
+    } else {
+        return Err("no exp on token".into());
+    };
+
+    Ok(exp)
+}
+
 pub fn generate_signed(
     claims: &[u8],
     from_now_secs: u32,

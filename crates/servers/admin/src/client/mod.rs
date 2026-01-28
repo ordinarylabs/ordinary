@@ -1,6 +1,6 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use ordinary_auth::token::check_exp;
+use ordinary_auth::token::{check_exp, extract_hmac_no_check, get_exp};
 use ordinary_config::{AdminLimits, AppConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use parking_lot::Mutex;
@@ -63,6 +63,14 @@ fn get_client_dir(domain: &str, account: &str) -> PathBuf {
         .join(account)
 }
 
+pub struct AccountMeta {
+    pub host: String,
+    pub name: String,
+    pub project: String,
+    pub permissions: Vec<u8>,
+    pub refresh_exp: u32,
+}
+
 impl<'a> AdminClient<'a> {
     #[must_use]
     pub fn new(
@@ -96,6 +104,64 @@ impl<'a> AdminClient<'a> {
         let password = hasher.finalize().to_vec();
 
         (password, domain)
+    }
+
+    pub fn list_accounts() -> Result<Vec<AccountMeta>, Box<dyn Error>> {
+        let clients = Path::new(".ordinary").join("clients");
+
+        let mut out = vec![];
+
+        for entry in std::fs::read_dir(&clients)? {
+            let path = entry?.path();
+
+            if path.is_dir()
+                && let Some(host) = &path.strip_prefix(&clients)?.to_str()
+            {
+                for entry in std::fs::read_dir(&path)? {
+                    let path = entry?.path();
+
+                    if path.is_dir()
+                        && let Some(account) = &path.strip_prefix(clients.join(host))?.to_str()
+                    {
+                        out.push(Self::get_account(host, account)?);
+                    }
+                }
+            }
+        }
+
+        Ok(out)
+    }
+
+    pub fn get_account(host: &str, account: &str) -> Result<AccountMeta, Box<dyn Error>> {
+        let path = get_client_dir(host, account);
+
+        let refresh_token = std::fs::read(path.join("refresh_token"))?;
+        let access_token = std::fs::read(path.join("access_token"))?;
+
+        let claims = extract_hmac_no_check(&access_token)?;
+
+        let claims_vec = match flexbuffers::Reader::get_root(
+            &claims[..claims.len().checked_sub(4 + 64).unwrap_or(claims.len())],
+        ) {
+            Ok(v) => v.as_vector(),
+            Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
+        };
+
+        let project = claims_vec.idx(1).as_str();
+        let permissions = claims_vec
+            .idx(2)
+            .as_vector()
+            .iter()
+            .map(|r| r.as_u8())
+            .collect::<Vec<u8>>();
+
+        Ok(AccountMeta {
+            host: (*host).to_owned(),
+            name: (*account).to_owned(),
+            project: project.to_owned(),
+            permissions,
+            refresh_exp: get_exp(&refresh_token)?,
+        })
     }
 
     /// register with deployment server
@@ -231,6 +297,8 @@ impl<'a> AdminClient<'a> {
         if std::fs::read(&access_token_path).is_ok() {
             std::fs::remove_file(access_token_path)?;
         }
+
+        self.get_access().await?;
 
         tracing::info!("logged in.");
 

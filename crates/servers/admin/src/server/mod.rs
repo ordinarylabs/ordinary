@@ -245,7 +245,7 @@ impl Admin {
                 env_name: env_name.to_string(),
                 limits: AdminLimits::default(),
             };
-            let config_file = serde_json::to_string(&config)?;
+            let config_file = serde_json::to_string_pretty(&config)?;
 
             let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
             let data_path = environment_dir_path.join("data");
