@@ -1,6 +1,6 @@
-use crate::commands::account::Account;
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
+use clio::ClioPath;
 use ordinary_admin::client::AdminClient;
 use serde_json::Value;
 use std::error::Error;
@@ -20,31 +20,54 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 mod commands;
 
+use commands::{account::Account, app::App};
+
+#[derive(Debug, Args)]
+pub struct Globals {
+    /// whether to pretty print events to stdio
+    #[arg(long, short, default_value_t = false)]
+    pub pretty: bool,
+
+    /// project path
+    #[arg(long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
+    pub project: ClioPath,
+
+    /// should only be necessary for localhost
+    #[arg(long, default_value_t = String::new())]
+    pub host_domain: String,
+
+    /// DANGER: only use when working with self-signed localhost certs
+    #[arg(long, default_value_t = false)]
+    pub danger_accept_invalid_certs: bool,
+}
+
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
     #[command(flatten)]
-    verbosity: Verbosity,
+    pub verbosity: Verbosity,
+
+    #[command(flatten)]
+    pub globals: Globals,
 
     #[command(subcommand)]
     pub command: Commands,
-
-    /// whether to pretty print events to stdio
-    #[arg(long, default_value_t = false)]
-    pub pretty: bool,
-
-    /// DANGER: only use when working with self-signed localhost certs
-    #[arg(long, default_value_t = false)]
-    pub danger_accept_invalid_certs: bool,
-
-    /// only necessary for localhost
-    #[arg(long, default_value_t = String::new())]
-    pub admin_domain: String,
 }
 
 #[derive(Subcommand)]
 pub enum Commands {
+    /// account management
+    Account {
+        #[command(subcommand)]
+        account: Account,
+    },
+    /// application management
+    App {
+        #[command(subcommand)]
+        app: App,
+    },
+
     /// create a new project
     New {
         /// project path
@@ -61,83 +84,11 @@ pub enum Commands {
         #[arg(short, long, default_value_t = false)]
         ignore_cache: bool,
     },
-    /// download the static template files
-    Download {
-        /// project path
-        project: String,
-        /// url for the application server
-        url: String,
-        /// destination for downloaded files
-        dest: String,
-    },
-
-    /// account management
-    Account {
-        #[command(subcommand)]
-        account: Account,
-    },
 
     /// add component
     Add {
         #[command(subcommand)]
         add_commands: AddCommands,
-    },
-
-    /// deploy an app config to an Ordinary Server
-    Deploy {
-        /// Ordinary Server domain
-        domain: String,
-
-        account: String,
-
-        /// app dir
-        app: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_port_to_stdio: bool,
-    },
-    /// patch an app config to an Ordinary Server
-    Patch {
-        /// Ordinary Server domain
-        domain: String,
-
-        account: String,
-
-        /// app dir
-        app: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_port_to_stdio: bool,
-    },
-    /// redeploy a running app (typically used for config updates)
-    Migrate {
-        domain: String,
-        account: String,
-        app: String,
-    },
-
-    /// bridge an app on this Ordinary Server to an instance
-    /// running on another Ordinary Server.
-    Bridge {
-        domain: String,
-        account: String,
-
-        app: String,
-        remote: String,
-    },
-    /// stop the running app's thread
-    Kill {
-        domain: String,
-        account: String,
-        app: String,
-    },
-    /// erase all app data from the Ordinary Server
-    Erase {
-        domain: String,
-        account: String,
-        app: String,
     },
 
     /// install an action onto an app
@@ -460,7 +411,7 @@ pub enum UserSubcommands {
 }
 
 pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
-    let pretty_layer = if cli.pretty {
+    let pretty_layer = if cli.globals.pretty {
         Some(
             tracing_subscriber::fmt::layer()
                 .pretty()
@@ -470,7 +421,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         None
     };
 
-    let ugly_layer = if cli.pretty {
+    let ugly_layer = if cli.globals.pretty {
         None
     } else {
         Some(
@@ -511,7 +462,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         directives_string = format!("{directives_string},{lib}={lvl}",);
     }
 
-    if cli.verbosity.is_present() || cli.pretty {
+    if cli.verbosity.is_present() || cli.globals.pretty {
         tracing_subscriber::registry()
             .with(
                 tracing_subscriber::EnvFilter::try_from_default_env()
@@ -536,8 +487,8 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
 }
 
 pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
-    let admin_domain = if cli.admin_domain.contains('.') {
-        Some(cli.admin_domain.as_str())
+    let host_domain = if cli.globals.host_domain.contains('.') {
+        Some(cli.globals.host_domain.as_str())
     } else {
         None
     };
@@ -545,8 +496,19 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
     match &cli.command {
         Commands::Account { account } => {
             account
-                .handle(admin_domain, cli.danger_accept_invalid_certs)
+                .handle(host_domain, cli.globals.danger_accept_invalid_certs)
                 .await?;
+        }
+        Commands::App { app } => {
+            app.handle(
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
+                cli.globals
+                    .project
+                    .to_str()
+                    .expect("failed to get string from path"),
+            )
+            .await?;
         }
         // commands for creating and modifying projects, locally
         Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
@@ -596,88 +558,7 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             project,
             ignore_cache,
         } => ordinary_build::build(project, *ignore_cache)?,
-        Commands::Download { project, url, dest } => {
-            ordinary_download::download(project, url, dest).await?;
-        }
 
-        Commands::Deploy {
-            domain,
-            account,
-            app,
-            clean_port_to_stdio,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
-            );
-
-            let port = client.deploy(app).await?;
-
-            if clean_port_to_stdio == &true {
-                print!("{port}");
-            } else {
-                tracing::info!("running on port: {port}");
-            }
-        }
-        Commands::Patch {
-            domain,
-            account,
-            app,
-            clean_port_to_stdio,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
-            );
-
-            let port = client.patch(app).await?;
-
-            if clean_port_to_stdio == &true {
-                print!("{port}");
-            } else {
-                tracing::info!("running on port: {port}");
-            }
-        }
-        Commands::Migrate {
-            domain: _,
-            account: _,
-            app: _,
-        } => {
-            println!("todo: migrate");
-        }
-        Commands::Bridge {
-            domain: _,
-            account: _,
-            app,
-            remote,
-        } => {
-            tracing::info!("bridge {app} to {remote}");
-        }
-        Commands::Kill {
-            domain,
-            account,
-            app,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
-            );
-
-            client.kill(app).await?;
-        }
-        Commands::Erase {
-            domain: _,
-            account: _,
-            app,
-        } => {
-            tracing::info!("erase {app}");
-        }
         Commands::Install {
             domain,
             account,
@@ -687,8 +568,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             client.install(app, action).await?;
@@ -701,8 +582,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             client.install_all(app).await?;
@@ -716,8 +597,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             client.upload(app, template).await?;
@@ -730,8 +611,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             client.upload_all(app).await?;
@@ -745,8 +626,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             client.write(app, asset).await?;
@@ -759,8 +640,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             client.write_all(app).await?;
@@ -773,8 +654,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             client.update(app).await?;
@@ -788,8 +669,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             let json = client.app_accounts_list(app).await?;
@@ -814,8 +695,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             let json = client.items_list(app, *model).await?;
@@ -842,8 +723,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let client = AdminClient::new(
                 domain,
                 account,
-                admin_domain,
-                cli.danger_accept_invalid_certs,
+                host_domain,
+                cli.globals.danger_accept_invalid_certs,
             );
 
             let res = client.app_logs(app, query, format, limit).await?;

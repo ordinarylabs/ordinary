@@ -23,6 +23,7 @@ ordinary-admin = { package = "godfather", path = "../../servers/admin", default-
     "client",
 ], version = "0.5.45" }
 
+clio.workspace = true
 clap.workspace = true
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 

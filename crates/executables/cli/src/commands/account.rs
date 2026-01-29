@@ -62,8 +62,13 @@ pub enum Account {
         /// which permissions to include in their set
         permissions: Vec<Permission>,
     },
+    /// display info for current account
+    ///
+    /// format: <host> <account> <project> <permissions> <session exp>
     Current,
+    /// list all logged in accounts
     List,
+    /// switch to a different logged in account
     Switch {
         /// location where `orindaryd` is running
         host: String,
@@ -102,7 +107,7 @@ fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn get_current_account() -> Result<AccountMeta, Box<dyn Error>> {
+pub fn get_current_account() -> Result<AccountMeta, Box<dyn Error>> {
     let account_path = Path::new(".ordinary").join("cli").join("account");
     let pair = std::fs::read_to_string(account_path)?;
 
@@ -115,7 +120,7 @@ fn get_current_account() -> Result<AccountMeta, Box<dyn Error>> {
 impl Account {
     pub async fn handle(
         &self,
-        admin_domain: Option<&str>,
+        host_domain: Option<&str>,
         accept_invalid_certs: bool,
     ) -> Result<(), Box<dyn Error>> {
         match self {
@@ -125,7 +130,7 @@ impl Account {
                 password,
                 invite,
             } => {
-                let client = AdminClient::new(host, account, admin_domain, accept_invalid_certs);
+                let client = AdminClient::new(host, account, host_domain, accept_invalid_certs);
 
                 let (totp, recovery_codes_str) = client.register(password, invite).await?;
 
@@ -171,7 +176,7 @@ impl Account {
                 password,
                 mfa,
             } => {
-                let client = AdminClient::new(host, account, admin_domain, accept_invalid_certs);
+                let client = AdminClient::new(host, account, host_domain, accept_invalid_certs);
 
                 client.login(password, mfa).await?;
                 switch_account(host, account)?;
@@ -191,7 +196,7 @@ impl Account {
                         ..
                     } = get_current_account()?;
                     let client =
-                        AdminClient::new(&host, &account, admin_domain, accept_invalid_certs);
+                        AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
 
                     client.reset_password(password, mfa, new_password).await?;
                 }
@@ -206,7 +211,7 @@ impl Account {
                     project,
                     ..
                 } = get_current_account()?;
-                let client = AdminClient::new(&host, &account, admin_domain, accept_invalid_certs);
+                let client = AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
 
                 client
                     .invite_admin_account(
