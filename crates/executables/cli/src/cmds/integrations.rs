@@ -1,4 +1,4 @@
-use crate::commands::account::get_current_account;
+use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_admin::client::AdminClient;
 use std::error::Error;
@@ -29,8 +29,8 @@ impl clap::ValueEnum for Protocol {
 }
 
 #[derive(Subcommand)]
-pub enum Integration {
-    /// add a new integration to the project
+pub enum Integrations {
+    /// add a new integration to your Ordinary project
     Add {
         /// name of the integration
         name: String,
@@ -43,7 +43,7 @@ pub enum Integration {
     },
 }
 
-impl Integration {
+impl Integrations {
     pub async fn handle(
         &self,
         host_domain: Option<&str>,

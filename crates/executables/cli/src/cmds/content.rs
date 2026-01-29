@@ -1,32 +1,40 @@
-use crate::commands::account::get_current_account;
+use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_admin::client::AdminClient;
 use std::error::Error;
 
 #[derive(Subcommand)]
 pub enum Content {
-    /// definition management
+    /// manage content definitions for Ordinary project
     Definition {
         #[command(subcommand)]
         definition: Definition,
     },
-    /// object management
+    /// manage content objects for Ordinary project
     Object {
         #[command(subcommand)]
         object: Object,
     },
-    /// update content to `ordinaryd` instance
+    /// update content for application running on `ordinaryd` instance
     Update,
 }
 
 #[derive(Subcommand)]
 pub enum Definition {
-    Add { name: String },
+    /// add a content definition to your Ordinary project
+    Add {
+        /// content definition / instance name
+        name: String,
+    },
 }
 
 #[derive(Subcommand)]
 pub enum Object {
-    Add { json: String },
+    /// add a content object to your Ordinary project
+    Add {
+        /// json value of content object
+        json: String,
+    },
 }
 
 impl Content {

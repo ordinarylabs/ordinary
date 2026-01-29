@@ -5,7 +5,9 @@
 [![dependency status](https://deps.rs/crate/ordinary/latest/status.svg)](https://deps.rs/crate/ordinary)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-Commandline tools for the Ordinary ecosystem.
+Command line tools for the Ordinary ecosystem.
+
+The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
 
 ## Installation
 
@@ -17,6 +19,9 @@ rustup target add wasm32-wasip1 wasm32-unknown-unknown
 cargo install ordinary
 cargo install ordinaryd
 ```
+
+Optionally [install](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/scripts/install/binaryen) Binaryen
+`wasm-opt`.
 
 ## Quick Start
 
@@ -32,24 +37,6 @@ Run new project at http://localhost:8080.
 ordinaryd --project-dir example.com --port 8080 --insecure --stdio-logs --log-headers --log-level debug
 ```
 
-## Usage
+## Documentation
 
-### New
-
-Create a new project.
-
-```sh
-ordinary new <project-path> <domain>
-```
-
-### Build
-
-Build an existing project.
-
-```sh
-ordinary build <project-path>
-```
-
-#### Flags
-
-- `--ignore-cache` build without checking the cache.
+See: [CommandLineHelp.md](./CommandLineHelp.md).

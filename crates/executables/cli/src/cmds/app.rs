@@ -1,4 +1,4 @@
-use crate::commands::account::get_current_account;
+use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use clio::ClioPath;
 use ordinary_admin::client::AdminClient;
@@ -75,7 +75,7 @@ pub enum App {
         /// format
         format: LogFormat,
 
-        /// reference: https://quickwit.io/docs/reference/query-language
+        /// [reference](https://quickwit.io/docs/reference/query-language)
         query: String,
 
         #[arg(long)]

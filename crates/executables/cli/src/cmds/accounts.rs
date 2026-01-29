@@ -17,7 +17,7 @@ pub static GMT_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
 
 /// account management subcommands
 #[derive(Subcommand)]
-pub enum Account {
+pub enum Accounts {
     /// register a new account
     Register {
         /// url where `orindaryd` is running
@@ -119,7 +119,7 @@ pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>
     Ok(account_meta)
 }
 
-impl Account {
+impl Accounts {
     pub async fn handle(
         &self,
         host_domain: Option<&str>,

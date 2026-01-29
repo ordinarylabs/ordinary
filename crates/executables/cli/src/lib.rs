@@ -1,3 +1,6 @@
+mod cmds;
+mod permission;
+
 use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
@@ -7,15 +10,11 @@ use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-mod commands;
-mod permission;
-
-use permission::Permission;
-
-use commands::{
-    account::Account, action::Action, app::App, assets::Assets, content::Content,
-    integration::Integration, model::Model, template::Template,
+use cmds::{
+    accounts::Accounts, actions::Actions, app::App, assets::Assets, content::Content,
+    integrations::Integrations, models::Models, templates::Templates,
 };
+use permission::Permission;
 
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
@@ -28,20 +27,20 @@ pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
 #[derive(Debug, Args)]
 pub struct Globals {
     /// whether to pretty print events to stdio
-    #[arg(long, short, default_value_t = false)]
+    #[arg(long, default_value_t = false)]
     pub pretty: bool,
 
     /// project path
-    #[arg(long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
+    #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
     pub project: ClioPath,
 
-    /// should only be necessary for localhost
-    #[arg(long, default_value_t = String::new())]
-    pub host_domain: String,
-
-    /// should only be used with localhost
+    /// use HTTP instead of HTTPS
     #[arg(long, default_value_t = false)]
     pub insecure: bool,
+
+    /// should only be necessary with localhost or when addressing by IP
+    #[arg(long)]
+    pub host_domain: Option<String>,
 
     /// DANGER: only use when working with self-signed localhost certs
     #[arg(long, default_value_t = false)]
@@ -64,61 +63,58 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// create a new project
+    /// create a new Ordinary project
     New {
         /// project path
         path: String,
         /// project domain
         domain: String,
     },
-    /// build your project
+    /// build your Ordinary project
     Build {
-        /// project path
-        project: String,
-
-        /// rebuild whole project even if nothing has changed
+        /// build project without checking the cache
         #[arg(short, long, default_value_t = false)]
         ignore_cache: bool,
     },
 
-    /// manage templates
-    Template {
+    /// manage templates in your Ordinary project
+    Templates {
         #[command(subcommand)]
-        template: Template,
+        templates: Templates,
     },
-    /// manage content
+    /// manage content in your Ordinary project
     Content {
         #[command(subcommand)]
         content: Content,
     },
-    /// manage assets
+    /// manage assets in your Ordinary project
     Assets {
         #[command(subcommand)]
         assets: Assets,
     },
 
-    /// manage models
-    Model {
+    /// manage models in your Ordinary project
+    Models {
         #[command(subcommand)]
-        model: Model,
+        models: Models,
     },
-    /// manage actions
-    Action {
+    /// manage actions in your Ordinary project
+    Actions {
         #[command(subcommand)]
-        action: Action,
+        actions: Actions,
     },
-    /// manage integrations
-    Integration {
+    /// manage integrations in your Ordinary project
+    Integrations {
         #[command(subcommand)]
-        integration: Integration,
+        integrations: Integrations,
     },
 
-    /// manage accounts
-    Account {
+    /// manage accounts connected to `ordinaryd`
+    Accounts {
         #[command(subcommand)]
-        account: Account,
+        accounts: Accounts,
     },
-    /// manage applications
+    /// manage applications running on `ordinaryd`
     App {
         #[command(subcommand)]
         app: App,
@@ -244,11 +240,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
 }
 
 pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
-    let host_domain = if cli.globals.host_domain.contains('.') {
-        Some(cli.globals.host_domain.as_str())
-    } else {
-        None
-    };
+    let host_domain = cli.globals.host_domain.as_deref();
 
     let project = cli
         .globals
@@ -258,12 +250,9 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
 
     match &cli.command {
         Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
-        Commands::Build {
-            project,
-            ignore_cache,
-        } => ordinary_build::build(project, *ignore_cache)?,
-        Commands::Template { template } => {
-            template
+        Commands::Build { ignore_cache } => ordinary_build::build(project, *ignore_cache)?,
+        Commands::Templates { templates } => {
+            templates
                 .handle(
                     host_domain,
                     cli.globals.danger_accept_invalid_certs,
@@ -292,8 +281,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                 )
                 .await?
         }
-        Commands::Model { model } => {
-            model
+        Commands::Models { models } => {
+            models
                 .handle(
                     host_domain,
                     cli.globals.danger_accept_invalid_certs,
@@ -302,8 +291,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                 )
                 .await?
         }
-        Commands::Action { action } => {
-            action
+        Commands::Actions { actions } => {
+            actions
                 .handle(
                     host_domain,
                     cli.globals.danger_accept_invalid_certs,
@@ -312,8 +301,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                 )
                 .await?
         }
-        Commands::Integration { integration } => {
-            integration
+        Commands::Integrations { integrations } => {
+            integrations
                 .handle(
                     host_domain,
                     cli.globals.danger_accept_invalid_certs,
@@ -322,8 +311,8 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                 )
                 .await?
         }
-        Commands::Account { account } => {
-            account
+        Commands::Accounts { accounts } => {
+            accounts
                 .handle(
                     host_domain,
                     cli.globals.danger_accept_invalid_certs,

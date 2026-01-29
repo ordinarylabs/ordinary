@@ -1,17 +1,16 @@
-use crate::commands::account::get_current_account;
+use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_admin::client::AdminClient;
 use std::error::Error;
 
 #[derive(Subcommand)]
 pub enum Assets {
-    /// write assets to `ordinaryd` instance
-    ///
-    /// will install all when the `--name` flag is not passed.
+    /// write assets to application running on `ordinaryd` instance
     Write {
-        /// name of a specific asset to write (optional)
-        #[arg(long, default_value_t = String::new())]
-        name: String,
+        /// name of a specific asset to write (optional).
+        /// will write all when the `--name` flag is not passed.
+        #[arg(short, long)]
+        name: Option<String>,
     },
 }
 
@@ -33,10 +32,10 @@ impl Assets {
 
         match self {
             Self::Write { name } => {
-                if name.is_empty() {
-                    client.write_all(project).await?;
-                } else {
+                if let Some(name) = name {
                     client.write(project, name).await?;
+                } else {
+                    client.write_all(project).await?;
                 }
             }
         }

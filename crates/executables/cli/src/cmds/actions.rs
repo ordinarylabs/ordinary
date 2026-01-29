@@ -1,11 +1,11 @@
-use crate::commands::account::get_current_account;
+use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_admin::client::AdminClient;
 use std::error::Error;
 
 #[derive(Subcommand)]
-pub enum Action {
-    /// add a new action to the project
+pub enum Actions {
+    /// add a new action to your Ordinary project
     Add {
         /// action name
         name: String,
@@ -14,17 +14,16 @@ pub enum Action {
         /// whether the action is transactional
         transactional: Option<bool>,
     },
-    /// install actions to `ordinaryd` instance
-    ///
-    /// will install all when the `--name` flag is not passed.
+    /// install actions to application running on `ordinaryd` instance
     Install {
-        /// name of a specific action to install (optional)
-        #[arg(long, default_value_t = String::new())]
-        name: String,
+        /// name of a specific action to install (optional).
+        /// will install all when the `--name` flag is not passed.
+        #[arg(short, long)]
+        name: Option<String>,
     },
 }
 
-impl Action {
+impl Actions {
     pub async fn handle(
         &self,
         host_domain: Option<&str>,
@@ -49,10 +48,10 @@ impl Action {
                 ordinary_modify::add_action(project, name, lang, (), (), (), transactional, ())?;
             }
             Self::Install { name } => {
-                if name.is_empty() {
-                    client.install_all(project).await?;
-                } else {
+                if let Some(name) = name {
                     client.install(project, name).await?;
+                } else {
+                    client.install_all(project).await?;
                 }
             }
         }

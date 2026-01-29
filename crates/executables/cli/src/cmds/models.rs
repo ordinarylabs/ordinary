@@ -1,4 +1,4 @@
-use crate::commands::account::get_current_account;
+use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_admin::client::AdminClient;
 use serde_json::Value;
@@ -35,8 +35,8 @@ impl clap::ValueEnum for UuidVersion {
 }
 
 #[derive(Subcommand)]
-pub enum Model {
-    /// add a new model to the project
+pub enum Models {
+    /// add a new model to your Ordinary project
     Add {
         /// name of the model
         name: String,
@@ -45,16 +45,16 @@ pub enum Model {
         uuid_version: Option<UuidVersion>,
     },
 
-    /// item level operations
-    Item {
+    /// manage model items for the application running on an `ordinaryd` instance
+    Items {
         #[command(subcommand)]
-        item: Item,
+        item: Items,
     },
 }
 
 #[derive(Subcommand)]
-pub enum Item {
-    /// list items on the server
+pub enum Items {
+    /// list model items for the application running on an `ordinaryd` instance
     List {
         /// name of the model
         name: String,
@@ -65,7 +65,7 @@ pub enum Item {
     },
 }
 
-impl Model {
+impl Models {
     pub async fn handle(
         &self,
         host_domain: Option<&str>,
@@ -89,8 +89,8 @@ impl Model {
                     uuid_version.to_owned().map(|uv| uv.as_str()),
                 )?;
             }
-            Self::Item { item } => match item {
-                Item::List { name, json } => {
+            Self::Items { item } => match item {
+                Items::List { name, json } => {
                     let res = client.items_list(project, name).await?;
 
                     if json == &true {

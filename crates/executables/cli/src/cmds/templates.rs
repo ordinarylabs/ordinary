@@ -1,32 +1,30 @@
-use crate::commands::account::get_current_account;
+use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_admin::client::AdminClient;
 use std::error::Error;
 
 #[derive(Subcommand)]
-pub enum Template {
-    /// add a new template to the project
+pub enum Templates {
+    /// add a new template to the Ordinary project
     Add {
         /// template name
         name: String,
         /// HTTP route (must start with leading "/")
         route: String,
-        /// MIME type for template output
-        ///
-        /// https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types
+        /// MIME type for template output:
+        /// [reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types)
         mime: String,
     },
-    /// upload templates to `ordinaryd` instance
-    ///
-    /// will upload all when the `--name` flag is not passed.
+    /// upload templates to application running on `ordinaryd` instance
     Upload {
-        /// name of a specific template to upload (optional)
-        #[arg(long, default_value_t = String::new())]
-        name: String,
+        /// name of a specific template to upload (optional).
+        /// will upload all when the `--name` flag is not passed.
+        #[arg(short, long)]
+        name: Option<String>,
     },
 }
 
-impl Template {
+impl Templates {
     pub async fn handle(
         &self,
         host_domain: Option<&str>,
@@ -47,10 +45,10 @@ impl Template {
                 ordinary_modify::add_template(project, name, route, mime)?;
             }
             Self::Upload { name } => {
-                if name.is_empty() {
-                    client.upload_all(project).await?;
-                } else {
+                if let Some(name) = name {
                     client.upload(project, name).await?;
+                } else {
+                    client.upload_all(project).await?;
                 }
             }
         }
