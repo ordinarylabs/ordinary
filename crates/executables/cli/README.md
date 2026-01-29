@@ -31,7 +31,7 @@ Create and build new project `example.com`.
 ordinary new . example.com && ordinary build example.com
 ```
 
-Run new project at http://localhost:8080.
+Run new project at <http://localhost:8080>.
 
 ```
 ordinaryd --project-dir example.com --port 8080 --insecure --stdio-logs --log-headers --log-level debug
@@ -39,4 +39,4 @@ ordinaryd --project-dir example.com --port 8080 --insecure --stdio-logs --log-he
 
 ## Documentation
 
-See: [CommandLineHelp.md](./CommandLineHelp.md).
+See: [DOCS.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/crates/executables/cli/DOCS.md).

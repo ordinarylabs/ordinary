@@ -1,8 +1,6 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
-use clap::Parser;
-use ordinaryd::{Cli, run, setup};
 use std::error::Error;
 
 #[cfg(feature = "mimalloc")]
@@ -24,8 +22,25 @@ static GLOBAL: Jemalloc = Jemalloc;
 #[allow(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let cli = Cli::parse();
+    #[cfg(feature = "docs")]
+    {
+        let markdown: String = clap_markdown::help_markdown::<ordinaryd::Cli>();
+        std::fs::write(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("DOCS.md"),
+            markdown,
+        )?;
+    }
 
-    let logs_dir = setup(&cli)?;
-    run(&cli, &logs_dir.into_boxed_path()).await
+    #[cfg(not(feature = "docs"))]
+    {
+        use clap::Parser;
+        use ordinaryd::{run, setup};
+
+        let cli = ordinaryd::Cli::parse();
+
+        let logs_dir = setup(&cli)?;
+        run(&cli, &logs_dir.into_boxed_path()).await?;
+    }
+
+    Ok(())
 }

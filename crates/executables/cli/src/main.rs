@@ -1,9 +1,11 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
+use std::error::Error;
+
 #[allow(clippy::too_many_lines)]
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(feature = "docs")]
     {
         let markdown: String = clap_markdown::help_markdown::<ordinary::Cli>();

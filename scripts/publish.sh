@@ -3,6 +3,10 @@
 set -e
 set -x
 
+# generate docs
+cargo run -p ordinary --features docs
+cargo run -p ordinaryd --features docs
+
 # publish
 cargo publish -p insightful --allow-dirty --no-verify
 cargo publish -p notatype --allow-dirty --no-verify

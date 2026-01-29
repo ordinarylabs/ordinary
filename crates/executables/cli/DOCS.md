@@ -409,11 +409,7 @@ register a new account
 ###### **Options:**
 
 * `--password <PASSWORD>` — password for your new account
-
-  Default value: ``
 * `--invite <INVITE>` — base64 encoded invite token
-
-  Default value: ``
 
 
 
@@ -431,11 +427,7 @@ log in to an existing account
 ###### **Options:**
 
 * `--password <PASSWORD>` — password for your existing account
-
-  Default value: ``
 * `--mfa <MFA>` — 6 digit TOTP MFA code
-
-  Default value: ``
 
 
 
@@ -468,14 +460,8 @@ reset your password
 ###### **Options:**
 
 * `--password <PASSWORD>` — existing password
-
-  Default value: ``
 * `--new-password <NEW_PASSWORD>` — new password to be set
-
-  Default value: ``
 * `--mfa <MFA>` — 6 digit TOTP MFA code
-
-  Default value: ``
 
 
 
@@ -587,8 +573,6 @@ download an application as static files
 ###### **Options:**
 
 * `-u`, `--url <URL>` — url override. will use project domain by default
-
-  Default value: ``
 * `-o`, `--out <OUT>` — where to store downloaded files
 
   Default value: `out`

@@ -1,3 +1,7 @@
+#![doc = include_str!("../DOCS.md")]
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 use clap::Parser;
 use ordinary_admin::server::Admin;
 use ordinary_app::server::App;
@@ -293,6 +297,7 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)]
 pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
     let logs_dir = match &cli.project_dir {
         Some(project_dir) => {
@@ -434,6 +439,7 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
     Ok(logs_dir)
 }
 
+#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
     match rustls::crypto::aws_lc_rs::default_provider().install_default() {
         Ok(()) => {}
@@ -649,7 +655,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
 
         if let Some(actions) = config.actions {
             if !actions.is_empty() {
-                tracing::debug!("installing actions...")
+                tracing::debug!("installing actions...");
             }
 
             for config in actions {
@@ -664,7 +670,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
 
         if let Some(templates) = config.templates {
             if !templates.is_empty() {
-                tracing::debug!("installing templates...")
+                tracing::debug!("installing templates...");
             }
 
             for config in templates {

@@ -1,3 +1,7 @@
+#![doc = include_str!("../DOCS.md")]
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 mod cmds;
 mod permission;
 
@@ -18,9 +22,9 @@ use permission::Permission;
 
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
-        format!("http://{}", domain)
+        format!("http://{domain}")
     } else {
-        format!("https://{}", domain)
+        format!("https://{domain}")
     }
 }
 
@@ -239,6 +243,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
     let host_domain = cli.globals.host_domain.as_deref();
 
@@ -259,7 +264,7 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                     project,
                     cli.globals.insecure,
                 )
-                .await?
+                .await?;
         }
         Commands::Content { content } => {
             content
@@ -269,7 +274,7 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                     project,
                     cli.globals.insecure,
                 )
-                .await?
+                .await?;
         }
         Commands::Assets { assets } => {
             assets
@@ -279,7 +284,7 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                     project,
                     cli.globals.insecure,
                 )
-                .await?
+                .await?;
         }
         Commands::Models { models } => {
             models
@@ -289,7 +294,7 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                     project,
                     cli.globals.insecure,
                 )
-                .await?
+                .await?;
         }
         Commands::Actions { actions } => {
             actions
@@ -299,17 +304,10 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
                     project,
                     cli.globals.insecure,
                 )
-                .await?
+                .await?;
         }
         Commands::Integrations { integrations } => {
-            integrations
-                .handle(
-                    host_domain,
-                    cli.globals.danger_accept_invalid_certs,
-                    project,
-                    cli.globals.insecure,
-                )
-                .await?
+            integrations.handle(project)?;
         }
         Commands::Accounts { accounts } => {
             accounts

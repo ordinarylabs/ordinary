@@ -1,6 +1,4 @@
-use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
-use ordinary_admin::client::AdminClient;
 use std::error::Error;
 
 #[derive(Clone)]
@@ -44,21 +42,7 @@ pub enum Integrations {
 }
 
 impl Integrations {
-    pub async fn handle(
-        &self,
-        host_domain: Option<&str>,
-        accept_invalid_certs: bool,
-        project: &str,
-        insecure: bool,
-    ) -> Result<(), Box<dyn Error>> {
-        let account = get_current_account(insecure)?;
-        let _client = AdminClient::new(
-            &account.host,
-            &account.name,
-            host_domain,
-            accept_invalid_certs,
-        );
-
+    pub fn handle(&self, project: &str) -> Result<(), Box<dyn Error>> {
         match self {
             Self::Add {
                 name,

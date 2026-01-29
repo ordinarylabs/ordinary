@@ -26,12 +26,12 @@ pub enum Accounts {
         account: String,
 
         /// password for your new account
-        #[arg(long, default_value_t = String::new())]
-        password: String,
+        #[arg(long)]
+        password: Option<String>,
 
         /// base64 encoded invite token
-        #[arg(long, default_value_t = String::new())]
-        invite: String,
+        #[arg(long)]
+        invite: Option<String>,
     },
     /// log in to an existing account
     Login {
@@ -41,12 +41,12 @@ pub enum Accounts {
         account: String,
 
         /// password for your existing account
-        #[arg(long, default_value_t = String::new())]
-        password: String,
+        #[arg(long)]
+        password: Option<String>,
 
         /// 6 digit TOTP MFA code
-        #[arg(long, default_value_t = String::new())]
-        mfa: String,
+        #[arg(long)]
+        mfa: Option<String>,
     },
     /// log out of a logged in account
     Logout,
@@ -83,16 +83,16 @@ pub enum Password {
     /// reset your password
     Reset {
         /// existing password
-        #[arg(long, default_value_t = String::new())]
-        password: String,
+        #[arg(long)]
+        password: Option<String>,
 
         /// new password to be set
-        #[arg(long, default_value_t = String::new())]
-        new_password: String,
+        #[arg(long)]
+        new_password: Option<String>,
 
         /// 6 digit TOTP MFA code
-        #[arg(long, default_value_t = String::new())]
-        mfa: String,
+        #[arg(long)]
+        mfa: Option<String>,
     },
 }
 
@@ -103,7 +103,7 @@ fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
     }
 
     let account_path = cli_path.join("account");
-    std::fs::write(account_path, format!("{}@{}", account, host))?;
+    std::fs::write(account_path, format!("{account}@{host}"))?;
 
     Ok(())
 }
@@ -112,7 +112,7 @@ pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>
     let account_path = Path::new(".ordinary").join("cli").join("account");
     let pair = std::fs::read_to_string(account_path)?;
 
-    let split_pair = pair.split("@").collect::<Vec<&str>>();
+    let split_pair = pair.split('@').collect::<Vec<&str>>();
     let mut account_meta = AdminClient::get_account(split_pair[1], split_pair[0])?;
 
     account_meta.host = add_http(&account_meta.host, insecure);
@@ -120,6 +120,7 @@ pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>
 }
 
 impl Accounts {
+    #[allow(clippy::too_many_lines)]
     pub async fn handle(
         &self,
         host_domain: Option<&str>,
@@ -135,7 +136,11 @@ impl Accounts {
             } => {
                 let client = AdminClient::new(host, account, host_domain, accept_invalid_certs);
 
-                let (totp, recovery_codes_str) = client.register(password, invite).await?;
+                // todo: pull from elsewhere if None
+                let password = password.to_owned().unwrap_or_default();
+                let invite = invite.to_owned().unwrap_or_default();
+
+                let (totp, recovery_codes_str) = client.register(&password, &invite).await?;
 
                 let mfa_url = totp.get_url();
                 let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
@@ -181,7 +186,11 @@ impl Accounts {
             } => {
                 let client = AdminClient::new(host, account, host_domain, accept_invalid_certs);
 
-                client.login(password, mfa).await?;
+                // todo: pull from elsewhere if None
+                let password = password.to_owned().unwrap_or_default();
+                let mfa = mfa.to_owned().unwrap_or_default();
+
+                client.login(&password, &mfa).await?;
                 switch_account(host, account)?;
             }
             Self::Logout => {
@@ -201,7 +210,14 @@ impl Accounts {
                     let client =
                         AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
 
-                    client.reset_password(password, mfa, new_password).await?;
+                    // todo: pull from elsewhere if None
+                    let password = password.to_owned().unwrap_or_default();
+                    let new_password = new_password.to_owned().unwrap_or_default();
+                    let mfa = mfa.to_owned().unwrap_or_default();
+
+                    client
+                        .reset_password(&password, &mfa, &new_password)
+                        .await?;
                 }
             },
             Self::Invite {
@@ -257,7 +273,7 @@ impl Accounts {
 
         perms_str.pop();
 
-        let exp = UtcDateTime::from_unix_timestamp(account.refresh_exp as i64)?;
+        let exp = UtcDateTime::from_unix_timestamp(i64::from(account.refresh_exp))?;
         let exp_fmt = exp.format(&GMT_FORMAT)?;
 
         Ok(format!(

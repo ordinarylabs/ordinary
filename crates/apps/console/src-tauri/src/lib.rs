@@ -598,12 +598,7 @@ async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> Result<u16, ()> {
-    match ordinary_modify::add_template(
-        &proj_path.to_string(),
-        &name.to_string(),
-        &route.to_string(),
-        &mime.to_string(),
-    ) {
+    match ordinary_modify::add_template(proj_path, name, route, mime) {
         Ok(()) => tracing::info!("new template created!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -613,7 +608,7 @@ async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> R
 
 #[tauri::command]
 async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
-    match ordinary_modify::add_content_def(&proj_path.to_string(), &name.to_string()) {
+    match ordinary_modify::add_content_def(proj_path, &name.to_string()) {
         Ok(()) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -623,7 +618,7 @@ async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
-    match ordinary_modify::add_content_obj(&proj_path.to_string(), &object_json.to_string()) {
+    match ordinary_modify::add_content_obj(proj_path, &object_json.to_string()) {
         Ok(()) => tracing::info!("new content definition!"),
         Err(err) => tracing::error!("{err}"),
     }

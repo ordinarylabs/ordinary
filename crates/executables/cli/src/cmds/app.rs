@@ -64,8 +64,8 @@ pub enum App {
     /// download an application as static files
     Download {
         /// url override. will use project domain by default
-        #[arg(short, long, default_value_t = String::new())]
-        url: String,
+        #[arg(short, long)]
+        url: Option<String>,
         /// where to store downloaded files
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = "out")]
         out: ClioPath,
@@ -143,15 +143,15 @@ impl App {
             Self::Download { url, out } => {
                 let out = out.to_str().expect("failed to convert to string");
 
-                if url.is_empty() {
+                if let Some(url) = url {
+                    ordinary_download::download(project, url, out).await?;
+                } else {
                     ordinary_download::download(
                         project,
                         &format!("https://{}", account.project),
                         out,
                     )
                     .await?;
-                } else {
-                    ordinary_download::download(project, url, out).await?;
                 }
             }
             Self::Logs {
