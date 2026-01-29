@@ -7,10 +7,10 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Template engine for Ordinary Framework."
+description = "Template engine and bindings for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
-categories = ["virtualization", "wasm", "web-programming", "template-engine"]
+categories = ["wasm", "web-programming", "template-engine"]
 
 [dependencies]
 ordinary-types.workspace = true

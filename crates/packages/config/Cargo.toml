@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Config for Ordinary Framework."
+description = "Config for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["config"]

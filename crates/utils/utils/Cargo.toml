@@ -8,7 +8,7 @@ homepage.workspace = true
 edition.workspace = true
 authors.workspace = true
 
-description = "Shared utils for Ordinary crates."
+description = "Utils for Ordinary"
 readme = "README.md"
 categories = []
 

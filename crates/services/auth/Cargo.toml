@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Auth library for Ordinary Framework."
+description = "Auth for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["authentication"]

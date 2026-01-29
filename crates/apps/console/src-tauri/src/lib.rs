@@ -1,3 +1,4 @@
+#![doc = include_str!("../../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::used_underscore_binding)]
 
@@ -696,69 +697,125 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
 }
 
 use ordinary_admin::client::AdminClient;
+use ordinaryd::{Cli, LogFileRotation, LogLevel, ProvisionMode};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
+#[allow(clippy::too_many_lines)]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(err) = tauri::Builder::default()
-        .setup(|app| {
-            let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("")
-                .inner_size(1600.0, 1000.0);
+    let ordinaryd_args = Cli {
+        init: true,
+        password: "password".into(),
+        mfa_stored: true,
+        data_dir: "./.ordinary".into(),
+        environment: "console".into(),
+        port: Some(8080),
+        redirect_port: None,
+        storage_size: Some(10_000_000),
+        log_headers: true,
+        json_logs: true,
+        insecure: true,
+        insecure_cookies: true,
+        log_level: LogLevel::Debug,
+        log_index: true,
+        log_sync_interval_min: 15,
+        log_sync_interval_max: 45,
+        log_max_ttl_days: 7,
+        log_size: true,
+        stdio_logs: true,
+        stdio_pretty: false,
+        admin_domain: Some("console.ordinary.local".into()),
+        admin_contacts: None,
+        dedicated_ports: true,
+        domain_override: None,
+        with_span_timing: true,
+        user: "root".into(),
+        project_dir: None,
+        provision: ProvisionMode::Localhost,
+        stdio_json: false,
+        log_file_rotation: LogFileRotation::Day,
+        log_ips: false,
+        redacted_header_hash: String::from("none"),
+    };
 
-            #[cfg(target_os = "macos")]
-            let win_builder = {
-                use tauri::{PhysicalPosition, Position, TitleBarStyle};
-
-                win_builder
-                    .title_bar_style(TitleBarStyle::Overlay)
-                    .traffic_light_position(Position::Physical(PhysicalPosition::new(25, 35)))
+    if let Ok(logs_dir) = ordinaryd::setup(&ordinaryd_args) {
+        std::thread::spawn(move || {
+            let Ok(rt) = tokio::runtime::Runtime::new() else {
+                tracing::error!("failed to start runtime");
+                return;
             };
 
-            match win_builder.build() {
-                Ok(_) => Ok(()),
-                Err(err) => Err(err.into()),
-            }
-        })
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![
-            new_project,
-            new_template,
-            new_content_def,
-            new_content_obj,
-            check_for_installed_components,
-            install_rust_toolchain,
-            install_wasm_opt,
-            install_js_toolchain,
-            build,
-            list_servers,
-            register,
-            login,
-            deploy,
-            patch,
-            kill,
-            app_accounts_list,
-            items_list,
-            write,
-            write_all,
-            upload,
-            upload_all,
-            install,
-            install_all,
-            update,
-            app_logs,
-            download,
-            get_config,
-            get_assets_paths,
-            get_file_as_string,
-            write_string_to_file,
-            get_file_as_b64,
-        ])
-        .run(tauri::generate_context!())
-    {
-        tracing::error!(%err, "failed to build or run");
+            rt.block_on(async {
+                if let Err(err) = ordinaryd::run(&ordinaryd_args, &logs_dir.into_boxed_path()).await
+                {
+                    tracing::error!(%err, "ordinaryd");
+                }
+            });
+        });
     }
+
+    let span = tracing::info_span!("console");
+    span.in_scope(|| {
+        if let Err(err) = tauri::Builder::default()
+            .setup(|app| {
+                let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                    .title("")
+                    .inner_size(1600.0, 1000.0);
+
+                #[cfg(target_os = "macos")]
+                let win_builder = {
+                    use tauri::{PhysicalPosition, Position, TitleBarStyle};
+
+                    win_builder
+                        .title_bar_style(TitleBarStyle::Overlay)
+                        .traffic_light_position(Position::Physical(PhysicalPosition::new(25, 35)))
+                };
+
+                match win_builder.build() {
+                    Ok(_) => Ok(()),
+                    Err(err) => Err(err.into()),
+                }
+            })
+            .plugin(tauri_plugin_dialog::init())
+            .plugin(tauri_plugin_opener::init())
+            .invoke_handler(tauri::generate_handler![
+                new_project,
+                new_template,
+                new_content_def,
+                new_content_obj,
+                check_for_installed_components,
+                install_rust_toolchain,
+                install_wasm_opt,
+                install_js_toolchain,
+                build,
+                list_servers,
+                register,
+                login,
+                deploy,
+                patch,
+                kill,
+                app_accounts_list,
+                items_list,
+                write,
+                write_all,
+                upload,
+                upload_all,
+                install,
+                install_all,
+                update,
+                app_logs,
+                download,
+                get_config,
+                get_assets_paths,
+                get_file_as_string,
+                write_string_to_file,
+                get_file_as_b64,
+            ])
+            .run(tauri::generate_context!())
+        {
+            tracing::error!(%err, "failed to build or run");
+        }
+    });
 }
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {

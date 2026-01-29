@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "3rd party API integration mechanism for Ordinary Framework."
+description = "Integration for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["web-programming::http-client"]

@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Typings for Ordinary Framework."
+description = "Types for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["data-structures"]

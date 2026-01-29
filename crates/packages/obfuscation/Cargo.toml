@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Obfuscation mechanism for Ordinary Framework."
+description = "Obfuscation for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["cryptography"]

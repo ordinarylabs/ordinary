@@ -14,11 +14,11 @@ use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use cmds::{
+pub use cmds::{
     accounts::Accounts, actions::Actions, app::App, assets::Assets, content::Content,
     integrations::Integrations, models::Models, templates::Templates,
 };
-use permission::Permission;
+pub use permission::Permission;
 
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
