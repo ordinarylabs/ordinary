@@ -1,4 +1,4 @@
-use crate::Permission;
+use crate::{Permission, add_http};
 use clap::Subcommand;
 use ordinary_admin::client::{AccountMeta, AdminClient};
 use qrcodegen::{QrCode, QrCodeEcc};
@@ -80,6 +80,7 @@ pub enum Account {
 /// password management subcommands
 #[derive(Subcommand)]
 pub enum Password {
+    /// reset your password
     Reset {
         /// existing password
         #[arg(long, default_value_t = String::new())]
@@ -107,13 +108,14 @@ fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-pub fn get_current_account() -> Result<AccountMeta, Box<dyn Error>> {
+pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>> {
     let account_path = Path::new(".ordinary").join("cli").join("account");
     let pair = std::fs::read_to_string(account_path)?;
 
     let split_pair = pair.split("@").collect::<Vec<&str>>();
-    let account_meta = AdminClient::get_account(split_pair[1], split_pair[0])?;
+    let mut account_meta = AdminClient::get_account(split_pair[1], split_pair[0])?;
 
+    account_meta.host = add_http(&account_meta.host, insecure);
     Ok(account_meta)
 }
 
@@ -122,6 +124,7 @@ impl Account {
         &self,
         host_domain: Option<&str>,
         accept_invalid_certs: bool,
+        insecure: bool,
     ) -> Result<(), Box<dyn Error>> {
         match self {
             Self::Register {
@@ -194,7 +197,7 @@ impl Account {
                         host,
                         name: account,
                         ..
-                    } = get_current_account()?;
+                    } = get_current_account(insecure)?;
                     let client =
                         AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
 
@@ -210,7 +213,7 @@ impl Account {
                     name: account,
                     project,
                     ..
-                } = get_current_account()?;
+                } = get_current_account(insecure)?;
                 let client = AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
 
                 client
@@ -225,7 +228,7 @@ impl Account {
                     .await?;
             }
             Self::Current => {
-                let account = get_current_account()?;
+                let account = get_current_account(insecure)?;
 
                 let readable = Self::account_meta_to_readable(account)?;
                 println!("{readable}");

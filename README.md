@@ -40,7 +40,7 @@ cargo install ordinaryd
 Build the example project.
 
 ```sh
-ordinary --verbose build ./examples/static
+ordinary build ./examples/static -vv
 ```
 
 ### Run

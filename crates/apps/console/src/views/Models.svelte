@@ -27,7 +27,7 @@
         items = [];
 
         if (project.project.path && model.config) {
-            itemsList(project.project.path, model.config.idx).then(
+            itemsList(project.project.path, model.config.name).then(
                 (newItems) => {
                     items = newItems;
                 },

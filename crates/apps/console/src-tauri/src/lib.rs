@@ -374,7 +374,7 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
 }
 
 #[tauri::command]
-async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
+async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
     let client = AdminClient::new(
         "http://localhost:8080",
         "root",
@@ -382,7 +382,7 @@ async fn items_list(proj_path: &str, model_idx: u8) -> Result<String, ()> {
         false,
     );
 
-    match client.items_list(proj_path, model_idx).await {
+    match client.items_list(proj_path, model_name).await {
         Ok(res) => {
             tracing::info!("items retrieved");
             Ok(res)

@@ -73,8 +73,8 @@ export async function appAccountsList(projPath: string): Promise<any[]> {
     return JSON.parse(accountsJson) as any[];
 }
 
-export async function itemsList(projPath: string, modelIdx: number): Promise<any[]> {
-    const itemsJson: string = await invoke('items_list', {projPath, modelIdx});
+export async function itemsList(projPath: string, modelName: string): Promise<any[]> {
+    const itemsJson: string = await invoke('items_list', {projPath, modelName});
     return JSON.parse(itemsJson) as any[];
 }
 

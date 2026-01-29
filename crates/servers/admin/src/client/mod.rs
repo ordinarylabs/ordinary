@@ -852,7 +852,7 @@ impl<'a> AdminClient<'a> {
     pub async fn items_list(
         &self,
         proj_path: &str,
-        model_idx: u8,
+        model_name: &str,
     ) -> Result<String, Box<dyn Error>> {
         let client = get_client(self.danger_accept_invalid_certs)?;
 
@@ -861,7 +861,22 @@ impl<'a> AdminClient<'a> {
 
         let config: AppConfig = serde_json::from_str(&config_json)?;
 
+        let mut idx = None;
+
+        if let Some(model_configs) = &config.models {
+            for model_config in model_configs {
+                if model_config.name == model_name {
+                    idx = Some(model_config.idx);
+                    break;
+                }
+            }
+        }
+
         let access_token = self.get_access().await?;
+
+        let Some(model_idx) = idx else {
+            return Err("no model by that name".into());
+        };
 
         tracing::info!("fetching...");
         let res = client

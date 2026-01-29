@@ -18,7 +18,7 @@ cargo install ordinaryd
 ## Build
 
 ```sh
-ordinary --verbose build ./examples/static
+ordinary build ./examples/static -vv
 ```
 
 ## Start

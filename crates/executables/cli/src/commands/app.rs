@@ -2,7 +2,42 @@ use crate::commands::account::get_current_account;
 use clap::Subcommand;
 use clio::ClioPath;
 use ordinary_admin::client::AdminClient;
+use serde_json::Value;
 use std::error::Error;
+
+#[derive(Clone)]
+pub enum LogFormat {
+    /// all logs that match query
+    All,
+    /// top logs that match query
+    Top,
+    /// count of logs that match query
+    Count,
+}
+
+impl LogFormat {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Top => "top",
+            Self::Count => "count",
+        }
+    }
+}
+
+impl clap::ValueEnum for LogFormat {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::All, Self::Top, Self::Count]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::All => Some(clap::builder::PossibleValue::new("all")),
+            Self::Top => Some(clap::builder::PossibleValue::new("top")),
+            Self::Count => Some(clap::builder::PossibleValue::new("count")),
+        }
+    }
+}
 
 #[derive(Subcommand)]
 pub enum App {
@@ -35,6 +70,37 @@ pub enum App {
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = "out")]
         out: ClioPath,
     },
+    /// query application logs
+    Logs {
+        /// format
+        format: LogFormat,
+
+        /// reference: https://quickwit.io/docs/reference/query-language
+        query: String,
+
+        #[arg(long)]
+        /// limit (when using 'top' format)
+        limit: Option<usize>,
+
+        /// for applications that need to consume stdio or pipe to `jq`
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// manage application accounts
+    Accounts {
+        #[command(subcommand)]
+        accounts: Accounts,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum Accounts {
+    /// list application accounts
+    List {
+        /// for applications that need to consume stdio or pipe to `jq`
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
 }
 
 impl App {
@@ -43,8 +109,9 @@ impl App {
         host_domain: Option<&str>,
         accept_invalid_certs: bool,
         project: &str,
+        insecure: bool,
     ) -> Result<(), Box<dyn Error>> {
-        let account = get_current_account()?;
+        let account = get_current_account(insecure)?;
         let client = AdminClient::new(
             &account.host,
             &account.name,
@@ -87,6 +154,55 @@ impl App {
                     ordinary_download::download(project, url, out).await?;
                 }
             }
+            Self::Logs {
+                format,
+                query,
+                limit,
+                json,
+            } => {
+                let res = client
+                    .app_logs(project, query, format.as_str(), limit)
+                    .await?;
+
+                if matches!(format.as_str(), "all" | "top") {
+                    if json == &true {
+                        print!("{res}");
+                    } else {
+                        match res {
+                            Value::Array(lines) => {
+                                for line in lines {
+                                    tracing::info!(%line);
+                                }
+                            }
+                            _ => unreachable!(),
+                        }
+                    }
+                } else if json == &true {
+                    print!("{res}");
+                } else {
+                    match res {
+                        Value::Number(count) => {
+                            tracing::info!(count = %count);
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            Self::Accounts { accounts } => match accounts {
+                Accounts::List { json } => {
+                    let res = client.app_accounts_list(project).await?;
+
+                    if json == &true {
+                        print!("{res}");
+                    } else {
+                        let accounts: Vec<Value> = serde_json::from_str(&res)?;
+
+                        for account in accounts {
+                            tracing::info!(%account);
+                        }
+                    }
+                }
+            },
         }
 
         Ok(())

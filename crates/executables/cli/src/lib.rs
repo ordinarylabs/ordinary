@@ -1,26 +1,29 @@
 use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
-use ordinary_admin::client::AdminClient;
-use serde_json::Value;
 use std::error::Error;
 use tracing::Level;
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-// todo: basic command format
-// todo: <tool> <noun> <verb> <item>
-//
-// todo: i.e
-// todo: - `ordinary app create`
-// todo: - `ordinary app deploy`
-//
-// todo: - `ordinary template create xyz`
-// todo: - `ordinary template upload xyz`
 
 mod commands;
+mod permission;
 
-use commands::{account::Account, app::App};
+use permission::Permission;
+
+use commands::{
+    account::Account, action::Action, app::App, assets::Assets, content::Content,
+    integration::Integration, model::Model, template::Template,
+};
+
+pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
+    if insecure {
+        format!("http://{}", domain)
+    } else {
+        format!("https://{}", domain)
+    }
+}
 
 #[derive(Debug, Args)]
 pub struct Globals {
@@ -35,6 +38,10 @@ pub struct Globals {
     /// should only be necessary for localhost
     #[arg(long, default_value_t = String::new())]
     pub host_domain: String,
+
+    /// should only be used with localhost
+    #[arg(long, default_value_t = false)]
+    pub insecure: bool,
 
     /// DANGER: only use when working with self-signed localhost certs
     #[arg(long, default_value_t = false)]
@@ -57,17 +64,6 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// account management
-    Account {
-        #[command(subcommand)]
-        account: Account,
-    },
-    /// application management
-    App {
-        #[command(subcommand)]
-        app: App,
-    },
-
     /// create a new project
     New {
         /// project path
@@ -75,7 +71,7 @@ pub enum Commands {
         /// project domain
         domain: String,
     },
-    /// build a project
+    /// build your project
     Build {
         /// project path
         project: String,
@@ -85,329 +81,89 @@ pub enum Commands {
         ignore_cache: bool,
     },
 
-    /// add component
-    Add {
-        #[command(subcommand)]
-        add_commands: AddCommands,
-    },
-
-    /// install an action onto an app
-    Install {
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-        /// action name
-        action: String,
-    },
-    /// install all actions from local project onto an app
-    InstallAll {
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-    },
-    /// upload a template to an app
-    Upload {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-        /// template name
-        template: String,
-    },
-    /// upload all templates from local project to an app
-    UploadAll {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-    },
-    /// write an asset to an app
-    Write {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-
-        /// Asset path relative to app
-        asset: String,
-    },
-    /// write all assets from local to an app
-    WriteAll {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-    },
-    /// update the content
-    Update {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-    },
-    ListItems {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-
-        #[arg(long)]
-        /// Model idx
-        model: u8,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
-    ListAppAccounts {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
-    AppLogs {
-        /// Ordinary Server
-        domain: String,
-        account: String,
-
-        /// App path
-        app: String,
-
-        #[arg(long)]
-        /// query <https://quickwit.io/docs/reference/query-language>
-        query: String,
-
-        #[arg(long)]
-        /// format
-        format: String,
-
-        #[arg(long)]
-        /// limit
-        limit: Option<usize>,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
-
-    /// list the admin accounts
-    ListAdminAccounts {
-        /// Ordinary server
-        domain: String,
-        account: String,
-
-        /// App domain
-        app_domain: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
-    /// delete an admin account
-    DeleteAdminAccount {
-        /// Ordinary server
-        domain: String,
-        account: String,
-
-        /// App domain
-        app_domain: String,
-
-        /// Account name
-        delete_account: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
-
-    /// list the apps running on an Ordinary Server
-    RootListApps { domain: String },
-    /// all Ordinary server logs
-    RootLogs {
-        /// Ordinary server
-        domain: String,
-
-        /// for applications that need to consume stdio
-        #[arg(long, default_value_t = false)]
-        clean_json_to_stdio: bool,
-    },
-}
-
-#[derive(Subcommand)]
-pub enum AddCommands {
-    Action {
-        project: String,
-        name: String,
-        lang: String,
-        transactional: Option<bool>,
-    },
+    /// manage templates
     Template {
-        project: String,
-        name: String,
-        route: String,
-        mime: String,
+        #[command(subcommand)]
+        template: Template,
     },
-    Integration {
-        project: String,
-        name: String,
-        endpoint: String,
-        protocol: String,
+    /// manage content
+    Content {
+        #[command(subcommand)]
+        content: Content,
     },
-    ContentDef {
-        project: String,
-        name: String,
+    /// manage assets
+    Assets {
+        #[command(subcommand)]
+        assets: Assets,
     },
-    ContentObj {
-        project: String,
-        object_json: String,
-    },
+
+    /// manage models
     Model {
-        project: String,
-        name: String,
-        uuid_version: Option<String>,
+        #[command(subcommand)]
+        model: Model,
     },
-}
-
-/// permission for app operations on the Ordinary Server
-#[derive(Clone)]
-pub enum Permission {
-    /// all
-    Admin,
-    /// logs, list items, list accounts, list apps
-    Read,
-    /// write assets
-    Write,
-    /// update content
-    Update,
-    /// upload templates
-    Upload,
-    /// install actions
-    Install,
-    /// deploy, patch and migrate applications
-    Deploy,
-    /// bridge applications on two separate instances
-    Bridge,
-    /// kill application
-    Kill,
-    /// erase the application
-    Erase,
-}
-
-impl Permission {
-    pub fn as_u8(&self) -> u8 {
-        match self {
-            Self::Admin => 0,
-            Self::Read => 1,
-            Self::Write => 2,
-            Self::Update => 3,
-            Self::Upload => 4,
-            Self::Install => 5,
-            Self::Deploy => 6,
-            Self::Bridge => 7,
-            Self::Kill => 8,
-            Self::Erase => 9,
-        }
-    }
-
-    pub fn from_u8(n: u8) -> Permission {
-        match n {
-            0 => Self::Admin,
-            1 => Self::Read,
-            2 => Self::Write,
-            3 => Self::Update,
-            4 => Self::Upload,
-            5 => Self::Install,
-            6 => Self::Deploy,
-            7 => Self::Bridge,
-            8 => Self::Kill,
-            9 => Self::Erase,
-            _ => unreachable!(),
-        }
-    }
-
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Admin => "admin",
-            Self::Read => "read",
-            Self::Write => "write",
-            Self::Update => "update",
-            Self::Upload => "upload",
-            Self::Install => "install",
-            Self::Deploy => "deploy",
-            Self::Bridge => "bridge",
-            Self::Kill => "kill",
-            Self::Erase => "erase",
-        }
-    }
-}
-
-impl clap::ValueEnum for Permission {
-    fn value_variants<'a>() -> &'a [Self] {
-        &[
-            Self::Admin,
-            Self::Read,
-            Self::Write,
-            Self::Update,
-            Self::Upload,
-            Self::Install,
-            Self::Deploy,
-            Self::Bridge,
-            Self::Kill,
-            Self::Erase,
-        ]
-    }
-
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
-        match self {
-            Self::Admin => Some(clap::builder::PossibleValue::new("admin")),
-            Self::Read => Some(clap::builder::PossibleValue::new("read")),
-            Self::Write => Some(clap::builder::PossibleValue::new("write")),
-            Self::Update => Some(clap::builder::PossibleValue::new("update")),
-            Self::Upload => Some(clap::builder::PossibleValue::new("upload")),
-            Self::Install => Some(clap::builder::PossibleValue::new("install")),
-            Self::Deploy => Some(clap::builder::PossibleValue::new("deploy")),
-            Self::Bridge => Some(clap::builder::PossibleValue::new("bridge")),
-            Self::Kill => Some(clap::builder::PossibleValue::new("kill")),
-            Self::Erase => Some(clap::builder::PossibleValue::new("erase")),
-        }
-    }
-}
-
-#[derive(Subcommand)]
-pub enum UserSubcommands {
-    /// list users
-    List,
-    /// create a user
-    Create {
-        app: String,
-        account: String,
-        password: String,
-        permissions: Vec<Permission>,
+    /// manage actions
+    Action {
+        #[command(subcommand)]
+        action: Action,
     },
-    /// delete a user
-    Delete { app: String, account: String },
+    /// manage integrations
+    Integration {
+        #[command(subcommand)]
+        integration: Integration,
+    },
+
+    /// manage accounts
+    Account {
+        #[command(subcommand)]
+        account: Account,
+    },
+    /// manage applications
+    App {
+        #[command(subcommand)]
+        app: App,
+    },
+    // /// list the admin accounts
+    // ListAdminAccounts {
+    //     /// Ordinary server
+    //     domain: String,
+    //     account: String,
+    //
+    //     /// App domain
+    //     app_domain: String,
+    //
+    //     /// for applications that need to consume stdio
+    //     #[arg(long, default_value_t = false)]
+    //     clean_json_to_stdio: bool,
+    // },
+    // /// delete an admin account
+    // DeleteAdminAccount {
+    //     /// Ordinary server
+    //     domain: String,
+    //     account: String,
+    //
+    //     /// App domain
+    //     app_domain: String,
+    //
+    //     /// Account name
+    //     delete_account: String,
+    //
+    //     /// for applications that need to consume stdio
+    //     #[arg(long, default_value_t = false)]
+    //     clean_json_to_stdio: bool,
+    // },
+    //
+    // /// list the apps running on an Ordinary Server
+    // RootListApps { domain: String },
+    // /// all Ordinary server logs
+    // RootLogs {
+    //     /// Ordinary server
+    //     domain: String,
+    //
+    //     /// for applications that need to consume stdio
+    //     #[arg(long, default_value_t = false)]
+    //     clean_json_to_stdio: bool,
+    // },
 }
 
 pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
@@ -439,6 +195,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         .to_ascii_lowercase();
 
     let directives = [
+        ("ordinaryd", &log_level_str),        // studio
         ("itsalive", &log_level_str),         // studio
         ("hammertime", &log_level_str),       // utils
         ("krystalship", &log_level_str),      // studio
@@ -456,7 +213,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         ("axum::rejection", &"trace".into()), // http
     ];
 
-    let mut directives_string = format!("ordinaryd={}", &log_level_str);
+    let mut directives_string = format!("ordinary={}", &log_level_str);
 
     for (lib, lvl) in directives {
         directives_string = format!("{directives_string},{lib}={lvl}",);
@@ -493,277 +250,95 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
         None
     };
 
+    let project = cli
+        .globals
+        .project
+        .to_str()
+        .expect("failed to get string from path");
+
     match &cli.command {
+        Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
+        Commands::Build {
+            project,
+            ignore_cache,
+        } => ordinary_build::build(project, *ignore_cache)?,
+        Commands::Template { template } => {
+            template
+                .handle(
+                    host_domain,
+                    cli.globals.danger_accept_invalid_certs,
+                    project,
+                    cli.globals.insecure,
+                )
+                .await?
+        }
+        Commands::Content { content } => {
+            content
+                .handle(
+                    host_domain,
+                    cli.globals.danger_accept_invalid_certs,
+                    project,
+                    cli.globals.insecure,
+                )
+                .await?
+        }
+        Commands::Assets { assets } => {
+            assets
+                .handle(
+                    host_domain,
+                    cli.globals.danger_accept_invalid_certs,
+                    project,
+                    cli.globals.insecure,
+                )
+                .await?
+        }
+        Commands::Model { model } => {
+            model
+                .handle(
+                    host_domain,
+                    cli.globals.danger_accept_invalid_certs,
+                    project,
+                    cli.globals.insecure,
+                )
+                .await?
+        }
+        Commands::Action { action } => {
+            action
+                .handle(
+                    host_domain,
+                    cli.globals.danger_accept_invalid_certs,
+                    project,
+                    cli.globals.insecure,
+                )
+                .await?
+        }
+        Commands::Integration { integration } => {
+            integration
+                .handle(
+                    host_domain,
+                    cli.globals.danger_accept_invalid_certs,
+                    project,
+                    cli.globals.insecure,
+                )
+                .await?
+        }
         Commands::Account { account } => {
             account
-                .handle(host_domain, cli.globals.danger_accept_invalid_certs)
+                .handle(
+                    host_domain,
+                    cli.globals.danger_accept_invalid_certs,
+                    cli.globals.insecure,
+                )
                 .await?;
         }
         Commands::App { app } => {
             app.handle(
                 host_domain,
                 cli.globals.danger_accept_invalid_certs,
-                cli.globals
-                    .project
-                    .to_str()
-                    .expect("failed to get string from path"),
+                project,
+                cli.globals.insecure,
             )
             .await?;
-        }
-        // commands for creating and modifying projects, locally
-        Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
-        Commands::Add { add_commands } => match add_commands {
-            AddCommands::Action {
-                project,
-                name,
-                lang,
-                transactional,
-            } => {
-                ordinary_modify::add_action(project, name, lang, (), (), (), transactional, ())?;
-            }
-            AddCommands::Template {
-                project,
-                name,
-                route,
-                mime,
-            } => {
-                ordinary_modify::add_template(project, name, route, mime)?;
-            }
-            AddCommands::Integration {
-                project,
-                name,
-                endpoint,
-                protocol,
-            } => {
-                ordinary_modify::add_integration(project, name, endpoint, protocol)?;
-            }
-            AddCommands::ContentDef { project, name } => {
-                ordinary_modify::add_content_def(project, name)?;
-            }
-            AddCommands::ContentObj {
-                project,
-                object_json,
-            } => {
-                ordinary_modify::add_content_def(project, object_json)?;
-            }
-            AddCommands::Model {
-                project,
-                name,
-                uuid_version,
-            } => {
-                ordinary_modify::add_model(project, name, uuid_version)?;
-            }
-        },
-        Commands::Build {
-            project,
-            ignore_cache,
-        } => ordinary_build::build(project, *ignore_cache)?,
-
-        Commands::Install {
-            domain,
-            account,
-            app,
-            action,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            client.install(app, action).await?;
-        }
-        Commands::InstallAll {
-            domain,
-            account,
-            app,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            client.install_all(app).await?;
-        }
-        Commands::Upload {
-            domain,
-            account,
-            app,
-            template,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            client.upload(app, template).await?;
-        }
-        Commands::UploadAll {
-            domain,
-            account,
-            app,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            client.upload_all(app).await?;
-        }
-        Commands::Write {
-            domain,
-            account,
-            app,
-            asset,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            client.write(app, asset).await?;
-        }
-        Commands::WriteAll {
-            domain,
-            account,
-            app,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            client.write_all(app).await?;
-        }
-        Commands::Update {
-            domain,
-            account,
-            app,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            client.update(app).await?;
-        }
-        Commands::ListAppAccounts {
-            domain,
-            account,
-            app,
-            clean_json_to_stdio,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            let json = client.app_accounts_list(app).await?;
-
-            if clean_json_to_stdio == &true {
-                print!("{json}");
-            } else {
-                let accounts: Vec<Value> = serde_json::from_str(&json)?;
-
-                for account in accounts {
-                    tracing::info!(%account);
-                }
-            }
-        }
-        Commands::ListItems {
-            domain,
-            account,
-            app,
-            model,
-            clean_json_to_stdio,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            let json = client.items_list(app, *model).await?;
-
-            if clean_json_to_stdio == &true {
-                print!("{json}");
-            } else {
-                let items: Vec<Value> = serde_json::from_str(&json)?;
-
-                for item in items {
-                    tracing::info!(%item);
-                }
-            }
-        }
-        Commands::AppLogs {
-            domain,
-            account,
-            app,
-            query,
-            format,
-            limit,
-            clean_json_to_stdio,
-        } => {
-            let client = AdminClient::new(
-                domain,
-                account,
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
-            );
-
-            let res = client.app_logs(app, query, format, limit).await?;
-
-            if matches!(format.as_str(), "all" | "top") {
-                if clean_json_to_stdio == &true {
-                    print!("{res}");
-                } else {
-                    match res {
-                        Value::Array(lines) => {
-                            for line in lines {
-                                tracing::info!(%line);
-                            }
-                        }
-                        _ => unreachable!(),
-                    }
-                }
-            } else if clean_json_to_stdio == &true {
-                print!("{res}");
-            } else {
-                match res {
-                    Value::Number(count) => {
-                        tracing::info!(count = %count);
-                    }
-                    _ => unreachable!(),
-                }
-            }
-        }
-        Commands::ListAdminAccounts { .. } => {
-            println!("todo: list admin accounts");
-        }
-        Commands::DeleteAdminAccount { .. } => {
-            println!("todo: delete admin account");
-        }
-        Commands::RootListApps { domain: _ } => {
-            println!("todo: root list apps");
-        }
-        Commands::RootLogs { .. } => {
-            println!("todo: root logs");
         }
     }
 

@@ -64,12 +64,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
     file.write_all(ordinary_json.as_bytes())?;
 
     if let Some(path) = path.to_str() {
-        add_template(
-            &path.into(),
-            &"index".into(),
-            &"/".into(),
-            &"text/html".into(),
-        )?;
+        add_template(path, "index", "/", "text/html")?;
     }
 
     Ok(())
@@ -82,9 +77,9 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
     clippy::too_many_lines
 )]
 pub fn add_action(
-    path: &String,
-    name: &String,
-    lang: &String,
+    path: &str,
+    name: &str,
+    lang: &str,
     _access: (),
     _accepts: (),
     _returns: (),
@@ -101,7 +96,7 @@ pub fn add_action(
     if actions.len() <= 225 {
         let next_idx = actions.len();
 
-        let language = match lang.as_str() {
+        let language = match lang {
             "Rust" | "rs" => ordinary_config::ActionLang::Rust,
             "JavaScript" | "JS" | "js" => ordinary_config::ActionLang::JavaScript,
             _ => return Err(format!("language {lang} not yet supported").into()),
@@ -199,7 +194,7 @@ node_modules";
         actions.push(ActionConfig {
             idx: u8::try_from(next_idx)?,
             dir_path: format!("./actions/{name}"),
-            name: name.clone(),
+            name: name.to_string(),
             lang: language,
             access: vec![],
             accepts: ordinary_types::Kind::Void,
@@ -225,12 +220,7 @@ node_modules";
 }
 
 #[instrument(err)]
-pub fn add_template(
-    path: &String,
-    name: &String,
-    route: &String,
-    mime: &String,
-) -> Result<(), Box<dyn Error>> {
+pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -246,7 +236,7 @@ pub fn add_template(
             http: None,
         });
 
-        let file_ext = match mime.as_str() {
+        let file_ext = match mime {
             "text/html" => "html",
             "text/xml" => "xml",
             "text/plain" => "txt",
@@ -260,7 +250,7 @@ pub fn add_template(
         let mut file = std::fs::File::create(proj_path.join("templates").join(&file_name))?;
         // todo: have a default file for each extension/mime type
 
-        match mime.as_str() {
+        match mime {
             "text/html" => {
                 let default_html = format!(
                     r#"<!DOCTYPE html>
@@ -287,11 +277,11 @@ pub fn add_template(
 
         templates.push(TemplateConfig {
             idx: u8::try_from(next_idx)?,
-            name: name.clone(),
+            name: name.to_string(),
             // todo: verify that route begins with "/" and is valid HTTP route
-            route: route.clone(),
+            route: route.to_string(),
             // todo: check against valid mime types
-            mime: mime.clone(),
+            mime: mime.to_string(),
             cache,
             path: Some(format!("./templates/{file_name}")),
             protected: None,
@@ -322,10 +312,10 @@ pub fn add_template(
 
 #[instrument(err)]
 pub fn add_integration(
-    path: &String,
-    name: &String,
-    endpoint: &String,
-    protocol: &String,
+    path: &str,
+    name: &str,
+    endpoint: &str,
+    protocol: &str,
 ) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
@@ -339,9 +329,9 @@ pub fn add_integration(
 
         integrations.push(IntegrationConfig {
             idx: u8::try_from(next_idx)?,
-            name: name.clone(),
-            protocol: match protocol.as_str() {
-                "REST" | "rest" => IntegrationProtocol::Http {
+            name: name.to_string(),
+            protocol: match protocol {
+                "REST" => IntegrationProtocol::Http {
                     method: "GET".to_string(),
                     headers: vec![],
                     send_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,
@@ -349,7 +339,7 @@ pub fn add_integration(
                 },
                 _ => return Err("invalid protocol".into()),
             },
-            endpoint: endpoint.clone(),
+            endpoint: endpoint.to_string(),
             send: ordinary_types::Kind::Json,
             recv: ordinary_types::Kind::Json,
             secrets: None,
@@ -370,7 +360,7 @@ pub fn add_integration(
 }
 
 #[instrument(err)]
-pub fn add_content_def(path: &String, name: &String) -> Result<(), Box<dyn Error>> {
+pub fn add_content_def(path: &str, name: &String) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -414,7 +404,7 @@ pub fn add_content_def(path: &String, name: &String) -> Result<(), Box<dyn Error
 }
 
 #[instrument(err)]
-pub fn add_content_obj(path: &String, object_json: &String) -> Result<(), Box<dyn Error>> {
+pub fn add_content_obj(path: &str, object_json: &String) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -441,11 +431,7 @@ pub fn add_content_obj(path: &String, object_json: &String) -> Result<(), Box<dy
 }
 
 #[instrument(err)]
-pub fn add_model(
-    path: &String,
-    name: &String,
-    uuid: &Option<String>,
-) -> Result<(), Box<dyn Error>> {
+pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> Result<(), Box<dyn Error>> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -458,12 +444,12 @@ pub fn add_model(
 
         models.push(ModelConfig {
             idx: u8::try_from(next_idx)?,
-            name: name.clone(),
+            name: name.to_string(),
             fields: vec![],
             uuid: match uuid {
-                Some(uuid) => match uuid.as_str() {
-                    "v4" | "4" => Some(UuidVersion::V4),
-                    "v7" | "7" => Some(UuidVersion::V7),
+                Some(uuid) => match uuid {
+                    "v4" => Some(UuidVersion::V4),
+                    "v7" => Some(UuidVersion::V7),
                     _ => return Err("invalid UUID version".into()),
                 },
                 None => None,
