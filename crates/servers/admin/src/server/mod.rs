@@ -1,4 +1,3 @@
-use std::hash::Hasher;
 mod ops;
 
 use axum::http::{HeaderValue, Uri};
@@ -64,7 +63,6 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
-use ahash::AHasher;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
@@ -96,13 +94,7 @@ pub const AUTHENTICATION: &str = "authentication";
         description = "
 ## Ordinary Server
 
-Use the [Ordinary CLI](https://crates.io/crates/ordinary) to log in and generate an access token.
-
-### Login
-
-```sh
-ordinary accounts login https://admin.example.com my-account --password ****** --mfa 123123
-```
+Use the [Ordinary CLI](https://crates.io/crates/ordinary) to get an access token.
 
 ### Access Token
 
@@ -670,24 +662,13 @@ impl Admin {
 
         let api = ApiDoc::openapi();
 
-        let mut hasher = AHasher::default();
-        hasher.write(api.to_json()?.as_bytes());
-        let api_etag_string = b64.encode(hasher.finish().to_be_bytes());
-
-        let Ok(openapi_etag) = HeaderValue::from_str(api_etag_string.as_str()) else {
-            return Err("could not hash OpenAPI JSON".into());
-        };
-
         if swagger {
             // todo: check if-none-match and add other HTTP cache headers
             service = service
                 .merge(SwaggerUi::new("/.ordinaryd/swagger").url("/.ordinaryd/openapi.json", api))
-                .route_layer(
-                    ServiceBuilder::new().layer(SetResponseHeaderLayer::if_not_present(
-                        header::ETAG,
-                        move |_: &Response<_>| Some(openapi_etag.clone()),
-                    )),
-                );
+                .route_layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
+                    ordinary_utils::middleware::http_cache_middleware,
+                )));
         }
 
         let service = service

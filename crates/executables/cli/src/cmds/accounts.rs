@@ -221,7 +221,7 @@ impl Accounts {
                     } = get_current_account(insecure)?;
                     let client =
                         AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
-                    let access_token = client.get_access(min.map(|m| (m as u32) * 60)).await?;
+                    let access_token = client.get_access(min.map(|m| u32::from(m) * 60)).await?;
                     let b64_token = b64.encode(access_token);
 
                     println!("{b64_token}");
