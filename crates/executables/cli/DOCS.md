@@ -9,28 +9,30 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary build`↴](#ordinary-build)
 * [`ordinary templates`↴](#ordinary-templates)
 * [`ordinary templates add`↴](#ordinary-templates-add)
-* [`ordinary templates upload`↴](#ordinary-templates-upload)
+* [`ordinary templates put`↴](#ordinary-templates-put)
 * [`ordinary content`↴](#ordinary-content)
 * [`ordinary content definition`↴](#ordinary-content-definition)
 * [`ordinary content definition add`↴](#ordinary-content-definition-add)
 * [`ordinary content object`↴](#ordinary-content-object)
 * [`ordinary content object add`↴](#ordinary-content-object-add)
-* [`ordinary content update`↴](#ordinary-content-update)
+* [`ordinary content put`↴](#ordinary-content-put)
 * [`ordinary assets`↴](#ordinary-assets)
-* [`ordinary assets write`↴](#ordinary-assets-write)
+* [`ordinary assets put`↴](#ordinary-assets-put)
 * [`ordinary models`↴](#ordinary-models)
 * [`ordinary models add`↴](#ordinary-models-add)
 * [`ordinary models items`↴](#ordinary-models-items)
 * [`ordinary models items list`↴](#ordinary-models-items-list)
 * [`ordinary actions`↴](#ordinary-actions)
 * [`ordinary actions add`↴](#ordinary-actions-add)
-* [`ordinary actions install`↴](#ordinary-actions-install)
+* [`ordinary actions put`↴](#ordinary-actions-put)
 * [`ordinary integrations`↴](#ordinary-integrations)
 * [`ordinary integrations add`↴](#ordinary-integrations-add)
 * [`ordinary accounts`↴](#ordinary-accounts)
 * [`ordinary accounts register`↴](#ordinary-accounts-register)
 * [`ordinary accounts login`↴](#ordinary-accounts-login)
 * [`ordinary accounts logout`↴](#ordinary-accounts-logout)
+* [`ordinary accounts access`↴](#ordinary-accounts-access)
+* [`ordinary accounts access get`↴](#ordinary-accounts-access-get)
 * [`ordinary accounts password`↴](#ordinary-accounts-password)
 * [`ordinary accounts password reset`↴](#ordinary-accounts-password-reset)
 * [`ordinary accounts invite`↴](#ordinary-accounts-invite)
@@ -122,7 +124,7 @@ manage templates in your Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a new template to the Ordinary project
-* `upload` — upload templates to application running on `ordinaryd` instance
+* `put` — upload templates to application running on `ordinaryd` instance
 
 
 
@@ -140,11 +142,11 @@ add a new template to the Ordinary project
 
 
 
-## `ordinary templates upload`
+## `ordinary templates put`
 
 upload templates to application running on `ordinaryd` instance
 
-**Usage:** `ordinary templates upload [OPTIONS]`
+**Usage:** `ordinary templates put [OPTIONS]`
 
 ###### **Options:**
 
@@ -162,7 +164,7 @@ manage content in your Ordinary project
 
 * `definition` — manage content definitions for Ordinary project
 * `object` — manage content objects for Ordinary project
-* `update` — update content for application running on `ordinaryd` instance
+* `put` — update content for application running on `ordinaryd` instance
 
 
 
@@ -214,11 +216,11 @@ add a content object to your Ordinary project
 
 
 
-## `ordinary content update`
+## `ordinary content put`
 
 update content for application running on `ordinaryd` instance
 
-**Usage:** `ordinary content update`
+**Usage:** `ordinary content put`
 
 
 
@@ -230,15 +232,15 @@ manage assets in your Ordinary project
 
 ###### **Subcommands:**
 
-* `write` — write assets to application running on `ordinaryd` instance
+* `put` — write assets to application running on `ordinaryd` instance
 
 
 
-## `ordinary assets write`
+## `ordinary assets put`
 
 write assets to application running on `ordinaryd` instance
 
-**Usage:** `ordinary assets write [OPTIONS]`
+**Usage:** `ordinary assets put [OPTIONS]`
 
 ###### **Options:**
 
@@ -314,7 +316,7 @@ manage actions in your Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a new action to your Ordinary project
-* `install` — install actions to application running on `ordinaryd` instance
+* `put` — install actions to application running on `ordinaryd` instance
 
 
 
@@ -335,11 +337,11 @@ add a new action to your Ordinary project
 
 
 
-## `ordinary actions install`
+## `ordinary actions put`
 
 install actions to application running on `ordinaryd` instance
 
-**Usage:** `ordinary actions install [OPTIONS]`
+**Usage:** `ordinary actions put [OPTIONS]`
 
 ###### **Options:**
 
@@ -387,6 +389,7 @@ manage accounts connected to `ordinaryd`
 * `register` — register a new account
 * `login` — log in to an existing account
 * `logout` — log out of a logged in account
+* `access` — access management subcommands
 * `password` — password management
 * `invite` — invite another user to a project
 * `current` — display info for current account
@@ -436,6 +439,30 @@ log in to an existing account
 log out of a logged in account
 
 **Usage:** `ordinary accounts logout`
+
+
+
+## `ordinary accounts access`
+
+access management subcommands
+
+**Usage:** `ordinary accounts access <COMMAND>`
+
+###### **Subcommands:**
+
+* `get` — get access
+
+
+
+## `ordinary accounts access get`
+
+get access
+
+**Usage:** `ordinary accounts access get [OPTIONS]`
+
+###### **Options:**
+
+* `-m`, `--min <MIN>` — how long the client signature is valid for
 
 
 

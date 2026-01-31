@@ -15,7 +15,7 @@ pub enum Actions {
         transactional: Option<bool>,
     },
     /// install actions to application running on `ordinaryd` instance
-    Install {
+    Put {
         /// name of a specific action to install (optional).
         /// will install all when the `--name` flag is not passed.
         #[arg(short, long)]
@@ -47,7 +47,7 @@ impl Actions {
             } => {
                 ordinary_modify::add_action(project, name, lang, (), (), (), transactional, ())?;
             }
-            Self::Install { name } => {
+            Self::Put { name } => {
                 if let Some(name) = name {
                     client.install(project, name).await?;
                 } else {

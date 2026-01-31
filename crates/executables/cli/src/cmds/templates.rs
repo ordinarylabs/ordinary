@@ -16,7 +16,7 @@ pub enum Templates {
         mime: String,
     },
     /// upload templates to application running on `ordinaryd` instance
-    Upload {
+    Put {
         /// name of a specific template to upload (optional).
         /// will upload all when the `--name` flag is not passed.
         #[arg(short, long)]
@@ -44,7 +44,7 @@ impl Templates {
             Self::Add { name, route, mime } => {
                 ordinary_modify::add_template(project, name, route, mime)?;
             }
-            Self::Upload { name } => {
+            Self::Put { name } => {
                 if let Some(name) = name {
                     client.upload(project, name).await?;
                 } else {

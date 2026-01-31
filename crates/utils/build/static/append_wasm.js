@@ -204,7 +204,7 @@ export async function register(
         invite_token ? base64decode(invite_token) : invite_token,
     );
 
-    const start_res = await fetch('/account/registration/start', {
+    const start_res = await fetch('/accounts/registration/start', {
         method: 'PUT',
         body: start_req.request,
         headers: await getHeaders({cookies: false}),
@@ -215,7 +215,7 @@ export async function register(
         account, password_hash, start_req.client_state, server_message
     );
 
-    const finish_res = await fetch('/account/registration/finish', {
+    const finish_res = await fetch('/accounts/registration/finish', {
         method: 'PUT',
         body: finish_req.request,
         headers: await getHeaders({cookies: false}),
@@ -241,7 +241,7 @@ export async function login(
     const [password_hash, mfa_hash] = await hash(domain, account, password, mfa_code);
     const start_req = login_start_req(account, password_hash);
 
-    const start_res = await fetch('/account/login/start', {
+    const start_res = await fetch('/accounts/login/start', {
         method: 'PUT',
         body: start_req.request,
         headers: await getHeaders({cookies: false}),
@@ -264,7 +264,7 @@ export async function login(
         account, password_hash, mfa_hash, start_req.client_state, server_message, pubKeyBytes
     );
 
-    const finish_res = await fetch('/account/login/finish', {
+    const finish_res = await fetch('/accounts/login/finish', {
         method: 'PUT',
         body: finish_req.request,
         credentials: 'omit',

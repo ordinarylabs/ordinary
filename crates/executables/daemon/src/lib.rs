@@ -221,6 +221,10 @@ pub struct Cli {
     #[arg(long)]
     pub storage_size: Option<usize>,
 
+    /// Storage size in bytes (rounded up to nearest OS page size).
+    #[arg(long, default_value_t = false)]
+    pub swagger: bool,
+
     /// logs events to stdio
     #[arg(long, default_value_t = false)]
     pub stdio_logs: bool,
@@ -867,6 +871,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                 cli.dedicated_ports,
                 cli.log_index,
                 redacted_hash,
+                cli.swagger,
             )
             .await?;
     }

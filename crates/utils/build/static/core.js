@@ -232,14 +232,14 @@ async function refetchAccess(withCookies) {
     const schema = await getSchema();
 
     if (withCookies && schema.auth.cookies_enabled) {
-        access_res = await fetch('/account/access/get', {
+        access_res = await fetch('/accounts/access/get', {
             method: 'POST',
             body: signed_token,
             credentials: 'include',
             headers: await getHeaders(),
         });
     } else {
-        access_res = await fetch('/account/access/get', {
+        access_res = await fetch('/accounts/access/get', {
             method: 'PUT',
             body: signed_token,
             headers: await getHeaders(),

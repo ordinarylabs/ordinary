@@ -12,9 +12,18 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["config"]
 
+[features]
+default = []
+utoipa = ["dep:utoipa", "ordinary-types/utoipa"]
+
 [dependencies]
 serde.workspace = true
 ordinary-types.workspace = true
+utoipa = { workspace = true, optional = true }
 
 [lints.clippy]
 unwrap_used = "deny"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

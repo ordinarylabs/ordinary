@@ -1,4 +1,5 @@
 use crate::{Permission, add_http};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use clap::Subcommand;
 use ordinary_admin::client::{AccountMeta, AdminClient};
 use qrcodegen::{QrCode, QrCodeEcc};
@@ -50,6 +51,10 @@ pub enum Accounts {
     },
     /// log out of a logged in account
     Logout,
+    Access {
+        #[command(subcommand)]
+        access: Access,
+    },
     /// password management
     Password {
         #[command(subcommand)]
@@ -74,6 +79,17 @@ pub enum Accounts {
         host: String,
         /// name of the account you'd like to switch to
         account: String,
+    },
+}
+
+/// access management subcommands
+#[derive(Subcommand)]
+pub enum Access {
+    /// get access
+    Get {
+        /// how long the client signature is valid for
+        #[arg(short, long)]
+        min: Option<u16>,
     },
 }
 
@@ -196,6 +212,21 @@ impl Accounts {
             Self::Logout => {
                 println!("todo: logout");
             }
+            Self::Access { access } => match access {
+                Access::Get { min } => {
+                    let AccountMeta {
+                        host,
+                        name: account,
+                        ..
+                    } = get_current_account(insecure)?;
+                    let client =
+                        AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
+                    let access_token = client.get_access(min.map(|m| (m as u32) * 60)).await?;
+                    let b64_token = b64.encode(access_token);
+
+                    println!("{b64_token}");
+                }
+            },
             Self::Password { password } => match password {
                 Password::Reset {
                     password,

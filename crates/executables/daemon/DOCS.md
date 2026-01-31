@@ -54,6 +54,9 @@ Ordinary Server
 * `--port <PORT>` — specify HTTP(s) port for server
 * `--redirect-port <REDIRECT_PORT>` — specify HTTP port for server when running in secure mode
 * `--storage-size <STORAGE_SIZE>` — Storage size in bytes (rounded up to nearest OS page size)
+* `--swagger` — Storage size in bytes (rounded up to nearest OS page size)
+
+  Default value: `false`
 * `--stdio-logs` — logs events to stdio
 
   Default value: `false`

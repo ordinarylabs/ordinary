@@ -39,7 +39,7 @@ tokio-stream = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 hashbrown = { workspace = true, optional = true }
 
-ordinary-config.workspace = true
+ordinary-config = { workspace = true, features = ["utoipa"] }
 ordinary-auth.workspace = true
 ordinary-types.workspace = true
 
@@ -56,6 +56,7 @@ tower.workspace = true
 tower-http.workspace = true
 flexbuffers.workspace = true
 bytes.workspace = true
+ahash.workspace = true
 
 hyper.workspace = true
 hyper-util.workspace = true
@@ -72,6 +73,9 @@ totp-rs = "5.7.0"
 ordinary-certs.workspace = true
 page_size.workspace = true
 futures-util.workspace = true
+
+utoipa = { workspace = true, features = ["axum_extras"] }
+utoipa-swagger-ui = { version = "9.0.2", features = ["axum"] }
 
 [lints.clippy]
 unwrap_used = "deny"

@@ -1,0 +1,62 @@
+use crate::server::{APPLICATION, ServerState, WrappedApp};
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::IntoResponse;
+use bytes::Bytes;
+use serde::Deserialize;
+use std::sync::Arc;
+use utoipa::IntoParams;
+
+#[derive(Deserialize, IntoParams)]
+pub struct ListParams {
+    /// project domain
+    d: String,
+    /// index of model in ordinary.json
+    i: u8,
+}
+
+#[utoipa::path(
+    get,
+    path = "/models/items",
+    tag = APPLICATION,
+    params(ListParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "items list as flexbuffer bytes", body = [u8]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn items_list(
+    State(state): State<Arc<ServerState>>,
+    Query(ListParams { d, i }): Query<ListParams>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let domain = d;
+    let idx = i;
+
+    let span = tracing::info_span!("app", domain = &domain);
+    let span = span.in_scope(|| tracing::info_span!("items", idx = &idx));
+    let span = span.in_scope(|| tracing::info_span!("list"));
+
+    span.in_scope(|| {
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
+            Ok(account) => account,
+            Err(code) => return (code, Bytes::new()),
+        };
+
+        tracing::info!(account, "listing");
+
+        let apps = state.apps.read();
+
+        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
+            match app.list_items(idx, None) {
+                Ok(items) => return (StatusCode::OK, items),
+                Err(err) => tracing::error!(%err, "failed to list items"),
+            }
+        }
+
+        (StatusCode::NOT_FOUND, Bytes::new())
+    })
+}

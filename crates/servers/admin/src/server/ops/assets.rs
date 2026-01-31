@@ -3,28 +3,48 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use crate::server::WrappedApp;
+use crate::server::{APPLICATION, WrappedApp};
 use serde::Deserialize;
 use std::sync::Arc;
+use utoipa::IntoParams;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
 pub struct Params {
-    domain: String,
-    path: String,
+    /// project domain
+    d: String,
+    /// relative path of asset from `assets_dir`
+    p: String,
 }
 
+#[utoipa::path(
+    put,
+    path = "/assets",
+    tag = APPLICATION,
+    request_body(content = [u8], content_type = "application/octet-stream"),
+    params(Params),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "write an asset for an application"),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn write(
     State(state): State<Arc<crate::server::ServerState>>,
-    Query(query): Query<Params>,
+    Query(Params { d, p }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = &query.domain);
-    let span = span.in_scope(|| tracing::info_span!("assets", path = &query.path));
+    let domain = d;
+    let path = p;
+
+    let span = tracing::info_span!("app", domain = &domain);
+    let span = span.in_scope(|| tracing::info_span!("assets", path = &path));
     let span = span.in_scope(|| tracing::info_span!("write"));
 
     span.in_scope(|| {
-        match crate::server::check_ordinary_auth(&state, &headers, 2, &query.domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 2, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -33,8 +53,8 @@ pub async fn write(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&query.domain) {
-            if let Err(err) = app.put_asset(&query.path, &body) {
+        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
+            if let Err(err) = app.put_asset(&path, &body) {
                 tracing::error!(%err, "failed");
             } else {
                 tracing::info!("written");

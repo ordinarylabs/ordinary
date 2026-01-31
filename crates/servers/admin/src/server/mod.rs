@@ -1,3 +1,4 @@
+use std::hash::Hasher;
 mod ops;
 
 use axum::http::{HeaderValue, Uri};
@@ -63,22 +64,101 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
+use ahash::AHasher;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
     MfaConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig, SignedTokenAlgorithm,
     TotpConfig,
 };
+use ordinary_utils::{
+    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
+    redirect_service, response_for_panic, rustls_server_config,
+};
 use std::error::Error;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
+use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
+use utoipa::{Modify, OpenApi};
+use utoipa_swagger_ui::SwaggerUi;
 
-use ordinary_utils::{
-    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
-    redirect_service, response_for_panic, rustls_server_config,
-};
+pub const ROOT: &str = "root";
+pub const ADMIN: &str = "admin";
+pub const APPLICATION: &str = "application";
+pub const AUTHENTICATION: &str = "authentication";
+
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "ordinaryd",
+        description = "
+## Ordinary Server
+
+Use the [Ordinary CLI](https://crates.io/crates/ordinary) to log in and generate an access token.
+
+### Login
+
+```sh
+ordinary accounts login https://admin.example.com my-account --password ****** --mfa 123123
+```
+
+### Access Token
+
+```sh
+ordinary accounts access get --min 15
+```
+",
+        contact(),
+    ),
+    modifiers(&Security),
+    nest(
+        (path = "/api/v1", api = OrdinarydApi),
+    ),
+    tags(
+        (name = APPLICATION, description = "Application API"),
+        (name = ADMIN, description = "Admin API"),
+        (name = ROOT, description = "Root API"),
+        (name = AUTHENTICATION, description = "Authentication API"),
+    )
+)]
+struct ApiDoc;
+
+struct Security;
+
+impl Modify for Security {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "access",
+                SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+            );
+        }
+    }
+}
+
+#[derive(OpenApi)]
+#[openapi(paths(
+    ops::account::invite,
+    ops::account::list,
+    ops::account::delete,
+    ops::auth::registration_start,
+    ops::auth::registration_finish,
+    ops::auth::login_start,
+    ops::auth::login_finish,
+    ops::logs::root,
+    ops::logs::app,
+    ops::app::deploy,
+    ops::app::patch,
+    ops::app::kill,
+    ops::templates::upload,
+    ops::content::update,
+    ops::assets::write,
+    ops::models::items_list,
+    ops::actions::install,
+))]
+pub struct OrdinarydApi;
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
 pub fn check_ordinary_auth(
@@ -429,6 +509,7 @@ impl Admin {
         dedicated_ports: bool,
         log_index: bool,
         redacted_hash: Option<RedactedHashAlg>,
+        swagger: bool,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
@@ -576,120 +657,148 @@ impl Admin {
         let redacted_hash_clone = redacted_hash.clone();
         let redacted_hash_clone1 = redacted_hash.clone();
 
-        let service = Router::new()
+        let mut service = Router::new().route(
+            "/.ordinaryd/limits",
+            get(|State(state): State<Arc<ServerState>>| async move {
+                (
+                    StatusCode::OK,
+                    [("content-type", "application/json")],
+                    state.limits.clone(),
+                )
+            }),
+        );
+
+        let api = ApiDoc::openapi();
+
+        let mut hasher = AHasher::default();
+        hasher.write(api.to_json()?.as_bytes());
+        let api_etag_string = b64.encode(hasher.finish().to_be_bytes());
+
+        let Ok(openapi_etag) = HeaderValue::from_str(api_etag_string.as_str()) else {
+            return Err("could not hash OpenAPI JSON".into());
+        };
+
+        if swagger {
+            // todo: check if-none-match and add other HTTP cache headers
+            service = service
+                .merge(SwaggerUi::new("/.ordinaryd/swagger").url("/.ordinaryd/openapi.json", api))
+                .route_layer(
+                    ServiceBuilder::new().layer(SetResponseHeaderLayer::if_not_present(
+                        header::ETAG,
+                        move |_: &Response<_>| Some(openapi_etag.clone()),
+                    )),
+                );
+        }
+
+        let service = service
             .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
             // auth ops
             .route(
-                "/account/registration/start",
+                "/api/v1/accounts/registration/start",
                 put(ops::auth::registration_start),
             )
             .route(
-                "/account/registration/finish",
+                "/api/v1/accounts/registration/finish",
                 put(ops::auth::registration_finish),
             )
-            .route("/account/login/start", put(ops::auth::login_start))
-            .route("/account/login/finish", put(ops::auth::login_finish))
-            .route("/account/access/get", put(ops::auth::access_get))
-            .route("/account/logout", put(ops::auth::logout))
+            .route("/api/v1/accounts/login/start", put(ops::auth::login_start))
+            .route(
+                "/api/v1/accounts/login/finish",
+                put(ops::auth::login_finish),
+            )
+            .route("/api/v1/accounts/access/get", put(ops::auth::access_get))
+            .route("/api/v1/accounts/logout", put(ops::auth::logout))
             // reset password
             .route(
-                "/account/password/reset/login/start",
+                "/api/v1/accounts/password/reset/login/start",
                 put(ops::auth::password_reset_login_start),
             )
             .route(
-                "/account/password/reset/login/finish",
+                "/api/v1/accounts/password/reset/login/finish",
                 put(ops::auth::password_reset_login_finish),
             )
             .route(
-                "/account/password/reset/registration/start",
+                "/api/v1/accounts/password/reset/registration/start",
                 put(ops::auth::password_reset_registration_start),
             )
             .route(
-                "/account/password/reset/registration/finish",
+                "/api/v1/accounts/password/reset/registration/finish",
                 put(ops::auth::password_reset_registration_finish),
             )
             // forgot password
             .route(
-                "/account/password/forgot/start",
+                "/api/v1/accounts/password/forgot/start",
                 put(ops::auth::password_forgot_start),
             )
             .route(
-                "/account/password/forgot/finish",
+                "/api/v1/accounts/password/forgot/finish",
                 put(ops::auth::password_forgot_finish),
             )
             // reset totp mfa
             .route(
-                "/account/mfa/totp/reset/start",
+                "/api/v1/accounts/mfa/totp/reset/start",
                 put(ops::auth::mfa_reset_totp_start),
             )
             .route(
-                "/account/mfa/totp/reset/finish",
+                "/api/v1/accounts/mfa/totp/reset/finish",
                 put(ops::auth::mfa_reset_totp_finish),
             )
             // lost totp mfa
             .route(
-                "/account/mfa/totp/lost/start",
+                "/api/v1/accounts/mfa/totp/lost/start",
                 put(ops::auth::mfa_lost_totp_start),
             )
             .route(
-                "/account/mfa/totp/lost/finish",
+                "/api/v1/accounts/mfa/totp/lost/finish",
                 put(ops::auth::mfa_lost_totp_finish),
             )
             // delete account
             .route(
-                "/account/delete/start",
+                "/api/v1/accounts/delete/start",
                 put(ops::auth::account_delete_start),
             )
             .route(
-                "/account/delete/finish",
+                "/api/v1/accounts/delete/finish",
                 put(ops::auth::account_delete_finish),
             )
             // reset recovery codes
             .route(
-                "/account/recovery-codes/reset/start",
+                "/api/v1/accounts/recovery-codes/reset/start",
                 put(ops::auth::recovery_reset_codes_start),
             )
             .route(
-                "/account/recovery-codes/reset/finish",
+                "/api/v1/accounts/recovery-codes/reset/finish",
                 put(ops::auth::recovery_reset_codes_finish),
             )
             // root ops
-            .route("/root/apps/list", get(ops::app::list))
-            .route("/root/logs", get(ops::logs::root))
+            .route("/api/v1/apps", get(ops::app::list))
+            .route("/api/v1/logs", get(ops::logs::root))
             // admin ops
-            .route("/admin/accounts/invite", put(ops::account::invite))
-            .route("/admin/accounts/list", get(ops::account::list))
-            .route("/admin/accounts/delete", put(ops::account::delete))
+            .route("/api/v1/accounts/invite", put(ops::account::invite))
+            .route("/api/v1/accounts", get(ops::account::list))
+            .route("/api/v1/accounts/delete", put(ops::account::delete))
+            // app account ops
+            .route("/api/v1/app/accounts/invite", put(ops::app::invite))
+            .route("/api/v1/app/accounts", get(ops::app::accounts_list))
             // app ops
-            .route("/app/deploy", put(ops::app::deploy))
-            .route("/app/patch", put(ops::app::patch))
-            .route("/app/migrate", put(ops::app::migrate))
-            .route("/app/bridge", put(ops::app::bridge))
-            .route("/app/kill", put(ops::app::kill))
-            .route("/app/erase", put(ops::app::erase))
-            .route("/app/accounts/invite", put(ops::app::invite))
-            .route("/app/accounts/list", get(ops::app::accounts_list))
-            .route("/app/items/list", get(ops::app::items_list))
-            .route("/app/logs", get(ops::logs::app))
-            // assets ops
-            .route("/app/assets/write", put(ops::assets::write))
+            .route("/api/v1/app/deploy", put(ops::app::deploy))
+            .route("/api/v1/app/patch", put(ops::app::patch))
+            .route("/api/v1/app/migrate", put(ops::app::migrate))
+            .route("/api/v1/app/bridge", put(ops::app::bridge))
+            .route("/api/v1/app/kill", put(ops::app::kill))
+            .route("/api/v1/app/erase", put(ops::app::erase))
+            .route("/api/v1/app/logs", get(ops::logs::app))
             // template ops
-            .route("/app/templates/upload", put(ops::template::upload))
-            // action ops
-            .route("/app/actions/install", put(ops::action::install))
+            .route("/api/v1/templates", put(ops::templates::upload))
             // content ops
-            .route("/app/content/update/{domain}", put(ops::content::update))
-            .route(
-                "/.ordinary/limits",
-                get(|State(state): State<Arc<ServerState>>| async move {
-                    (
-                        StatusCode::OK,
-                        [("content-type", "application/json")],
-                        state.limits.clone(),
-                    )
-                }),
-            )
-            .fallback(|| async { (StatusCode::NOT_FOUND, "404 not found") })
+            .route("/api/v1/content", put(ops::content::update))
+            // assets ops
+            .route("/api/v1/assets", put(ops::assets::write))
+            // action ops
+            .route("/api/v1/actions", put(ops::actions::install))
+            // models ops
+            .route("/api/v1/models/items", get(ops::models::items_list))
+            .fallback(|| async { StatusCode::NOT_FOUND })
             .with_state(state.clone())
             .layer(
                 ServiceBuilder::new()

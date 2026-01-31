@@ -43,6 +43,7 @@ tracing-subscriber.workspace = true
 serde_json.workspace = true
 qrcodegen.workspace = true
 time.workspace = true
+base64.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

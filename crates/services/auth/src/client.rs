@@ -196,18 +196,19 @@ impl AuthClient {
 
         let cipher = XChaCha20Poly1305::new(&key.into());
 
-        let mut mfa_hash_verifier_key = BytesMut::with_capacity(64);
-        mfa_hash_verifier_key.put(mfa_hash);
+        let mut mfa_hash_verifier_and_verifier_pub_key = BytesMut::with_capacity(64);
+        mfa_hash_verifier_and_verifier_pub_key.put(mfa_hash);
 
         if let Some(client_verifier) = client_verifier {
-            mfa_hash_verifier_key.put(client_verifier);
+            mfa_hash_verifier_and_verifier_pub_key.put(client_verifier);
         }
 
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let mut encrypted_mfa_hash = match cipher.encrypt(&nonce, &mfa_hash_verifier_key[..]) {
-            Ok(e) => e,
-            Err(err) => return Err(err.to_string().into()),
-        };
+        let mut encrypted_mfa_hash =
+            match cipher.encrypt(&nonce, &mfa_hash_verifier_and_verifier_pub_key[..]) {
+                Ok(e) => e,
+                Err(err) => return Err(err.to_string().into()),
+            };
         encrypted_mfa_hash.extend_from_slice(&nonce);
 
         buf.put(&encrypted_mfa_hash[..]);

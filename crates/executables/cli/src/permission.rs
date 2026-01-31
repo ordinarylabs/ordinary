@@ -24,6 +24,7 @@ pub enum Permission {
 }
 
 impl Permission {
+    #[must_use]
     pub fn as_u8(&self) -> u8 {
         match self {
             Self::Admin => 0,
@@ -39,6 +40,7 @@ impl Permission {
         }
     }
 
+    #[must_use]
     pub fn from_u8(n: u8) -> Permission {
         match n {
             0 => Self::Admin,
@@ -55,6 +57,7 @@ impl Permission {
         }
     }
 
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Admin => "admin",

@@ -104,6 +104,7 @@ pub enum Accounts {
 }
 
 impl App {
+    #[allow(clippy::missing_panics_doc)]
     pub async fn handle(
         &self,
         host_domain: Option<&str>,

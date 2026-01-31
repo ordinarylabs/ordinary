@@ -577,61 +577,61 @@ impl App {
 
             if state.config.auth.is_some() {
                 router = router // token
-                    .route("/account/access/get", put(ops::token::fetch_access))
+                    .route("/accounts/access/get", put(ops::token::fetch_access))
                     // auth
-                    .route("/account/registration/start", put(ops::registration::start))
-                    .route("/account/registration/finish", put(ops::registration::finish))
-                    .route("/account/login/start", put(ops::login::start))
-                    .route("/account/login/finish", put(ops::login::finish))
+                    .route("/accounts/registration/start", put(ops::registration::start))
+                    .route("/accounts/registration/finish", put(ops::registration::finish))
+                    .route("/accounts/login/start", put(ops::login::start))
+                    .route("/accounts/login/finish", put(ops::login::finish))
                     // for javascript-only
-                    .route("/account/register", put(ops::registration::hash_only))
-                    .route("/account/login", put(ops::login::hash_only))
+                    .route("/accounts/register", put(ops::registration::hash_only))
+                    .route("/accounts/login", put(ops::login::hash_only))
                     // reset password
                     .route(
-                        "/account/password/reset/login/start",
+                        "/accounts/password/reset/login/start",
                         put(ops::password::reset_login_start),
                     )
                     .route(
-                        "/account/password/reset/login/finish",
+                        "/accounts/password/reset/login/finish",
                         put(ops::password::reset_login_finish),
                     )
                     .route(
-                        "/account/password/reset/registration/start",
+                        "/accounts/password/reset/registration/start",
                         put(ops::password::reset_registration_start),
                     )
                     .route(
-                        "/account/password/reset/registration/finish",
+                        "/accounts/password/reset/registration/finish",
                         put(ops::password::reset_registration_finish),
                     )
                     // forgot password
-                    .route("/account/password/forgot/start", put(ops::password::forgot_start))
-                    .route("/account/password/forgot/finish", put(ops::password::forgot_finish))
+                    .route("/accounts/password/forgot/start", put(ops::password::forgot_start))
+                    .route("/accounts/password/forgot/finish", put(ops::password::forgot_finish))
                     // reset totp mfa
-                    .route("/account/mfa/totp/reset/start", put(ops::mfa::reset_totp_start))
-                    .route("/account/mfa/totp/reset/finish", put(ops::mfa::reset_totp_finish))
+                    .route("/accounts/mfa/totp/reset/start", put(ops::mfa::reset_totp_start))
+                    .route("/accounts/mfa/totp/reset/finish", put(ops::mfa::reset_totp_finish))
                     // lost totp mfa
-                    .route("/account/mfa/totp/lost/start", put(ops::mfa::lost_totp_start))
-                    .route("/account/mfa/totp/lost/finish", put(ops::mfa::lost_totp_finish))
+                    .route("/accounts/mfa/totp/lost/start", put(ops::mfa::lost_totp_start))
+                    .route("/accounts/mfa/totp/lost/finish", put(ops::mfa::lost_totp_finish))
                     // delete account
-                    .route("/account/delete/start", put(ops::account::delete_start))
-                    .route("/account/delete/finish", put(ops::account::delete_finish))
+                    .route("/accounts/delete/start", put(ops::account::delete_start))
+                    .route("/accounts/delete/finish", put(ops::account::delete_finish))
                     // reset recovery codes
                     .route(
-                        "/account/recovery-codes/reset/start",
+                        "/accounts/recovery-codes/reset/start",
                         put(ops::recovery::reset_codes_start),
                     )
                     .route(
-                        "/account/recovery-codes/reset/finish",
+                        "/accounts/recovery-codes/reset/finish",
                         put(ops::recovery::reset_codes_finish),
                     );
 
                 if state.auth.config.cookies_enabled {
                     router = router
-                        .route("/account/register", post(ops::registration::form))
-                        .route("/account/login", post(ops::login::form))
-                        .route("/account/access", get(ops::token::redirect_access))
+                        .route("/accounts/register", post(ops::registration::form))
+                        .route("/accounts/login", post(ops::login::form))
+                        .route("/accounts/access", get(ops::token::redirect_access))
                         .route(
-                            "/account/access/get",
+                            "/accounts/access/get",
                             post(ops::token::fetch_access_cookies),
                         );
                 }
@@ -640,7 +640,7 @@ impl App {
             if let Some(action_configs) = &state.config.actions {
                 if !action_configs.is_empty() {
                     // todo: handle timeouts
-                    router = router.route("/action/invoke/{idx}", put(ops::actions::invoke));
+                    router = router.route("/actions/invoke/{idx}", put(ops::actions::invoke));
                 }
 
                 for config in action_configs {
@@ -715,7 +715,7 @@ impl App {
                 if !template_configs.is_empty() {
                     // todo: handle timeouts
                     router =
-                        router.route("/template/query/{idx}/{*path}", get(ops::templates::query));
+                        router.route("/templates/query/{idx}/{*path}", get(ops::templates::query));
                 }
 
                 for config in template_configs {

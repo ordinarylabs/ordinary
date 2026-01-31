@@ -16,7 +16,7 @@ pub enum Content {
         object: Object,
     },
     /// update content for application running on `ordinaryd` instance
-    Update,
+    Put,
 }
 
 #[derive(Subcommand)]
@@ -64,7 +64,7 @@ impl Content {
                     ordinary_modify::add_content_def(project, json)?;
                 }
             },
-            Self::Update => {
+            Self::Put => {
                 client.update(project).await?;
             }
         }

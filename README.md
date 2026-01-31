@@ -25,8 +25,6 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ```
 
-Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
-
 Install the `ordinary` CLI and `ordinaryd` server.
 
 ```sh
@@ -34,6 +32,8 @@ Install the `ordinary` CLI and `ordinaryd` server.
 cargo install ordinary
 cargo install ordinaryd
 ```
+
+Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
 
 ### Build
 

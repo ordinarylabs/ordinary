@@ -1,25 +1,43 @@
-use crate::server::ServerState;
+use crate::server::{ADMIN, ROOT, ServerState};
 use axum::body::Body;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use futures_util::stream::iter;
 use hyper::HeaderMap;
-use ordinary_monitor::QueryFormat;
+use ordinary_monitor::{LogLine, QueryFormat};
 use serde::Deserialize;
 use std::sync::Arc;
+use utoipa::IntoParams;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
 pub struct Params {
-    domain: String,
-    query: String,
-    format: QueryFormat,
-    limit: Option<usize>,
+    /// project domain
+    d: String,
+    /// log query [reference](https://quickwit.io/docs/reference/query-language)
+    q: String,
+    /// query format. options: "all" | "top" | "count"
+    f: String,
+    /// limit (if `top` format selected)
+    l: Option<usize>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/logs",
+    tag = ROOT,
+    params(Params),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "logs for the host server", body = [LogLine]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn root(
     State(state): State<Arc<ServerState>>,
-    query: Query<Params>,
+    Query(query): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("root");
@@ -37,16 +55,29 @@ pub async fn root(
     })
 }
 
+#[utoipa::path(
+    get,
+    path = "/app/logs",
+    tags = [ROOT, ADMIN],
+    params(Params),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "logs for an application", body = [LogLine]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn app(
     State(state): State<Arc<ServerState>>,
-    query: Query<Params>,
+    Query(query): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = query.domain.as_str());
+    let span = tracing::info_span!("app", domain = query.d.as_str());
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     span.in_scope(move || {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, query.domain.as_str()) {
+        match crate::server::check_ordinary_auth(&state, &headers, 1, query.d.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -57,15 +88,13 @@ pub async fn app(
     })
 }
 
-fn search(state: &Arc<ServerState>, query: &Query<Params>) -> Response {
-    match query.format {
-        QueryFormat::All => {
-            match state.log_manager.search_all(
-                &query.domain,
-                &query.query,
-                &query.format,
-                &query.limit,
-            ) {
+fn search(state: &Arc<ServerState>, query: &Params) -> Response {
+    match query.f.as_str() {
+        "all" => {
+            match state
+                .log_manager
+                .search_all(&query.d, &query.q, &QueryFormat::All, &query.l)
+            {
                 Ok(json) => (
                     StatusCode::OK,
                     [("content-type", "application/jsonl")],
@@ -78,13 +107,11 @@ fn search(state: &Arc<ServerState>, query: &Query<Params>) -> Response {
                 }
             }
         }
-        QueryFormat::Top => {
-            match state.log_manager.search_top(
-                &query.domain,
-                &query.query,
-                &query.format,
-                &query.limit,
-            ) {
+        "top" => {
+            match state
+                .log_manager
+                .search_top(&query.d, &query.q, &QueryFormat::Top, &query.l)
+            {
                 Ok(json) => (
                     StatusCode::OK,
                     [("content-type", "application/jsonl")],
@@ -97,13 +124,11 @@ fn search(state: &Arc<ServerState>, query: &Query<Params>) -> Response {
                 }
             }
         }
-        QueryFormat::Count => {
-            match state.log_manager.search_count(
-                &query.domain,
-                &query.query,
-                &query.format,
-                &query.limit,
-            ) {
+        "count" => {
+            match state
+                .log_manager
+                .search_count(&query.d, &query.q, &QueryFormat::Count, &query.l)
+            {
                 Ok(count) => (
                     StatusCode::OK,
                     [("content-type", "text/plain")],
@@ -115,6 +140,10 @@ fn search(state: &Arc<ServerState>, query: &Query<Params>) -> Response {
                     StatusCode::INTERNAL_SERVER_ERROR.into_response()
                 }
             }
+        }
+        _ => {
+            tracing::error!("invalid format");
+            StatusCode::BAD_REQUEST.into_response()
         }
     }
 }

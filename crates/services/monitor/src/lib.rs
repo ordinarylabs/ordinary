@@ -28,6 +28,7 @@ use tantivy::{
 };
 use time::format_description;
 use tracing::{Span, instrument};
+use utoipa::ToSchema;
 
 struct CpuTimeDisplay(u64);
 
@@ -45,8 +46,8 @@ impl Display for CpuPercentageDisplay {
     }
 }
 
-#[derive(Deserialize)]
-struct LogSpan {
+#[derive(Deserialize, ToSchema)]
+pub struct LogSpan {
     name: String,
 
     // env: Option<String>,
@@ -86,8 +87,8 @@ struct LogSpan {
 // flags: Option<String>,
 // }
 
-#[derive(Deserialize)]
-struct LogLine {
+#[derive(Deserialize, ToSchema)]
+pub struct LogLine {
     // timestamp: String,
     // level: String,
     // fields: LogFields,

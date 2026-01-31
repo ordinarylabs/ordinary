@@ -3,22 +3,42 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use crate::server::WrappedApp;
+use crate::server::{APPLICATION, WrappedApp};
 use serde::Deserialize;
 use std::sync::Arc;
+use utoipa::IntoParams;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
 pub struct Params {
-    domain: String,
-    idx: u8,
+    /// project domain
+    d: String,
+    /// action index in the ordinary.json
+    i: u8,
 }
 
+#[utoipa::path(
+    put,
+    path = "/actions",
+    tag = APPLICATION,
+    request_body(content = [u8], content_type = "application/octet-stream"),
+    params(Params),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "install an action for an application"),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn install(
     State(state): State<Arc<crate::server::ServerState>>,
-    Query(Params { domain, idx }): Query<Params>,
+    Query(Params { d, i }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
+    let domain = d;
+    let idx = i;
+
     let span = tracing::info_span!("app", domain);
     let span = span.in_scope(|| tracing::info_span!("action", idx));
     let span = span.in_scope(|| tracing::info_span!("install"));

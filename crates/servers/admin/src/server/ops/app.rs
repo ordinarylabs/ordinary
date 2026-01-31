@@ -22,7 +22,7 @@ use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_stream::StreamExt;
 use tracing::Span;
 
-use crate::server::WrappedApp;
+use crate::server::{APPLICATION, WrappedApp};
 use crate::server::{ProvisionMode, ServerState};
 use std::error::Error;
 use std::fs;
@@ -31,7 +31,22 @@ use std::io::Write;
 use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
+use utoipa::IntoParams;
 
+#[utoipa::path(
+    put,
+    path = "/app/deploy",
+    tag = APPLICATION,
+    request_body(content = AppConfig, content_type = "application/json"),
+    responses(
+        (status = 500, description = "internal error"),
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "deploy application success, return port as BE bytes", body = [u8]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn deploy(
     State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
@@ -146,6 +161,20 @@ pub async fn deploy(
     })
 }
 
+#[utoipa::path(
+    put,
+    path = "/app/patch",
+    tag = APPLICATION,
+    request_body(content = AppConfig, content_type = "application/json"),
+    responses(
+        (status = 500, description = "internal error"),
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "patch application success, return port as BE bytes", body = [u8]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn patch(
     State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
@@ -302,6 +331,8 @@ pub async fn list(
             Err(code) => return (code, Bytes::new()),
         };
 
+        // todo: list apps
+
         (StatusCode::OK, Bytes::new())
     })
 }
@@ -321,27 +352,45 @@ pub async fn bridge(
             Err(code) => return (code, Bytes::new()),
         };
 
+        // todo: bridgs
+
         (StatusCode::OK, Bytes::new())
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
 pub struct Params {
-    domain: String,
+    /// project domain
+    d: String,
 }
 
+#[utoipa::path(
+    put,
+    path = "/app/kill",
+    tag = APPLICATION,
+    responses(
+        (status = 500, description = "internal error"),
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "application successfully shut down"),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn kill(
     State(state): State<Arc<ServerState>>,
-    Query(query): Query<Params>,
+    Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = &query.domain);
+    let domain = d;
+
+    let span = tracing::info_span!("app", domain = &domain);
     let span = span.in_scope(|| tracing::info_span!("kill"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 8, &query.domain) {
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
         tracing::info!(account, "killing");
@@ -350,12 +399,12 @@ pub async fn kill(
 
         if let Some(WrappedApp {
             port, app, kill_tx, ..
-        }) = apps.get(&query.domain)
+        }) = apps.get(&domain)
         {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
-                let config_path = state.apps_dir.join(&query.domain).join("config.json");
+                let config_path = state.apps_dir.join(&domain).join("config.json");
                 fs::remove_file(&config_path).expect("failed to remove config.json");
 
                 // todo: remove from `apps` map
@@ -364,20 +413,22 @@ pub async fn kill(
             }
         }
 
-        (StatusCode::OK, Bytes::new())
+        StatusCode::OK.into_response()
     })
 }
 
 pub async fn erase(
     State(state): State<Arc<ServerState>>,
-    Query(query): Query<Params>,
+    Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = &query.domain);
+    let domain = d;
+
+    let span = tracing::info_span!("app", domain = &domain);
     let span = span.in_scope(|| tracing::info_span!("erase"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 9, &query.domain) {
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 9, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
@@ -388,7 +439,7 @@ pub async fn erase(
 
         if let Some(WrappedApp {
             port, app, kill_tx, ..
-        }) = apps.get(&query.domain)
+        }) = apps.get(&domain)
         {
             if let Err(err) = kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
@@ -407,15 +458,17 @@ pub async fn erase(
 
 pub async fn accounts_list(
     State(state): State<Arc<ServerState>>,
-    Query(query): Query<Params>,
+    Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = &query.domain);
+    let domain = d;
+
+    let span = tracing::info_span!("app", domain = &domain);
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &query.domain) {
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
@@ -424,7 +477,7 @@ pub async fn accounts_list(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&query.domain) {
+        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
             match app.list_accounts() {
                 Ok(accounts) => return (StatusCode::OK, accounts),
                 Err(err) => tracing::error!(%err, "failed to list accounts"),
@@ -435,53 +488,19 @@ pub async fn accounts_list(
     })
 }
 
-#[derive(Deserialize)]
-pub struct ListParams {
-    domain: String,
-    idx: u8,
-}
-
-pub async fn items_list(
-    State(state): State<Arc<ServerState>>,
-    Query(query): Query<ListParams>,
-    headers: HeaderMap,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = &query.domain);
-    let span = span.in_scope(|| tracing::info_span!("items", idx = &query.idx));
-    let span = span.in_scope(|| tracing::info_span!("list"));
-
-    span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &query.domain) {
-            Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
-        };
-
-        tracing::info!(account, "listing");
-
-        let apps = state.apps.read();
-
-        if let Some(WrappedApp { app, .. }) = apps.get(&query.domain) {
-            match app.list_items(query.idx, None) {
-                Ok(items) => return (StatusCode::OK, items),
-                Err(err) => tracing::error!(%err, "failed to list items"),
-            }
-        }
-
-        (StatusCode::NOT_FOUND, Bytes::new())
-    })
-}
-
 pub async fn invite(
     State(state): State<Arc<ServerState>>,
-    Query(query): Query<Params>,
+    Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = &query.domain);
+    let domain = d;
+
+    let span = tracing::info_span!("app", domain = &domain);
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &query.domain) {
+        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
@@ -490,7 +509,7 @@ pub async fn invite(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&query.domain) {
+        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
             match app.get_invite(&state.domain, &account, None) {
                 Ok(v) => (StatusCode::OK, v),
                 Err(err) => {

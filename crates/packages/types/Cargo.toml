@@ -12,6 +12,10 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["data-structures"]
 
+[features]
+default = []
+utoipa = ["dep:utoipa"]
+
 [dependencies]
 flexbuffers.workspace = true
 heck.workspace = true
@@ -19,7 +23,12 @@ serde.workspace = true
 serde_json.workspace = true
 url = "2.5.4"
 uuid.workspace = true
-bytes = "1.11.0"
+bytes.workspace = true
+utoipa = { workspace = true, optional = true }
 
 [lints.clippy]
 unwrap_used = "deny"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

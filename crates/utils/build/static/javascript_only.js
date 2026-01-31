@@ -71,7 +71,7 @@ export async function register(
         ...(invite_token ? base64decode(invite_token) : []),
     ]);
 
-    const res = await fetch('/account/register', {
+    const res = await fetch('/accounts/register', {
         method: 'PUT',
         body,
         headers: await getHeaders(),
@@ -158,7 +158,7 @@ export async function login(
         ]);
     }
 
-    const res = await fetch('/account/login', {
+    const res = await fetch('/accounts/login', {
         method: 'PUT',
         body,
         credentials: get_cookies ? 'include' : 'omit',

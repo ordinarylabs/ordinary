@@ -6,7 +6,7 @@ use std::error::Error;
 #[derive(Subcommand)]
 pub enum Assets {
     /// write assets to application running on `ordinaryd` instance
-    Write {
+    Put {
         /// name of a specific asset to write (optional).
         /// will write all when the `--name` flag is not passed.
         #[arg(short, long)]
@@ -31,7 +31,7 @@ impl Assets {
         );
 
         match self {
-            Self::Write { name } => {
+            Self::Put { name } => {
                 if let Some(name) = name {
                     client.write(project, name).await?;
                 } else {

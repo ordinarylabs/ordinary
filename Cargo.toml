@@ -44,7 +44,7 @@ ordinaryd = { path = "./crates/executables/daemon", version = "0.5.47" }
 # external
 base64 = "0.22.1"
 blake2 = "0.10.6"
-bytes = "1.11.0"
+bytes = { version = "1.11.0", features = ["serde"] }
 bytesize = "2.3.1"
 chacha20poly1305 = "0.10.1"
 saferlmdb = "0.2.5"
@@ -127,6 +127,7 @@ valuable = "0.1.1"
 sysinfo = "0.38.0"
 num_threads = "0.1.7"
 criterion = "0.8.1"
+utoipa = "5.4.0"
 
 [profile.dev]
 incremental = true

@@ -736,6 +736,7 @@ pub fn run() {
         log_file_rotation: LogFileRotation::Day,
         log_ips: false,
         redacted_header_hash: String::from("none"),
+        swagger: true,
     };
 
     if let Ok(logs_dir) = ordinaryd::setup(&ordinaryd_args) {

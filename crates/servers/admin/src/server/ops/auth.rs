@@ -5,6 +5,7 @@ use axum::response::IntoResponse;
 
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 
+use crate::server::AUTHENTICATION;
 use flexbuffers::VectorReader;
 use std::error::Error;
 use std::sync::Arc;
@@ -23,6 +24,35 @@ fn invite_claims_validator(
     Ok(true)
 }
 
+#[utoipa::path(
+    put,
+    path = "/accounts/registration/start",
+    tag = AUTHENTICATION,
+    description = "
+Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Registration Start
+
+request body:
+- 1.....`body[0]`: account name length
+- <=255.`body[1..=body[0]]`: account name
+- 32....`body[body[0] + 1..=body[0] + 32]`: client registration start for [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/)
+- n.....`body[body[0] + 1 + 32..]: invite token bytes
+",
+    request_body(
+        content = [u8],
+        content_type = "application/octet-stream",
+    ),
+    responses(
+        (status = 500, description = "registration start error"),
+        (
+            status = 200,
+            body = [u8],
+            description = "
+response body:
+- 64 `body[0..=64]`: server registration start for [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/)
+            ",
+        ),
+    ),
+)]
 pub async fn registration_start(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
@@ -34,15 +64,52 @@ pub async fn registration_start(
             .auth
             .registration_start(body, None, Some(invite_claims_validator))
         {
-            Ok(v) => (StatusCode::OK, v),
+            Ok(v) => (StatusCode::OK, v).into_response(),
             Err(e) => {
                 tracing::error!("{e}");
-                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
     })
 }
 
+#[utoipa::path(
+    put,
+    path = "/accounts/registration/finish",
+    tag = AUTHENTICATION,
+    description = "
+Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Registration Finish
+
+request body:
+- 1.....`body[0]`: account name length
+- <=255.`body[1..=body[0]]`: account name
+- 32....`body[body[0] + 1..=body[0] + 32]`: ephemeral client public `X25519` key (for encrypting MFA secret and recovery codes)
+- 192...`body[body[0] + 1 + 32..]`: client registration finish for [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/)
+    ",
+    request_body(
+        content = [u8],
+        content_type = "application/octet-stream",
+    ),
+    responses(
+        (status = 500, description = "registration finish error"),
+        (
+            status = 200,
+            body = [u8],
+            description = "
+TOTP MFA secret and recovery codes encrypted, together, using
+`XChaCha20Poly1305` with an ephemeral `X25519` shared secret.
+
+---
+response body:
+- 20 `body[0..<20]`: (encrypted) TOTP MFA secret
+- 55 `body[20..<75]`: (encrypted) recovery codes (5 codes each 11 chars)
+- 16 `body[75..<91]`: `Poly1305` MAC
+- 24 `body[91..<115]`: extended 192 bit nonce
+- 32 `body[115..<147]`: ephemeral server public `X25519` key
+            ",
+        ),
+    ),
+)]
 pub async fn registration_finish(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
@@ -94,6 +161,34 @@ pub async fn registration_finish(
     })
 }
 
+#[utoipa::path(
+    put,
+    path = "/accounts/login/start",
+    tag = AUTHENTICATION,
+    description = "
+Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Login Start
+
+request body:
+- 1.....`body[0]`: account name length
+- <=255.`body[1..=body[0]]`: account name
+- 96....`body[body[0] + 1..=body[0] + 32]`: client login start for [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/)
+",
+    request_body(
+        content = [u8],
+        content_type = "application/octet-stream",
+    ),
+    responses(
+        (status = 500, description = "login start error"),
+        (
+            status = 200,
+            body = [u8],
+            description = "
+response body:
+- 320 `body[0..=320]`: server login start for [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/)
+            ",
+        ),
+    ),
+)]
 pub async fn login_start(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,
@@ -109,6 +204,49 @@ pub async fn login_start(
     })
 }
 
+#[utoipa::path(
+    put,
+    path = "/accounts/login/finish",
+    tag = AUTHENTICATION,
+    description = "
+Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Login Finish
+
+`Ed25519` client verifying key and `SHA-256` hashed TOTP MFA code, encrypted, together,
+using `XChaCha20Poly1305` with the `OPAQUE` session key, in order to bind
+those components to the successful OPAQUE result.
+
+request body:
+- 1.....`body[0]`: account name length
+- <=255.`body[1..=body[0]]`: account name
+- 32....`body[body[0] + 1..=body[0] + 32]`: (encrypted) client `Ed25519` verifying key
+- 32....`body[body[0] + 1 + 32..=body[0] + 64]`: (encrypted) `SHA-256` hash of the TOTP MFA code
+- 16....`body[body[0] + 1 + 64..=body[0] + 80]`: `Ploy1305` MAC
+- 24....`body[body[0] + 1 + 80..=body[0] + 104]`: extended 192 bit nonce
+- 64...`body[body[0] + 1 + 104..=body[0] + 172]`: client login finish for [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/)
+    ",
+    request_body(
+        content = [u8],
+        content_type = "application/octet-stream",
+    ),
+    responses(
+        (status = 500, description = "login finish error"),
+        (
+            status = 200,
+            body = [u8],
+            description = "
+encrypted using `XChaCha20Poly1305` with the `OPAQUE` session key, to ensure
+the token can only be accessed by the client that successfully generated the
+OPAQUE session key.
+
+---
+response body:
+- n..`body[..-40]`: refresh token bytes
+- 16.`body[n..<n + 16]`: `Ploy1305` MAC
+- 24.`body[n + 16..<n + 40]`: extended 192 bit nonce
+            ",
+        ),
+    ),
+)]
 pub async fn login_finish(
     State(state): State<Arc<super::super::ServerState>>,
     body: Bytes,

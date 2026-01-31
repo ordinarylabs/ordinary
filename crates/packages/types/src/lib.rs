@@ -1,3 +1,4 @@
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(
@@ -16,6 +17,7 @@ use url::Url;
 use uuid::Uuid;
 
 /// Struct representation of a field in the `content.json`
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentField {
     /// field name
@@ -26,6 +28,7 @@ pub struct ContentField {
 }
 
 /// Struct representation of an object in the `content.json`
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentObject {
     /// specifies which content definition the object should
@@ -38,6 +41,7 @@ pub struct ContentObject {
 
 /// Fields are used to describe properties on a model,
 /// IO for actions/integrations and content definitions.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Field {
     /// The index used for compact, vector based serialization.
@@ -162,11 +166,13 @@ impl Default for Field {
     }
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum TimeUnit {
     Seconds,
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct EnumOpt {
     pub idx: u8,
@@ -174,6 +180,7 @@ pub struct EnumOpt {
 }
 
 /// Defines the types recognized by this framework.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum Kind {
     /// In the case of one-to-many the deletion of the
@@ -241,6 +248,7 @@ pub enum Kind {
     /// array of values.
     List {
         /// the type for the values stored in the list.
+        #[cfg_attr(feature = "utoipa", schema(no_recursion))]
         kind: Box<Kind>,
     },
     /// Select from a list of options. Stored as its u8 index value.
@@ -250,6 +258,7 @@ pub enum Kind {
         /// the object definition's name.
         name: String,
         /// nested subfields.
+        #[cfg_attr(feature = "utoipa", schema(no_recursion))]
         fields: Vec<Field>,
     },
 }
