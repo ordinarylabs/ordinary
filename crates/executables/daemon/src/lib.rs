@@ -3,14 +3,16 @@
 #![allow(clippy::missing_errors_doc)]
 
 use clap::Parser;
+use getrandom::SysRng;
 use ordinary_admin::server::Admin;
 use ordinary_app::server::App;
 use ordinary_auth::Auth;
 use ordinary_config::{AdminLimits, AppConfig, RedactedHashAlg};
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
+use ordinary_utils::shutdown_signal;
 use qrcodegen::{QrCode, QrCodeEcc};
-use rand_chacha::rand_core::{RngCore, SeedableRng};
+use rand_chacha::rand_core::{Rng, SeedableRng};
 use std::error::Error;
 use std::fmt::Display;
 use std::fs::{DirEntry, File};
@@ -410,6 +412,7 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
         ("insightful", &log_level_str),       // storage
         ("tower_http", &log_level_str),       // http
         ("axum::rejection", &"trace".into()), // http
+        ("axum::serve", &log_level_str),      // http
     ];
 
     let mut directives_string = format!("ordinaryd={}", &log_level_str);
@@ -507,7 +510,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             auth_key
         } else {
             let mut auth_key = [0u8; 32];
-            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+            let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
 
             rng.fill_bytes(&mut auth_key[..]);
 
@@ -538,7 +541,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             storage_key
         } else {
             let mut storage_key = [0u8; 32];
-            let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+            let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
 
             rng.fill_bytes(&mut storage_key[..]);
 
@@ -726,6 +729,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                 )
             },
             None,
+            shutdown_signal,
         )
         .await?;
     } else {
@@ -872,6 +876,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                 cli.log_index,
                 redacted_hash,
                 cli.swagger,
+                shutdown_signal,
             )
             .await?;
     }

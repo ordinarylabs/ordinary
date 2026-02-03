@@ -56,7 +56,7 @@ tower.workspace = true
 tower-http.workspace = true
 flexbuffers.workspace = true
 bytes.workspace = true
-ahash.workspace = true
+getrandom.workspace = true
 
 hyper.workspace = true
 hyper-util.workspace = true

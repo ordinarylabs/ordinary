@@ -113,10 +113,20 @@ pub enum Password {
 }
 
 fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
+    tracing::debug!("switching accounts");
+
     let cli_path = Path::new(".ordinary").join("cli");
     if !cli_path.exists() {
         std::fs::create_dir_all(&cli_path)?;
     }
+
+    let host = if let Some(stripped) = host.strip_prefix("https://") {
+        stripped
+    } else if let Some(stripped) = host.strip_prefix("http://") {
+        stripped
+    } else {
+        host
+    };
 
     let account_path = cli_path.join("account");
     std::fs::write(account_path, format!("{account}@{host}"))?;
@@ -125,6 +135,8 @@ fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
 }
 
 pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>> {
+    tracing::debug!("getting current account");
+
     let account_path = Path::new(".ordinary").join("cli").join("account");
     let pair = std::fs::read_to_string(account_path)?;
 

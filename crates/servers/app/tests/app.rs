@@ -10,6 +10,7 @@ use ordinary_auth::{Auth, AuthClient};
 use ordinary_config::{AdminLimits, AppConfig, AuthConfig, StorageLimits};
 use skyhook::{self, server::App};
 
+use ordinary_utils::shutdown_signal;
 use std::error::Error;
 
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
@@ -97,11 +98,12 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     )?;
 
     tokio::spawn(async move {
-        app.start::<&str>(
+        app.start::<&str, _>(
             listener,
             None,
             skyhook::server::SecurityMode::Insecure,
             None,
+            shutdown_signal,
         )
         .await
         .expect("server crashed");

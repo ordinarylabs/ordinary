@@ -1,3 +1,4 @@
+use futures_util::FutureExt;
 mod ops;
 
 use axum::http::{HeaderValue, Uri};
@@ -15,7 +16,7 @@ use ordinary_monitor::Manager;
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder, Environment};
 use parking_lot::RwLock;
-use rand_chacha::rand_core::RngCore;
+use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
 use std::fs::File;
@@ -64,6 +65,7 @@ use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use getrandom::SysRng;
 use ordinary_config::{
     AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
     MfaConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig, SignedTokenAlgorithm,
@@ -71,9 +73,11 @@ use ordinary_config::{
 };
 use ordinary_utils::{
     HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
-    redirect_service, response_for_panic, rustls_server_config,
+    redirect_service, response_for_panic, rustls_server_config, shutdown_signal,
 };
 use std::error::Error;
+use std::pin::pin;
+use tokio::sync::watch;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -269,6 +273,9 @@ pub struct ServerState {
     pub log_index: bool,
     pub limits: String,
     pub config: AdminConfig,
+
+    pub signal_tx: Arc<RwLock<Option<watch::Sender<()>>>>,
+    pub close_rx: Arc<RwLock<Option<watch::Receiver<()>>>>,
 }
 
 #[derive(PartialEq, Clone)]
@@ -417,7 +424,7 @@ impl Admin {
                 auth_key
             } else {
                 let mut auth_key = [0u8; 32];
-                let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+                let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
 
                 rng.fill_bytes(&mut auth_key[..]);
 
@@ -486,7 +493,7 @@ impl Admin {
         clippy::fn_params_excessive_bools,
         clippy::too_many_lines
     )]
-    pub async fn start<P>(
+    pub async fn start<P, F>(
         &self,
         server_span: Span,
         mode: SecurityMode<P>,
@@ -502,9 +509,11 @@ impl Admin {
         log_index: bool,
         redacted_hash: Option<RedactedHashAlg>,
         swagger: bool,
+        signal: fn() -> F,
     ) -> Result<(), Box<dyn Error>>
     where
         P: AsRef<Path>,
+        F: Future<Output = ()> + Send + 'static,
     {
         use axum::extract::State;
 
@@ -546,97 +555,11 @@ impl Admin {
                 log_index,
                 limits,
                 config: self.config.clone(),
+
+                signal_tx: Arc::new(RwLock::new(None)),
+                close_rx: Arc::new(RwLock::new(None)),
             })
         });
-
-        let state_clone = state.clone();
-
-        let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
-            return Err("failed to get shared runtime".into());
-        };
-
-        server_span.in_scope(|| -> Result<(), Box<dyn Error>> {
-            // todo: sleep this for 2 seconds or something to wait for the server to get started up
-
-            let mut apps = state_clone.apps.write();
-
-            for entry in fs::read_dir(&self.apps_dir)?.flatten() {
-                let config_path = entry.path().join("config.json");
-
-                match fs::read_to_string(&config_path) {
-                    Ok(config_str) => match serde_json::from_str::<AppConfig>(&config_str) {
-                        Ok(config) => {
-                            let domain = config.domain.clone();
-                            let app_span = tracing::info_span!("app", domain);
-
-                            match ops::app::dbs(&state_clone, &config, &entry.path(), Some(app_span.clone())) {
-                                Ok((auth, storage)) => {
-                                    match ops::app::start(
-                                        &state_clone,
-                                        &config,
-                                        auth,
-                                        storage,
-                                        match state_clone
-                                            .provision_mode
-                                            .as_ref()
-                                            .unwrap_or(&ProvisionMode::Localhost)
-                                        {
-                                            ProvisionMode::Localhost => {
-                                                ordinary_app::server::ProvisionMode::Localhost
-                                            }
-                                            ProvisionMode::Staging => {
-                                                ordinary_app::server::ProvisionMode::Staging
-                                            }
-                                            ProvisionMode::Production => {
-                                                ordinary_app::server::ProvisionMode::Production
-                                            }
-                                        },
-                                        entry.path().join("certs"),
-                                        shared_rt.clone(),
-                                        Some(app_span),
-                                    ) {
-                                        Ok((port, app, kill_tx, stream_tx)) => {
-                                            apps.insert(
-                                                domain,
-                                                WrappedApp {
-                                                    port,
-                                                    app,
-                                                    kill_tx,
-                                                    stream_tx,
-                                                },
-                                            );
-                                        }
-                                        Err(err) => {
-                                            tracing::error!(%err, domain, "failed to start app");
-                                        }
-                                    }
-                                }
-                                Err(err) => {
-                                    tracing::error!(%err, domain, "failed to init dbs");
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            if let Some(path_str) = config_path.to_str() {
-                                tracing::error!(%err, path = path_str, "failed to parse config file");
-                            } else {
-                                tracing::error!(%err, "failed to parse config file");
-                            }
-                        }
-                    },
-                    Err(err) => {
-                        if let Some(path_str) = config_path.to_str() {
-                            tracing::error!(%err, path = path_str, "failed to read config file");
-                        } else {
-                            tracing::error!(%err, "failed to read config file");
-                        }
-                    }
-                }
-            }
-
-            drop(apps);
-            Ok(())
-        })?;
 
         let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
 
@@ -894,6 +817,7 @@ impl Admin {
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
             let local_addr = listener.local_addr()?;
+            let state_clone = state.clone();
 
             tokio::spawn(async move {
                 use axum::extract::State;
@@ -943,13 +867,14 @@ impl Admin {
                     log_headers,
                     request_id_header,
                     handler,
-                    state,
+                    state_clone,
                 );
 
                 if let Err(err) = axum::serve(
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
+                .with_graceful_shutdown(shutdown_signal())
                 .await
                 {
                     tracing::error!(%err, "server closed");
@@ -974,292 +899,513 @@ impl Admin {
                     });
                 });
 
+                self.start_app(&span, &state)?;
+
                 axum::serve(
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
+                .with_graceful_shutdown(signal())
                 .await?;
             }
-            SecurityMode::Secure(cert_dir_path, provision) => match provision {
-                ProvisionMode::Localhost => {
-                    let cert_dir_path = cert_dir_path.as_ref();
+            SecurityMode::Secure(cert_dir_path, provision) => {
+                let (signal_tx, signal_rx) = watch::channel(());
+                let (close_tx, close_rx) = watch::channel(());
 
-                    ordinary_certs::generate_self_signed_localhost_certs(cert_dir_path)?;
+                {
+                    let mut signal_tx_lock = state.signal_tx.write();
+                    *signal_tx_lock = Some(signal_tx.clone());
 
-                    let rustls_config = rustls_server_config(
-                        cert_dir_path.join("key.pem"),
-                        cert_dir_path.join("crt.pem"),
-                    )?;
-                    let tls_acceptor = TlsAcceptor::from(rustls_config);
+                    let mut close_rx_lock = state.close_rx.write();
+                    *close_rx_lock = Some(close_rx.clone());
+                }
 
-                    span.in_scope(|| {
-                        tracing::info!(
-                            server = "primary",
-                            addr = %local_addr,
-                            provision = "localhost",
-                            "listening"
-                        );
+                let span_clone = span.clone();
+                let signal_tx_clone = state.signal_tx.clone();
+
+                tokio::spawn(async move {
+                    signal().await;
+
+                    span_clone.in_scope(|| {
+                        tracing::warn!("graceful shutdown");
                     });
 
-                    loop {
-                        let tower_service = service.clone();
-                        let tls_acceptor = tls_acceptor.clone();
+                    {
+                        let mut signal_tx_lock = signal_tx_clone.write();
+                        *signal_tx_lock = None;
+                    }
 
-                        let (cnx, addr) = listener.accept().await?;
+                    drop(signal_rx);
+                });
 
-                        let span = span.clone();
+                self.start_app(&span, &state)?;
 
-                        tokio::spawn(async move {
-                            let Ok(stream) = tls_acceptor.accept(cnx).await else {
-                                if log_ips {
+                match provision {
+                    ProvisionMode::Localhost => {
+                        let cert_dir_path = cert_dir_path.as_ref();
+
+                        ordinary_certs::generate_self_signed_localhost_certs(cert_dir_path)?;
+
+                        let rustls_config = rustls_server_config(
+                            cert_dir_path.join("key.pem"),
+                            cert_dir_path.join("crt.pem"),
+                        )?;
+                        let tls_acceptor = TlsAcceptor::from(rustls_config);
+
+                        span.in_scope(|| {
+                            tracing::info!(
+                                server = "primary",
+                                addr = %local_addr,
+                                provision = "localhost",
+                                "listening"
+                            );
+                        });
+
+                        loop {
+                            let span = span.clone();
+                            let (cnx, addr) = tokio::select! {
+                                conn = listener.accept() => conn?,
+                                () = signal_tx.closed() => {
                                     span.in_scope(|| {
-                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), "accept");
+                                       tracing::warn!("not accepting new connections");
                                     });
-                                } else {
-                                    span.in_scope(|| {
-                                        tracing::warn!("accept");
-                                    });
+                                    break;
                                 }
-
-                                return;
                             };
 
-                            let stream = TokioIo::new(stream);
+                            let tower_service = service.clone();
+                            let tls_acceptor = tls_acceptor.clone();
 
-                            let hyper_service =
-                                hyper::service::service_fn(move |request: Request<Incoming>| {
-                                    let mut tower_service =
-                                        Extension(ConnectInfo(addr)).layer(tower_service.clone());
-                                    tower_service.call(request)
-                                });
+                            match tls_acceptor.accept(cnx).await {
+                                Ok(stream) => {
+                                    let stream = TokioIo::new(stream);
 
-                            let ret =
-                                hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
-                                    .serve_connection_with_upgrades(stream, hyper_service)
-                                    .await;
+                                    let hyper_service = hyper::service::service_fn(
+                                        move |request: Request<Incoming>| {
+                                            let mut tower_service = Extension(ConnectInfo(addr))
+                                                .layer(tower_service.clone());
+                                            tower_service.call(request)
+                                        },
+                                    );
 
-                            if let Err(err) = ret {
-                                span.in_scope(|| {
+                                    let mut builder = hyper_util::server::conn::auto::Builder::new(
+                                        TokioExecutor::new(),
+                                    );
+                                    builder.http2().enable_connect_protocol();
+
+                                    let signal_tx = signal_tx.clone();
+                                    let close_rx = close_rx.clone();
+
+                                    tokio::spawn(async move {
+                                        let mut conn =
+                                            pin!(builder.serve_connection_with_upgrades(
+                                                stream,
+                                                hyper_service
+                                            ));
+                                        let mut signal_closed = pin!(signal_tx.closed().fuse());
+
+                                        loop {
+                                            tokio::select! {
+                                                result = conn.as_mut() => {
+                                                    span.in_scope(|| {
+                                                        match result {
+                                                            Ok(()) => {
+                                                                if log_ips {
+                                                                    tracing::info!(ip = %addr.ip(), port = addr.port(), "closed");
+                                                                } else {
+                                                                    tracing::info!("closed");
+                                                                }
+                                                            },
+                                                            Err(err) => {
+                                                                if log_ips {
+                                                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "connecting");
+                                                                } else {
+                                                                    tracing::warn!(%err, "connecting");
+                                                                }
+                                                            },
+                                                        }
+                                                    });
+
+                                                    break;
+                                                }
+                                                () = &mut signal_closed => {
+                                                    span.in_scope(|| {
+                                                        tracing::warn!("shutdown");
+                                                    });
+                                                    conn.as_mut().graceful_shutdown();
+                                                }
+                                            }
+                                        }
+
+                                        drop(close_rx);
+                                    });
+                                }
+                                Err(err) => {
                                     if log_ips {
-                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "connection");
+                                        span.in_scope(|| {
+                                            tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accepting");
+                                        });
                                     } else {
-                                        tracing::warn!(%err, "connection");
+                                        span.in_scope(|| {
+                                            tracing::warn!(%err, "accepting");
+                                        });
                                     }
-                                });
-                            }
-                        });
-                    }
-                }
-                ProvisionMode::Staging | ProvisionMode::Production => {
-                    let contacts = admin_contacts
-                        .iter()
-                        .map(|c| format!("mailto:{c}"))
-                        .collect::<Vec<String>>();
-
-                    let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
-
-                    let mut state = AcmeConfig::new([&admin_domain])
-                        .contact(contacts)
-                        .cache_option(Some(DirCache::new(cache_path)))
-                        .directory_lets_encrypt(provision == ProvisionMode::Production)
-                        .state();
-
-                    let challenge_rustls_config = state.challenge_rustls_config();
-                    let mut default_rustls_config = ServerConfig::builder_with_provider(Arc::new(
-                        aws_lc_rs::default_provider(),
-                    ))
-                    .with_safe_default_protocol_versions()?
-                    .with_no_client_auth()
-                    .with_cert_resolver(state.resolver());
-
-                    default_rustls_config.alpn_protocols =
-                        vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-
-                    let default_rustls_config = Arc::new(default_rustls_config);
-
-                    let admin_domain_clone = admin_domain.clone();
-                    let span_clone = span.clone();
-
-                    let provision_str = match provision {
-                        ProvisionMode::Production => "production",
-                        ProvisionMode::Staging => "staging",
-                        _ => unreachable!(),
-                    };
-
-                    let acme_span = span_clone.in_scope(|| {
-                        tracing::info_span!(
-                            "acme",
-                            domain = admin_domain_clone,
-                            provision = provision_str
-                        )
-                    });
-
-                    let acme_span_clone = acme_span.clone();
-                    tokio::spawn(async move {
-                        loop {
-                            match match state.next().await {
-                                Some(v) => v,
-                                None => break,
-                            } {
-                                Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
-                                Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
+                                }
                             }
                         }
-                    });
+                    }
+                    ProvisionMode::Staging | ProvisionMode::Production => {
+                        let contacts = admin_contacts
+                            .iter()
+                            .map(|c| format!("mailto:{c}"))
+                            .collect::<Vec<String>>();
 
-                    span.in_scope(|| {
-                        tracing::info!(
-                            server = "primary",
-                            addr = %local_addr,
-                            provision = provision_str,
-                            "listening"
-                        );
-                    });
+                        let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                    let admin_domain = Arc::new(admin_domain);
+                        let mut state = AcmeConfig::new([&admin_domain])
+                            .contact(contacts)
+                            .cache_option(Some(DirCache::new(cache_path)))
+                            .directory_lets_encrypt(provision == ProvisionMode::Production)
+                            .state();
 
-                    loop {
-                        let tower_service = service.clone();
+                        let challenge_rustls_config = state.challenge_rustls_config();
+                        let mut default_rustls_config = ServerConfig::builder_with_provider(
+                            Arc::new(aws_lc_rs::default_provider()),
+                        )
+                        .with_safe_default_protocol_versions()?
+                        .with_no_client_auth()
+                        .with_cert_resolver(state.resolver());
 
-                        let (cnx, addr) = listener.accept().await?;
+                        default_rustls_config.alpn_protocols =
+                            vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
-                        let span = span.clone();
-                        let acme_span = acme_span.clone();
+                        let default_rustls_config = Arc::new(default_rustls_config);
 
-                        let challenge_rustls_config = challenge_rustls_config.clone();
-                        let default_rustls_config = default_rustls_config.clone();
+                        let admin_domain_clone = admin_domain.clone();
+                        let span_clone = span.clone();
 
-                        let admin_domain = admin_domain.clone();
-                        let apps = self.apps.clone();
+                        let provision_str = match provision {
+                            ProvisionMode::Production => "production",
+                            ProvisionMode::Staging => "staging",
+                            _ => unreachable!(),
+                        };
 
-                        tokio::spawn(async move {
-                            let start_handshake = match LazyConfigAcceptor::new(
-                                Acceptor::default(),
-                                cnx,
+                        let acme_span = span_clone.in_scope(|| {
+                            tracing::info_span!(
+                                "acme",
+                                domain = admin_domain_clone,
+                                provision = provision_str
                             )
-                            .await
-                            {
-                                Ok(sh) => sh,
+                        });
+
+                        let acme_span_clone = acme_span.clone();
+                        tokio::spawn(async move {
+                            loop {
+                                match match state.next().await {
+                                    Some(v) => v,
+                                    None => break,
+                                } {
+                                    Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
+                                    Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
+                                }
+                            }
+                        });
+
+                        span.in_scope(|| {
+                            tracing::info!(
+                                server = "primary",
+                                addr = %local_addr,
+                                provision = provision_str,
+                                "listening"
+                            );
+                        });
+
+                        let admin_domain = Arc::new(admin_domain);
+
+                        loop {
+                            let span = span.clone();
+                            let (cnx, addr) = tokio::select! {
+                                conn = listener.accept() => conn?,
+                                () = signal_tx.closed() => {
+                                    span.in_scope(|| {
+                                       tracing::warn!("not accepting new connections");
+                                    });
+                                    break;
+                                }
+                            };
+
+                            let tower_service = service.clone();
+                            let acme_span = acme_span.clone();
+
+                            let challenge_rustls_config = challenge_rustls_config.clone();
+                            let default_rustls_config = default_rustls_config.clone();
+
+                            let admin_domain = admin_domain.clone();
+                            let apps = self.apps.clone();
+
+                            match LazyConfigAcceptor::new(Acceptor::default(), cnx).await {
+                                Ok(start_handshake) => {
+                                    if let Some(sni) = start_handshake.client_hello().server_name()
+                                    {
+                                        let tls_span = span.in_scope(|| {
+                                            if log_ips {
+                                                tracing::info_span!("tls", sni, ip = %addr.ip(), port = addr.port())
+                                            } else {
+                                                tracing::info_span!("tls", sni)
+                                            }
+                                        });
+
+                                        if sni == *admin_domain {
+                                            if is_tls_alpn_challenge(
+                                                &start_handshake.client_hello(),
+                                            ) {
+                                                acme_span.in_scope(|| {
+                                                    tracing::info!("TLS-ALPN-01 validation");
+                                                });
+
+                                                match start_handshake
+                                                    .into_stream(challenge_rustls_config)
+                                                    .await
+                                                {
+                                                    Ok(mut tls) => match tls.shutdown().await {
+                                                        Ok(()) => {}
+                                                        Err(err) => tls_span.in_scope(
+                                                            || tracing::error!(%err, "shutdown"),
+                                                        ),
+                                                    },
+                                                    Err(err) => {
+                                                        tls_span.in_scope(
+                                                            || tracing::error!(%err, "stream"),
+                                                        );
+                                                    }
+                                                }
+                                            } else {
+                                                tls_span.in_scope(|| tracing::info!("connecting"));
+
+                                                match start_handshake
+                                                    .into_stream(default_rustls_config)
+                                                    .await
+                                                {
+                                                    Ok(as_stream) => {
+                                                        let stream = TokioIo::new(as_stream);
+
+                                                        let hyper_service = hyper::service::service_fn(
+                                                            move |request: Request<Incoming>| {
+                                                                let mut tower_service =
+                                                                    Extension(ConnectInfo(addr))
+                                                                        .layer(tower_service.clone());
+                                                                tower_service.call(request)
+                                                            },
+                                                        );
+
+                                                        let mut builder =
+                                                            hyper_util::server::conn::auto::Builder::new(
+                                                                TokioExecutor::new(),
+                                                            );
+                                                        builder.http2().enable_connect_protocol();
+
+                                                        let signal_tx = signal_tx.clone();
+                                                        let close_rx = close_rx.clone();
+                                                        let tls_span = span.clone();
+
+                                                        tokio::spawn(async move {
+                                                            let mut conn = pin!(
+                                                                builder
+                                                                    .serve_connection_with_upgrades(
+                                                                        stream,
+                                                                        hyper_service
+                                                                    )
+                                                            );
+                                                            let mut signal_closed =
+                                                                pin!(signal_tx.closed().fuse());
+
+                                                            loop {
+                                                                tokio::select! {
+                                                                    result = conn.as_mut() => {
+                                                                        match result {
+                                                                            Ok(()) => tls_span.in_scope(|| tracing::info!("closed")),
+                                                                            Err(err) => tls_span.in_scope(|| tracing::warn!(%err, "connecting")),
+                                                                        }
+
+                                                                        break;
+                                                                    }
+                                                                    () = &mut signal_closed => {
+                                                                        tls_span.in_scope(|| tracing::warn!("shutdown"));
+                                                                        conn.as_mut().graceful_shutdown();
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            drop(close_rx);
+                                                        });
+                                                    }
+                                                    Err(err) => {
+                                                        tls_span.in_scope(
+                                                            || tracing::warn!(%err, "handshake"),
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            let apps = apps.read();
+
+                                            if let Some(app) = apps.get(sni) {
+                                                if let Err(err) = app.stream_tx.send((
+                                                    start_handshake,
+                                                    addr,
+                                                    tls_span.clone(),
+                                                )) {
+                                                    tls_span.in_scope(
+                                                        || tracing::error!(%err, "handoff"),
+                                                    );
+                                                }
+                                            } else {
+                                                tls_span.in_scope(|| tracing::warn!("no match"));
+                                            }
+                                        }
+                                    } else {
+                                        let tls_span = span.in_scope(|| {
+                                            if log_ips {
+                                                tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                            } else {
+                                                tracing::info_span!("tls")
+                                            }
+                                        });
+
+                                        tls_span.in_scope(|| tracing::warn!("no sni"));
+                                    }
+                                }
                                 Err(err) => {
                                     if log_ips {
                                         let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
 
-                                        tls_span.in_scope(|| tracing::error!(%err, "acceptor"));
+                                        tls_span.in_scope(|| tracing::error!(%err, "accepting"));
                                     } else {
                                         let tls_span =
                                             span.in_scope(|| tracing::error_span!("tls"));
 
-                                        tls_span.in_scope(|| tracing::error!(%err, "acceptor"));
-                                    }
-
-                                    return;
-                                }
-                            };
-
-                            if let Some(sni) = start_handshake.client_hello().server_name() {
-                                let tls_span = span.in_scope(|| {
-                                    if log_ips {
-                                        tracing::info_span!("tls", sni, ip = %addr.ip(), port = addr.port())
-                                    } else {
-                                        tracing::info_span!("tls", sni)
-                                    }
-                                });
-
-                                if sni == *admin_domain {
-                                    if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-                                        acme_span
-                                            .in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
-
-                                        match start_handshake
-                                            .into_stream(challenge_rustls_config)
-                                            .await
-                                        {
-                                            Ok(mut tls) => match tls.shutdown().await {
-                                                Ok(()) => {}
-                                                Err(err) => tls_span
-                                                    .in_scope(|| tracing::error!(%err, "shutdown")),
-                                            },
-                                            Err(err) => {
-                                                tls_span
-                                                    .in_scope(|| tracing::error!(%err, "stream"));
-                                            }
-                                        }
-                                    } else {
-                                        tls_span.in_scope(|| tracing::info!("connecting"));
-
-                                        match start_handshake
-                                            .into_stream(default_rustls_config)
-                                            .await
-                                        {
-                                            Ok(as_stream) => {
-                                                let stream = TokioIo::new(as_stream);
-
-                                                let hyper_service = hyper::service::service_fn(
-                                                    move |request: Request<Incoming>| {
-                                                        let mut tower_service =
-                                                            Extension(ConnectInfo(addr))
-                                                                .layer(tower_service.clone());
-                                                        tower_service.call(request)
-                                                    },
-                                                );
-
-                                                match hyper_util::server::conn::auto::Builder::new(
-                                                    TokioExecutor::new(),
-                                                )
-                                                .serve_connection_with_upgrades(
-                                                    stream,
-                                                    hyper_service,
-                                                )
-                                                .await
-                                                {
-                                                    Ok(()) => {
-                                                        tls_span.in_scope(|| {
-                                                            tracing::info!("shutdown");
-                                                        });
-                                                    }
-                                                    Err(err) => tls_span.in_scope(
-                                                        || tracing::warn!(%err, "disconnected"),
-                                                    ),
-                                                }
-                                            }
-                                            Err(err) => {
-                                                tls_span
-                                                    .in_scope(|| tracing::warn!(%err, "handshake"));
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    let apps = apps.read();
-
-                                    if let Some(app) = apps.get(sni) {
-                                        if let Err(err) = app.stream_tx.send((
-                                            start_handshake,
-                                            addr,
-                                            tls_span.clone(),
-                                        )) {
-                                            tls_span.in_scope(|| tracing::error!(%err, "handoff"));
-                                        }
-                                    } else {
-                                        tls_span.in_scope(|| tracing::warn!("no match"));
+                                        tls_span.in_scope(|| tracing::error!(%err, "accepting"));
                                     }
                                 }
-                            } else {
-                                let tls_span = span.in_scope(|| {
-                                    if log_ips {
-                                        tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
-                                    } else {
-                                        tracing::info_span!("tls")
-                                    }
-                                });
-
-                                tls_span.in_scope(|| tracing::warn!("no sni"));
                             }
-                        });
+                        }
                     }
                 }
-            },
+
+                {
+                    let mut close_rx_lock = state.close_rx.write();
+                    *close_rx_lock = None;
+                }
+
+                drop(close_rx);
+                drop(listener);
+
+                span.in_scope(|| {
+                    tracing::warn!(
+                        "waiting for {} task(s) to finish",
+                        close_tx.receiver_count()
+                    );
+                });
+                close_tx.closed().await;
+            }
         }
 
         Ok(())
+    }
+
+    fn start_app(
+        &self,
+        server_span: &Span,
+        state: &Arc<ServerState>,
+    ) -> Result<(), Box<dyn Error>> {
+        let state_clone = state.clone();
+
+        let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
+            return Err("failed to get shared runtime".into());
+        };
+
+        server_span.in_scope(|| -> Result<(), Box<dyn Error>> {
+            // todo: sleep this for 2 seconds or something to wait for the server to get started up
+
+            let mut apps = state_clone.apps.write();
+
+            for entry in fs::read_dir(&self.apps_dir)?.flatten() {
+                let config_path = entry.path().join("config.json");
+
+                match fs::read_to_string(&config_path) {
+                    Ok(config_str) => match serde_json::from_str::<AppConfig>(&config_str) {
+                        Ok(config) => {
+                            let domain = config.domain.clone();
+                            let app_span = tracing::info_span!("app", domain);
+
+                            match ops::app::dbs(&state_clone, &config, &entry.path(), Some(app_span.clone())) {
+                                Ok((auth, storage)) => {
+                                    match ops::app::start(
+                                        &state_clone,
+                                        &config,
+                                        auth,
+                                        storage,
+                                        match state_clone
+                                            .provision_mode
+                                            .as_ref()
+                                            .unwrap_or(&ProvisionMode::Localhost)
+                                        {
+                                            ProvisionMode::Localhost => {
+                                                ordinary_app::server::ProvisionMode::Localhost
+                                            }
+                                            ProvisionMode::Staging => {
+                                                ordinary_app::server::ProvisionMode::Staging
+                                            }
+                                            ProvisionMode::Production => {
+                                                ordinary_app::server::ProvisionMode::Production
+                                            }
+                                        },
+                                        entry.path().join("certs"),
+                                        shared_rt.clone(),
+                                        Some(app_span),
+                                    ) {
+                                        Ok((port, app, kill_tx, stream_tx)) => {
+                                            apps.insert(
+                                                domain,
+                                                WrappedApp {
+                                                    port,
+                                                    app,
+                                                    kill_tx,
+                                                    stream_tx,
+                                                },
+                                            );
+                                        }
+                                        Err(err) => {
+                                            tracing::error!(%err, domain, "failed to start app");
+                                        }
+                                    }
+                                }
+                                Err(err) => {
+                                    tracing::error!(%err, domain, "failed to init dbs");
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            if let Some(path_str) = config_path.to_str() {
+                                tracing::error!(%err, path = path_str, "failed to parse config file");
+                            } else {
+                                tracing::error!(%err, "failed to parse config file");
+                            }
+                        }
+                    },
+                    Err(err) => {
+                        if let Some(path_str) = config_path.to_str() {
+                            tracing::error!(%err, path = path_str, "failed to read config file");
+                        } else {
+                            tracing::error!(%err, "failed to read config file");
+                        }
+                    }
+                }
+            }
+
+            drop(apps);
+
+            Ok(())
+        })
     }
 }

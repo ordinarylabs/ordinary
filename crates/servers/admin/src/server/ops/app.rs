@@ -5,7 +5,7 @@ use ordinary_config::{AppConfig, RuntimeMode};
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use ordinary_types::ContentObject;
-use rand_chacha::rand_core::{RngCore, SeedableRng};
+use rand_chacha::rand_core::{Rng, SeedableRng};
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
@@ -24,6 +24,8 @@ use tracing::Span;
 
 use crate::server::{APPLICATION, WrappedApp};
 use crate::server::{ProvisionMode, ServerState};
+use getrandom::SysRng;
+use ordinary_utils::shutdown_signal;
 use std::error::Error;
 use std::fs;
 use std::fs::File;
@@ -352,7 +354,7 @@ pub async fn bridge(
             Err(code) => return (code, Bytes::new()),
         };
 
-        // todo: bridgs
+        // todo: bridge
 
         (StatusCode::OK, Bytes::new())
     })
@@ -579,7 +581,7 @@ fn inner_dbs(
         auth_key
     } else {
         let mut auth_key = [0u8; 32];
-        let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+        let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
 
         rng.fill_bytes(&mut auth_key[..]);
 
@@ -606,7 +608,7 @@ fn inner_dbs(
         storage_key
     } else {
         let mut storage_key = [0u8; 32];
-        let mut rng = rand_chacha::ChaCha20Rng::from_os_rng();
+        let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
 
         rng.fill_bytes(&mut storage_key[..]);
 
@@ -756,6 +758,15 @@ pub fn start(
                 SecurityMode::Insecure
             };
 
+            let (signal_tx, close_rx) = {
+                let signal_tx_read = state.signal_tx.read();
+                let close_rx_read = state.close_rx.read();
+
+                (signal_tx_read.clone(), close_rx_read.clone())
+            };
+
+            let app_span_clone = app_span.clone();
+
             let app_fut = async move {
                 let domain = domain_clone;
                 let domain_clone = domain.clone();
@@ -783,8 +794,18 @@ pub fn start(
                 let configs_clone = configs.clone();
 
                 let channel_fut = async move {
-                    if let Some((challenge_rustls_config, default_rustls_config)) = configs_clone {
-                        while let Some((start_handshake, addr, tls_span)) = stream_rx.recv().await {
+                    if let Some((challenge_rustls_config, default_rustls_config)) = configs_clone
+                        && let Some(signal_tx) = &signal_tx
+                        && let Some(close_rx) = &close_rx
+                    {
+                        while let Some((start_handshake, addr, tls_span)) = tokio::select! {
+                            message = stream_rx.recv() => {
+                                message
+                            }
+                            () = signal_tx.closed() => {
+                                None
+                            }
+                        } {
                             let acme_span = acme_span.clone();
                             let app_service = channel_app.service.clone();
                             let challenge_rustls_config = challenge_rustls_config.clone();
@@ -792,8 +813,8 @@ pub fn start(
 
                             let tls_span = tls_span.clone();
 
-                            tokio::spawn(async move {
-                                App::handle_handshake(
+                            tokio::select! {
+                                handshake = App::handle_handshake(
                                     &tls_span,
                                     &acme_span,
                                     start_handshake,
@@ -801,19 +822,31 @@ pub fn start(
                                     addr,
                                     challenge_rustls_config,
                                     default_rustls_config,
-                                )
-                                .await
-                            });
+                                    signal_tx,
+                                    close_rx,
+                                ) => {
+                                    if let Err(err) = handshake {
+                                        tracing::error!(%err);
+                                    }
+                                }
+                                () = signal_tx.closed() => {
+                                    tls_span.in_scope(|| {
+                                       tracing::warn!("not establishing new handshakes");
+                                    });
+                                    break;
+                                }
+                            }
                         }
-
-                        Ok::<(), Box<dyn Error>>(())
                     } else {
                         while let Some((_, _, _)) = stream_rx.recv().await {
                             // todo: implement
                         }
-
-                        Ok::<(), Box<dyn Error>>(())
                     }
+
+                    drop(signal_tx);
+                    drop(close_rx);
+
+                    Ok::<(), Box<dyn Error>>(())
                 };
 
                 let res = if dedicated_port {
@@ -828,33 +861,69 @@ pub fn start(
 
                     let addr = listener.local_addr().expect("no local addr for listener");
 
-                    tracing::info!("{} running at: {}", app_clone.config.domain, addr);
-
-                    if let Err(err) = tx.send(addr.port()) {
-                        tracing::error!(%err);
+                    if let Some(span) = &app_span_clone {
+                        span.in_scope(|| {
+                            tracing::info!(port = addr.port(), "running");
+                        });
+                    } else {
+                        tracing::info!(
+                            domain = app_clone.config.domain,
+                            port = addr.port(),
+                            "running"
+                        );
                     }
 
-                    let socket_fut = app_clone.start(listener, None, mode, configs);
+                    if let Err(err) = tx.send(addr.port()) {
+                        if let Some(span) = &app_span_clone {
+                            span.in_scope(|| {
+                                tracing::error!(%err);
+                            });
+                        } else {
+                            tracing::error!(domain = app_clone.config.domain, %err);
+                        }
+                    }
+
+                    // todo: allow shutdown_signal to be passed in as callbacks to Admin::start
+                    let socket_fut =
+                        app_clone.start(listener, None, mode, configs, shutdown_signal);
 
                     tokio::select! {
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
-                        _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
+                        _ = kill_rx.recv() => Err("killed".into()),
                     }
                 } else {
                     if let Err(err) = tx.send(0) {
-                        tracing::error!(%err);
+                        if let Some(span) = &app_span_clone {
+                            span.in_scope(|| {
+                                tracing::error!(%err);
+                            });
+                        } else {
+                            tracing::error!(domain = app_clone.config.domain, %err);
+                        }
                     }
 
                     tokio::select! {
                         channel = channel_fut => channel,
-                        _ = kill_rx.recv() => Err(format!("{} killed", app_clone.config.domain).into())
+                        _ = kill_rx.recv() => Err("killed".into()),
                     }
                 };
 
                 match res {
-                    Ok(()) => tracing::info!("{} socket stopped", domain),
-                    Err(err) => tracing::error!(%err),
+                    Ok(()) => {
+                        if let Some(span) = app_span_clone {
+                            span.in_scope(|| tracing::info!("stopped"));
+                        } else {
+                            tracing::info!(domain, "stopped");
+                        }
+                    }
+                    Err(err) => {
+                        if let Some(span) = app_span_clone {
+                            span.in_scope(|| tracing::error!(%err));
+                        } else {
+                            tracing::error!(domain, %err);
+                        }
+                    }
                 }
             };
 

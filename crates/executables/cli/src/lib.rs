@@ -9,7 +9,7 @@ use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
 use std::error::Error;
-use tracing::Level;
+use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -244,6 +244,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
 }
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
+#[instrument(skip(cli), err)]
 pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
     let host_domain = cli.globals.host_domain.as_deref();
 

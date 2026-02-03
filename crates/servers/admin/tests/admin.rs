@@ -2,6 +2,7 @@ use std::{error::Error, net::SocketAddr, path::Path, sync::Arc};
 
 use godfather::{client::AdminClient, server::Admin};
 use ordinary_monitor::Manager;
+use ordinary_utils::shutdown_signal;
 use tokio::net::TcpListener;
 use totp_rs::{Secret, TOTP};
 
@@ -51,7 +52,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 
     tokio::spawn(async move {
         admin
-            .start::<&str>(
+            .start::<&str, _>(
                 server_span,
                 godfather::server::SecurityMode::Insecure,
                 listener,
@@ -66,6 +67,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
                 false,
                 None,
                 false,
+                shutdown_signal,
             )
             .await
             .expect("server crashed");

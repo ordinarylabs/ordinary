@@ -79,6 +79,7 @@ impl<'a> AdminClient<'a> {
         admin_domain: Option<&'a str>,
         danger_accept_invalid_certs: bool,
     ) -> AdminClient<'a> {
+        tracing::debug!("initializing admin client");
         AdminClient {
             addr,
             account,

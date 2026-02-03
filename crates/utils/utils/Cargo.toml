@@ -15,6 +15,7 @@ categories = []
 [dependencies]
 ordinary-config.workspace = true
 
+tokio.workspace = true
 bytes.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
