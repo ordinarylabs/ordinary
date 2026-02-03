@@ -469,7 +469,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("finishing reset login...");
         let login_finish_res = client
             .put(format!(
-                "{}/accounts/password/reset/login/finish",
+                "{}/api/v1/accounts/password/reset/login/finish",
                 self.addr
             ))
             .body(compress_zstd(&login_finish_req[..])?)
@@ -497,7 +497,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("reset re-registration starting...");
         let registration_start_res = client
             .put(format!(
-                "{}/accounts/password/reset/registration/start",
+                "{}/api/v1/accounts/password/reset/registration/start",
                 self.addr
             ))
             .body(compress_zstd(&registration_start_req[..])?)
@@ -521,7 +521,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("finishing reset re-registration...");
         client
             .put(format!(
-                "{}/accounts/password/reset/registration/finish",
+                "{}/api/v1/accounts/password/reset/registration/finish",
                 self.addr
             ))
             .body(compress_zstd(&registration_finish_req[..])?)
@@ -584,7 +584,6 @@ impl<'a> AdminClient<'a> {
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
             )
-            .header("Content-Type", "application/json")
             .send()
             .await?;
 
@@ -609,7 +608,7 @@ impl<'a> AdminClient<'a> {
 
         let app_config: AppConfig = serde_json::from_str(config_json.as_str())?;
         let admin_limits: AdminLimits = client
-            .get(format!("{}/.ordinary/limits", self.addr))
+            .get(format!("{}/.ordinaryd/limits", self.addr))
             .header("x-correlation-id", correlation_id.as_str())
             .send()
             .await?
@@ -660,7 +659,7 @@ impl<'a> AdminClient<'a> {
 
         let app_config: AppConfig = serde_json::from_str(config_json.as_str())?;
         let admin_limits: AdminLimits = client
-            .get(format!("{}/.ordinary/limits", self.addr))
+            .get(format!("{}/.ordinaryd/limits", self.addr))
             .header("x-correlation-id", correlation_id.as_str())
             .send()
             .await?
@@ -718,7 +717,6 @@ impl<'a> AdminClient<'a> {
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
             )
-            .header("Content-Type", "application/json")
             .send()
             .await?
             .bytes()

@@ -38,7 +38,7 @@ ordinaryd --environment development --admin-domain ordinaryd.local --admin-conta
 
 See: [DOCS.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/crates/executables/daemon/DOCS.md).
 
-## On Shutdown (terminate or ctrl-c)
+## On Shutdown (terminate/ctrl-c)
 
 When shutdown, the daemon will "gracefully" shut down all open http1/http2 connections
 via [`hyper`'s](https://docs.rs/hyper/latest/hyper/)

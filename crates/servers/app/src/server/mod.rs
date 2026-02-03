@@ -4,9 +4,7 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::HashMap;
-use ordinary_config::{
-    AdminLimits, CompressionAlgorithm, HttpCache, HttpEtagAlgorithm, XXH3Variation,
-};
+use ordinary_config::{AdminLimits, CompressionAlgorithm};
 
 use axum::Extension;
 use axum::Router;
@@ -31,7 +29,6 @@ use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
 use tower::Layer;
 
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Bytes;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
@@ -64,71 +61,26 @@ use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
-use ahash::AHasher;
 use brotli::enc::BrotliEncoderParams;
 use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
 use hyper::{HeaderMap, header};
 use mime::Mime;
+use ordinary_utils::middleware::{get_etag_hash, modify_etag_for_encoding};
 use ordinary_utils::{
-    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
-    redirect_service, response_for_panic, rustls_server_config,
+    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
+    get_host, redirect_service, response_for_panic, rustls_server_config,
 };
 use std::error::Error;
 use std::fmt::Debug;
-use std::hash::Hasher;
 use std::pin::pin;
-use time::format_description::BorrowedFormatItem;
-use time::{UtcDateTime, format_description};
+use time::UtcDateTime;
 use tokio::sync::watch;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
-
-pub static GMT_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
-    std::sync::LazyLock::new(|| {
-        format_description::parse(
-            "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT",
-        )
-        .expect("failed to create format")
-    });
-
-#[must_use]
-pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
-    if let Some(http_cache) = http_cache
-        && let Some(etag_config) = &http_cache.etag
-        && let Some(etag_alg) = &etag_config.alg
-    {
-        return match etag_alg {
-            HttpEtagAlgorithm::AHash => {
-                let mut hasher = AHasher::default();
-                hasher.write(content);
-                b64.encode(hasher.finish().to_be_bytes())
-            }
-            HttpEtagAlgorithm::XXH3(variation) => match variation {
-                XXH3Variation::Bit64 => {
-                    b64.encode(xxhash_rust::xxh3::xxh3_64(content).to_be_bytes())
-                }
-                XXH3Variation::Bit128 => {
-                    b64.encode(xxhash_rust::xxh3::xxh3_128(content).to_be_bytes())
-                }
-            },
-            HttpEtagAlgorithm::Rustc => {
-                let mut hasher = rustc_hash::FxHasher::default();
-                hasher.write(content);
-
-                b64.encode(hasher.finish().to_be_bytes())
-            }
-            HttpEtagAlgorithm::Blake3 => b64.encode(&blake3::hash(content).as_bytes()[0..16]),
-        };
-    }
-
-    let mut hasher = AHasher::default();
-    hasher.write(content);
-    b64.encode(hasher.finish().to_be_bytes())
-}
 
 #[derive(Deserialize, Debug)]
 struct ClientEvent {
@@ -909,40 +861,7 @@ impl App {
                         )
                         .layer(SetResponseHeaderLayer::overriding(
                             header::ETAG,
-                            |res: &Response<_>| {
-                                let headers = res.headers();
-
-                                if let Some(curr_etag) = headers.get(header::ETAG)
-                                    && let Ok(curr_etag_str) = curr_etag.to_str()
-                                {
-                                    let etag_len = curr_etag_str.len();
-
-                                    if (etag_len == 22 || etag_len == 11)
-                                        && let Some(compression) =
-                                            headers.get(header::CONTENT_ENCODING)
-                                        && let Ok(compression_str) = compression.to_str()
-                                    {
-                                        let mut etag_string = curr_etag_str.to_owned();
-
-                                        match compression_str {
-                                            "gzip" => etag_string.push('1'),
-                                            "zstd" => etag_string.push('2'),
-                                            "br" => etag_string.push('3'),
-                                            "deflate" => etag_string.push('4'),
-                                            _ => (),
-                                        }
-
-                                        match HeaderValue::from_str(etag_string.as_str()) {
-                                            Ok(v) => return Some(v),
-                                            Err(err) => tracing::error!(%err),
-                                        }
-                                    } else {
-                                        return Some(curr_etag.clone());
-                                    }
-                                }
-
-                                None
-                            },
+                            modify_etag_for_encoding,
                         ))
                         .layer(PropagateRequestIdLayer::new(request_id_header))
                         .layer(SetResponseHeaderLayer::if_not_present(
@@ -1262,7 +1181,7 @@ impl App {
                     result = conn.as_mut() => {
                         match result {
                             Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connecting")),
+                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
                         }
 
                         break;

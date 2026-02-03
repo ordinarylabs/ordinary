@@ -1,4 +1,3 @@
-use crate::server::get_etag_hash;
 use arrayvec::ArrayVec;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
@@ -16,37 +15,11 @@ use hyper::HeaderMap;
 use ordinary_config::CompressionAlgorithm;
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::Template;
+use ordinary_utils::GMT_FORMAT;
+use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
 use std::io::Write;
 use std::sync::Arc;
-use time::format_description::well_known::Rfc2822;
 use time::{Duration, OffsetDateTime, UtcDateTime};
-
-fn check_if_none_match<'a>(req: &'a Request, etag: &'a str) -> Option<&'a str> {
-    if let Some(if_none_match) = req.headers().get(header::IF_NONE_MATCH)
-        && let Ok(if_none_match_str) = if_none_match.to_str()
-    {
-        if if_none_match_str.len() < 11 {
-            return None;
-        }
-
-        if (etag.len() == 23
-            || etag.len() == 12
-            || if_none_match_str.len() == 22
-            || if_none_match_str.len() == 11)
-            && if_none_match_str == etag
-        {
-            return Some(etag);
-        }
-
-        if &if_none_match_str[..if_none_match_str.len() - 1] == etag {
-            Some(if_none_match_str)
-        } else {
-            None
-        }
-    } else {
-        None
-    }
-}
 
 fn insert_headers(
     template: &Template,
@@ -74,7 +47,7 @@ fn insert_headers(
     {
         let future = UtcDateTime::now() + Duration::seconds(expires_s.cast_signed());
 
-        if let Ok(formatted) = future.format(&super::super::GMT_FORMAT)
+        if let Ok(formatted) = future.format(&GMT_FORMAT)
             && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
         {
             header_map.insert(header::EXPIRES, expires);
@@ -141,7 +114,12 @@ pub async fn get(
 
                 let mut compression_opts = ArrayVec::<CacheCompression, 4>::new();
 
-                let mut header_map = HeaderMap::with_capacity(8);
+                let mut header_map = HeaderMap::with_capacity(9);
+                header_map.insert(
+                    header::VARY,
+                    HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+                );
+
                 let cache_span = tracing::info_span!("cache");
 
                 // todo: normalize and join query for refs that are included in config.
@@ -202,7 +180,7 @@ pub async fn get(
 
                         insert_headers(template, &mut header_map, etag, last_modified);
 
-                        return if let Some(etag) = check_if_none_match(&req, etag)
+                        return if let Some(etag) = check_if_none_match(req.headers(), etag)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
                         {
                             header_map.insert(header::ETAG, etag_header);
@@ -212,9 +190,9 @@ pub async fn get(
                             req.headers().get(header::IF_MODIFIED_SINCE)
                             && let Ok(if_modified_since_str) = if_modified_since.to_str()
                             && let Ok(if_modified_since) =
-                                OffsetDateTime::parse(if_modified_since_str, &Rfc2822)
+                                OffsetDateTime::parse(if_modified_since_str, &GMT_FORMAT)
                             && let Ok(last_modified) =
-                                OffsetDateTime::parse(if_modified_since_str, &Rfc2822)
+                                OffsetDateTime::parse(if_modified_since_str, &GMT_FORMAT)
                             && if_modified_since >= last_modified
                         {
                             Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
@@ -249,9 +227,7 @@ pub async fn get(
                             }
                         });
 
-                        let Ok(last_modified) =
-                            UtcDateTime::now().format(&super::super::GMT_FORMAT)
-                        else {
+                        let Ok(last_modified) = UtcDateTime::now().format(&GMT_FORMAT) else {
                             return Ok(StatusCode::INTERNAL_SERVER_ERROR.into_response());
                         };
 
@@ -357,7 +333,7 @@ pub async fn get(
 
                         insert_headers(template, &mut header_map, etag_str, last_modified_str);
 
-                        return if let Some(etag) = check_if_none_match(&req, etag_str)
+                        return if let Some(etag) = check_if_none_match(req.headers(), etag_str)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
                         {
                             header_map.insert(header::ETAG, etag_header);
@@ -472,14 +448,13 @@ pub async fn query(
 
                     let etag_str = etag.as_str();
 
-                    let Ok(last_modified) = UtcDateTime::now().format(&super::super::GMT_FORMAT)
-                    else {
+                    let Ok(last_modified) = UtcDateTime::now().format(&GMT_FORMAT) else {
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     };
 
                     insert_headers(template, &mut header_map, etag_str, last_modified.as_str());
 
-                    return if let Some(etag) = check_if_none_match(&req, etag_str)
+                    return if let Some(etag) = check_if_none_match(req.headers(), etag_str)
                         && let Ok(etag_header) = HeaderValue::from_str(etag)
                     {
                         header_map.insert(header::ETAG, etag_header);

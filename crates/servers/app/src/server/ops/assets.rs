@@ -1,4 +1,4 @@
-use crate::server::AppState;
+use crate::server::{AppState, GMT_FORMAT};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::header;
@@ -6,36 +6,9 @@ use axum::response::{IntoResponse, Response};
 use hyper::HeaderMap;
 use hyper::http::HeaderValue;
 use ordinary_config::CompressionAlgorithm;
+use ordinary_utils::middleware::check_if_none_match;
 use std::sync::Arc;
-use time::format_description::well_known::Rfc2822;
 use time::{Duration, OffsetDateTime, UtcDateTime};
-
-fn check_if_none_match<'a>(headers: &'a HeaderMap, etag: &'a str) -> Option<&'a str> {
-    if let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
-        && let Ok(if_none_match_str) = if_none_match.to_str()
-    {
-        if if_none_match_str.len() < 11 {
-            return None;
-        }
-
-        if (etag.len() == 23
-            || etag.len() == 12
-            || if_none_match_str.len() == 22
-            || if_none_match_str.len() == 11)
-            && if_none_match_str == etag
-        {
-            return Some(etag);
-        }
-
-        if &if_none_match_str[..if_none_match_str.len() - 1] == etag {
-            Some(if_none_match_str)
-        } else {
-            None
-        }
-    } else {
-        None
-    }
-}
 
 pub async fn get(
     State(state): State<Arc<AppState>>,
@@ -119,7 +92,11 @@ fn get_asset_with_compression(
             let etag = vec.idx(2).as_str();
             let last_modified = vec.idx(3).as_str();
 
-            let mut header_map = HeaderMap::with_capacity(8);
+            let mut header_map = HeaderMap::with_capacity(9);
+            header_map.insert(
+                header::VARY,
+                HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+            );
 
             if let Ok(etag) = HeaderValue::from_str(etag) {
                 header_map.insert(header::ETAG, etag);
@@ -139,7 +116,7 @@ fn get_asset_with_compression(
                 {
                     let future = UtcDateTime::now() + Duration::seconds(expires_s.cast_signed());
 
-                    if let Ok(formatted) = future.format(&super::super::GMT_FORMAT)
+                    if let Ok(formatted) = future.format(&GMT_FORMAT)
                         && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
                     {
                         header_map.insert(header::EXPIRES, expires);
@@ -156,8 +133,8 @@ fn get_asset_with_compression(
             } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
                 && let Ok(if_modified_since_str) = if_modified_since.to_str()
                 && let Ok(if_modified_since) =
-                    OffsetDateTime::parse(if_modified_since_str, &Rfc2822)
-                && let Ok(last_modified) = OffsetDateTime::parse(last_modified, &Rfc2822)
+                    OffsetDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+                && let Ok(last_modified) = OffsetDateTime::parse(last_modified, &GMT_FORMAT)
                 && if_modified_since >= last_modified
             {
                 return Some((StatusCode::NOT_MODIFIED, header_map).into_response());

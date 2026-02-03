@@ -64,6 +64,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 use crate::{admin_account_claims, admin_invite_claims};
+use axum::middleware::Next;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use getrandom::SysRng;
 use ordinary_config::{
@@ -71,12 +72,14 @@ use ordinary_config::{
     MfaConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig, SignedTokenAlgorithm,
     TotpConfig,
 };
+use ordinary_utils::middleware::modify_etag_for_encoding;
 use ordinary_utils::{
-    HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg, get_host,
-    redirect_service, response_for_panic, rustls_server_config, shutdown_signal,
+    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
+    get_host, redirect_service, response_for_panic, rustls_server_config, shutdown_signal,
 };
 use std::error::Error;
 use std::pin::pin;
+use time::UtcDateTime;
 use tokio::sync::watch;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
@@ -572,6 +575,45 @@ impl Admin {
         let redacted_hash_clone = redacted_hash.clone();
         let redacted_hash_clone1 = redacted_hash.clone();
 
+        let last_modified = UtcDateTime::now();
+
+        let last_modified_string = last_modified.format(&GMT_FORMAT)?;
+        let last_modified_header = HeaderValue::from_str(last_modified_string.as_str())?;
+
+        let ordinaryd_resource_layers = ServiceBuilder::new()
+            .layer(axum::middleware::from_fn(
+                move |req_headers: HeaderMap, request: axum::extract::Request, next: Next| {
+                    ordinary_utils::middleware::http_cache_middleware(
+                        last_modified,
+                        req_headers,
+                        request,
+                        next,
+                    )
+                },
+            ))
+            .layer(SetResponseHeaderLayer::if_not_present(
+                header::LAST_MODIFIED,
+                last_modified_header.clone(),
+            ))
+            .layer(SetResponseHeaderLayer::if_not_present(
+                header::EXPIRES,
+                |_: &Response<_>| {
+                    let future = UtcDateTime::now() + time::Duration::minutes(10);
+
+                    if let Ok(formatted) = future.format(&GMT_FORMAT)
+                        && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+                    {
+                        return Some(expires);
+                    }
+
+                    None
+                },
+            ))
+            .layer(SetResponseHeaderLayer::if_not_present(
+                header::VARY,
+                HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+            ));
+
         let mut service = Router::new().route(
             "/.ordinaryd/limits",
             get(|State(state): State<Arc<ServerState>>| async move {
@@ -580,18 +622,16 @@ impl Admin {
                     [("content-type", "application/json")],
                     state.limits.clone(),
                 )
-            }),
+            })
+            .route_layer(ordinaryd_resource_layers.clone()),
         );
 
-        let api = ApiDoc::openapi();
-
         if swagger {
-            // todo: check if-none-match and add other HTTP cache headers
+            let api = ApiDoc::openapi();
+
             service = service
                 .merge(SwaggerUi::new("/.ordinaryd/swagger").url("/.ordinaryd/openapi.json", api))
-                .route_layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
-                    ordinary_utils::middleware::http_cache_middleware,
-                )));
+                .route_layer(ordinaryd_resource_layers);
         }
 
         let service = service
@@ -808,6 +848,10 @@ impl Admin {
                     .layer(SetResponseHeaderLayer::if_not_present(
                         header::SERVER,
                         HeaderValue::from_static("Ordinary"),
+                    ))
+                    .layer(SetResponseHeaderLayer::overriding(
+                        header::ETAG,
+                        modify_etag_for_encoding,
                     )),
             );
 
@@ -1018,9 +1062,9 @@ impl Admin {
                                                             },
                                                             Err(err) => {
                                                                 if log_ips {
-                                                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "connecting");
+                                                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "connection");
                                                                 } else {
-                                                                    tracing::warn!(%err, "connecting");
+                                                                    tracing::warn!(%err, "connection");
                                                                 }
                                                             },
                                                         }
@@ -1224,7 +1268,7 @@ impl Admin {
                                                                     result = conn.as_mut() => {
                                                                         match result {
                                                                             Ok(()) => tls_span.in_scope(|| tracing::info!("closed")),
-                                                                            Err(err) => tls_span.in_scope(|| tracing::warn!(%err, "connecting")),
+                                                                            Err(err) => tls_span.in_scope(|| tracing::warn!(%err, "connection")),
                                                                         }
 
                                                                         break;

@@ -52,10 +52,6 @@ uuid.workspace = true
 
 aes-gcm.workspace = true
 sha2.workspace = true
-blake3.workspace = true
-rustc-hash.workspace = true
-xxhash-rust.workspace = true
-ahash.workspace = true
 
 axum-extra.workspace = true
 mime = "0.3.17"
