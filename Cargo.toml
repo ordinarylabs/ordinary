@@ -1,11 +1,11 @@
 [workspace]
 members = [
-    "crates/apps/console/src-tauri",
-    "crates/executables/*",
-    "crates/packages/*",
-    "crates/servers/*",
-    "crates/services/*",
-    "crates/utils/*",
+    "core/apps/console/src-tauri",
+    "core/executables/*",
+    "core/packages/*",
+    "core/servers/*",
+    "core/services/*",
+    "core/utils/*",
 ]
 resolver = "3"
 
@@ -20,26 +20,26 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 # internal
-ordinary-types = { package = "notatype", path = "./crates/packages/types", version = "0.5.48" }
-ordinary-config = { package = "configinator", path = "./crates/packages/config", version = "0.5.48" }
+ordinary-types = { package = "notatype", path = "core/packages/types", version = "0.5.48" }
+ordinary-config = { package = "configinator", path = "core/packages/config", version = "0.5.48" }
 
-ordinary-app = { package = "skyhook", path = "./crates/servers/app", version = "0.5.48" }
-ordinary-admin = { package = "godfather", path = "./crates/servers/admin", version = "0.5.48" }
+ordinary-app = { package = "skyhook", path = "core/servers/app", version = "0.5.48" }
+ordinary-admin = { package = "godfather", path = "core/servers/admin", version = "0.5.48" }
 
-ordinary-auth = { package = "cbwaw", path = "./crates/services/auth", version = "0.5.48" }
-ordinary-storage = { package = "stewball", path = "./crates/services/storage", version = "0.5.48" }
-ordinary-action = { package = "startmeup", path = "./crates/services/action", version = "0.5.48" }
-ordinary-template = { package = "stencilr", path = "./crates/services/template", version = "0.5.48" }
-ordinary-integration = { package = "gobetween", path = "./crates/services/integration", version = "0.5.48" }
-ordinary-monitor = { package = "insightful", path = "./crates/services/monitor", version = "0.5.48" }
+ordinary-auth = { package = "cbwaw", path = "core/services/auth", version = "0.5.48" }
+ordinary-storage = { package = "stewball", path = "core/services/storage", version = "0.5.48" }
+ordinary-action = { package = "startmeup", path = "core/services/action", version = "0.5.48" }
+ordinary-template = { package = "stencilr", path = "core/services/template", version = "0.5.48" }
+ordinary-integration = { package = "gobetween", path = "core/services/integration", version = "0.5.48" }
+ordinary-monitor = { package = "insightful", path = "core/services/monitor", version = "0.5.48" }
 
-ordinary-build = { package = "hammertime", path = "./crates/utils/build", version = "0.5.48" }
-ordinary-download = { package = "moar", path = "./crates/utils/download", version = "0.5.48" }
-ordinary-modify = { package = "itsalive", path = "./crates/utils/modify", version = "0.5.48" }
-ordinary-certs = { package = "certifiably", path = "./crates/utils/certs", version = "0.5.48" }
-ordinary-utils = { package = "hydrospanner", path = "./crates/utils/utils", version = "0.5.48" }
+ordinary-build = { package = "hammertime", path = "core/utils/build", version = "0.5.48" }
+ordinary-download = { package = "moar", path = "core/utils/download", version = "0.5.48" }
+ordinary-modify = { package = "itsalive", path = "core/utils/modify", version = "0.5.48" }
+ordinary-certs = { package = "certifiably", path = "core/utils/certs", version = "0.5.48" }
+ordinary-utils = { package = "hydrospanner", path = "core/utils/utils", version = "0.5.48" }
 
-ordinaryd = { path = "./crates/executables/daemon", version = "0.5.48" }
+ordinaryd = { path = "core/executables/daemon", version = "0.5.48" }
 
 # external
 base64 = "0.22.1"

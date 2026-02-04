@@ -14,7 +14,7 @@ RUN adduser \
 
 WORKDIR /ordinaryd
 
-COPY ./crates/ ./crates
+COPY core/ ./core
 COPY ./Cargo.toml ./
 
 RUN cargo build --release -p ordinaryd
