@@ -21,7 +21,7 @@ pub async fn start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.registration_start(body, None, None) {
         Ok(v) => (StatusCode::OK, v),
@@ -36,7 +36,7 @@ pub async fn finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.registration_finish(body, None) {
         Ok((v, account_bytes, _invite_claims)) => {
@@ -86,7 +86,7 @@ pub async fn form(
     State(state): State<Arc<crate::server::AppState>>,
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "noscript");
+    let span = tracing::info_span!("auth", flv = %"noscript");
 
     span.in_scope(|| {
         let account = register_form.account.as_bytes();
@@ -246,7 +246,7 @@ pub async fn hash_only(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "js");
+    let span = tracing::info_span!("auth", flv = %"js");
 
     span.in_scope(|| {
         if let Some(account_len) = body.first() {

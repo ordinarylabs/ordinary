@@ -1,4 +1,4 @@
-import type {AppConfig} from "ordinary-sdk";
+import type {OrdinaryConfig} from "ordinary-sdk";
 
 export * from "ordinary-sdk";
 
@@ -13,7 +13,7 @@ export interface LogLine {
 
 export interface Project {
     path: string | null,
-    config: AppConfig | null,
+    config: OrdinaryConfig | null,
     port: number | null,
 }
 

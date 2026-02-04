@@ -319,7 +319,7 @@ impl Auth {
                 return Err("account mismatch".into());
             }
 
-            tracing::info!(account = account_str);
+            tracing::info!(account = %account_str);
 
             let invite_claims = if self.config.invite.is_some() && existing_account.is_none() {
                 let invite_token = &payload[account_len + 1 + 32..];
@@ -408,7 +408,7 @@ impl Auth {
                 return Err("account mismatch".into());
             }
 
-            tracing::info!(account = account_str);
+            tracing::info!(account = %account_str);
 
             let public_key: [u8; 32] = payload[account_len + 1..account_len + 33].try_into()?;
 
@@ -568,7 +568,7 @@ impl Auth {
             }
 
             let account = &payload[1..=account_len];
-            tracing::info!(account = std::str::from_utf8(account)?);
+            tracing::info!(account = %std::str::from_utf8(account)?);
 
             let client_start = &payload[account_len + 1..];
 
@@ -631,7 +631,7 @@ impl Auth {
             }
 
             let account = &payload[1..=account_len];
-            tracing::info!(account = std::str::from_utf8(account)?);
+            tracing::info!(account = %std::str::from_utf8(account)?);
 
             let payload_len = payload.len();
 
@@ -1198,7 +1198,7 @@ impl Auth {
 
         txn.commit()?;
 
-        tracing::info!(account = str_account);
+        tracing::info!(account = %str_account);
 
         Ok(())
     }
@@ -1217,7 +1217,7 @@ impl Auth {
         let token_uuid = Uuid::now_v7();
         let token_uuid_bytes = token_uuid.as_bytes();
 
-        tracing::info!(account = account, token = token_uuid.to_string());
+        tracing::info!(account = %account, token = %token_uuid);
 
         invite_claims_vec.push(flexbuffers::Blob(&token_uuid_bytes[..]));
         invite_claims_vec.push(self.domain.as_str());
@@ -1395,7 +1395,7 @@ impl Auth {
                 self.access_token_key,
             )?;
 
-            tracing::info!(token = token_id.to_string(), "generated");
+            tracing::info!(token = %token_id, "generated");
             Ok(access_token)
         })
     }
@@ -1440,8 +1440,8 @@ impl Auth {
                 }
 
                 tracing::info!(
-                    account = claims_account,
-                    token = claims_uuid_str,
+                    account = %claims_account,
+                    token = %claims_uuid_str,
                     "verified"
                 );
 
@@ -1544,9 +1544,9 @@ impl Auth {
             }
 
             tracing::info!(
-                domain = claims_domain,
-                account = claims_account,
-                token = claims_uuid_str,
+                domain = %claims_domain,
+                account = %claims_account,
+                token = %claims_uuid_str,
                 "verified"
             );
 
@@ -1588,8 +1588,8 @@ impl Auth {
             }
 
             tracing::info!(
-                account = claims_account,
-                token = claims_uuid_str,
+                account = %claims_account,
+                token = %claims_uuid_str,
                 "verified"
             );
 

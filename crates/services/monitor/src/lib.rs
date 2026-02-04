@@ -463,7 +463,7 @@ impl Manager {
         };
 
         tracing::info!(
-            cursor.file = file_cursor
+            cursor.file = %file_cursor
                 .file_name()
                 .expect("log file to have name")
                 .to_str()
@@ -516,7 +516,7 @@ impl Manager {
                 .expect("log file name to str");
 
             tracing::info!(
-                file = file_name,
+                file = %file_name,
                 start_line = if log_file == file_cursor {
                     last_log_line
                 } else {
@@ -619,7 +619,7 @@ impl Manager {
         let total = searcher.num_docs();
 
         tracing::info!(
-            domain = "root",
+            domain = %"root",
             added = lines_added,
             removed = removed_lines,
             total,
@@ -687,7 +687,7 @@ impl Manager {
                 let total = searcher.num_docs();
 
                 tracing::info!(
-                    domain,
+                    %domain,
                     added = lines_added,
                     removed = removed_lines,
                     total,
@@ -715,7 +715,7 @@ impl Manager {
             if log_file < &last_log_file {
                 std::fs::remove_file(log_file)?;
                 tracing::info!(
-                    file = log_file
+                    file = %log_file
                         .file_name()
                         .expect("log file to have name")
                         .to_str()
@@ -771,9 +771,9 @@ impl Manager {
         let compressed = archive_file.metadata()?.len();
 
         if log_size {
-            tracing::info!(domain, file = dest_name, lines = file_lines, size.source = %bytesize::ByteSize(size).display().si_short(), size.compressed = %bytesize::ByteSize(compressed).display().si_short(), "archived");
+            tracing::info!(%domain, file = %dest_name, lines = file_lines, size.source = %bytesize::ByteSize(size).display().si_short(), size.compressed = %bytesize::ByteSize(compressed).display().si_short(), "archived");
         } else {
-            tracing::info!(domain, file = dest_name, lines = file_lines, "archived");
+            tracing::info!(%domain, file = %dest_name, lines = file_lines, "archived");
         }
         Ok(())
     }

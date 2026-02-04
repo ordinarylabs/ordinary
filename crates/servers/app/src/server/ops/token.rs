@@ -45,7 +45,7 @@ pub async fn fetch_access_cookies(
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("token", flv = "cookie");
+    let span = tracing::info_span!("token", flv = %"cookie");
 
     span.in_scope(|| match state.auth.access_get(&body) {
         Ok(token) => {
@@ -73,7 +73,7 @@ pub async fn fetch_access(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("token", flv = "fetch");
+    let span = tracing::info_span!("token", flv = %"fetch");
 
     span.in_scope(|| match state.auth.access_get(&body) {
         Ok(token) => (StatusCode::OK, token),
@@ -88,7 +88,7 @@ pub async fn redirect_access(
     State(state): State<Arc<crate::server::AppState>>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
-    let span = tracing::info_span!("token", flv = "redirect");
+    let span = tracing::info_span!("token", flv = %"redirect");
 
     let cookie_name = if state.secure_cookies {
         "__Secure-ORDINARY-REFRESH-TOKEN"

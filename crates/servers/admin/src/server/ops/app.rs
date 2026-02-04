@@ -1,7 +1,7 @@
 use axum::Json;
 use ordinary_app::server::{App, SecurityMode};
 use ordinary_auth::Auth;
-use ordinary_config::{AppConfig, RuntimeMode};
+use ordinary_config::{OrdinaryConfig, RuntimeMode};
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use ordinary_types::ContentObject;
@@ -39,7 +39,7 @@ use utoipa::IntoParams;
     put,
     path = "/app/deploy",
     tag = APPLICATION,
-    request_body(content = AppConfig, content_type = "application/json"),
+    request_body(content = OrdinaryConfig, content_type = "application/json"),
     responses(
         (status = 500, description = "internal error"),
         (status = 401, description = "unauthorized for operation"),
@@ -49,13 +49,35 @@ use utoipa::IntoParams;
         ("access" = []),
     ),
 )]
+#[allow(clippy::too_many_lines)]
 pub async fn deploy(
     State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
-    Json(config): Json<AppConfig>,
+    Json(config): Json<OrdinaryConfig>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = config.domain);
-    let span = span.in_scope(|| tracing::info_span!("deploy", version = config.version));
+    let span = tracing::info_span!("app", domain = %config.domain);
+    let span = span.in_scope(|| tracing::info_span!("deploy", version = %config.version));
+
+    let domain = config.domain.clone();
+
+    let account =
+        span.in_scope(
+            || match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+                Ok(account) => Ok(account),
+                Err(code) => Err((code, Bytes::new())),
+            },
+        );
+
+    if let Err(err) = App::validate_cnames(&config, &state.dns_client).await {
+        span.in_scope(|| {
+            tracing::error!(%err);
+        });
+
+        return (
+            StatusCode::BAD_REQUEST,
+            Bytes::copy_from_slice(b"invalid CNAME"),
+        );
+    }
 
     let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
         return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
@@ -70,22 +92,20 @@ pub async fn deploy(
             );
         }
 
-        let domain = config.domain.clone();
-
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
-            Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+        let account = match account {
+            Ok(a) => a,
+            Err(err) => return err,
         };
 
         tracing::info!(account, "deploying");
 
         let mut apps = state.apps.write();
 
-        if let Some(WrappedApp { port, .. }) = apps.get(&domain) {
+        if let Some(wrapped_app) = apps.get(&domain) {
             tracing::error!("app is already running");
             return (
                 StatusCode::CONFLICT,
-                Bytes::copy_from_slice(&port.to_be_bytes()),
+                Bytes::copy_from_slice(&wrapped_app.port.to_be_bytes()),
             );
         }
 
@@ -125,7 +145,7 @@ pub async fn deploy(
             },
             app_path.join("certs"),
             shared_rt,
-            None,
+            Some(state.server_span.clone()),
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 let config_path = app_path.join("config.json");
@@ -140,15 +160,23 @@ pub async fn deploy(
                     )
                     .expect("failed to write config");
 
-                apps.insert(
-                    domain,
-                    WrappedApp {
-                        port,
-                        app,
-                        kill_tx,
-                        stream_tx,
-                    },
-                );
+                let cnames = app.config.cnames.clone();
+
+                let app = Arc::new(WrappedApp {
+                    port,
+                    app,
+                    kill_tx,
+                    stream_tx,
+                });
+
+                if let Some(cnames) = cnames {
+                    for cname in cnames {
+                        apps.insert(cname, app.clone());
+                    }
+                }
+
+                apps.insert(domain, app);
+                drop(apps);
 
                 if port > 0 {
                     tracing::info!(port, "deployed");
@@ -167,7 +195,7 @@ pub async fn deploy(
     put,
     path = "/app/patch",
     tag = APPLICATION,
-    request_body(content = AppConfig, content_type = "application/json"),
+    request_body(content = OrdinaryConfig, content_type = "application/json"),
     responses(
         (status = 500, description = "internal error"),
         (status = 401, description = "unauthorized for operation"),
@@ -177,13 +205,35 @@ pub async fn deploy(
         ("access" = []),
     ),
 )]
+#[allow(clippy::too_many_lines)]
 pub async fn patch(
     State(state): State<Arc<ServerState>>,
     headers: HeaderMap,
-    Json(config): Json<AppConfig>,
+    Json(config): Json<OrdinaryConfig>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = config.domain);
-    let span = span.in_scope(|| tracing::info_span!("patch", version = config.version));
+    let span = tracing::info_span!("app", domain = %config.domain);
+    let span = span.in_scope(|| tracing::info_span!("patch", version = %config.version));
+
+    let domain = config.domain.clone();
+
+    let account =
+        span.in_scope(
+            || match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+                Ok(account) => Ok(account),
+                Err(code) => Err((code, Bytes::new())),
+            },
+        );
+
+    if let Err(err) = App::validate_cnames(&config, &state.dns_client).await {
+        span.in_scope(|| {
+            tracing::error!(%err);
+        });
+
+        return (
+            StatusCode::BAD_REQUEST,
+            Bytes::copy_from_slice(b"invalid CNAME"),
+        );
+    }
 
     let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
         return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
@@ -198,11 +248,9 @@ pub async fn patch(
             );
         }
 
-        let domain = config.domain.clone();
-
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
-            Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+        let account = match account {
+            Ok(a) => a,
+            Err(err) => return err,
         };
 
         tracing::info!(account, "patching");
@@ -227,17 +275,18 @@ pub async fn patch(
                 },
                 state.apps_dir.join(&domain).join("certs"),
                 shared_rt,
-                None,
+                Some(state.server_span.clone()),
             ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
-                    if let Some(WrappedApp {
-                        port, app, kill_tx, ..
-                    }) = apps.get(&domain)
-                    {
-                        if let Err(err) = kill_tx.send(()) {
+                    if let Some(wrapped_app) = apps.get(&domain) {
+                        if let Err(err) = wrapped_app.kill_tx.send(()) {
                             tracing::error!(%err, "kill failed");
                         } else {
-                            tracing::info!(port, version = &app.config.version, "killed");
+                            tracing::info!(
+                                wrapped_app.port,
+                                version = &wrapped_app.app.config.version,
+                                "killed"
+                            );
                         }
                     }
 
@@ -253,15 +302,25 @@ pub async fn patch(
                         )
                         .expect("failed to write config");
 
-                    apps.insert(
-                        domain,
-                        WrappedApp {
-                            port,
-                            app,
-                            kill_tx,
-                            stream_tx,
-                        },
-                    );
+                    let cnames = app.config.cnames.clone();
+
+                    let app = Arc::new(WrappedApp {
+                        port,
+                        app,
+                        kill_tx,
+                        stream_tx,
+                    });
+
+                    if let Some(cnames) = cnames {
+                        for cname in cnames {
+                            apps.insert(cname, app.clone());
+                        }
+                    }
+
+                    apps.insert(domain, app);
+
+                    drop(apps);
+                    drop(dbs);
 
                     return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
                 }
@@ -275,7 +334,7 @@ pub async fn patch(
 
 #[derive(Deserialize)]
 pub struct MigrateBody {
-    config: AppConfig,
+    config: OrdinaryConfig,
     _content: Vec<ContentObject>,
 }
 
@@ -284,8 +343,8 @@ pub async fn migrate(
     headers: HeaderMap,
     Json(MigrateBody { config, _content }): Json<MigrateBody>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = config.domain);
-    let span = span.in_scope(|| tracing::info_span!("migrate", version = config.version));
+    let span = tracing::info_span!("app", domain = %config.domain);
+    let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
 
     span.in_scope(|| {
         if let Err(err) = config.check_config_against_limits(&state.config.limits) {
@@ -307,7 +366,7 @@ pub async fn migrate(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { .. }) = apps.get(&domain) {
+        if apps.get(&domain).is_some() {
             // todo: update the app config
             // todo: and rip over all the models and content to reformat them
         }
@@ -345,7 +404,7 @@ pub async fn bridge(
     Path(domain): Path<String>,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("bridge"));
 
     span.in_scope(|| {
@@ -386,7 +445,7 @@ pub async fn kill(
 ) -> impl IntoResponse {
     let domain = d;
 
-    let span = tracing::info_span!("app", domain = &domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("kill"));
 
     span.in_scope(|| {
@@ -399,11 +458,8 @@ pub async fn kill(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp {
-            port, app, kill_tx, ..
-        }) = apps.get(&domain)
-        {
-            if let Err(err) = kill_tx.send(()) {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            if let Err(err) = wrapped_app.kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
                 let config_path = state.apps_dir.join(&domain).join("config.json");
@@ -411,7 +467,11 @@ pub async fn kill(
 
                 // todo: remove from `apps` map
 
-                tracing::info!(port, version = &app.config.version, "killed");
+                tracing::info!(
+                    port = wrapped_app.port,
+                    version = &wrapped_app.app.config.version,
+                    "killed"
+                );
             }
         }
 
@@ -426,7 +486,7 @@ pub async fn erase(
 ) -> impl IntoResponse {
     let domain = d;
 
-    let span = tracing::info_span!("app", domain = &domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("erase"));
 
     span.in_scope(|| {
@@ -439,14 +499,15 @@ pub async fn erase(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp {
-            port, app, kill_tx, ..
-        }) = apps.get(&domain)
-        {
-            if let Err(err) = kill_tx.send(()) {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            if let Err(err) = wrapped_app.kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
-                tracing::info!(port, version = &app.config.version, "killed");
+                tracing::info!(
+                    port = wrapped_app.port,
+                    version = &wrapped_app.app.config.version,
+                    "killed"
+                );
             }
         }
 
@@ -465,7 +526,7 @@ pub async fn accounts_list(
 ) -> impl IntoResponse {
     let domain = d;
 
-    let span = tracing::info_span!("app", domain = &domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
@@ -479,8 +540,8 @@ pub async fn accounts_list(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
-            match app.list_accounts() {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            match wrapped_app.app.list_accounts() {
                 Ok(accounts) => return (StatusCode::OK, accounts),
                 Err(err) => tracing::error!(%err, "failed to list accounts"),
             }
@@ -497,7 +558,7 @@ pub async fn invite(
 ) -> impl IntoResponse {
     let domain = d;
 
-    let span = tracing::info_span!("app", domain = &domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
@@ -511,8 +572,8 @@ pub async fn invite(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
-            match app.get_invite(&state.domain, &account, None) {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            match wrapped_app.app.get_invite(&state.domain, &account, None) {
                 Ok(v) => (StatusCode::OK, v),
                 Err(err) => {
                     tracing::error!(%err);
@@ -527,7 +588,7 @@ pub async fn invite(
 
 pub fn dbs(
     state: &Arc<ServerState>,
-    config: &AppConfig,
+    config: &OrdinaryConfig,
     app_path: &std::path::Path,
     app_span: Option<Span>,
 ) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
@@ -540,7 +601,7 @@ pub fn dbs(
 
 fn inner_dbs(
     state: &Arc<ServerState>,
-    config: &AppConfig,
+    config: &OrdinaryConfig,
     app_path: &std::path::Path,
 ) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
     let data_dir = app_path.join("data");
@@ -651,7 +712,7 @@ fn inner_dbs(
 )]
 pub fn start(
     state: &Arc<ServerState>,
-    config: &AppConfig,
+    config: &OrdinaryConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
     provision: ordinary_app::server::ProvisionMode,
@@ -679,7 +740,15 @@ pub fn start(
 
             let cache_path = cert_dir_path.join("cache");
 
-            let state = AcmeConfig::new([&config.domain])
+            let mut domains = vec![&config.domain];
+
+            if let Some(cnames) = &config.cnames {
+                for cname in cnames {
+                    domains.push(cname);
+                }
+            }
+
+            let state = AcmeConfig::new(domains)
                 .contact(contacts)
                 .cache_option(Some(DirCache::new(cache_path)))
                 .directory_lets_encrypt(
@@ -741,6 +810,7 @@ pub fn start(
             let server_span = state.server_span.clone();
 
             let domain = app_clone.config.domain.clone();
+            let cnames_list = app_clone.config.cnames.clone().unwrap_or_default();
             let domain_clone = domain.clone();
 
             let provision_str = match provision {
@@ -772,7 +842,7 @@ pub fn start(
                 let domain_clone = domain.clone();
 
                 let acme_span = server_span.in_scope(|| {
-                    tracing::info_span!("acme", domain = domain_clone, provision = provision_str)
+                    tracing::info_span!("acme", domain = %domain_clone, cnames = ?cnames_list, provision = %provision_str)
                 });
                 let acme_span_clone = acme_span.clone();
 
@@ -933,10 +1003,10 @@ pub fn start(
                         std::thread::spawn(move || {
                             if let Some(app_span) = app_span {
                                 app_span.in_scope(|| {
-                                    tracing::info!(runtime = "shared", "spawning");
+                                    tracing::info!(runtim = %"shared", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtime = "shared", "spawning");
+                                tracing::info!(domain, runtim = %"shared", "spawning");
                             }
 
                             shared_rt.block_on(app_fut);
@@ -946,10 +1016,10 @@ pub fn start(
                         std::thread::spawn(move || {
                             if let Some(app_span) = app_span.clone() {
                                 app_span.in_scope(|| {
-                                    tracing::info!(runtime = "single-threaded", "spawning");
+                                    tracing::info!(runtim = %"single-threaded", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtime = "single-threaded", "spawning");
+                                tracing::info!(domain, runtim = %"single-threaded", "spawning");
                             }
 
                             let Ok(rt) = tokio::runtime::Builder::new_current_thread()
@@ -973,10 +1043,10 @@ pub fn start(
                         std::thread::spawn(move || {
                             if let Some(app_span) = app_span.clone() {
                                 app_span.in_scope(|| {
-                                    tracing::info!(runtime = "multi-threaded", "spawning");
+                                    tracing::info!(runtim = %"multi-threaded", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtime = "multi-threaded", "spawning");
+                                tracing::info!(domain, runtim = %"multi-threaded", "spawning");
                             }
 
                             let Ok(rt) = tokio::runtime::Runtime::new() else {
@@ -999,10 +1069,10 @@ pub fn start(
                 std::thread::spawn(move || {
                     if let Some(app_span) = app_span {
                         app_span.in_scope(|| {
-                            tracing::info!(runtime = "shared", "spawning");
+                            tracing::info!(runtim = %"shared", "spawning");
                         });
                     } else {
-                        tracing::info!(domain, runtime = "shared", "spawning");
+                        tracing::info!(domain, runtim = %"shared", "spawning");
                     }
 
                     shared_rt.block_on(app_fut);

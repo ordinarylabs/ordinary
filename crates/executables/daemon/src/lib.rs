@@ -4,10 +4,13 @@
 
 use clap::Parser;
 use getrandom::SysRng;
+use hickory_client::client::Client;
+use hickory_client::proto::runtime::TokioRuntimeProvider;
+use hickory_client::proto::udp::UdpClientStream;
 use ordinary_admin::server::Admin;
 use ordinary_app::server::App;
 use ordinary_auth::Auth;
-use ordinary_config::{AdminLimits, AppConfig, RedactedHashAlg};
+use ordinary_config::{AdminLimits, OrdinaryConfig, RedactedHashAlg};
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
 use ordinary_utils::shutdown_signal;
@@ -17,7 +20,7 @@ use std::error::Error;
 use std::fmt::Display;
 use std::fs::{DirEntry, File};
 use std::io::Write;
-use std::net::Ipv6Addr;
+use std::net::{Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -308,7 +311,7 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
     let logs_dir = match &cli.project_dir {
         Some(project_dir) => {
             let config_str = std::fs::read_to_string(Path::new(project_dir).join("ordinary.json"))?;
-            let config: AppConfig = serde_json::from_str(&config_str)?;
+            let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
             Path::new(&cli.data_dir).join(config.domain).join("logs")
         }
@@ -465,7 +468,17 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
 
         tracing::debug!("reading config...");
         let config_str = std::fs::read_to_string(project_path.join("ordinary.json"))?;
-        let mut config: AppConfig = serde_json::from_str(&config_str)?;
+        let mut config: OrdinaryConfig = serde_json::from_str(&config_str)?;
+
+        // todo: make public dns IP a CLI flag
+        let address = SocketAddr::from(([8, 8, 8, 8], 53));
+        let conn = UdpClientStream::builder(address, TokioRuntimeProvider::default()).build();
+
+        let (client, bg) = Client::connect(conn).await?;
+        let bg = tokio::spawn(bg);
+
+        App::validate_cnames(&config, &Arc::new(tokio::sync::Mutex::new(client))).await?;
+        bg.abort();
 
         if let Some(domain_override) = &cli.domain_override {
             config.domain = domain_override.clone();
@@ -743,7 +756,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         std::fs::create_dir_all(&environment_path)?;
 
         let server_span =
-            tracing::info_span!("server", env = &cli.environment, pid = std::process::id());
+            tracing::info_span!("server", env = %cli.environment, pid = std::process::id());
 
         let Some(admin_domain) = &cli.admin_domain else {
             return Err(

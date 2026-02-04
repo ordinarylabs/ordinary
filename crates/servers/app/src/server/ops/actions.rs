@@ -37,7 +37,7 @@ pub async fn invoke(
             && let Some(action) = state.actions.get(idx as usize)
         {
             span.record("i", action.config.idx);
-            span.record("nm", &action.config.name);
+            span.record("nm", tracing::field::display(&action.config.name));
 
             let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
             let mut payload_vec = builder.start_vector();
@@ -88,7 +88,7 @@ pub async fn form(
             && let Some(action) = state.actions.get(*idx)
         {
             span.record("i", action.config.idx);
-            span.record("nm", &action.config.name);
+            span.record("nm", tracing::field::display(&action.config.name));
 
             let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
             let mut payload_vec = builder.start_vector();
@@ -284,7 +284,7 @@ pub async fn rest(
         if let Some(idx) = state.action_route_map.get(path.as_str()) {
             return if let Some(action) = state.actions.get(*idx) {
                 span.record("i", action.config.idx);
-                span.record("nm", &action.config.name);
+                span.record("nm", tracing::field::display(&action.config.name));
 
                 let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();

@@ -11,7 +11,7 @@ pub async fn reset_login_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.reset_password_login_start(body) {
         Ok(v) => (StatusCode::OK, v),
@@ -26,7 +26,7 @@ pub async fn reset_login_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.reset_password_login_finish(body) {
         Ok(v) => (StatusCode::OK, v),
@@ -42,7 +42,7 @@ pub async fn reset_registration_start(
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| {
         let mut token: Vec<u8> = vec![];
@@ -74,7 +74,7 @@ pub async fn reset_registration_finish(
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| {
         let mut token: Vec<u8> = vec![];
@@ -105,7 +105,7 @@ pub async fn forgot_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.forgot_password_start(body) {
         Ok(v) => (StatusCode::OK, v),
@@ -120,7 +120,7 @@ pub async fn forgot_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.forgot_password_finish(body) {
         Ok(()) => StatusCode::OK,

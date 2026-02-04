@@ -154,7 +154,7 @@ impl Action {
         action_configs: &Option<Vec<ActionConfig>>,
     ) -> Result<Self, Box<dyn Error>> {
         tracing::Span::current().record("i", config.idx);
-        tracing::Span::current().record("nm", &config.name);
+        tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
         let module = if let Some(src) = src
             && let Ok(module) = Module::new(&engine, src)

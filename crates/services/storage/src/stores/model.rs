@@ -331,7 +331,7 @@ impl ModelStore {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model.idx);
-            curr_span.record("nm", &model.name);
+            curr_span.record("nm", tracing::field::display(&model.name));
 
             let mut size: isize = 0;
             let mut inserts = 0;
@@ -775,7 +775,7 @@ impl ModelStore {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model.idx);
-            curr_span.record("nm", &model.name);
+            curr_span.record("nm", tracing::field::display(&model.name));
 
             let root_vec = Reader::get_root(payload)?.as_vector();
 
@@ -1518,22 +1518,22 @@ impl ModelStore {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
-            curr_span.record("nm", &model_config.name);
+            curr_span.record("nm", tracing::field::display(&model_config.name));
 
             if let Some(idx) = (field_idx as usize).checked_sub(1) {
                 if let Some(field) = model_config.fields.get(idx) {
                     match field.kind {
                         Kind::String | Kind::Url => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
-                            v = std::str::from_utf8(index_val)?
+                            nm = %field.name,
+                            v = %std::str::from_utf8(index_val)?
                         ),
                         Kind::Uuid => {
                             if index_val.len() == 16 {
                                 let uuid: [u8; 16] = index_val[0..16].try_into()?;
                                 tracing::info!(
                                     f = field.idx,
-                                    nm = field.name,
+                                    nm = %field.name,
                                     v = %Uuid::from_bytes(uuid)
                                 );
                             } else {
@@ -1549,7 +1549,7 @@ impl ModelStore {
                 }
             } else if index_val.len() == 16 {
                 let uuid: [u8; 16] = index_val[0..16].try_into()?;
-                tracing::info!(f = 0, nm = "uuid", v = %Uuid::from_bytes(uuid));
+                tracing::info!(f = 0, nm = %"uuid", v = %Uuid::from_bytes(uuid));
             } else {
                 return Err("uuid is not 16 bytes".into());
             }
@@ -1657,7 +1657,7 @@ impl ModelStore {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
-            curr_span.record("nm", &model_config.name);
+            curr_span.record("nm", tracing::field::display(&model_config.name));
 
             let exp = match expression {
                 0 => "gte",
@@ -1676,20 +1676,20 @@ impl ModelStore {
                             if value.len() != 1 {
                                 return Err("invalid boolean".into());
                             }
-                            tracing::info!(f = field.idx, nm = field.name, exp, v = value[0] == 1,);
+                            tracing::info!(f = field.idx, nm = %field.name, exp, v = value[0] == 1,);
                         }
                         Kind::String | Kind::Url => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
-                            v = std::str::from_utf8(value)?
+                            v = %std::str::from_utf8(value)?
                         ),
                         Kind::Uuid => {
                             if value.len() == 16 {
                                 let uuid: [u8; 16] = value[0..16].try_into()?;
                                 tracing::info!(
                                     f = field.idx,
-                                    nm = field.name,
+                                    nm = %field.name,
                                     exp,
                                     v = %Uuid::from_bytes(uuid)
                                 );
@@ -1701,7 +1701,7 @@ impl ModelStore {
                             TimeUnit::Seconds => {
                                 tracing::info!(
                                     f = field.idx,
-                                    nm = field.name,
+                                    nm = %field.name,
                                     exp,
                                     v = i64::from_be_bytes(value.as_ref().try_into()?)
                                 );
@@ -1709,61 +1709,61 @@ impl ModelStore {
                         },
                         Kind::I8 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = i8::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::I16 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = i16::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::I32 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = i32::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::I64 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = i64::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U8 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = u8::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U16 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = u16::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U32 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = u32::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::U64 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = u64::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::F32 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = f32::from_be_bytes(value.as_ref().try_into()?)
                         ),
                         Kind::F64 => tracing::info!(
                             f = field.idx,
-                            nm = field.name,
+                            nm = %field.name,
                             exp,
                             v = f64::from_be_bytes(value.as_ref().try_into()?)
                         ),
@@ -1776,7 +1776,7 @@ impl ModelStore {
                 }
             } else if value.len() == 16 {
                 let uuid: [u8; 16] = value[0..16].try_into()?;
-                tracing::info!(f = 0, nm = "uuid", exp, v = %Uuid::from_bytes(uuid));
+                tracing::info!(f = 0, nm = %"uuid", exp, v = %Uuid::from_bytes(uuid));
             } else {
                 return Err("uuid value is not 16 bytes".into());
             }
@@ -2089,7 +2089,7 @@ impl ModelStore {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
-            curr_span.record("nm", &model_config.name);
+            curr_span.record("nm", tracing::field::display(&model_config.name));
 
             let mut count = 0;
 
@@ -2105,12 +2105,12 @@ impl ModelStore {
                                 if value.len() != 1 {
                                     return Err("invalid boolean".into());
                                 }
-                                tracing::info!(f = field.idx, nm = field.name, v = value[0] == 1,);
+                                tracing::info!(f = field.idx, nm = %field.name, v = value[0] == 1,);
                             }
                             Kind::String | Kind::Url | Kind::Json | Kind::Markdown => {
                                 tracing::info!(
                                     f = field.idx,
-                                    nm = field.name,
+                                    nm = %field.name,
                                     v = std::str::from_utf8(value)?
                                 );
                             }
@@ -2119,7 +2119,7 @@ impl ModelStore {
                                     let uuid: [u8; 16] = value[0..16].try_into()?;
                                     tracing::info!(
                                         f = field.idx,
-                                        nm = field.name,
+                                        nm = %field.name,
                                         v = %Uuid::from_bytes(uuid)
                                     );
                                 } else {
@@ -2130,59 +2130,59 @@ impl ModelStore {
                                 TimeUnit::Seconds => {
                                     tracing::info!(
                                         f = field.idx,
-                                        nm = field.name,
+                                        nm = %field.name,
                                         v = i64::from_be_bytes(value.as_ref().try_into()?)
                                     );
                                 }
                             },
                             Kind::I8 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = i8::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::I16 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = i16::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::I32 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = i32::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::I64 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = i64::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U8 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = u8::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U16 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = u16::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U32 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = u32::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::U64 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = u64::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::F32 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = f32::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             Kind::F64 => tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = f64::from_be_bytes(value.as_ref().try_into()?)
                             ),
                             _ => {
@@ -2288,7 +2288,7 @@ impl ModelStore {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
-            curr_span.record("nm", &model_config.name);
+            curr_span.record("nm", tracing::field::display(&model_config.name));
 
             let mut index_key = BytesMut::new();
 
@@ -2366,7 +2366,7 @@ impl ModelStore {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model.idx);
-            curr_span.record("nm", &model.name);
+            curr_span.record("nm", tracing::field::display(&model.name));
 
             let mut index_key = BytesMut::new();
 

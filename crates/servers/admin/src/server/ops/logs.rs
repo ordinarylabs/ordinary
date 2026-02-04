@@ -73,7 +73,7 @@ pub async fn app(
     Query(query): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = query.d.as_str());
+    let span = tracing::info_span!("app", domain = %query.d);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     span.in_scope(move || {

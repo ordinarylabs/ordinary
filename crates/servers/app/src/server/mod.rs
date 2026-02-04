@@ -3,7 +3,7 @@ use std::io::Write;
 mod ops;
 
 use flate2::read::ZlibDecoder;
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 use ordinary_config::{AdminLimits, CompressionAlgorithm};
 
 use axum::Extension;
@@ -41,7 +41,7 @@ use ordinary_storage::{ArtifactKind, CacheDependency, Storage};
 use tokio::net::TcpListener;
 
 use ordinary_action::{Action, Engine};
-use ordinary_config::{ActionTrigger, AppConfig, HttpMethod};
+use ordinary_config::{ActionTrigger, HttpMethod, OrdinaryConfig};
 use ordinary_template::Template;
 use ordinary_types::ContentObject;
 use serde::Deserialize;
@@ -64,6 +64,8 @@ use tokio_stream::StreamExt;
 use brotli::enc::BrotliEncoderParams;
 use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
+use hickory_client::client::{Client, ClientHandle};
+use hickory_client::proto::rr::{DNSClass, Name, Record, RecordType};
 use hyper::{HeaderMap, header};
 use mime::Mime;
 use ordinary_utils::middleware::{get_etag_hash, modify_etag_for_encoding};
@@ -109,7 +111,7 @@ pub enum SecurityMode<T: AsRef<Path>> {
 }
 
 pub struct App {
-    pub config: Arc<AppConfig>,
+    pub config: Arc<OrdinaryConfig>,
     state: Arc<AppState>,
     limits: AdminLimits,
     pub service: Router,
@@ -120,7 +122,7 @@ pub struct App {
 #[derive(Clone)]
 struct AppState {
     schema: Option<String>,
-    config: Arc<AppConfig>,
+    config: Arc<OrdinaryConfig>,
 
     auth: Arc<Auth>,
     storage: Arc<Storage>,
@@ -137,9 +139,51 @@ struct AppState {
 }
 
 impl App {
+    pub async fn validate_cnames(
+        config: &OrdinaryConfig,
+        dns_client: &Arc<tokio::sync::Mutex<Client>>,
+    ) -> Result<(), Box<dyn Error>> {
+        let domain = &config.domain;
+        let mut dns_client = dns_client.lock().await;
+
+        if let Some(cnames) = &config.cnames {
+            for cname in cnames {
+                let mut is_valid = false;
+
+                let response = (*dns_client)
+                    .query(Name::from_str(cname)?, DNSClass::IN, RecordType::CNAME)
+                    .await?;
+
+                let answers: &[Record] = response.answers();
+
+                for record in answers {
+                    if let Some(cname) = record.data().as_cname() {
+                        let mut cname_string = cname.0.to_string();
+                        cname_string.pop();
+
+                        if &cname_string == domain {
+                            is_valid = true;
+                            break;
+                        }
+                    }
+                }
+
+                if is_valid {
+                    tracing::info!(cname, "valid");
+                } else {
+                    tracing::error!(cname, "invalid");
+                    return Err("invalid CNAME".into());
+                }
+            }
+        }
+
+        drop(dns_client);
+        Ok(())
+    }
+
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub fn new(
-        mut config: AppConfig,
+        mut config: OrdinaryConfig,
         limits: AdminLimits,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
@@ -152,7 +196,7 @@ impl App {
         let app_span = if let Some(app_span) = app_span {
             app_span
         } else {
-            tracing::info_span!("app", domain = config.domain)
+            tracing::info_span!("app", domain = %config.domain)
         };
 
         app_span.in_scope(|| {
@@ -742,6 +786,8 @@ impl App {
                             TraceLayer::new_for_http()
                                 .make_span_with(move |req: &Request<_>| {
                                     let request_id = req.headers().get(REQUEST_ID_HEADER);
+                                    let host = get_host(req.headers(), req.uri())
+                                        .map(tracing::field::display);
 
                                     let ip = log_ips.then(|| {
                                         req.extensions()
@@ -756,22 +802,24 @@ impl App {
                                             Some(rid) => {
                                                 tracing::info_span!(
                                                     "app",
-                                                    domain = *domain,
-                                                    id = rid.to_str().unwrap_or(
+                                                    %domain,
+                                                    host,
+                                                    id = %rid.to_str().unwrap_or(
                                                         Uuid::new_v4().to_string().as_str()
                                                     ),
                                                     ip,
-                                                    path = req.uri().path(),
+                                                    path = %req.uri().path(),
                                                     query,
                                                 )
                                             }
                                             None => {
                                                 tracing::info_span!(
                                                     "app",
-                                                    domain = *domain,
+                                                    %domain,
+                                                    host,
                                                     id = %Uuid::new_v4(),
                                                     ip,
-                                                    path = req.uri().path(),
+                                                    path = %req.uri().path(),
                                                     query,
                                                 )
                                             }
@@ -781,8 +829,9 @@ impl App {
                                             Some(rid) => {
                                                 tracing::info_span!(
                                                     "app",
-                                                    domain = *domain,
-                                                    id = rid.to_str().unwrap_or(
+                                                    %domain,
+                                                    host,
+                                                    id = %rid.to_str().unwrap_or(
                                                         Uuid::new_v4().to_string().as_str()
                                                     ),
                                                     ip,
@@ -793,10 +842,11 @@ impl App {
                                             None => {
                                                 tracing::info_span!(
                                                     "app",
-                                                    domain = *domain,
+                                                    %domain,
+                                                    host,
                                                     id = %Uuid::new_v4(),
                                                     ip,
-                                                    path = req.uri().path(),
+                                                    path = %req.uri().path(),
                                                     query,
                                                 )
                                             }
@@ -1119,7 +1169,7 @@ impl App {
 
         span.in_scope(|| {
             if let Some(template) = self.state.templates.get(pos as usize) {
-                span.record("nm", &template.config.name);
+                span.record("nm", tracing::field::display(&template.config.name));
                 span.record("i", template.config.idx);
 
                 template.set_wasm(bin)?;
@@ -1140,7 +1190,7 @@ impl App {
 
         span.in_scope(|| {
             if let Some(action) = self.state.actions.get(pos as usize) {
-                span.record("nm", &action.config.name);
+                span.record("nm", tracing::field::display(&action.config.name));
                 span.record("i", action.config.idx);
 
                 action.set_wasm(bin)?;
@@ -1253,6 +1303,17 @@ impl App {
             Arc::new(None)
         };
 
+        let mut cnames = HashSet::new();
+
+        if let Some(c) = &self.config.cnames {
+            for cname in c {
+                cnames.insert(cname.clone());
+            }
+        }
+
+        let cnames = Arc::new(cnames);
+        let cnames_clone = cnames.clone();
+
         if let Some(listener) = redirect_listener {
             let domain = self.config.domain.clone();
 
@@ -1270,11 +1331,12 @@ impl App {
                     async move |uri: Uri, headers: HeaderMap| -> Result<Redirect, StatusCode> {
                         // todo: handle localhost redirecting
                         if let Some(host) = get_host(&headers, &uri)
-                            && host == domain
+                            && (host == domain || cnames_clone.contains(&host))
+                            && let Some(path_and_query) = uri.path_and_query()
                         {
                             return Ok(Redirect::permanent(&format!(
-                                "https://{domain}{}",
-                                uri.path()
+                                "https://{host}{}",
+                                path_and_query.as_str()
                             )));
                         }
 
@@ -1308,7 +1370,7 @@ impl App {
         match mode {
             SecurityMode::Insecure => {
                 span.in_scope(|| {
-                    tracing::info!(provision = "none", "listening on {}", local_addr);
+                    tracing::info!(server = %"primary", addr = %local_addr, provision = %"none", "listening");
                 });
 
                 let service = self.service.clone();
@@ -1351,7 +1413,7 @@ impl App {
 
                         let tls_acceptor = TlsAcceptor::from(rustls_config);
                         span.in_scope(|| {
-                            tracing::info!(provision = "localhost", "listening on {}", local_addr);
+                            tracing::info!(server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
                         });
 
                         let log_ips = self.log_ips;
@@ -1397,11 +1459,11 @@ impl App {
                                 Err(err) => {
                                     if log_ips {
                                         span.in_scope(|| {
-                                            tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accepting");
+                                            tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
                                         });
                                     } else {
                                         span.in_scope(|| {
-                                            tracing::warn!(%err, "accepting");
+                                            tracing::warn!(%err, "accept");
                                         });
                                     }
                                 }
@@ -1457,8 +1519,9 @@ impl App {
                         let acme_span = span.in_scope(|| {
                             tracing::info_span!(
                                 "acme",
-                                domain = &self.config.domain,
-                                provision = provision_str
+                                domain = %self.config.domain,
+                                cnames = ?self.config.cnames.clone().unwrap_or_default(),
+                                provision = %provision_str
                             )
                         });
 
@@ -1483,7 +1546,7 @@ impl App {
 
                         span.in_scope(|| {
                             tracing::info!(
-                                provision = provision_str,
+                                provision = %provision_str,
                                 "listening on {}",
                                 local_addr
                             );
@@ -1512,42 +1575,59 @@ impl App {
 
                             match LazyConfigAcceptor::new(Acceptor::default(), cnx).await {
                                 Ok(start_handshake) => {
-                                    let tls_span = span.in_scope(|| {
-                                        if log_ips {
-                                            tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
-                                        } else {
-                                            tracing::info_span!("tls")
-                                        }
-                                    });
-
-                                    if let Err(err) = Self::handle_handshake(
-                                        &tls_span,
-                                        &acme_span,
-                                        start_handshake,
-                                        tower_service,
-                                        addr,
-                                        challenge_rustls_config,
-                                        default_rustls_config,
-                                        &signal_tx,
-                                        &close_rx,
-                                    )
-                                    .await
+                                    if let Some(sni) = start_handshake.client_hello().server_name()
                                     {
-                                        tls_span.in_scope(|| {
-                                            tracing::error!(%err, "handshake");
+                                        let tls_span = span.in_scope(|| {
+                                            if log_ips {
+                                                tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
+                                            } else {
+                                                tracing::info_span!("tls", %sni)
+                                            }
                                         });
+
+                                        if sni == self.config.domain || cnames.contains(sni) {
+                                            if let Err(err) = Self::handle_handshake(
+                                                &tls_span,
+                                                &acme_span,
+                                                start_handshake,
+                                                tower_service,
+                                                addr,
+                                                challenge_rustls_config,
+                                                default_rustls_config,
+                                                &signal_tx,
+                                                &close_rx,
+                                            )
+                                            .await
+                                            {
+                                                tls_span.in_scope(|| {
+                                                    tracing::error!(%err, "handshake");
+                                                });
+                                            }
+                                        } else {
+                                            tls_span.in_scope(|| tracing::warn!("no match"));
+                                        }
+                                    } else {
+                                        let tls_span = span.in_scope(|| {
+                                            if log_ips {
+                                                tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                            } else {
+                                                tracing::info_span!("tls")
+                                            }
+                                        });
+
+                                        tls_span.in_scope(|| tracing::warn!("no sni"));
                                     }
                                 }
                                 Err(err) => {
                                     if log_ips {
                                         let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
 
-                                        tls_span.in_scope(|| tracing::error!(%err, "accepting"));
+                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
                                     } else {
                                         let tls_span =
                                             span.in_scope(|| tracing::error_span!("tls"));
 
-                                        tls_span.in_scope(|| tracing::error!(%err, "accepting"));
+                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
                                     }
                                 }
                             }

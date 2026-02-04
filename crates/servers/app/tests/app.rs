@@ -7,15 +7,16 @@ use tokio::net::TcpListener;
 
 use ordinary_auth::{Auth, AuthClient};
 
-use ordinary_config::{AdminLimits, AppConfig, AuthConfig, StorageLimits};
+use ordinary_config::{AdminLimits, AuthConfig, OrdinaryConfig, StorageLimits};
 use skyhook::{self, server::App};
 
 use ordinary_utils::shutdown_signal;
 use std::error::Error;
 
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
-    let config = AppConfig {
+    let config = OrdinaryConfig {
         domain: "example.com".into(),
+        cnames: None,
         version: "0.1.0".into(),
         contacts: vec![],
         storage_size: 10_000_000,

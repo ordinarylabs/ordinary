@@ -44,7 +44,7 @@ pub async fn start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.login_start(body) {
         Ok(v) => (StatusCode::OK, v),
@@ -59,7 +59,7 @@ pub async fn finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.login_finish(body, true) {
         Ok((token, _, _)) => (StatusCode::OK, token),
@@ -83,7 +83,7 @@ pub async fn form(
     jar: CookieJar,
     Form(login_form): Form<LoginForm>,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
-    let span = tracing::info_span!("auth", flv = "noscript");
+    let span = tracing::info_span!("auth", flv = %"noscript");
 
     span.in_scope(|| {
         let account = login_form.account.as_bytes();
@@ -165,7 +165,7 @@ pub async fn hash_only(
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "js");
+    let span = tracing::info_span!("auth", flv = %"js");
 
     span.in_scope(|| {
         if let Some(account_len) = body.first() {

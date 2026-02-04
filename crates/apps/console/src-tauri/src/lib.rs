@@ -3,7 +3,7 @@
 #![allow(clippy::missing_errors_doc, clippy::used_underscore_binding)]
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use ordinary_config::AppConfig;
+use ordinary_config::OrdinaryConfig;
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env::home_dir;
@@ -631,7 +631,7 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
     if let Ok(ordinary_json) = fs::read_to_string(path) {
-        match serde_json::from_str::<AppConfig>(&ordinary_json) {
+        match serde_json::from_str::<OrdinaryConfig>(&ordinary_json) {
             Ok(config) => {
                 if let Ok(config_json) = serde_json::to_string(&config) {
                     return config_json;

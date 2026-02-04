@@ -1,4 +1,4 @@
-use crate::server::{APPLICATION, ServerState, WrappedApp};
+use crate::server::{APPLICATION, ServerState};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -36,7 +36,7 @@ pub async fn items_list(
     let domain = d;
     let idx = i;
 
-    let span = tracing::info_span!("app", domain = &domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("items", idx = &idx));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
@@ -50,8 +50,8 @@ pub async fn items_list(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
-            match app.list_items(idx, None) {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            match wrapped_app.app.list_items(idx, None) {
                 Ok(items) => return (StatusCode::OK, items),
                 Err(err) => tracing::error!(%err, "failed to list items"),
             }

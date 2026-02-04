@@ -367,21 +367,21 @@ impl ContentStore {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);
-            curr_span.record("nm", &content_def.name);
+            curr_span.record("nm", tracing::field::display(&content_def.name));
 
             if let Some(field) = content_def.fields.get(field_idx as usize) {
                 match field.kind {
                     Kind::String | Kind::Url => tracing::info!(
                         f = field.idx,
-                        nm = field.name,
-                        v = std::str::from_utf8(field_value)?
+                        nm = %field.name,
+                        v = %std::str::from_utf8(field_value)?
                     ),
                     Kind::Uuid => {
                         if field_value.len() == 16 {
                             let uuid: [u8; 16] = field_value[0..16].try_into()?;
                             tracing::info!(
                                 f = field.idx,
-                                nm = field.name,
+                                nm = %field.name,
                                 v = Uuid::from_bytes(uuid).to_string()
                             );
                         } else {
@@ -413,7 +413,7 @@ impl ContentStore {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);
-            curr_span.record("nm", &content_def.name);
+            curr_span.record("nm", tracing::field::display(&content_def.name));
 
             let mut count = 0;
 
@@ -465,7 +465,7 @@ impl ContentStore {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);
-            curr_span.record("nm", &content_def.name);
+            curr_span.record("nm", tracing::field::display(&content_def.name));
 
             if let Some(first_indexed_field) =
                 content_def.fields.iter().find(|v| v.indexed == Some(true))

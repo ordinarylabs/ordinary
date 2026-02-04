@@ -9,7 +9,7 @@ pub async fn delete_start(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.delete_account_start(body) {
         Ok(v) => (StatusCode::OK, v),
@@ -24,7 +24,7 @@ pub async fn delete_finish(
     State(state): State<Arc<crate::server::AppState>>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth", flv = "wasm");
+    let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| match state.auth.delete_account_finish(body) {
         Ok(()) => StatusCode::OK,

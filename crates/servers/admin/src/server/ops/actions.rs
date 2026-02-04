@@ -3,7 +3,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use crate::server::{APPLICATION, WrappedApp};
+use crate::server::APPLICATION;
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::IntoParams;
@@ -39,7 +39,7 @@ pub async fn install(
     let domain = d;
     let idx = i;
 
-    let span = tracing::info_span!("app", domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("action", idx));
     let span = span.in_scope(|| tracing::info_span!("install"));
 
@@ -53,8 +53,8 @@ pub async fn install(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
-            match app.set_action(idx, &body[..]) {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            match wrapped_app.app.set_action(idx, &body[..]) {
                 Ok(name) => {
                     tracing::info!(name, "installed");
                     return (StatusCode::OK, Bytes::new());

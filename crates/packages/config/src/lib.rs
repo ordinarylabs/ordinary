@@ -8,6 +8,13 @@ use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt::Write;
 
+#[derive(Deserialize, Serialize, Clone)]
+pub struct AdminConfig {
+    pub public_dns_ip: [u8; 4],
+    pub env_name: String,
+    pub limits: AdminLimits,
+}
+
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AssetsLimits {
@@ -470,7 +477,7 @@ impl Default for AccessTokenConfig {
 
 /// Configuration for client password hashing.
 ///
-/// When javascript or WASM modes are enabled, passwords are
+/// When JavaScript or WASM modes are enabled, passwords are
 /// hashed with the application name, and account, before transit
 /// (or in the case of WASM prior to the Opaque client operations
 /// if Opaque is selected for the `PasswordProtocol`).
@@ -495,7 +502,7 @@ pub enum PasswordProtocol {
     /// is sent only protected by TLS, hashed and then the client operations
     /// are done server side.
     ///
-    /// If a user later decides to enable javascript or WASM, they'll be
+    /// If a user later decides to enable JavaScript or WASM, they'll be
     /// able to opt in to the no-plain-password-sent modes without interruption.
     Opaque,
     // todo: SRP and Bcrypt/Argon2 hashing?
@@ -981,7 +988,7 @@ pub enum TemplateRefFieldBind {
     Token {
         /// Name of the field that this property should bind to.
         /// (i.e "account" if you'd like to have an "/account" route
-        /// that interprets the request based on the logged in user's
+        /// that interprets the request based on the logged-in user's
         /// token claims/fields).
         field: String,
         /// Include if the parent field is queryable.
@@ -1029,7 +1036,7 @@ pub struct TemplateRefField {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateRef {
     /// Specifies the index position for the referenced
-    /// data. Index must be unique across flags, prams, data models and
+    /// data. Index must be unique across flags, params, data models and
     /// content definitions.
     pub idx: u8,
     /// Name of the model or content definition.
@@ -1707,10 +1714,17 @@ pub enum RuntimeMode {
 /// Config definition for an Ordinary Application
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct AppConfig {
+pub struct OrdinaryConfig {
     /// Domain name for the application to be run from the
     /// deployment environment.
     pub domain: String,
+
+    /// additional domains with a CNAME record
+    /// pointing at the primary `OrdinaryConfig::domain`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub cnames: Option<Vec<String>>,
+
     /// list of email addresses that can be used to contact
     /// the application owner or administrators.
     pub contacts: Vec<String>,
@@ -1839,7 +1853,7 @@ pub struct AppConfig {
     pub templates: Option<Vec<TemplateConfig>>,
 }
 
-impl AppConfig {
+impl OrdinaryConfig {
     #[allow(clippy::too_many_lines)]
     pub fn check_config_against_limits(&self, limits: &AdminLimits) -> Result<(), Box<dyn Error>> {
         if let Some(default_timeout) = self.default_timeout

@@ -259,7 +259,7 @@ interface ErrorConfig {
     template: string,
 }
 
-export interface AppConfig {
+export interface OrdinaryConfig {
     domain: string,
     version: string,
     port: number,

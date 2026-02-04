@@ -43,6 +43,8 @@ ordinary-config = { workspace = true, features = ["utoipa"] }
 ordinary-auth.workspace = true
 ordinary-types.workspace = true
 
+hickory-client.workspace = true
+
 tokio.workspace = true
 serde.workspace = true
 parking_lot.workspace = true

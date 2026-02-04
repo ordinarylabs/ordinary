@@ -314,7 +314,7 @@ impl Template {
         storage: Arc<Storage>,
     ) -> Result<Template, Box<dyn Error>> {
         tracing::Span::current().record("i", config.idx);
-        tracing::Span::current().record("nm", &config.name);
+        tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
         tracing::info!("init");
 
@@ -619,7 +619,7 @@ impl Template {
             let idx = self.config.idx;
 
             let template_span =
-                info_span!("template", i = &self.config.idx, nm = &self.config.name);
+                info_span!("template", i = &self.config.idx, nm = %self.config.name);
 
             let cache_span = template_span.in_scope(|| info_span!("cache"));
             let cache_span_clone = cache_span.clone();

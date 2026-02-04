@@ -1,4 +1,4 @@
-use crate::server::{APPLICATION, WrappedApp};
+use crate::server::APPLICATION;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -36,7 +36,7 @@ pub async fn update(
 ) -> impl IntoResponse {
     let domain = d;
 
-    let span = tracing::info_span!("app", domain = &domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("content"));
     let span = span.in_scope(|| tracing::info_span!("update"));
 
@@ -50,8 +50,8 @@ pub async fn update(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
-            if let Err(err) = app.update_content(&objects) {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            if let Err(err) = wrapped_app.app.update_content(&objects) {
                 tracing::error!(%err, "failed to update content");
             } else {
                 tracing::info!("content updated");

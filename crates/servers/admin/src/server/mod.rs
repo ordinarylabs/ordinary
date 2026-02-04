@@ -59,7 +59,6 @@ use tower_http::trace::TraceLayer;
 use tracing::Span;
 
 use ordinary_auth::{Auth, AuthClient};
-use serde::{Deserialize, Serialize};
 
 use std::fs;
 
@@ -67,10 +66,13 @@ use crate::{admin_account_claims, admin_invite_claims};
 use axum::middleware::Next;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use getrandom::SysRng;
+use hickory_client::client::Client;
+use hickory_client::proto::runtime::TokioRuntimeProvider;
+use hickory_client::proto::udp::UdpClientStream;
 use ordinary_config::{
-    AccessTokenConfig, AppConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
-    MfaConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig, SignedTokenAlgorithm,
-    TotpConfig,
+    AccessTokenConfig, AdminConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
+    MfaConfig, OrdinaryConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig,
+    SignedTokenAlgorithm, TotpConfig,
 };
 use ordinary_utils::middleware::modify_etag_for_encoding;
 use ordinary_utils::{
@@ -265,7 +267,7 @@ pub struct ServerState {
     pub log_ips: bool,
     pub log_size: bool,
     pub auth: Arc<Auth>,
-    pub apps: Arc<RwLock<HashMap<String, WrappedApp>>>,
+    pub apps: Arc<RwLock<HashMap<String, Arc<WrappedApp>>>>,
     pub apps_dir: PathBuf,
     pub dbs: Arc<Mutex<Dbs>>,
     pub env_name: String,
@@ -279,6 +281,8 @@ pub struct ServerState {
 
     pub signal_tx: Arc<RwLock<Option<watch::Sender<()>>>>,
     pub close_rx: Arc<RwLock<Option<watch::Receiver<()>>>>,
+
+    pub dns_client: Arc<tokio::sync::Mutex<Client>>,
 }
 
 #[derive(PartialEq, Clone)]
@@ -297,16 +301,9 @@ pub struct Admin {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
     config: AdminConfig,
-    apps: Arc<RwLock<HashMap<String, WrappedApp>>>,
+    apps: Arc<RwLock<HashMap<String, Arc<WrappedApp>>>>,
     apps_dir: PathBuf,
     log_manager: Arc<Manager>,
-}
-
-#[cfg(feature = "server")]
-#[derive(Deserialize, Serialize, Clone)]
-pub struct AdminConfig {
-    env_name: String,
-    limits: AdminLimits,
 }
 
 #[cfg(feature = "server")]
@@ -320,10 +317,12 @@ impl Admin {
         storage_size: usize,
         log_manager: Arc<Manager>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
-        let span = tracing::info_span!("init", env = env_name, pid = process::id());
+        let span = tracing::info_span!("init", env = %env_name, pid = process::id());
 
         span.in_scope(|| {
             let config = AdminConfig {
+                // todo: pass in as a flag
+                public_dns_ip: [8, 8, 8, 8],
                 env_name: env_name.to_string(),
                 limits: AdminLimits::default(),
             };
@@ -380,7 +379,7 @@ impl Admin {
     ) -> Result<Admin, Box<dyn Error>> {
         use ordinary_config::{HmacTokenConfig, SignedTokenConfig};
 
-        let span = tracing::info_span!("setup", env = env_name, pid = process::id());
+        let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
 
         span.in_scope(|| {
             let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
@@ -527,6 +526,12 @@ impl Admin {
             domain = admin_domain
         );
 
+        let address = SocketAddr::from((self.config.public_dns_ip, 53));
+        let conn = UdpClientStream::builder(address, TokioRuntimeProvider::default()).build();
+
+        let (client, bg) = Client::connect(conn).await?;
+        tokio::spawn(bg);
+
         let server_span_clone = server_span.clone();
         let server_span_clone2 = server_span.clone();
         let server_span_clone3 = server_span.clone();
@@ -561,6 +566,8 @@ impl Admin {
 
                 signal_tx: Arc::new(RwLock::new(None)),
                 close_rx: Arc::new(RwLock::new(None)),
+
+                dns_client: Arc::new(tokio::sync::Mutex::new(client)),
             })
         });
 
@@ -770,22 +777,22 @@ impl Admin {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "admin",
-                                            domain = &admin_domain_clone,
-                                            id = rid
+                                            domain = %admin_domain_clone,
+                                            id = %rid
                                                 .to_str()
                                                 .unwrap_or(Uuid::new_v4().to_string().as_str()),
                                             ip,
-                                            path = req.uri().path(),
+                                            path = %req.uri().path(),
                                             query,
                                         )
                                     }
                                     None => {
                                         tracing::info_span!(
                                             "admin",
-                                            domain = &admin_domain_clone,
+                                            domain = %admin_domain_clone,
                                             id = %Uuid::new_v4(),
                                             ip,
-                                            path = req.uri().path(),
+                                            path = %req.uri().path(),
                                             query,
                                         )
                                     }
@@ -869,7 +876,7 @@ impl Admin {
                 let span = server_span_clone3;
 
                 span.in_scope(
-                    || tracing::info!(server = "redirect", addr = %local_addr, "listening"),
+                    || tracing::info!(server = %"redirect", addr = %local_addr, "listening"),
                 );
 
                 let handler = async move |uri: Uri,
@@ -890,12 +897,11 @@ impl Admin {
 
                         let apps = state.apps.read();
 
-                        if let Some(app) = apps.get(&host)
+                        if apps.contains_key(&host)
                             && let Some(path_and_query) = uri.path_and_query()
                         {
                             return Ok(Redirect::permanent(&format!(
-                                "https://{}{}",
-                                app.app.config.domain,
+                                "https://{host}{}",
                                 path_and_query.as_str()
                             )));
                         }
@@ -935,9 +941,9 @@ impl Admin {
                 span.in_scope(|| {
                     span.in_scope(|| {
                         tracing::info!(
-                            server = "primary",
+                            server = %"primary",
                             addr = %local_addr,
-                            provision = "none",
+                            provision = %"none",
                             "listening"
                         );
                     });
@@ -998,9 +1004,9 @@ impl Admin {
 
                         span.in_scope(|| {
                             tracing::info!(
-                                server = "primary",
+                                server = %"primary",
                                 addr = %local_addr,
-                                provision = "localhost",
+                                provision = %"localhost",
                                 "listening"
                             );
                         });
@@ -1087,11 +1093,11 @@ impl Admin {
                                 Err(err) => {
                                     if log_ips {
                                         span.in_scope(|| {
-                                            tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accepting");
+                                            tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
                                         });
                                     } else {
                                         span.in_scope(|| {
-                                            tracing::warn!(%err, "accepting");
+                                            tracing::warn!(%err, "accept");
                                         });
                                     }
                                 }
@@ -1137,8 +1143,8 @@ impl Admin {
                         let acme_span = span_clone.in_scope(|| {
                             tracing::info_span!(
                                 "acme",
-                                domain = admin_domain_clone,
-                                provision = provision_str
+                                domain = %admin_domain_clone,
+                                provision = %provision_str
                             )
                         });
 
@@ -1157,9 +1163,9 @@ impl Admin {
 
                         span.in_scope(|| {
                             tracing::info!(
-                                server = "primary",
+                                server = %"primary",
                                 addr = %local_addr,
-                                provision = provision_str,
+                                provision = %provision_str,
                                 "listening"
                             );
                         });
@@ -1193,9 +1199,9 @@ impl Admin {
                                     {
                                         let tls_span = span.in_scope(|| {
                                             if log_ips {
-                                                tracing::info_span!("tls", sni, ip = %addr.ip(), port = addr.port())
+                                                tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
                                             } else {
-                                                tracing::info_span!("tls", sni)
+                                                tracing::info_span!("tls", %sni)
                                             }
                                         });
 
@@ -1323,12 +1329,12 @@ impl Admin {
                                     if log_ips {
                                         let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
 
-                                        tls_span.in_scope(|| tracing::error!(%err, "accepting"));
+                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
                                     } else {
                                         let tls_span =
                                             span.in_scope(|| tracing::error_span!("tls"));
 
-                                        tls_span.in_scope(|| tracing::error!(%err, "accepting"));
+                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
                                     }
                                 }
                             }
@@ -1377,10 +1383,10 @@ impl Admin {
                 let config_path = entry.path().join("config.json");
 
                 match fs::read_to_string(&config_path) {
-                    Ok(config_str) => match serde_json::from_str::<AppConfig>(&config_str) {
+                    Ok(config_str) => match serde_json::from_str::<OrdinaryConfig>(&config_str) {
                         Ok(config) => {
                             let domain = config.domain.clone();
-                            let app_span = tracing::info_span!("app", domain);
+                            let app_span = tracing::info_span!("app", %domain);
 
                             match ops::app::dbs(&state_clone, &config, &entry.path(), Some(app_span.clone())) {
                                 Ok((auth, storage)) => {
@@ -1409,14 +1415,24 @@ impl Admin {
                                         Some(app_span),
                                     ) {
                                         Ok((port, app, kill_tx, stream_tx)) => {
+                                            let cnames = app.config.cnames.clone();
+
+                                            let app = Arc::new(WrappedApp {
+                                                port,
+                                                app,
+                                                kill_tx,
+                                                stream_tx,
+                                            });
+
+                                            if let Some(cnames) = cnames {
+                                                for cname in cnames {
+                                                    apps.insert(cname, app.clone());
+                                                }
+                                            }
+
                                             apps.insert(
                                                 domain,
-                                                WrappedApp {
-                                                    port,
-                                                    app,
-                                                    kill_tx,
-                                                    stream_tx,
-                                                },
+                                                app,
                                             );
                                         }
                                         Err(err) => {

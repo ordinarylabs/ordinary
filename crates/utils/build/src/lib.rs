@@ -28,7 +28,7 @@ mod generate;
 mod js;
 
 use crate::generate::action::generate_action_bindings;
-use ordinary_config::{ActionLang, AppConfig};
+use ordinary_config::{ActionLang, OrdinaryConfig};
 use parking_lot::Mutex;
 use swc_common::{FileName, FilePathMapping, SourceMap};
 use swc_html_codegen::writer::basic::BasicHtmlWriterConfig;
@@ -92,7 +92,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
     let project_dir = current_dir()?;
 
     let config_str = std::fs::read_to_string("./ordinary.json")?;
-    let config: AppConfig = serde_json::from_str(&config_str)?;
+    let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
     let gen_dir_path = project_dir.join(".ordinary/gen");
 

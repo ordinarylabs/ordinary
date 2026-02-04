@@ -3,7 +3,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use crate::server::{APPLICATION, WrappedApp};
+use crate::server::APPLICATION;
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::IntoParams;
@@ -39,7 +39,7 @@ pub async fn write(
     let domain = d;
     let path = p;
 
-    let span = tracing::info_span!("app", domain = &domain);
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("assets", path = &path));
     let span = span.in_scope(|| tracing::info_span!("write"));
 
@@ -53,8 +53,8 @@ pub async fn write(
 
         let apps = state.apps.read();
 
-        if let Some(WrappedApp { app, .. }) = apps.get(&domain) {
-            if let Err(err) = app.put_asset(&path, &body) {
+        if let Some(wrapped_app) = apps.get(&domain) {
+            if let Err(err) = wrapped_app.app.put_asset(&path, &body) {
                 tracing::error!(%err, "failed");
             } else {
                 tracing::info!("written");

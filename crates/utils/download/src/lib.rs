@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ordinary_config::{AppConfig, TemplateRefFieldBind};
+use ordinary_config::{OrdinaryConfig, TemplateRefFieldBind};
 use serde_json::Value;
 
 #[allow(clippy::too_many_lines)]
@@ -17,7 +17,7 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
     let path = Path::new(path);
 
     let config_str = read_to_string(path.join("./ordinary.json"))?;
-    let config: AppConfig = serde_json::from_str(&config_str)?;
+    let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
     // def name, field name, field value
     let mut indexed_vals: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();

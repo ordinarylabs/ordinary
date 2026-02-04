@@ -7,8 +7,8 @@ use std::{io::Write, path::Path};
 
 use heck::ToTitleCase;
 use ordinary_config::{
-    ActionConfig, AppConfig, Content, ContentDefinition, IntegrationConfig, IntegrationProtocol,
-    ModelConfig, TemplateCache, TemplateConfig, UuidVersion,
+    ActionConfig, Content, ContentDefinition, IntegrationConfig, IntegrationProtocol, ModelConfig,
+    OrdinaryConfig, TemplateCache, TemplateConfig, UuidVersion,
 };
 use ordinary_types::ContentObject;
 use tracing::instrument;
@@ -20,8 +20,10 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
     tracing::info!("creating project at {:?}", path);
     std::fs::create_dir_all(&path)?;
 
-    let app_config = AppConfig {
+    let app_config = OrdinaryConfig {
         domain: domain.clone(),
+        cnames: None,
+
         version: "0.1.0".into(),
         contacts: vec![],
 
@@ -89,7 +91,7 @@ pub fn add_action(
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
-    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
     let mut actions = app_config.actions.unwrap_or_default();
 
@@ -224,7 +226,7 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> Result<(
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
-    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
     let mut templates = app_config.templates.unwrap_or_default();
 
@@ -320,7 +322,7 @@ pub fn add_integration(
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
-    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
     let mut integrations = app_config.integrations.unwrap_or_default();
 
@@ -364,7 +366,7 @@ pub fn add_content_def(path: &str, name: &String) -> Result<(), Box<dyn Error>> 
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
-    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
     let mut file_path = "./content.json".to_string();
 
@@ -408,7 +410,7 @@ pub fn add_content_obj(path: &str, object_json: &String) -> Result<(), Box<dyn E
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
-    let app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+    let app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
     if let Some(content) = app_config.content {
         let content_json = std::fs::read_to_string(proj_path.join(&content.file_path))?;
@@ -435,7 +437,7 @@ pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> Result<(), Box<d
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
-    let mut app_config: AppConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
     let mut models = app_config.models.unwrap_or_default();
 

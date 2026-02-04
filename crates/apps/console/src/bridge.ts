@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import {invoke} from '@tauri-apps/api/core';
-import type {AppConfig, ContentObject, HostComponent, LogLine} from './types';
+import type {OrdinaryConfig, ContentObject, HostComponent, LogLine} from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
     return await invoke('new_project', {projPath, domain});
@@ -19,9 +19,9 @@ export async function newContentObj(projPath: string, objectJson: ContentObject)
     await invoke('new_content_obj', {projPath, objectJson: JSON.stringify(objectJson)});
 }
 
-export async function getConfig(path: string): Promise<AppConfig> {
+export async function getConfig(path: string): Promise<OrdinaryConfig> {
     const value: string = await invoke('get_config', {path});
-    return JSON.parse(value) as AppConfig;
+    return JSON.parse(value) as OrdinaryConfig;
 }
 
 export async function checkForInstalledComponents(): Promise<Set<HostComponent>> {

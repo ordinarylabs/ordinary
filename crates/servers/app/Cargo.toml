@@ -25,6 +25,8 @@ ordinary-integration.workspace = true
 ordinary-auth.workspace = true
 ordinary-utils.workspace = true
 
+hickory-client.workspace = true
+
 futures-util.workspace = true
 serde.workspace = true
 flexbuffers.workspace = true

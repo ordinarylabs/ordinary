@@ -77,7 +77,7 @@ pub async fn get(
         if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
             if let Some(template) = state.templates.get(*idx) {
                 span.record("i", template.idx);
-                span.record("nm", &template.config.name);
+                span.record("nm", tracing::field::display(&template.config.name));
 
                 if let Some(_check) = &template.config.protected {
                     let cookie_name = if state.secure_cookies {
@@ -407,7 +407,7 @@ pub async fn query(
 
         if let Some(template) = state.templates.get(idx as usize) {
             span.record("i", template.idx);
-            span.record("nm", &template.config.name);
+            span.record("nm", tracing::field::display(&template.config.name));
 
             if let Some(_check) = &template.config.protected
                 && let Some(val) = req.headers().get("authorization")
