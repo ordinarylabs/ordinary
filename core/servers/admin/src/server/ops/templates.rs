@@ -14,6 +14,10 @@ pub struct Params {
     d: String,
     /// template index in the ordinary.json
     i: u8,
+    /// content security policy inline style hashes
+    style_csp: Option<Vec<String>>,
+    /// content security policy inline script hashes
+    script_csp: Option<Vec<String>>,
 }
 
 #[utoipa::path(
@@ -32,7 +36,12 @@ pub struct Params {
 )]
 pub async fn upload(
     State(state): State<Arc<crate::server::ServerState>>,
-    Query(Params { d, i }): Query<Params>,
+    Query(Params {
+        d,
+        i,
+        style_csp,
+        script_csp,
+    }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -54,7 +63,10 @@ pub async fn upload(
         let apps = state.apps.read();
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            match wrapped_app.app.set_template(idx, &body[..]) {
+            match wrapped_app
+                .app
+                .set_template(idx, &body[..], style_csp, script_csp, state.secure)
+            {
                 Ok(name) => {
                     tracing::info!(name, "uploaded");
                     return StatusCode::OK.into_response();

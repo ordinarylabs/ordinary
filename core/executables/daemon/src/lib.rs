@@ -591,6 +591,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             limits,
             auth,
             storage,
+            !cli.insecure,
             !cli.insecure_cookies,
             cli.log_headers,
             cli.log_ips,
@@ -702,7 +703,37 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                     .join("target/wasm32-wasip1/release/template.wasm");
                 let template_bytes = std::fs::read(path)?;
 
-                app.set_template(config.idx, template_bytes.as_slice())?;
+                let path = project_path
+                    .join(".ordinary")
+                    .join("gen")
+                    .join("hashes")
+                    .join(&config.name);
+
+                let style_path = path.join("style-src.json");
+                let script_path = path.join("script-src.json");
+
+                let csp_style_hashes = if style_path.exists() {
+                    let csp_style_hashes: Vec<String> =
+                        serde_json::from_str(&std::fs::read_to_string(style_path)?)?;
+                    Some(csp_style_hashes)
+                } else {
+                    None
+                };
+                let csp_script_hashes = if script_path.exists() {
+                    let csp_script_hashes: Vec<String> =
+                        serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
+                    Some(csp_script_hashes)
+                } else {
+                    None
+                };
+
+                app.set_template(
+                    config.idx,
+                    template_bytes.as_slice(),
+                    csp_style_hashes,
+                    csp_script_hashes,
+                    !cli.insecure,
+                )?;
             }
         }
 

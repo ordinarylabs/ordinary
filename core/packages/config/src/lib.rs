@@ -1167,6 +1167,19 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub cache: Option<TemplateCache>,
 
+    /// HTTP Content Security Policy configuration.
+    ///
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP>
+    ///
+    /// "Base" defaults to `default-src 'self';` and tacks on SHA-256 integrity
+    /// hashes for all inlined scripts and styles (generated at build time) to
+    /// `script-src 'self' sha256-b64` and `style-src 'self' sha256-b64`, respectively.
+    ///
+    /// `https:` is used when not running in `--insecure` mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub content_security_policy: Option<HttpContentSecurityPolicy>,
+
     /// Max duration for the template.
     ///
     /// Unit: seconds
@@ -1711,6 +1724,140 @@ pub enum RuntimeMode {
     MultiThreaded,
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub struct HttpContentSecurityPolicy {
+    /// defaults to `'self'` (`default-src ` does not need to be included)
+    pub default_src: Option<String>,
+
+    /// defaults to unset unless inline hashes are included,
+    /// in which case the directive will start with `'self'` (`script-src ` does not need to be included).
+    pub script_src: Option<String>,
+
+    /// defaults to unset unless inline hashes are included,
+    /// in which case the directive will start with `'self'` (`style-src ` does not need to be included).
+    pub style_src: Option<String>,
+
+    /// defaults to unset.
+    ///
+    /// (`font-src ` does not need to be included).
+    pub font_src: Option<String>,
+
+    /// defaults to unset.
+    ///
+    /// (`img-src ` does not need to be included).
+    pub img_src: Option<String>,
+
+    /// defaults to `true`.
+    pub include_inline_hashes: Option<bool>,
+}
+
+impl HttpContentSecurityPolicy {
+    #[must_use]
+    pub fn build_string(
+        &self,
+        base: &Self,
+        inline_style_hashes: Option<Vec<String>>,
+        inline_script_hashes: Option<Vec<String>>,
+        secure: bool,
+    ) -> String {
+        let mut out = String::new();
+
+        if secure {
+            out.push_str("upgrade-insecure-requests; ");
+        }
+
+        let include_inline_hashes = self
+            .include_inline_hashes
+            .unwrap_or(base.include_inline_hashes.unwrap_or(true));
+
+        let default_src = self
+            .default_src
+            .clone()
+            .unwrap_or(base.default_src.clone().unwrap_or("'self'".to_string()));
+
+        if !default_src.is_empty() {
+            out.push_str("default-src ");
+            out.push_str(default_src.as_str());
+            out.push_str("; ");
+        }
+
+        let mut script_src = self
+            .script_src
+            .clone()
+            .unwrap_or(base.script_src.clone().unwrap_or_default());
+
+        if include_inline_hashes
+            && let Some(script_hashes) = inline_script_hashes
+            && !script_hashes.is_empty()
+        {
+            if script_src.is_empty() {
+                script_src.push_str("'self'");
+            }
+
+            for hash in script_hashes {
+                script_src.push_str(" '");
+                script_src.push_str(hash.as_str());
+                script_src.push('\'');
+            }
+        }
+
+        if !script_src.is_empty() {
+            out.push_str("script-src ");
+            out.push_str(script_src.as_str());
+            out.push_str("; ");
+        }
+
+        let mut style_src = self
+            .style_src
+            .clone()
+            .unwrap_or(base.style_src.clone().unwrap_or_default());
+
+        if include_inline_hashes
+            && let Some(style_hashes) = inline_style_hashes
+            && !style_hashes.is_empty()
+        {
+            if style_src.is_empty() {
+                style_src.push_str("'self'");
+            }
+
+            for hash in style_hashes {
+                style_src.push_str(" '");
+                style_src.push_str(hash.as_str());
+                style_src.push('\'');
+            }
+        }
+
+        if !style_src.is_empty() {
+            out.push_str("style-src ");
+            out.push_str(style_src.as_str());
+            out.push_str("; ");
+        }
+
+        let font_src = self
+            .font_src
+            .clone()
+            .unwrap_or(base.font_src.clone().unwrap_or_default());
+        if !font_src.is_empty() {
+            out.push_str("font-src ");
+            out.push_str(font_src.as_str());
+            out.push_str("; ");
+        }
+
+        let img_src = self
+            .img_src
+            .clone()
+            .unwrap_or(base.img_src.clone().unwrap_or_default());
+        if !img_src.is_empty() {
+            out.push_str("img-src ");
+            out.push_str(img_src.as_str());
+            out.push_str("; ");
+        }
+
+        out.trim().to_string()
+    }
+}
+
 /// Config definition for an Ordinary Application
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -1740,6 +1887,19 @@ pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub default_timeout: Option<u16>,
+
+    /// HTTP Content Security Policy configuration.
+    ///
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP>
+    ///
+    /// "Base" defaults to `default-src 'self';` and tacks on SHA-256 integrity
+    /// hashes for all inlined scripts and styles (generated at build time) to
+    /// `script-src 'self' sha256-b64` and `style-src 'self' sha256-b64`, respectively.
+    ///
+    /// `https:` is used when not running in `--insecure` mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub content_security_policy: Option<HttpContentSecurityPolicy>,
 
     /// Specifies runtime mode for application on the host.
     ///

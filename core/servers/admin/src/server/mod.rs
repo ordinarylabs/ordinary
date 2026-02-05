@@ -641,7 +641,7 @@ impl Admin {
                 .route_layer(ordinaryd_resource_layers);
         }
 
-        let service = service
+        let mut service = service
             .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
             // auth ops
             .route(
@@ -861,6 +861,13 @@ impl Admin {
                         modify_etag_for_encoding,
                     )),
             );
+
+        if state.secure {
+            service = service.layer(SetResponseHeaderLayer::if_not_present(
+                header::STRICT_TRANSPORT_SECURITY,
+                HeaderValue::from_static("max-age=31536000"),
+            ));
+        }
 
         if let Some(listener) = redirect_listener {
             let admin_domain = admin_domain.clone();

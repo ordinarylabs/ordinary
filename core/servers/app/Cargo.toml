@@ -27,6 +27,7 @@ ordinary-utils.workspace = true
 
 hickory-client.workspace = true
 
+valuable = { workspace = true, features = ["derive"] }
 futures-util.workspace = true
 serde.workspace = true
 flexbuffers.workspace = true

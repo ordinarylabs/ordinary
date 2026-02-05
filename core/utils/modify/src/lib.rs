@@ -30,6 +30,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
         storage_size: 10_000_000,
 
         default_timeout: None,
+        content_security_policy: None,
 
         runtime: None,
 
@@ -285,6 +286,7 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> Result<(
             // todo: check against valid mime types
             mime: mime.to_string(),
             cache,
+            content_security_policy: None,
             path: Some(format!("./templates/{file_name}")),
             protected: None,
             globals: None,

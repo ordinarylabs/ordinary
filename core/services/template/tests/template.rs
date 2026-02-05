@@ -70,6 +70,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         route: "/test".into(),
         protected: None,
         cache: None,
+        content_security_policy: None,
         timeout: None,
         fields: None,
         globals: None,

@@ -83,8 +83,9 @@ use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
+use valuable::Valuable;
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Valuable)]
 struct ClientEvent {
     correlation: String,
     ts: String,
@@ -181,12 +182,17 @@ impl App {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        clippy::fn_params_excessive_bools
+    )]
     pub fn new(
         mut config: OrdinaryConfig,
         limits: AdminLimits,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
+        secure: bool,
         secure_cookies: bool,
         log_headers: bool,
         log_ips: bool,
@@ -475,79 +481,36 @@ impl App {
 
                         span.in_scope(|| {
                             for event in events {
-                                let ClientEvent {
-                                    lvl,
-                                    ts,
-                                    version,
-                                    path,
-                                    query,
-                                    fragment,
-                                    correlation,
-                                    fields,
-                                    flags,
-                                    msg,
-                                } = event;
+                                #[cfg(tracing_unstable)]
+                                {
+                                    match event.lvl.as_ref() {
+                                        "trace" => tracing::trace!(
+                                            client.event = tracing::field::valuable(&event)
+                                        ),
+                                        "debug" => tracing::debug!(
+                                            client.event = tracing::field::valuable(&event)
+                                        ),
+                                        "info" => tracing::info!(
+                                            client.event = tracing::field::valuable(&event)
+                                        ),
+                                        "warn" => tracing::warn!(
+                                            client.event = tracing::field::valuable(&event)
+                                        ),
+                                        _ => tracing::error!(
+                                            client.event = tracing::field::valuable(&event)
+                                        ),
+                                    }
+                                }
 
-                                let fields = fields.map(tracing::field::debug);
-
-                                let flags = flags.map(tracing::field::debug);
-
-                                match lvl.as_ref() {
-                                    "trace" => tracing::trace!(
-                                        ts,
-                                        version,
-                                        path,
-                                        query,
-                                        fragment,
-                                        correlation,
-                                        fields,
-                                        flags,
-                                        "{msg}"
-                                    ),
-                                    "debug" => tracing::debug!(
-                                        ts,
-                                        version,
-                                        path,
-                                        query,
-                                        fragment,
-                                        correlation,
-                                        fields,
-                                        flags,
-                                        "{msg}"
-                                    ),
-                                    "info" => tracing::info!(
-                                        ts,
-                                        version,
-                                        path,
-                                        query,
-                                        fragment,
-                                        correlation,
-                                        fields,
-                                        flags,
-                                        "{msg}"
-                                    ),
-                                    "warn" => tracing::warn!(
-                                        ts,
-                                        version,
-                                        path,
-                                        query,
-                                        fragment,
-                                        correlation,
-                                        fields,
-                                        flags,
-                                        "{msg}"
-                                    ),
-                                    _ => tracing::error!(
-                                        ts,
-                                        version,
-                                        path,
-                                        query,
-                                        fragment,
-                                        correlation,
-                                        fields,
-                                        flags,
-                                        "{msg}"
-                                    ),
+                                #[cfg(not(tracing_unstable))]
+                                {
+                                    match event.lvl.as_ref() {
+                                        "trace" => tracing::trace!(client.event = debug(&event)),
+                                        "debug" => tracing::debug!(client.event = debug(&event)),
+                                        "info" => tracing::info!(client.event = debug(&event)),
+                                        "warn" => tracing::warn!(client.event = debug(&event)),
+                                        _ => tracing::error!(client.event = debug(&event)),
+                                    }
                                 }
                             }
                         });
@@ -768,7 +731,7 @@ impl App {
 
             let domain = Arc::new(config.domain.clone());
 
-            let service = router
+            let mut service = router
                 .with_state(state.clone())
                 .layer(
                     ServiceBuilder::new()
@@ -919,6 +882,13 @@ impl App {
                             HeaderValue::from_static("Ordinary"),
                         )),
                 );
+
+            if secure {
+                service = service.layer(SetResponseHeaderLayer::if_not_present(
+                    header::STRICT_TRANSPORT_SECURITY,
+                    HeaderValue::from_static("max-age=31536000"),
+                ));
+            }
 
             Ok(App {
                 config,
@@ -1160,7 +1130,14 @@ impl App {
         Ok(())
     }
 
-    pub fn set_template(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
+    pub fn set_template(
+        &self,
+        pos: u8,
+        bin: &[u8],
+        csp_style: Option<Vec<String>>,
+        csp_script: Option<Vec<String>>,
+        secure: bool,
+    ) -> Result<String, Box<dyn Error>> {
         let span = tracing::info_span!(
             "template",
             nm = tracing::field::Empty,
@@ -1172,7 +1149,7 @@ impl App {
                 span.record("nm", tracing::field::display(&template.config.name));
                 span.record("i", template.config.idx);
 
-                template.set_wasm(bin)?;
+                template.set_wasm(bin, &self.config, csp_style, csp_script, secure)?;
 
                 Ok(template.config.name.clone())
             } else {

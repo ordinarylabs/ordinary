@@ -1271,6 +1271,54 @@ impl<'a> AdminClient<'a> {
                     .join(&template.name)
                     .join("target/wasm32-wasip1/release/template.wasm");
 
+                let hash_path = Path::new(proj_path)
+                    .join(".ordinary")
+                    .join("gen")
+                    .join("hashes")
+                    .join(&template.name);
+
+                let style_path = hash_path.join("style-src.json");
+                let script_path = hash_path.join("script-src.json");
+
+                let mut query = vec![
+                    ("d", config.domain.clone()),
+                    ("i", template.idx.to_string()),
+                ];
+
+                if style_path.exists() {
+                    let csp_style_hashes: Vec<String> =
+                        serde_json::from_str(&read_to_string(style_path)?)?;
+
+                    if !csp_style_hashes.is_empty() {
+                        let mut arg = String::new();
+
+                        for hash in csp_style_hashes {
+                            arg.push_str(hash.as_str());
+                            arg.push(',');
+                        }
+
+                        arg.pop();
+                        query.push(("style_csp", arg));
+                    }
+                }
+
+                if script_path.exists() {
+                    let csp_script_hashes: Vec<String> =
+                        serde_json::from_str(&read_to_string(script_path)?)?;
+
+                    if !csp_script_hashes.is_empty() {
+                        let mut arg = String::new();
+
+                        for hash in csp_script_hashes {
+                            arg.push_str(hash.as_str());
+                            arg.push(',');
+                        }
+
+                        arg.pop();
+                        query.push(("script_csp", arg));
+                    }
+                }
+
                 let template_bytes = std::fs::read(bin_path)?;
 
                 tracing::info!(
@@ -1282,10 +1330,7 @@ impl<'a> AdminClient<'a> {
                 client
                     .put(format!("{}/api/v1/templates", self.addr))
                     .body(compress_zstd(&template_bytes[..])?)
-                    .query(&[
-                        ("d", config.domain.clone()),
-                        ("i", template.idx.to_string()),
-                    ])
+                    .query(&query)
                     .header("x-correlation-id", correlation_id.as_str())
                     .header("Content-Encoding", "zstd")
                     .header(

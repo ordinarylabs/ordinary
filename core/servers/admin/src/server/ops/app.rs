@@ -787,6 +787,7 @@ pub fn start(
         state.config.limits.clone(),
         auth,
         storage,
+        state.secure,
         state.secure_cookies,
         state.log_headers,
         state.log_ips,

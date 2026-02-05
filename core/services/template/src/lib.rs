@@ -8,8 +8,8 @@ use hashbrown::HashMap;
 use http::HeaderValue;
 use ordinary_auth::Auth;
 use ordinary_config::{
-    ContentDefinition, ModelConfig, QueryExpression, StoredCachePolicy, TemplateConfig,
-    TemplateRef, TemplateRefField, TemplateRefFieldBind,
+    ContentDefinition, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
+    TemplateConfig, TemplateRef, TemplateRefField, TemplateRefFieldBind,
 };
 use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
 use ordinary_types::{Field, Kind};
@@ -285,6 +285,7 @@ pub struct Template {
     pub config: TemplateConfig,
 
     pub cache_control: Option<String>,
+    pub content_security_policy: Arc<RwLock<Option<HeaderValue>>>,
 
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
@@ -318,12 +319,22 @@ impl Template {
 
         tracing::info!("init");
 
-        let module = if let Some(src) = src
-            && let Ok(module) = Module::new(&engine, src)
-        {
-            Arc::new(RwLock::new(Some(module)))
+        let (module, csp) = if let Some(src) = src {
+            let root = flexbuffers::Reader::get_root(&src[..])?;
+            let root_vec = root.as_vector();
+
+            if let Ok(module) = Module::new(&engine, root_vec.idx(1).as_blob().0) {
+                (
+                    Arc::new(RwLock::new(Some(module))),
+                    Arc::new(RwLock::new(Some(HeaderValue::from_str(
+                        root_vec.idx(0).as_str(),
+                    )?))),
+                )
+            } else {
+                (Arc::new(RwLock::new(None)), Arc::new(RwLock::new(None)))
+            }
         } else {
-            Arc::new(RwLock::new(None))
+            (Arc::new(RwLock::new(None)), Arc::new(RwLock::new(None)))
         };
 
         let mut queries = vec![];
@@ -587,6 +598,8 @@ impl Template {
             } else {
                 Some(cache_control)
             },
+
+            content_security_policy: csp,
 
             engine,
             module,
@@ -905,15 +918,47 @@ impl Template {
         Ok(Bytes::copy_from_slice(builder.view()))
     }
 
-    #[instrument(skip(self, src), err)]
-    pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+    #[instrument(skip(self, src, app_config, csp_style, csp_script, secure), err)]
+    pub fn set_wasm(
+        &self,
+        src: &[u8],
+        app_config: &OrdinaryConfig,
+        csp_style: Option<Vec<String>>,
+        csp_script: Option<Vec<String>>,
+        secure: bool,
+    ) -> Result<(), Box<dyn Error>> {
         let storage_span = info_span!("storage");
         let span = storage_span.in_scope(|| info_span!("artifact"));
+
+        let csp_string = self
+            .config
+            .content_security_policy
+            .clone()
+            .unwrap_or_default()
+            .build_string(
+                &app_config
+                    .content_security_policy
+                    .clone()
+                    .unwrap_or_default(),
+                csp_style,
+                csp_script,
+                secure,
+            );
+
+        tracing::warn!(csp_string);
+
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder_vec = builder.start_vector();
+
+        builder_vec.push(csp_string.as_str());
+        builder_vec.push(flexbuffers::Blob(src));
+
+        builder_vec.end_vector();
 
         span.in_scope(|| {
             self.storage
                 .artifact
-                .put(self.idx, ArtifactKind::Template, src)
+                .put(self.idx, ArtifactKind::Template, builder.view())
         })?;
 
         let span = storage_span.in_scope(|| info_span!("cache"));
@@ -928,6 +973,11 @@ impl Template {
         let module = Module::new(&self.engine, src)?;
 
         *lock = Some(module);
+        drop(lock);
+
+        let mut lock = self.content_security_policy.write();
+
+        *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
         drop(lock);
 
         Ok(())

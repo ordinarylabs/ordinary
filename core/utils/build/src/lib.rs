@@ -30,7 +30,8 @@ mod js;
 use crate::generate::action::generate_action_bindings;
 use ordinary_config::{ActionLang, OrdinaryConfig};
 use parking_lot::Mutex;
-use swc_common::{FileName, FilePathMapping, SourceMap};
+use swc_common::{FileName, FilePathMapping, SourceFile, SourceMap};
+use swc_html_ast::Child;
 use swc_html_codegen::writer::basic::BasicHtmlWriterConfig;
 use swc_html_codegen::{Emit, writer::basic::BasicHtmlWriter};
 use swc_html_minifier::{minify_document, option::MinifyOptions};
@@ -99,10 +100,12 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
     let client_dir_path = gen_dir_path.join("client");
     let server_dir_path = gen_dir_path.join("server");
     let templates_dir_path = gen_dir_path.join("templates");
+    let hashes_dir_path = gen_dir_path.join("hashes");
 
     create_dir_all(&client_dir_path)?;
     create_dir_all(&server_dir_path)?;
     create_dir_all(&templates_dir_path)?;
+    create_dir_all(&hashes_dir_path)?;
 
     let mut content_def_map = BTreeMap::new();
 
@@ -290,9 +293,10 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
             if let Some(template_path) = &template_config.path {
                 let path = project_dir.join(template_path);
 
-                let template_string = std::fs::read_to_string(&path)?;
+                let mut template_string = std::fs::read_to_string(&path)?;
+                template_string = template_string.replace("{{ version }}", &config.version);
 
-                let template_final = if template_config.minify == Some(true) {
+                let (template_final, csp_hashes) = if template_config.minify == Some(true) {
                     if template_config.mime == "text/html"
                         || template_config.mime == "text/html; charset=utf-8"
                     {
@@ -335,18 +339,51 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                                     tracing::error!(%err, "failed to generate html");
                                 }
 
-                                html_string.as_bytes().to_vec()
+                                let cm = SourceMap::new(FilePathMapping::empty());
+                                let fm =
+                                    cm.new_source_file(FileName::Anon.into(), html_string.clone());
+
+                                let csp_hashes = save_inline_hashes(
+                                    &mut errors,
+                                    &fm,
+                                    &hashes_dir_path,
+                                    &template_config.name,
+                                );
+
+                                (
+                                    html_string.as_bytes().to_vec(),
+                                    csp_hashes.has_any().then_some(csp_hashes),
+                                )
                             } else {
                                 tracing::error!("failed to parse file as HTML");
-                                vec![]
+                                (vec![], None)
                             }
                         })
                     } else {
                         // todo: support minification for additional MIME types
-                        template_string.as_bytes().to_vec()
+                        (template_string.as_bytes().to_vec(), None)
                     }
+                } else if template_config.mime == "text/html"
+                    || template_config.mime == "text/html; charset=utf-8"
+                {
+                    let cm = SourceMap::new(FilePathMapping::empty());
+                    let fm = cm.new_source_file(FileName::Anon.into(), template_string.clone());
+
+                    let mut errors = Vec::new();
+
+                    let csp_hashes = save_inline_hashes(
+                        &mut errors,
+                        &fm,
+                        &hashes_dir_path,
+                        &template_config.name,
+                    );
+
+                    (
+                        template_string.as_bytes().to_vec(),
+                        csp_hashes.has_any().then_some(csp_hashes),
+                    )
                 } else {
-                    template_string.as_bytes().to_vec()
+                    (template_string.as_bytes().to_vec(), None)
                 };
 
                 let file_name = match path.extension() {
@@ -473,6 +510,7 @@ extensions = ["js", "json"]
                             size.reduction = %PercentageDisplay(((template_string.len() as f64 - template_final.len() as f64)
                                 / template_string.len() as f64)
                                 * 100.0),
+                            csp = csp_hashes.map(display),
                             "template"
                         );
                     } else {
@@ -485,6 +523,7 @@ extensions = ["js", "json"]
                             size.source = %bytesize::ByteSize(template_string.len() as u64)
                                 .display()
                                 .si(),
+                            csp = csp_hashes.map(display),
                             "template"
                         );
                     }
@@ -674,6 +713,47 @@ extensions = ["js", "json"]
     Ok(())
 }
 
+fn save_inline_hashes(
+    errors: &mut Vec<Error>,
+    fm: &Arc<SourceFile>,
+    dir: &Path,
+    name: &str,
+) -> CspValues {
+    let new_dir_path = dir.join(name);
+    if let Err(err) = create_dir_all(&new_dir_path) {
+        tracing::error!(%err, "failed to create dir");
+    }
+
+    let mut csp_values = CspValues {
+        script_src_inline_hashes: vec![],
+        style_src_inline_hashes: vec![],
+    };
+
+    if let Ok(document) = parse_file_as_document(fm, ParserConfig::default(), errors) {
+        walk_document(document.children.clone(), &mut csp_values);
+
+        if let Ok(script_src_json) = serde_json::to_string(&csp_values.script_src_inline_hashes)
+            && let Err(err) = std::fs::write(
+                new_dir_path.join("script-src.json"),
+                script_src_json.as_bytes(),
+            )
+        {
+            tracing::error!(%err, "failed to write file");
+        }
+
+        if let Ok(style_src_json) = serde_json::to_string(&csp_values.style_src_inline_hashes)
+            && let Err(err) = std::fs::write(
+                new_dir_path.join("style-src.json"),
+                style_src_json.as_bytes(),
+            )
+        {
+            tracing::error!(%err, "failed to write file");
+        }
+    }
+
+    csp_values
+}
+
 #[allow(clippy::type_complexity)]
 pub fn traverse(
     dir: &Path,
@@ -691,4 +771,92 @@ pub fn traverse(
         }
     }
     Ok(())
+}
+
+use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use sha2::{Digest, Sha256};
+use swc_html_parser::error::Error;
+
+struct CspValues {
+    script_src_inline_hashes: Vec<String>,
+    style_src_inline_hashes: Vec<String>,
+}
+
+impl CspValues {
+    fn has_any(&self) -> bool {
+        if self.script_src_inline_hashes.is_empty() {
+            !self.style_src_inline_hashes.is_empty()
+        } else {
+            true
+        }
+    }
+}
+
+impl Display for CspValues {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        if !self.style_src_inline_hashes.is_empty() {
+            write!(f, "style-src")?;
+
+            for hash in &self.style_src_inline_hashes {
+                write!(f, " '{hash}'")?;
+            }
+
+            if self.script_src_inline_hashes.is_empty() {
+                write!(f, ";")?;
+            } else {
+                write!(f, "; ")?;
+            }
+        }
+
+        if !self.script_src_inline_hashes.is_empty() {
+            write!(f, "script-src")?;
+
+            for hash in &self.script_src_inline_hashes {
+                write!(f, " '{hash}'")?;
+            }
+        }
+
+        write!(f, "")
+    }
+}
+
+#[allow(clippy::similar_names)]
+fn walk_document(children: Vec<Child>, hashes: &mut CspValues) {
+    for child in children {
+        if let Some(element) = child.element() {
+            if element.tag_name == "script" {
+                let mut is_inline = true;
+
+                for attr in element.attributes {
+                    if attr.name == "src" {
+                        is_inline = false;
+                    }
+                }
+
+                if is_inline && let Some(Child::Text(text)) = element.children.first() {
+                    let mut hasher = Sha256::new();
+                    hasher.update(text.data.as_bytes());
+                    let hash = hasher.finalize().to_vec();
+
+                    let mut b64_hash = b64.encode(hash);
+                    b64_hash.insert_str(0, "sha256-");
+
+                    hashes.script_src_inline_hashes.push(b64_hash);
+                }
+            } else if element.tag_name == "style" {
+                if let Some(Child::Text(text)) = element.children.first() {
+                    let mut hasher = Sha256::new();
+                    hasher.update(text.data.as_bytes());
+                    let hash = hasher.finalize().to_vec();
+
+                    let mut b64_hash = b64.encode(hash);
+                    b64_hash.insert_str(0, "sha256-");
+
+                    hashes.style_src_inline_hashes.push(b64_hash);
+                }
+            } else {
+                walk_document(element.children, hashes);
+            }
+        }
+    }
 }

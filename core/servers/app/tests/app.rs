@@ -21,6 +21,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         contacts: vec![],
         storage_size: 10_000_000,
         default_timeout: None,
+        content_security_policy: None,
         runtime: None,
         hide_schema: None,
         client_rendering: None,
@@ -95,7 +96,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     )?);
 
     let app = App::new(
-        config, limits, auth, storage, false, false, false, None, None,
+        config, limits, auth, storage, false, false, false, false, None, None,
     )?;
 
     tokio::spawn(async move {

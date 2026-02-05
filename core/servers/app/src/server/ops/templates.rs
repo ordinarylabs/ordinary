@@ -114,7 +114,14 @@ pub async fn get(
 
                 let mut compression_opts = ArrayVec::<CacheCompression, 4>::new();
 
-                let mut header_map = HeaderMap::with_capacity(9);
+                let mut header_map = HeaderMap::with_capacity(10);
+
+                let csp_lock = template.content_security_policy.read();
+                if let Some(csp) = csp_lock.as_ref() {
+                    header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
+                }
+                drop(csp_lock);
+
                 header_map.insert(
                     header::VARY,
                     HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
@@ -436,7 +443,18 @@ pub async fn query(
 
             match template.query(path, params, None, None, &claims) {
                 Ok(res) => {
-                    let mut header_map = HeaderMap::with_capacity(8);
+                    let mut header_map = HeaderMap::with_capacity(10);
+
+                    let csp_lock = template.content_security_policy.read();
+                    if let Some(csp) = csp_lock.as_ref() {
+                        header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
+                    }
+                    drop(csp_lock);
+
+                    header_map.insert(
+                        header::VARY,
+                        HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+                    );
 
                     let etag = if let Some(config) = &template.config.cache
                         && let Some(http_cache) = &config.http
