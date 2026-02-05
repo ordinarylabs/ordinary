@@ -92,12 +92,10 @@ pub async fn deploy(
             );
         }
 
-        let account = match account {
+        match account {
             Ok(a) => a,
             Err(err) => return err,
         };
-
-        tracing::info!(account, "deploying");
 
         let mut apps = state.apps.write();
 
@@ -248,12 +246,10 @@ pub async fn patch(
             );
         }
 
-        let account = match account {
+        match account {
             Ok(a) => a,
             Err(err) => return err,
         };
-
-        tracing::info!(account, "patching");
 
         let mut apps = state.apps.write();
         let dbs = state.dbs.lock();
@@ -357,12 +353,10 @@ pub async fn migrate(
 
         let domain = config.domain.clone();
 
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
-
-        tracing::info!(account, "migrating");
 
         let apps = state.apps.read();
 
@@ -449,12 +443,10 @@ pub async fn kill(
     let span = span.in_scope(|| tracing::info_span!("kill"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
-
-        tracing::info!(account, "killing");
 
         let apps = state.apps.read();
 
@@ -469,7 +461,7 @@ pub async fn kill(
 
                 tracing::info!(
                     port = wrapped_app.port,
-                    version = &wrapped_app.app.config.version,
+                    version = %wrapped_app.app.config.version,
                     "killed"
                 );
             }
@@ -490,12 +482,10 @@ pub async fn erase(
     let span = span.in_scope(|| tracing::info_span!("erase"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 9, &domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 9, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
-
-        tracing::info!(account, "erasing");
 
         let apps = state.apps.read();
 
@@ -531,12 +521,10 @@ pub async fn accounts_list(
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
+        match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
-
-        tracing::info!(account, "listing");
 
         let apps = state.apps.read();
 
@@ -567,8 +555,6 @@ pub async fn invite(
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
-
-        tracing::info!(account, "inviting");
 
         let apps = state.apps.read();
 

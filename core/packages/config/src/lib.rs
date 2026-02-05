@@ -1763,10 +1763,6 @@ impl HttpContentSecurityPolicy {
     ) -> String {
         let mut out = String::new();
 
-        if secure {
-            out.push_str("upgrade-insecure-requests; ");
-        }
-
         let include_inline_hashes = self
             .include_inline_hashes
             .unwrap_or(base.include_inline_hashes.unwrap_or(true));
@@ -1854,7 +1850,13 @@ impl HttpContentSecurityPolicy {
             out.push_str("; ");
         }
 
-        out.trim().to_string()
+        if secure {
+            out.push_str("upgrade-insecure-requests;");
+        }
+
+        out = out.trim().to_string();
+        out.pop();
+        out
     }
 }
 

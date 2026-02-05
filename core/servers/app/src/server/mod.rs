@@ -170,9 +170,9 @@ impl App {
                 }
 
                 if is_valid {
-                    tracing::info!(cname, "valid");
+                    tracing::info!(%cname, "valid");
                 } else {
-                    tracing::error!(cname, "invalid");
+                    tracing::error!(%cname, "invalid");
                     return Err("invalid CNAME".into());
                 }
             }

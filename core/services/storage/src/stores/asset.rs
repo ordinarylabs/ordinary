@@ -106,8 +106,8 @@ impl AssetStore {
 
         if self.log_size {
             tracing::info!(
-                path,
-                compression = match compression {
+                %path,
+                compression = %match compression {
                     Some(c) => c.as_str(),
                     None => "none"
                 },
@@ -116,8 +116,8 @@ impl AssetStore {
             );
         } else {
             tracing::info!(
-                path,
-                compression = match compression {
+                %path,
+                compression = %match compression {
                     Some(c) => c.as_str(),
                     None => "none",
                 }

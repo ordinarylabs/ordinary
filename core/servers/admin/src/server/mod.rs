@@ -89,7 +89,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
-use utoipa_swagger_ui::SwaggerUi;
+use utoipa_swagger_ui::{Config, SwaggerUi};
 
 pub const ROOT: &str = "root";
 pub const ADMIN: &str = "admin";
@@ -621,28 +621,58 @@ impl Admin {
                 HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
             ));
 
-        let mut service = Router::new().route(
+        let mut service = Router::new();
+
+        if swagger {
+            // todo: rapidoc
+            // todo: scalar
+            // todo: redoc
+
+            service = service
+                .merge(
+                    SwaggerUi::new("/.ordinaryd/swagger")
+                        .config(Config::from("/.ordinaryd/openapi")),
+                )
+                .route_layer(ordinaryd_resource_layers.clone().layer(
+                    SetResponseHeaderLayer::if_not_present(
+                        header::CONTENT_SECURITY_POLICY,
+                        HeaderValue::from_static(
+                            "default-src 'self'; style-src 'self' 'unsafe-inline'",
+                        ),
+                    ),
+                ));
+        }
+
+        // todo: || openapi
+        if swagger {
+            let api = ApiDoc::openapi().to_json()?;
+
+            service = service.route(
+                "/.ordinaryd/openapi",
+                get(|| async move {
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        api,
+                    )
+                })
+                .route_layer(ordinaryd_resource_layers.clone()),
+            );
+        }
+
+        service = service.route(
             "/.ordinaryd/limits",
             get(|State(state): State<Arc<ServerState>>| async move {
                 (
                     StatusCode::OK,
-                    [("content-type", "application/json")],
+                    [(header::CONTENT_TYPE, "application/json")],
                     state.limits.clone(),
                 )
             })
             .route_layer(ordinaryd_resource_layers.clone()),
         );
 
-        if swagger {
-            let api = ApiDoc::openapi();
-
-            service = service
-                .merge(SwaggerUi::new("/.ordinaryd/swagger").url("/.ordinaryd/openapi.json", api))
-                .route_layer(ordinaryd_resource_layers);
-        }
-
         let mut service = service
-            .route("/", get(|| async { (StatusCode::OK, "hello admin!") }))
             // auth ops
             .route(
                 "/api/v1/accounts/registration/start",

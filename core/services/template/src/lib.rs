@@ -945,8 +945,6 @@ impl Template {
                 secure,
             );
 
-        tracing::warn!(csp_string);
-
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
 
