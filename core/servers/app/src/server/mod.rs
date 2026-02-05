@@ -4,9 +4,8 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::{HashMap, HashSet};
-use ordinary_config::{AdminLimits, CompressionAlgorithm};
+use ordinary_config::{CompressionAlgorithm, OrdinarydLimits};
 
-use axum::Extension;
 use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
@@ -14,6 +13,7 @@ use axum::http::{HeaderValue, Uri};
 use axum::response::Response;
 use axum::response::{IntoResponse, Redirect};
 use axum::routing::{delete, get, post, put};
+use axum::{Extension, Json};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
@@ -70,8 +70,9 @@ use hyper::{HeaderMap, header};
 use mime::Mime;
 use ordinary_utils::middleware::{get_etag_hash, modify_etag_for_encoding};
 use ordinary_utils::{
-    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
-    get_host, redirect_service, response_for_panic, rustls_server_config,
+    CspReport, GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER,
+    WrappedRedactedHashingAlg, get_host, redirect_service, response_for_panic,
+    rustls_server_config,
 };
 use std::error::Error;
 use std::fmt::Debug;
@@ -85,7 +86,8 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use valuable::Valuable;
 
-#[derive(Deserialize, Debug, Valuable)]
+#[cfg_attr(tracing_unstable, derive(Valuable))]
+#[derive(Deserialize, Debug)]
 struct ClientEvent {
     correlation: String,
     ts: String,
@@ -114,7 +116,7 @@ pub enum SecurityMode<T: AsRef<Path>> {
 pub struct App {
     pub config: Arc<OrdinaryConfig>,
     state: Arc<AppState>,
-    limits: AdminLimits,
+    limits: OrdinarydLimits,
     pub service: Router,
     pub log_ips: bool,
     pub log_headers: bool,
@@ -189,7 +191,7 @@ impl App {
     )]
     pub fn new(
         mut config: OrdinaryConfig,
-        limits: AdminLimits,
+        limits: OrdinarydLimits,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
         secure: bool,
@@ -386,6 +388,8 @@ impl App {
                     });
 
                     match Template::new(
+                        &config.domain,
+                        secure,
                         src,
                         template_config.clone(),
                         auth.clone(),
@@ -485,19 +489,23 @@ impl App {
                                 {
                                     match event.lvl.as_ref() {
                                         "trace" => tracing::trace!(
-                                            client.event = tracing::field::valuable(&event)
+                                            event = tracing::field::valuable(&event)
                                         ),
                                         "debug" => tracing::debug!(
-                                            client.event = tracing::field::valuable(&event)
+                                            event = tracing::field::valuable(&event)
                                         ),
-                                        "info" => tracing::info!(
-                                            client.event = tracing::field::valuable(&event)
-                                        ),
-                                        "warn" => tracing::warn!(
-                                            client.event = tracing::field::valuable(&event)
-                                        ),
+                                        "info" => {
+                                            tracing::info!(
+                                                event = tracing::field::valuable(&event)
+                                            );
+                                        }
+                                        "warn" => {
+                                            tracing::warn!(
+                                                event = tracing::field::valuable(&event)
+                                            );
+                                        }
                                         _ => tracing::error!(
-                                            client.event = tracing::field::valuable(&event)
+                                            event = tracing::field::valuable(&event)
                                         ),
                                     }
                                 }
@@ -505,14 +513,30 @@ impl App {
                                 #[cfg(not(tracing_unstable))]
                                 {
                                     match event.lvl.as_ref() {
-                                        "trace" => tracing::trace!(client.event = debug(&event)),
-                                        "debug" => tracing::debug!(client.event = debug(&event)),
-                                        "info" => tracing::info!(client.event = debug(&event)),
-                                        "warn" => tracing::warn!(client.event = debug(&event)),
-                                        _ => tracing::error!(client.event = debug(&event)),
+                                        "trace" => tracing::trace!(event = debug(&event)),
+                                        "debug" => tracing::debug!(event = debug(&event)),
+                                        "info" => tracing::info!(event = debug(&event)),
+                                        "warn" => tracing::warn!(event = debug(&event)),
+                                        _ => tracing::error!(event = debug(&event)),
                                     }
                                 }
                             }
+                        });
+
+                        StatusCode::OK
+                    }),
+                )
+                .route(
+                    "/reports/csp",
+                    post(|Json(report): Json<CspReport>| async move {
+                        let span = tracing::info_span!("client");
+
+                        span.in_scope(|| {
+                            #[cfg(tracing_unstable)]
+                            tracing::error!(report.csp = tracing::field::valuable(&report));
+
+                            #[cfg(not(tracing_unstable))]
+                            tracing::error!(report.csp = tracing::field::debug(&report));
                         });
 
                         StatusCode::OK

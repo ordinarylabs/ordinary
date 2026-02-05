@@ -10,7 +10,7 @@ use hickory_client::proto::udp::UdpClientStream;
 use ordinary_admin::server::Admin;
 use ordinary_app::server::App;
 use ordinary_auth::Auth;
-use ordinary_config::{AdminLimits, OrdinaryConfig, RedactedHashAlg};
+use ordinary_config::{OrdinaryConfig, OrdinarydLimits, RedactedHashAlg};
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
 use ordinary_utils::shutdown_signal;
@@ -458,7 +458,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         }
     }
 
-    let limits = AdminLimits::default();
+    let limits = OrdinarydLimits::default();
 
     if let Some(project_dir) = &cli.project_dir {
         // standalone

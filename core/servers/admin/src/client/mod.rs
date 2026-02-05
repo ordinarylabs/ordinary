@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use ordinary_auth::token::{check_exp, extract_hmac_no_check, get_exp};
-use ordinary_config::{AdminLimits, OrdinaryConfig};
+use ordinary_config::{OrdinaryConfig, OrdinarydLimits};
 use ordinary_types::flexbuffer_reader_to_json;
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -607,7 +607,7 @@ impl<'a> AdminClient<'a> {
         let config_json = read_to_string(path)?;
 
         let app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
-        let admin_limits: AdminLimits = client
+        let admin_limits: OrdinarydLimits = client
             .get(format!("{}/.ordinaryd/limits", self.addr))
             .header("x-correlation-id", correlation_id.as_str())
             .send()
@@ -658,7 +658,7 @@ impl<'a> AdminClient<'a> {
         let config_json = read_to_string(path)?;
 
         let app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
-        let admin_limits: AdminLimits = client
+        let admin_limits: OrdinarydLimits = client
             .get(format!("{}/.ordinaryd/limits", self.addr))
             .header("x-correlation-id", correlation_id.as_str())
             .send()

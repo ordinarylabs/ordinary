@@ -11,7 +11,7 @@ use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use ordinary_app::server::App;
 #[cfg(feature = "server")]
-use ordinary_config::AdminLimits;
+use ordinary_config::OrdinarydLimits;
 use ordinary_monitor::Manager;
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder, Environment};
@@ -70,8 +70,8 @@ use hickory_client::client::Client;
 use hickory_client::proto::runtime::TokioRuntimeProvider;
 use hickory_client::proto::udp::UdpClientStream;
 use ordinary_config::{
-    AccessTokenConfig, AdminConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode,
-    MfaConfig, OrdinaryConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig,
+    AccessTokenConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode, MfaConfig,
+    OrdinaryConfig, OrdinarydConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig,
     SignedTokenAlgorithm, TotpConfig,
 };
 use ordinary_utils::middleware::modify_etag_for_encoding;
@@ -277,7 +277,7 @@ pub struct ServerState {
     pub log_manager: Arc<Manager>,
     pub log_index: bool,
     pub limits: String,
-    pub config: AdminConfig,
+    pub config: OrdinarydConfig,
 
     pub signal_tx: Arc<RwLock<Option<watch::Sender<()>>>>,
     pub close_rx: Arc<RwLock<Option<watch::Receiver<()>>>>,
@@ -300,7 +300,7 @@ pub enum SecurityMode<T: AsRef<Path>> {
 pub struct Admin {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
-    config: AdminConfig,
+    config: OrdinarydConfig,
     apps: Arc<RwLock<HashMap<String, Arc<WrappedApp>>>>,
     apps_dir: PathBuf,
     log_manager: Arc<Manager>,
@@ -320,11 +320,11 @@ impl Admin {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
 
         span.in_scope(|| {
-            let config = AdminConfig {
+            let config = OrdinarydConfig {
                 // todo: pass in as a flag
                 public_dns_ip: [8, 8, 8, 8],
                 env_name: env_name.to_string(),
-                limits: AdminLimits::default(),
+                limits: OrdinarydLimits::default(),
             };
             let config_file = serde_json::to_string_pretty(&config)?;
 
@@ -384,7 +384,7 @@ impl Admin {
         span.in_scope(|| {
             let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
 
-            let config: AdminConfig = serde_json::from_str(&fs::read_to_string(
+            let config: OrdinarydConfig = serde_json::from_str(&fs::read_to_string(
                 environment_dir_path.join("config.json"),
             )?)?;
 

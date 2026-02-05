@@ -7,7 +7,7 @@ use tokio::net::TcpListener;
 
 use ordinary_auth::{Auth, AuthClient};
 
-use ordinary_config::{AdminLimits, AuthConfig, OrdinaryConfig, StorageLimits};
+use ordinary_config::{AuthConfig, OrdinaryConfig, OrdinarydLimits, StorageLimits};
 use skyhook::{self, server::App};
 
 use ordinary_utils::shutdown_signal;
@@ -56,7 +56,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
 
     std::fs::create_dir_all(&store_dir)?;
 
-    let limits = AdminLimits::default();
+    let limits = OrdinarydLimits::default();
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;

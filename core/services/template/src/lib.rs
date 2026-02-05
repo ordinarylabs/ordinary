@@ -5,7 +5,7 @@
 use bytes::{Bytes, BytesMut};
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
-use http::HeaderValue;
+use http::{HeaderName, HeaderValue};
 use ordinary_auth::Auth;
 use ordinary_config::{
     ContentDefinition, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
@@ -282,6 +282,7 @@ enum Query {
 pub struct Template {
     pub idx: u8,
     pub mime: HeaderValue,
+    pub reporting_endpoints: (HeaderName, HeaderValue),
     pub config: TemplateConfig,
 
     pub cache_control: Option<String>,
@@ -304,6 +305,9 @@ impl Template {
         err
     )]
     pub fn new(
+        domain: &str,
+        secure: bool,
+
         src: Option<Bytes>,
 
         config: TemplateConfig,
@@ -324,11 +328,18 @@ impl Template {
             let root_vec = root.as_vector();
 
             if let Ok(module) = Module::new(&engine, root_vec.idx(1).as_blob().0) {
+                let csp = if matches!(
+                    config.mime.as_str(),
+                    "text/html" | "text/html; charset=utf-8" | "text/xml"
+                ) {
+                    Some(HeaderValue::from_str(root_vec.idx(0).as_str())?)
+                } else {
+                    None
+                };
+
                 (
                     Arc::new(RwLock::new(Some(module))),
-                    Arc::new(RwLock::new(Some(HeaderValue::from_str(
-                        root_vec.idx(0).as_str(),
-                    )?))),
+                    Arc::new(RwLock::new(csp)),
                 )
             } else {
                 (Arc::new(RwLock::new(None)), Arc::new(RwLock::new(None)))
@@ -587,9 +598,18 @@ impl Template {
             // todo: set a default for the cache control (dictated by admin)
         }
 
+        let reporting_endpoints = format!(
+            "csp=\"http{}://{domain}/reports/csp\"",
+            if secure { "s" } else { "" }
+        );
+
         Ok(Template {
             idx: config.idx,
             mime: HeaderValue::from_str(config.mime.as_str())?,
+            reporting_endpoints: (
+                HeaderName::from_static("reporting-endpoints"),
+                HeaderValue::from_str(reporting_endpoints.as_str())?,
+            ),
 
             config,
 
@@ -973,10 +993,14 @@ impl Template {
         *lock = Some(module);
         drop(lock);
 
-        let mut lock = self.content_security_policy.write();
+        if let Ok(mime) = self.mime.to_str()
+            && matches!(mime, "text/html" | "text/html; charset=utf-8" | "text/xml")
+        {
+            let mut lock = self.content_security_policy.write();
 
-        *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
-        drop(lock);
+            *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
+            drop(lock);
+        }
 
         Ok(())
     }

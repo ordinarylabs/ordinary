@@ -3496,6 +3496,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "rustc-hash",
+ "serde",
  "time",
  "tokio",
  "tokio-rustls",

@@ -9,10 +9,10 @@ use std::error::Error;
 use std::fmt::Write;
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct AdminConfig {
+pub struct OrdinarydConfig {
     pub public_dns_ip: [u8; 4],
     pub env_name: String,
-    pub limits: AdminLimits,
+    pub limits: OrdinarydLimits,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -292,7 +292,7 @@ impl Default for TemplateLimits {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct AdminLimits {
+pub struct OrdinarydLimits {
     /// Max default timeout for all HTTP requests.
     ///
     /// Default: 10
@@ -306,7 +306,7 @@ pub struct AdminLimits {
     pub template: TemplateLimits,
 }
 
-impl Default for AdminLimits {
+impl Default for OrdinarydLimits {
     fn default() -> Self {
         Self {
             max_default_timeout: 10,
@@ -1676,7 +1676,7 @@ pub struct ActionConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub protected: Option<Check>,
-    /// whether or not the storage interactions
+    /// whether the storage interactions
     /// are executed under a single transaction.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -1851,11 +1851,12 @@ impl HttpContentSecurityPolicy {
         }
 
         if secure {
-            out.push_str("upgrade-insecure-requests;");
+            out.push_str("upgrade-insecure-requests; ");
         }
 
+        out.push_str("report-to csp");
+
         out = out.trim().to_string();
-        out.pop();
         out
     }
 }
@@ -2017,7 +2018,10 @@ pub struct OrdinaryConfig {
 
 impl OrdinaryConfig {
     #[allow(clippy::too_many_lines)]
-    pub fn check_config_against_limits(&self, limits: &AdminLimits) -> Result<(), Box<dyn Error>> {
+    pub fn check_config_against_limits(
+        &self,
+        limits: &OrdinarydLimits,
+    ) -> Result<(), Box<dyn Error>> {
         if let Some(default_timeout) = self.default_timeout
             && default_timeout > limits.max_default_timeout
         {

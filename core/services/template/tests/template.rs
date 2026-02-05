@@ -83,6 +83,8 @@ fn integration() -> Result<(), Box<dyn Error>> {
     };
 
     let _template = Template::new(
+        "example.com",
+        false,
         None,
         config,
         auth,
@@ -92,7 +94,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         storage,
     )?;
 
-    // todo
+    // todo: testing
 
     Ok(())
 }
