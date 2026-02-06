@@ -9,22 +9,29 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 
 *(or at least that's the goal...)*
 
-## Features
+## Details
 
-...
+- API and App servers written in Rust 🦀
+- Authentication extends the OPAQUE protocol 🔐
+- Monitor log indexing leverages tantivy 🐎
+- Templates and Actions sandboxed as WASM 🕸️
+- Storage components built on LMDB ⚡️
 
 ## Structure
 
 ```
-| API 🌐 (api.example.com)
+| API 🛠️ (api.example.com)
     | auth 🔒
     | monitor 📊
-    | Apps 🕸️ (you.example.com)
+    | Apps 🌐 (you.example.com)
         | templates 📄
-        | assets 🖼️
-        | content 🔤
-        | auth 🔒
         | storage 💾
+            | assets 🖼️
+            | content 🔤
+            | cache ⏳
+            | models 🗄️
+            | secrets 🔑
+        | auth 🔒
         | actions 🎬
         | integrations 🔗
         
@@ -35,7 +42,7 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
     | flags 🚩
     | auth 🔒
     | actions 🎬
-    | obfuscation 🔐
+    | obfuscation 📦
 ```
 
 ## Getting Started

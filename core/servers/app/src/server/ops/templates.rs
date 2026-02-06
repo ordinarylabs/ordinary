@@ -124,7 +124,6 @@ pub async fn get(
                     );
                     header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
                 }
-                drop(csp_lock);
 
                 header_map.insert(
                     header::VARY,
@@ -457,7 +456,6 @@ pub async fn query(
                         );
                         header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
                     }
-                    drop(csp_lock);
 
                     header_map.insert(
                         header::VARY,
