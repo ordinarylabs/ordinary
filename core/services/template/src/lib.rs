@@ -300,7 +300,7 @@ impl Template {
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     #[instrument(
         name = "template"
-        skip(src, engine, config, auth, storage, model_map, content_map),
+        skip(domain, secure, src, engine, config, auth, storage, model_map, content_map),
         fields(i, nm),
         err
     )]

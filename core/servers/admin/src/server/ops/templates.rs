@@ -1,7 +1,8 @@
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
+use axum_extra::extract::Query;
 
 use crate::server::APPLICATION;
 use serde::Deserialize;
@@ -15,9 +16,11 @@ pub struct Params {
     /// template index in the ordinary.json
     i: u8,
     /// content security policy inline style hashes
-    style_csp: Option<Vec<String>>,
+    #[serde(default)]
+    style_csp: Vec<String>,
     /// content security policy inline script hashes
-    script_csp: Option<Vec<String>>,
+    #[serde(default)]
+    script_csp: Vec<String>,
 }
 
 #[utoipa::path(
@@ -63,10 +66,13 @@ pub async fn upload(
         let apps = state.apps.read();
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            match wrapped_app
-                .app
-                .set_template(idx, &body[..], style_csp, script_csp, state.secure)
-            {
+            match wrapped_app.app.set_template(
+                idx,
+                &body[..],
+                (!style_csp.is_empty()).then_some(style_csp),
+                (!script_csp.is_empty()).then_some(script_csp),
+                state.secure,
+            ) {
                 Ok(name) => {
                     tracing::info!(name, "uploaded");
                     return StatusCode::OK.into_response();

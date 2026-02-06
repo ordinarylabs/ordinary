@@ -615,7 +615,7 @@ extensions = ["js", "json"]
 
     set_current_dir(&project_dir)?;
 
-    if config.auth.is_some() || config.client_tracing == Some(true) {
+    if config.auth.is_some() || config.client_events == Some(true) {
         create_dir_all("./.ordinary/gen/client/js")?;
 
         let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;

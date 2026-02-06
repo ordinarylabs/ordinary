@@ -45,6 +45,7 @@ ordinary-types.workspace = true
 
 hickory-client.workspace = true
 
+axum-extra.workspace = true
 tokio.workspace = true
 serde.workspace = true
 parking_lot.workspace = true

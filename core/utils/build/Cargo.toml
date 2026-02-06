@@ -36,7 +36,7 @@ wasm-bindgen-cli = "0.2.108"
 
 lightningcss = "1.0.0-alpha.70"
 
-anyhow = "1.0.100"
+anyhow = "1.0.101"
 
 [lints.clippy]
 unwrap_used = "deny"

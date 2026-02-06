@@ -1728,27 +1728,39 @@ pub enum RuntimeMode {
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct HttpContentSecurityPolicy {
     /// defaults to `'self'` (`default-src ` does not need to be included)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub default_src: Option<String>,
 
     /// defaults to unset unless inline hashes are included,
     /// in which case the directive will start with `'self'` (`script-src ` does not need to be included).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub script_src: Option<String>,
 
     /// defaults to unset unless inline hashes are included,
     /// in which case the directive will start with `'self'` (`style-src ` does not need to be included).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub style_src: Option<String>,
 
     /// defaults to unset.
     ///
     /// (`font-src ` does not need to be included).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub font_src: Option<String>,
 
     /// defaults to unset.
     ///
     /// (`img-src ` does not need to be included).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub img_src: Option<String>,
 
     /// defaults to `true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub include_inline_hashes: Option<bool>,
 }
 
@@ -1933,7 +1945,7 @@ pub struct OrdinaryConfig {
     /// Include E2EE handler code in the client WASM.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub client_tracing: Option<bool>,
+    pub client_events: Option<bool>,
 
     /// Port to be used for standalone "run" instances.
     #[serde(skip_serializing_if = "Option::is_none")]

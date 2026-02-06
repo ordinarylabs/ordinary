@@ -1121,7 +1121,7 @@ impl<'a> AdminClient<'a> {
     ) -> Result<(), Box<dyn Error>> {
         let client = get_client(danger_accept_invalid_certs)?;
 
-        if config.auth.is_some() || config.client_tracing == Some(true) {
+        if config.auth.is_some() || config.client_events == Some(true) {
             let core_js =
                 read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
                     .replace("{{ version }}", &config.version)
@@ -1130,7 +1130,7 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/js/core.js to assets...", &config.version);
             client
-                .put(format!("{addr}/assets",))
+                .put(format!("{addr}/api/v1/assets",))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/js/core.js", &config.version)),
@@ -1159,7 +1159,7 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/js/client.js to assets...", &config.version);
             client
-                .put(format!("{addr}/assets"))
+                .put(format!("{addr}/api/v1/assets"))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/js/client.js", &config.version)),
@@ -1193,7 +1193,7 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
             client
-                .put(format!("{addr}/assets"))
+                .put(format!("{addr}/api/v1/assets"))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/wasm/client.js", &config.version)),
@@ -1216,7 +1216,7 @@ impl<'a> AdminClient<'a> {
                 &config.version
             );
             client
-                .put(format!("{addr}/assets"))
+                .put(format!("{addr}/api/v1/assets"))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/wasm/client_bg.wasm", &config.version)),
@@ -1290,15 +1290,9 @@ impl<'a> AdminClient<'a> {
                         serde_json::from_str(&read_to_string(style_path)?)?;
 
                     if !csp_style_hashes.is_empty() {
-                        let mut arg = String::new();
-
                         for hash in csp_style_hashes {
-                            arg.push_str(hash.as_str());
-                            arg.push(',');
+                            query.push(("style_csp", hash));
                         }
-
-                        arg.pop();
-                        query.push(("style_csp", arg));
                     }
                 }
 
@@ -1307,15 +1301,9 @@ impl<'a> AdminClient<'a> {
                         serde_json::from_str(&read_to_string(script_path)?)?;
 
                     if !csp_script_hashes.is_empty() {
-                        let mut arg = String::new();
-
                         for hash in csp_script_hashes {
-                            arg.push_str(hash.as_str());
-                            arg.push(',');
+                            query.push(("script_csp", hash));
                         }
-
-                        arg.pop();
-                        query.push(("script_csp", arg));
                     }
                 }
 

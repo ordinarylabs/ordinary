@@ -40,7 +40,7 @@ pub async fn write(
     let path = p;
 
     let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("assets", path = &path));
+    let span = span.in_scope(|| tracing::info_span!("assets", path = %path));
     let span = span.in_scope(|| tracing::info_span!("write"));
 
     span.in_scope(|| {

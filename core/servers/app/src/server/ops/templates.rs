@@ -2,7 +2,7 @@ use arrayvec::ArrayVec;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderName, HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -119,8 +119,8 @@ pub async fn get(
                 let csp_lock = template.content_security_policy.read();
                 if let Some(csp) = csp_lock.as_ref() {
                     header_map.insert(
-                        template.reporting_endpoints.0.to_owned(),
-                        template.reporting_endpoints.1.to_owned(),
+                        template.reporting_endpoints.0.clone(),
+                        template.reporting_endpoints.1.clone(),
                     );
                     header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
                 }
@@ -452,8 +452,8 @@ pub async fn query(
                     let csp_lock = template.content_security_policy.read();
                     if let Some(csp) = csp_lock.as_ref() {
                         header_map.insert(
-                            template.reporting_endpoints.0.to_owned(),
-                            template.reporting_endpoints.1.to_owned(),
+                            template.reporting_endpoints.0.clone(),
+                            template.reporting_endpoints.1.clone(),
                         );
                         header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
                     }

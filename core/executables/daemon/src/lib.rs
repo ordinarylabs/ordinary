@@ -630,7 +630,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             })?;
         }
 
-        if config.auth.is_some() || config.client_tracing == Some(true) {
+        if config.auth.is_some() || config.client_events == Some(true) {
             let core_js =
                 std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/core.js"))?;
 

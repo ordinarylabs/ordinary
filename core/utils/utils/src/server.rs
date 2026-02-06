@@ -78,6 +78,7 @@ pub struct HeadersDebug<'a>(
     pub Arc<Option<WrappedRedactedHashingAlg>>,
 );
 
+#[cfg(tracing_unstable)]
 impl Valuable for HeadersDebug<'_> {
     fn as_value(&self) -> Value<'_> {
         Value::Mappable(self)
@@ -101,10 +102,10 @@ impl Valuable for HeadersDebug<'_> {
     }
 }
 
+#[cfg(tracing_unstable)]
 impl Mappable for HeadersDebug<'_> {
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.0.len();
-        (len, Some(len))
+        self.0.iter().size_hint()
     }
 }
 

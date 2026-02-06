@@ -6,6 +6,7 @@ use flate2::read::ZlibDecoder;
 use hashbrown::{HashMap, HashSet};
 use ordinary_config::{CompressionAlgorithm, OrdinarydLimits};
 
+use axum::Extension;
 use axum::Router;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
@@ -13,7 +14,6 @@ use axum::http::{HeaderValue, Uri};
 use axum::response::Response;
 use axum::response::{IntoResponse, Redirect};
 use axum::routing::{delete, get, post, put};
-use axum::{Extension, Json};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
@@ -44,7 +44,7 @@ use ordinary_action::{Action, Engine};
 use ordinary_config::{ActionTrigger, HttpMethod, OrdinaryConfig};
 use ordinary_template::Template;
 use ordinary_types::ContentObject;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use tower::ServiceBuilder;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -68,11 +68,11 @@ use hickory_client::client::{Client, ClientHandle};
 use hickory_client::proto::rr::{DNSClass, Name, Record, RecordType};
 use hyper::{HeaderMap, header};
 use mime::Mime;
+use ordinary_utils::json::JsonValuable;
 use ordinary_utils::middleware::{get_etag_hash, modify_etag_for_encoding};
 use ordinary_utils::{
-    CspReport, GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER,
-    WrappedRedactedHashingAlg, get_host, redirect_service, response_for_panic,
-    rustls_server_config,
+    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
+    get_host, redirect_service, response_for_panic, rustls_server_config,
 };
 use std::error::Error;
 use std::fmt::Debug;
@@ -84,20 +84,27 @@ use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
-use valuable::Valuable;
 
-#[cfg_attr(tracing_unstable, derive(Valuable))]
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug)]
 struct ClientEvent {
-    correlation: String,
     ts: String,
     lvl: String,
-    version: String,
+    #[serde(skip_serializing)]
     msg: String,
+    version: String,
+    correlation: String,
     path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     query: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     fragment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     flags: Option<BTreeMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     fields: Option<BTreeMap<String, String>>,
 }
 
@@ -465,8 +472,6 @@ impl App {
                 .route(
                     "/events",
                     post(|body: Bytes| async move {
-                        let span = tracing::info_span!("client");
-
                         let mut deflater = ZlibDecoder::new(body.as_ref());
                         let mut json = String::new();
 
@@ -483,30 +488,44 @@ impl App {
                             }
                         };
 
-                        span.in_scope(|| {
+                        let client_span = tracing::info_span!("client");
+
+                        client_span.in_scope(|| {
                             for event in events {
                                 #[cfg(tracing_unstable)]
                                 {
-                                    match event.lvl.as_ref() {
-                                        "trace" => tracing::trace!(
-                                            event = tracing::field::valuable(&event)
-                                        ),
-                                        "debug" => tracing::debug!(
-                                            event = tracing::field::valuable(&event)
-                                        ),
-                                        "info" => {
-                                            tracing::info!(
-                                                event = tracing::field::valuable(&event)
-                                            );
+                                    let lvl = event.lvl.as_str();
+                                    let msg = event.msg.as_str();
+
+                                    if let Ok(value) = serde_json::to_value(&event) {
+                                        let event = JsonValuable(value);
+
+                                        match lvl {
+                                            "trace" => tracing::trace!(
+                                                event = tracing::field::valuable(&event),
+                                                "{msg}"
+                                            ),
+                                            "debug" => tracing::debug!(
+                                                event = tracing::field::valuable(&event),
+                                                "{msg}"
+                                            ),
+                                            "info" => {
+                                                tracing::info!(
+                                                    event = tracing::field::valuable(&event),
+                                                    "{msg}"
+                                                );
+                                            }
+                                            "warn" => {
+                                                tracing::warn!(
+                                                    event = tracing::field::valuable(&event),
+                                                    "{msg}"
+                                                );
+                                            }
+                                            _ => tracing::error!(
+                                                event = tracing::field::valuable(&event),
+                                                "{msg}"
+                                            ),
                                         }
-                                        "warn" => {
-                                            tracing::warn!(
-                                                event = tracing::field::valuable(&event)
-                                            );
-                                        }
-                                        _ => tracing::error!(
-                                            event = tracing::field::valuable(&event)
-                                        ),
                                     }
                                 }
 
@@ -528,18 +547,25 @@ impl App {
                 )
                 .route(
                     "/reports/csp",
-                    post(|Json(report): Json<CspReport>| async move {
-                        let span = tracing::info_span!("client");
+                    post(|body: String| async move {
+                        if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
+                            let client_span = tracing::info_span!("client");
 
-                        span.in_scope(|| {
-                            #[cfg(tracing_unstable)]
-                            tracing::error!(report.csp = tracing::field::valuable(&report));
+                            client_span.in_scope(|| {
+                                #[cfg(tracing_unstable)]
+                                tracing::error!(
+                                    report.csp = tracing::field::valuable(&JsonValuable(report))
+                                );
 
-                            #[cfg(not(tracing_unstable))]
-                            tracing::error!(report.csp = tracing::field::debug(&report));
-                        });
+                                #[cfg(not(tracing_unstable))]
+                                tracing::error!(report.csp = tracing::field::debug(&report));
+                            });
 
-                        StatusCode::OK
+                            StatusCode::OK
+                        } else {
+                            tracing::error!("failed to parse report");
+                            StatusCode::UNSUPPORTED_MEDIA_TYPE
+                        }
                     }),
                 );
 

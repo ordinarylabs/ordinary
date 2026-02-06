@@ -43,7 +43,7 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 
 ### Install
 
-Install Rust and WebAssembly components.
+Rust and WebAssembly components.
 
 ```sh
 ## rust
@@ -55,7 +55,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 ```
 
-Install the `ordinary` CLI and `ordinaryd` server.
+`ordinary` CLI and `ordinaryd` server.
 
 ```sh
 ## ordinary executables
@@ -67,7 +67,7 @@ Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
 
 ### Build
 
-Build the example project.
+An example project.
 
 ```sh
 ordinary build ./examples/static -vv
@@ -75,7 +75,7 @@ ordinary build ./examples/static -vv
 
 ### Run
 
-Run the example standalone.
+As standalone.
 
 ```sh
 ordinaryd --project-dir ./examples/static --port 8080 --insecure --insecure-cookies --stdio-logs --log-level debug --log-ips --log-headers --log-size
@@ -89,7 +89,7 @@ Build the image.
 docker build -t ordinaryd .
 ```
 
-Run the image (after `ordinary build ./examples/static`).
+Run the image (after `ordinary build -p ./examples/static`).
 
 ```sh
 docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd

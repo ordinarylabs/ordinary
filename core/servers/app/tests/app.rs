@@ -26,7 +26,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         hide_schema: None,
         client_rendering: None,
         client_e2ee: None,
-        client_tracing: None,
+        client_events: None,
         port: Some(8080),
         redirect_port: None,
         logging: None,

@@ -62,10 +62,22 @@ export async function getSchema() {
         }
     }
 
-    const res = await fetch('/.ordinary/schema', {
-        headers: await getHeaders(),
-    });
-    const json = await res.json();
+    let json;
+
+    try {
+        const res = await fetch('/.ordinary/schema', {
+            headers: await getHeaders(),
+        });
+        json = await res.json();
+    } catch (e) {
+        json = {
+            version: '{{ version }}',
+            flags: [],
+            auth: {
+                cookies_enabled: false,
+            }
+        };
+    }
 
     const [compression, compressed] = await compress(JSON.stringify(json), 'application/json');
     const encoded = base64encode(compressed);

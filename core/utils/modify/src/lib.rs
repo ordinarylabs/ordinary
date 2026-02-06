@@ -38,7 +38,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
 
         client_e2ee: None,
         client_rendering: None,
-        client_tracing: None,
+        client_events: None,
 
         port: None,
         redirect_port: None,
