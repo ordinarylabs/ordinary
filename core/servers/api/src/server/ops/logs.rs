@@ -1,4 +1,4 @@
-use crate::server::{ADMIN, ROOT, ServerState};
+use crate::server::{ADMIN, OrdinaryApiServerState, ROOT};
 use axum::body::Body;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
@@ -36,7 +36,7 @@ pub struct Params {
     ),
 )]
 pub async fn root(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(query): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -69,7 +69,7 @@ pub async fn root(
     ),
 )]
 pub async fn app(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(query): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -88,7 +88,7 @@ pub async fn app(
     })
 }
 
-fn search(state: &Arc<ServerState>, query: &Params) -> Response {
+fn search(state: &Arc<OrdinaryApiServerState>, query: &Params) -> Response {
     match query.f.as_str() {
         "all" => {
             match state

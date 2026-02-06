@@ -980,19 +980,19 @@ impl CacheStore {
         let now = SystemTime::now();
 
         let min_stored_at = now
-            .checked_sub(Duration::from_secs(config.max_ttl.unwrap_or(600))) // todo: default should come from admin
+            .checked_sub(Duration::from_secs(config.max_ttl.unwrap_or(600))) // todo: default should come from Ordinary API
             .expect("time to work")
             .duration_since(SystemTime::UNIX_EPOCH)?
             .as_secs();
 
         let min_last_hit = now
-            .checked_sub(Duration::from_secs(config.hit_ttl.unwrap_or(300))) // todo: default should come from admin
+            .checked_sub(Duration::from_secs(config.hit_ttl.unwrap_or(300))) // todo: default should come from Ordinary API
             .expect("time to work")
             .duration_since(SystemTime::UNIX_EPOCH)?
             .as_secs();
 
         let max_distribution = config.frequency_window.map(|frequency_window| {
-            // todo: pass this default and a range check from admin
+            // todo: pass this default and a range check from Ordinary API
             let (clean_min, clean_max) = config.clean_interval.unwrap_or((60, 60 * 3));
 
             let avg_clean_interval = (clean_min + clean_max) as f64 / 2.0;

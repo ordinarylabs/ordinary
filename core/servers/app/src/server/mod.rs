@@ -4,7 +4,7 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::{HashMap, HashSet};
-use ordinary_config::{CompressionAlgorithm, OrdinarydLimits};
+use ordinary_config::{CompressionAlgorithm, OrdinaryApiLimits};
 
 use axum::Extension;
 use axum::Router;
@@ -120,17 +120,17 @@ pub enum SecurityMode<T: AsRef<Path>> {
     Secure(T, ProvisionMode),
 }
 
-pub struct App {
+pub struct OrdinaryAppServer {
     pub config: Arc<OrdinaryConfig>,
-    state: Arc<AppState>,
-    limits: OrdinarydLimits,
+    state: Arc<OrdinaryAppServerState>,
+    limits: OrdinaryApiLimits,
     pub service: Router,
     pub log_ips: bool,
     pub log_headers: bool,
 }
 
 #[derive(Clone)]
-struct AppState {
+struct OrdinaryAppServerState {
     schema: Option<String>,
     config: Arc<OrdinaryConfig>,
 
@@ -148,7 +148,7 @@ struct AppState {
     secure_cookies: bool,
 }
 
-impl App {
+impl OrdinaryAppServer {
     pub async fn validate_cnames(
         config: &OrdinaryConfig,
         dns_client: &Arc<tokio::sync::Mutex<Client>>,
@@ -198,7 +198,7 @@ impl App {
     )]
     pub fn new(
         mut config: OrdinaryConfig,
-        limits: OrdinarydLimits,
+        limits: OrdinaryApiLimits,
         auth: Arc<Auth>,
         storage: Arc<Storage>,
         secure: bool,
@@ -207,7 +207,7 @@ impl App {
         log_ips: bool,
         server_span: Option<Span>,
         app_span: Option<Span>,
-    ) -> Result<App, Box<dyn Error>> {
+    ) -> Result<OrdinaryAppServer, Box<dyn Error>> {
         let app_span = if let Some(app_span) = app_span {
             app_span
         } else {
@@ -216,7 +216,7 @@ impl App {
 
         app_span.in_scope(|| {
             if let Some(assets) = &mut config.assets {
-                // todo: pass in default assets cache control from admin
+                // todo: pass in default assets cache control from Ordinary API
                 assets.init("")?;
             }
 
@@ -440,7 +440,7 @@ impl App {
 
             let config = Arc::new(config);
 
-            let state = Arc::new(AppState {
+            let state = Arc::new(OrdinaryAppServerState {
                 config: config.clone(),
                 schema,
                 auth,
@@ -459,131 +459,136 @@ impl App {
 
             let mut router = Router::new();
 
-            router = router
-                .route(
-                    "/favicon.ico",
-                    get(
-                        |State(state): State<Arc<AppState>>, headers: HeaderMap| async {
-                            get_asset_to_res(state, "favicon.ico".into(), headers)
-                        },
-                    ),
-                )
-                // display the config of the service
-                .route(
-                    "/events",
-                    post(|body: Bytes| async move {
-                        let mut deflater = ZlibDecoder::new(body.as_ref());
-                        let mut json = String::new();
+            router =
+                router
+                    .route(
+                        "/favicon.ico",
+                        get(
+                            |State(state): State<Arc<OrdinaryAppServerState>>,
+                             headers: HeaderMap| async {
+                                get_asset_to_res(state, "favicon.ico".into(), headers)
+                            },
+                        ),
+                    )
+                    // display the config of the service
+                    .route(
+                        "/events",
+                        post(|body: Bytes| async move {
+                            let mut deflater = ZlibDecoder::new(body.as_ref());
+                            let mut json = String::new();
 
-                        if let Err(err) = deflater.read_to_string(&mut json) {
-                            tracing::error!(%err);
-                            return StatusCode::INTERNAL_SERVER_ERROR;
-                        }
-
-                        let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
-                            Ok(parsed) => parsed,
-                            Err(err) => {
+                            if let Err(err) = deflater.read_to_string(&mut json) {
                                 tracing::error!(%err);
                                 return StatusCode::INTERNAL_SERVER_ERROR;
                             }
-                        };
 
-                        let client_span = tracing::info_span!("client");
-
-                        client_span.in_scope(|| {
-                            for event in events {
-                                #[cfg(tracing_unstable)]
-                                {
-                                    let lvl = event.lvl.as_str();
-                                    let msg = event.msg.as_str();
-
-                                    if let Ok(value) = serde_json::to_value(&event) {
-                                        let event = JsonValuable(value);
-
-                                        match lvl {
-                                            "trace" => tracing::trace!(
-                                                event = tracing::field::valuable(&event),
-                                                "{msg}"
-                                            ),
-                                            "debug" => tracing::debug!(
-                                                event = tracing::field::valuable(&event),
-                                                "{msg}"
-                                            ),
-                                            "info" => {
-                                                tracing::info!(
-                                                    event = tracing::field::valuable(&event),
-                                                    "{msg}"
-                                                );
-                                            }
-                                            "warn" => {
-                                                tracing::warn!(
-                                                    event = tracing::field::valuable(&event),
-                                                    "{msg}"
-                                                );
-                                            }
-                                            _ => tracing::error!(
-                                                event = tracing::field::valuable(&event),
-                                                "{msg}"
-                                            ),
-                                        }
-                                    }
+                            let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
+                                Ok(parsed) => parsed,
+                                Err(err) => {
+                                    tracing::error!(%err);
+                                    return StatusCode::INTERNAL_SERVER_ERROR;
                                 }
+                            };
 
-                                #[cfg(not(tracing_unstable))]
-                                {
-                                    match event.lvl.as_ref() {
-                                        "trace" => tracing::trace!(event = debug(&event)),
-                                        "debug" => tracing::debug!(event = debug(&event)),
-                                        "info" => tracing::info!(event = debug(&event)),
-                                        "warn" => tracing::warn!(event = debug(&event)),
-                                        _ => tracing::error!(event = debug(&event)),
-                                    }
-                                }
-                            }
-                        });
-
-                        StatusCode::OK
-                    }),
-                )
-                .route(
-                    "/reports/csp",
-                    post(|body: String| async move {
-                        if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
                             let client_span = tracing::info_span!("client");
 
                             client_span.in_scope(|| {
-                                #[cfg(tracing_unstable)]
-                                tracing::error!(
-                                    report.csp = tracing::field::valuable(&JsonValuable(report))
-                                );
+                                for event in events {
+                                    #[cfg(tracing_unstable)]
+                                    {
+                                        let lvl = event.lvl.as_str();
+                                        let msg = event.msg.as_str();
 
-                                #[cfg(not(tracing_unstable))]
-                                tracing::error!(report.csp = tracing::field::debug(&report));
+                                        if let Ok(value) = serde_json::to_value(&event) {
+                                            let event = JsonValuable(value);
+
+                                            match lvl {
+                                                "trace" => tracing::trace!(
+                                                    event = tracing::field::valuable(&event),
+                                                    "{msg}"
+                                                ),
+                                                "debug" => tracing::debug!(
+                                                    event = tracing::field::valuable(&event),
+                                                    "{msg}"
+                                                ),
+                                                "info" => {
+                                                    tracing::info!(
+                                                        event = tracing::field::valuable(&event),
+                                                        "{msg}"
+                                                    );
+                                                }
+                                                "warn" => {
+                                                    tracing::warn!(
+                                                        event = tracing::field::valuable(&event),
+                                                        "{msg}"
+                                                    );
+                                                }
+                                                _ => tracing::error!(
+                                                    event = tracing::field::valuable(&event),
+                                                    "{msg}"
+                                                ),
+                                            }
+                                        }
+                                    }
+
+                                    #[cfg(not(tracing_unstable))]
+                                    {
+                                        match event.lvl.as_ref() {
+                                            "trace" => tracing::trace!(event = debug(&event)),
+                                            "debug" => tracing::debug!(event = debug(&event)),
+                                            "info" => tracing::info!(event = debug(&event)),
+                                            "warn" => tracing::warn!(event = debug(&event)),
+                                            _ => tracing::error!(event = debug(&event)),
+                                        }
+                                    }
+                                }
                             });
 
                             StatusCode::OK
-                        } else {
-                            tracing::error!("failed to parse report");
-                            StatusCode::UNSUPPORTED_MEDIA_TYPE
-                        }
-                    }),
-                );
+                        }),
+                    )
+                    .route(
+                        "/reports/csp",
+                        post(|body: String| async move {
+                            if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
+                                let client_span = tracing::info_span!("client");
+
+                                client_span.in_scope(|| {
+                                    #[cfg(tracing_unstable)]
+                                    tracing::error!(
+                                        report.csp =
+                                            tracing::field::valuable(&JsonValuable(report))
+                                    );
+
+                                    #[cfg(not(tracing_unstable))]
+                                    tracing::error!(report.csp = tracing::field::debug(&report));
+                                });
+
+                                StatusCode::OK
+                            } else {
+                                tracing::error!("failed to parse report");
+                                StatusCode::UNSUPPORTED_MEDIA_TYPE
+                            }
+                        }),
+                    );
 
             if state.config.hide_schema != Some(true) {
                 router = router.route(
                     "/.ordinary/schema",
-                    get(|State(state): State<Arc<AppState>>| async move {
-                        if let Some(schema) = &state.schema {
-                            (
-                                StatusCode::OK,
-                                [("content-type", "application/json")],
-                                schema.to_owned(),
-                            )
-                                .into_response()
-                        } else {
-                            StatusCode::NOT_FOUND.into_response()
-                        }
-                    }),
+                    get(
+                        |State(state): State<Arc<OrdinaryAppServerState>>| async move {
+                            if let Some(schema) = &state.schema {
+                                (
+                                    StatusCode::OK,
+                                    [("content-type", "application/json")],
+                                    schema.to_owned(),
+                                )
+                                    .into_response()
+                            } else {
+                                StatusCode::NOT_FOUND.into_response()
+                            }
+                        },
+                    ),
                 );
             }
 
@@ -656,7 +661,7 @@ impl App {
                 }
 
                 for config in action_configs {
-                    // todo: default for default should come from admin
+                    // todo: default for default should come from Ordinary API
                     let timeout_s = u64::from(
                         config
                             .timeout
@@ -731,7 +736,7 @@ impl App {
                 }
 
                 for config in template_configs {
-                    // todo: default for default should come from admin
+                    // todo: default for default should come from Ordinary API
                     let timeout_s = u64::from(
                         config
                             .timeout
@@ -751,33 +756,35 @@ impl App {
             // todo: handle timeouts
             router = router
                 .route("/assets/{*path}", get(ops::assets::get))
-                .fallback(|State(state): State<Arc<AppState>>| async move {
-                    if let Some(idx) = state.error_template_idx
-                        && let Some(err_template) = &state.templates.get(idx as usize)
-                    {
-                        // todo: base this on accept header
+                .fallback(
+                    |State(state): State<Arc<OrdinaryAppServerState>>| async move {
+                        if let Some(idx) = state.error_template_idx
+                            && let Some(err_template) = &state.templates.get(idx as usize)
+                        {
+                            // todo: base this on accept header
 
-                        match err_template.render(
-                            "/404".into(),
-                            None,
-                            Some(("Not found".into(), 404)),
-                            None,
-                            &None,
-                        ) {
-                            Ok(res) => {
-                                return (
-                                    StatusCode::NOT_FOUND,
-                                    [(CONTENT_TYPE, err_template.config.mime.clone())],
-                                    res,
-                                )
-                                    .into_response();
+                            match err_template.render(
+                                "/404".into(),
+                                None,
+                                Some(("Not found".into(), 404)),
+                                None,
+                                &None,
+                            ) {
+                                Ok(res) => {
+                                    return (
+                                        StatusCode::NOT_FOUND,
+                                        [(CONTENT_TYPE, err_template.config.mime.clone())],
+                                        res,
+                                    )
+                                        .into_response();
+                                }
+                                Err(err) => tracing::warn!("{err}"),
                             }
-                            Err(err) => tracing::warn!("{err}"),
                         }
-                    }
 
-                    StatusCode::NOT_FOUND.into_response()
-                });
+                        StatusCode::NOT_FOUND.into_response()
+                    },
+                );
 
             let domain = Arc::new(config.domain.clone());
 
@@ -940,7 +947,7 @@ impl App {
                 ));
             }
 
-            Ok(App {
+            Ok(OrdinaryAppServer {
                 config,
                 state,
                 limits,
@@ -953,13 +960,13 @@ impl App {
 
     pub fn get_invite(
         &self,
-        admin_domain: &str,
-        admin_account: &str,
+        api_domain: &str,
+        api_account: &str,
         custom_claims: Option<&[u8]>,
     ) -> Result<Bytes, Box<dyn Error>> {
         self.state
             .auth
-            .admin_invite_get(admin_domain, admin_account, custom_claims)
+            .api_invite_get(api_domain, api_account, custom_claims)
     }
 
     pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {

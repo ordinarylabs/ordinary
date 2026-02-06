@@ -24,6 +24,7 @@ ordinary-template.workspace = true
 ordinary-integration.workspace = true
 ordinary-auth.workspace = true
 ordinary-utils.workspace = true
+ordinary-certs.workspace = true
 
 hickory-client.workspace = true
 
@@ -59,7 +60,6 @@ axum-extra.workspace = true
 mime = "0.3.17"
 cookie = "0.18.1"
 
-ordinary-certs.workspace = true
 rustls-acme.workspace = true
 tokio-stream.workspace = true
 flate2.workspace = true

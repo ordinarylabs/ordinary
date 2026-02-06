@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
 pub async fn delete_start(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -21,7 +21,7 @@ pub async fn delete_start(
 }
 
 pub async fn delete_finish(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");

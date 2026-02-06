@@ -1,6 +1,6 @@
 use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
-use ordinary_admin::client::AdminClient;
+use ordinary_api::client::OrdinaryApiClient;
 use std::error::Error;
 
 #[derive(Subcommand)]
@@ -32,7 +32,7 @@ impl Actions {
         insecure: bool,
     ) -> Result<(), Box<dyn Error>> {
         let account = get_current_account(insecure)?;
-        let client = AdminClient::new(
+        let client = OrdinaryApiClient::new(
             &account.host,
             &account.name,
             host_domain,

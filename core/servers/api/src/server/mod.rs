@@ -9,9 +9,9 @@ use hashbrown::HashMap;
 use hyper::HeaderMap;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
-use ordinary_app::server::App;
+use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
-use ordinary_config::OrdinarydLimits;
+use ordinary_config::OrdinaryApiLimits;
 use ordinary_monitor::Manager;
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder, Environment};
@@ -62,7 +62,7 @@ use ordinary_auth::{Auth, AuthClient};
 
 use std::fs;
 
-use crate::{admin_account_claims, admin_invite_claims};
+use crate::{api_account_claims, api_invite_claims};
 use axum::middleware::Next;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use getrandom::SysRng;
@@ -71,7 +71,7 @@ use hickory_client::proto::runtime::TokioRuntimeProvider;
 use hickory_client::proto::udp::UdpClientStream;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode, MfaConfig,
-    OrdinaryConfig, OrdinarydConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig,
+    OrdinaryApiConfig, OrdinaryConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig,
     SignedTokenAlgorithm, TotpConfig,
 };
 use ordinary_utils::middleware::modify_etag_for_encoding;
@@ -99,13 +99,16 @@ pub const AUTHENTICATION: &str = "authentication";
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "ordinaryd",
+        title = "Ordinary API Server",
         description = "
-## Ordinary Server
+## ordinary-api
 
-Use the [Ordinary CLI](https://crates.io/crates/ordinary) to get an access token.
+[![docs.rs](https://img.shields.io/docsrs/godfather/0.5.50)](https://docs.rs/godfather/0.5.50)
+[![dependency status](https://img.shields.io/deps-rs/godfather/0.5.50)](https://deps.rs/crate/godfather)
 
 ### Access Token
+
+Use the [Ordinary CLI](https://crates.io/crates/ordinary) to get an access token.
 
 ```sh
 ordinary accounts access get --min 15
@@ -115,7 +118,7 @@ ordinary accounts access get --min 15
     ),
     modifiers(&Security),
     nest(
-        (path = "/api/v1", api = OrdinarydApi),
+        (path = "/v1", api = OrdinaryApiOpenApi),
     ),
     tags(
         (name = APPLICATION, description = "Application API"),
@@ -159,11 +162,11 @@ impl Modify for Security {
     ops::models::items_list,
     ops::actions::install,
 ))]
-pub struct OrdinarydApi;
+pub struct OrdinaryApiOpenApi;
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
-pub fn check_ordinary_auth(
-    state: &ServerState,
+pub(crate) fn check_ordinary_auth(
+    state: &OrdinaryApiServerState,
     headers: &HeaderMap,
     permission: u8,
     domain: &str,
@@ -249,9 +252,9 @@ pub fn check_ordinary_auth(
     }
 }
 
-pub struct WrappedApp {
+pub struct WrappedOrdinaryAppServer {
     port: u16,
-    app: Arc<App>,
+    app: Arc<OrdinaryAppServer>,
     kill_tx: tokio::sync::broadcast::Sender<()>,
     stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
 }
@@ -259,7 +262,7 @@ pub struct WrappedApp {
 type Dbs = HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>;
 
 #[allow(clippy::struct_excessive_bools)]
-pub struct ServerState {
+pub struct OrdinaryApiServerState {
     pub domain: String,
     pub secure: bool,
     pub secure_cookies: bool,
@@ -267,7 +270,7 @@ pub struct ServerState {
     pub log_ips: bool,
     pub log_size: bool,
     pub auth: Arc<Auth>,
-    pub apps: Arc<RwLock<HashMap<String, Arc<WrappedApp>>>>,
+    pub apps: Arc<RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>,
     pub apps_dir: PathBuf,
     pub dbs: Arc<Mutex<Dbs>>,
     pub env_name: String,
@@ -277,7 +280,7 @@ pub struct ServerState {
     pub log_manager: Arc<Manager>,
     pub log_index: bool,
     pub limits: String,
-    pub config: OrdinarydConfig,
+    pub config: OrdinaryApiConfig,
 
     pub signal_tx: Arc<RwLock<Option<watch::Sender<()>>>>,
     pub close_rx: Arc<RwLock<Option<watch::Receiver<()>>>>,
@@ -297,17 +300,17 @@ pub enum SecurityMode<T: AsRef<Path>> {
     Secure(T, ProvisionMode),
 }
 
-pub struct Admin {
+pub struct OrdinaryApiServer {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
-    config: OrdinarydConfig,
-    apps: Arc<RwLock<HashMap<String, Arc<WrappedApp>>>>,
+    config: OrdinaryApiConfig,
+    apps: Arc<RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>,
     apps_dir: PathBuf,
     log_manager: Arc<Manager>,
 }
 
 #[cfg(feature = "server")]
-impl Admin {
+impl OrdinaryApiServer {
     #[allow(clippy::similar_names)]
     pub fn init(
         env_name: &str,
@@ -320,11 +323,11 @@ impl Admin {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
 
         span.in_scope(|| {
-            let config = OrdinarydConfig {
+            let config = OrdinaryApiConfig {
                 // todo: pass in as a flag
                 public_dns_ip: [8, 8, 8, 8],
                 env_name: env_name.to_string(),
-                limits: OrdinarydLimits::default(),
+                limits: OrdinaryApiLimits::default(),
             };
             let config_file = serde_json::to_string_pretty(&config)?;
 
@@ -337,7 +340,8 @@ impl Admin {
 
             fs::write(environment_dir_path.join("config.json"), config_file)?;
 
-            let admin = Admin::new(env_name, domain, base_dir_path, storage_size, log_manager)?;
+            let api_server =
+                OrdinaryApiServer::new(env_name, domain, base_dir_path, storage_size, log_manager)?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -349,15 +353,17 @@ impl Admin {
             hasher.update(&password_input);
             let password = hasher.finalize().to_vec();
 
-            let invite_token = admin.auth.admin_invite_get(domain, "root", None)?;
+            let invite_token = api_server.auth.api_invite_get(domain, "root", None)?;
 
             let (state, reg_start_req) =
                 AuthClient::registration_start_req(b"root", &password, Some(invite_token))?;
-            let reg_start_res = admin.auth.registration_start(reg_start_req, None, None)?;
+            let reg_start_res = api_server
+                .auth
+                .registration_start(reg_start_req, None, None)?;
 
             let (private_key, reg_finish_req) =
                 AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
-            let (reg_finish_res, ..) = admin.auth.registration_finish(reg_finish_req, None)?;
+            let (reg_finish_res, ..) = api_server.auth.registration_finish(reg_finish_req, None)?;
 
             let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
                 &reg_finish_res,
@@ -376,7 +382,7 @@ impl Admin {
         base_dir_path: impl AsRef<Path>,
         storage_size: usize,
         log_manager: Arc<Manager>,
-    ) -> Result<Admin, Box<dyn Error>> {
+    ) -> Result<OrdinaryApiServer, Box<dyn Error>> {
         use ordinary_config::{HmacTokenConfig, SignedTokenConfig};
 
         let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
@@ -384,7 +390,7 @@ impl Admin {
         span.in_scope(|| {
             let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
 
-            let config: OrdinarydConfig = serde_json::from_str(&fs::read_to_string(
+            let config: OrdinaryApiConfig = serde_json::from_str(&fs::read_to_string(
                 environment_dir_path.join("config.json"),
             )?)?;
 
@@ -461,7 +467,7 @@ impl Admin {
                     },
                     access_token: AccessTokenConfig {
                         lifetime: 60 * 60 * 24,
-                        claims: admin_account_claims(),
+                        claims: api_account_claims(),
                     },
                     client_hash: ordinary_config::ClientPasswordHash::Sha256,
                     cookies_enabled: true,
@@ -469,7 +475,7 @@ impl Admin {
                         mode: InviteMode::Viral,
                         lifetime: 60 * 60 * 24,
                         clean_interval: (30, 90),
-                        claims: Some(admin_invite_claims()),
+                        claims: Some(api_invite_claims()),
                     }),
                 }),
                 auth_key,
@@ -479,7 +485,7 @@ impl Admin {
             let apps_dir = environment_dir_path.join("apps");
             fs::create_dir_all(&apps_dir)?;
 
-            Ok(Admin {
+            Ok(OrdinaryApiServer {
                 config,
                 auth,
                 _env: env,
@@ -504,8 +510,8 @@ impl Admin {
         log_headers: bool,
         log_ips: bool,
         log_size: bool,
-        admin_domain: String,
-        admin_contacts: Vec<String>,
+        api_domain: String,
+        api_contacts: Vec<String>,
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
         log_index: bool,
@@ -523,7 +529,7 @@ impl Admin {
             "start",
             env = &self.config.env_name,
             pid = process::id(),
-            domain = admin_domain
+            domain = api_domain
         );
 
         let address = SocketAddr::from((self.config.public_dns_ip, 53));
@@ -536,13 +542,13 @@ impl Admin {
         let server_span_clone2 = server_span.clone();
         let server_span_clone3 = server_span.clone();
 
-        let admin_domain_clone = admin_domain.clone();
+        let api_domain_clone = api_domain.clone();
 
         let limits = serde_json::to_string(&self.config.limits)?;
 
         let state = start_span.in_scope(|| {
-            Arc::new(ServerState {
-                domain: admin_domain.clone(),
+            Arc::new(OrdinaryApiServerState {
+                domain: api_domain.clone(),
                 secure: !matches!(mode, SecurityMode::Insecure),
                 secure_cookies,
                 log_headers,
@@ -630,14 +636,13 @@ impl Admin {
 
             service = service
                 .merge(
-                    SwaggerUi::new("/.ordinaryd/swagger")
-                        .config(Config::from("/.ordinaryd/openapi")),
+                    SwaggerUi::new("/.ordinary/swagger").config(Config::from("/.ordinary/openapi")),
                 )
                 .route_layer(ordinaryd_resource_layers.clone().layer(
                     SetResponseHeaderLayer::if_not_present(
                         header::CONTENT_SECURITY_POLICY,
                         HeaderValue::from_static(
-                            "default-src 'self'; style-src 'self' 'unsafe-inline'",
+                            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://img.shields.io",
                         ),
                     ),
                 ));
@@ -648,7 +653,7 @@ impl Admin {
             let api = ApiDoc::openapi().to_json()?;
 
             service = service.route(
-                "/.ordinaryd/openapi",
+                "/.ordinary/openapi",
                 get(|| async move {
                     (
                         StatusCode::OK,
@@ -661,124 +666,123 @@ impl Admin {
         }
 
         service = service.route(
-            "/.ordinaryd/limits",
-            get(|State(state): State<Arc<ServerState>>| async move {
-                (
-                    StatusCode::OK,
-                    [(header::CONTENT_TYPE, "application/json")],
-                    state.limits.clone(),
-                )
-            })
+            "/.ordinary/limits",
+            get(
+                |State(state): State<Arc<OrdinaryApiServerState>>| async move {
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        state.limits.clone(),
+                    )
+                },
+            )
             .route_layer(ordinaryd_resource_layers.clone()),
         );
 
         let mut service = service
             // auth ops
             .route(
-                "/api/v1/accounts/registration/start",
+                "/v1/accounts/registration/start",
                 put(ops::auth::registration_start),
             )
             .route(
-                "/api/v1/accounts/registration/finish",
+                "/v1/accounts/registration/finish",
                 put(ops::auth::registration_finish),
             )
-            .route("/api/v1/accounts/login/start", put(ops::auth::login_start))
-            .route(
-                "/api/v1/accounts/login/finish",
-                put(ops::auth::login_finish),
-            )
-            .route("/api/v1/accounts/access/get", put(ops::auth::access_get))
-            .route("/api/v1/accounts/logout", put(ops::auth::logout))
+            .route("/v1/accounts/login/start", put(ops::auth::login_start))
+            .route("/v1/accounts/login/finish", put(ops::auth::login_finish))
+            .route("/v1/accounts/access/get", put(ops::auth::access_get))
+            .route("/v1/accounts/logout", put(ops::auth::logout))
             // reset password
             .route(
-                "/api/v1/accounts/password/reset/login/start",
+                "/v1/accounts/password/reset/login/start",
                 put(ops::auth::password_reset_login_start),
             )
             .route(
-                "/api/v1/accounts/password/reset/login/finish",
+                "/v1/accounts/password/reset/login/finish",
                 put(ops::auth::password_reset_login_finish),
             )
             .route(
-                "/api/v1/accounts/password/reset/registration/start",
+                "/v1/accounts/password/reset/registration/start",
                 put(ops::auth::password_reset_registration_start),
             )
             .route(
-                "/api/v1/accounts/password/reset/registration/finish",
+                "/v1/accounts/password/reset/registration/finish",
                 put(ops::auth::password_reset_registration_finish),
             )
             // forgot password
             .route(
-                "/api/v1/accounts/password/forgot/start",
+                "/v1/accounts/password/forgot/start",
                 put(ops::auth::password_forgot_start),
             )
             .route(
-                "/api/v1/accounts/password/forgot/finish",
+                "/v1/accounts/password/forgot/finish",
                 put(ops::auth::password_forgot_finish),
             )
             // reset totp mfa
             .route(
-                "/api/v1/accounts/mfa/totp/reset/start",
+                "/v1/accounts/mfa/totp/reset/start",
                 put(ops::auth::mfa_reset_totp_start),
             )
             .route(
-                "/api/v1/accounts/mfa/totp/reset/finish",
+                "/v1/accounts/mfa/totp/reset/finish",
                 put(ops::auth::mfa_reset_totp_finish),
             )
             // lost totp mfa
             .route(
-                "/api/v1/accounts/mfa/totp/lost/start",
+                "/v1/accounts/mfa/totp/lost/start",
                 put(ops::auth::mfa_lost_totp_start),
             )
             .route(
-                "/api/v1/accounts/mfa/totp/lost/finish",
+                "/v1/accounts/mfa/totp/lost/finish",
                 put(ops::auth::mfa_lost_totp_finish),
             )
             // delete account
             .route(
-                "/api/v1/accounts/delete/start",
+                "/v1/accounts/delete/start",
                 put(ops::auth::account_delete_start),
             )
             .route(
-                "/api/v1/accounts/delete/finish",
+                "/v1/accounts/delete/finish",
                 put(ops::auth::account_delete_finish),
             )
             // reset recovery codes
             .route(
-                "/api/v1/accounts/recovery-codes/reset/start",
+                "/v1/accounts/recovery-codes/reset/start",
                 put(ops::auth::recovery_reset_codes_start),
             )
             .route(
-                "/api/v1/accounts/recovery-codes/reset/finish",
+                "/v1/accounts/recovery-codes/reset/finish",
                 put(ops::auth::recovery_reset_codes_finish),
             )
             // root ops
-            .route("/api/v1/apps", get(ops::app::list))
-            .route("/api/v1/logs", get(ops::logs::root))
+            .route("/v1/apps", get(ops::app::list))
+            .route("/v1/logs", get(ops::logs::root))
             // admin ops
-            .route("/api/v1/accounts/invite", put(ops::account::invite))
-            .route("/api/v1/accounts", get(ops::account::list))
-            .route("/api/v1/accounts/delete", put(ops::account::delete))
+            .route("/v1/accounts/invite", put(ops::account::invite))
+            .route("/v1/accounts", get(ops::account::list))
+            .route("/v1/accounts/delete", put(ops::account::delete))
             // app account ops
-            .route("/api/v1/app/accounts/invite", put(ops::app::invite))
-            .route("/api/v1/app/accounts", get(ops::app::accounts_list))
+            .route("/v1/app/accounts/invite", put(ops::app::invite))
+            .route("/v1/app/accounts", get(ops::app::accounts_list))
             // app ops
-            .route("/api/v1/app/deploy", put(ops::app::deploy))
-            .route("/api/v1/app/patch", put(ops::app::patch))
-            .route("/api/v1/app/migrate", put(ops::app::migrate))
-            .route("/api/v1/app/bridge", put(ops::app::bridge))
-            .route("/api/v1/app/kill", put(ops::app::kill))
-            .route("/api/v1/app/erase", put(ops::app::erase))
-            .route("/api/v1/app/logs", get(ops::logs::app))
+            .route("/v1/app/deploy", put(ops::app::deploy))
+            .route("/v1/app/patch", put(ops::app::patch))
+            .route("/v1/app/migrate", put(ops::app::migrate))
+            .route("/v1/app/bridge", put(ops::app::bridge))
+            .route("/v1/app/kill", put(ops::app::kill))
+            .route("/v1/app/erase", put(ops::app::erase))
+            .route("/v1/app/logs", get(ops::logs::app))
             // template ops
-            .route("/api/v1/templates", put(ops::templates::upload))
+            .route("/v1/templates", put(ops::templates::upload))
             // content ops
-            .route("/api/v1/content", put(ops::content::update))
+            .route("/v1/content", put(ops::content::update))
             // assets ops
-            .route("/api/v1/assets", put(ops::assets::write))
+            .route("/v1/assets", put(ops::assets::write))
             // action ops
-            .route("/api/v1/actions", put(ops::actions::install))
+            .route("/v1/actions", put(ops::actions::install))
             // models ops
-            .route("/api/v1/models/items", get(ops::models::items_list))
+            .route("/v1/models/items", get(ops::models::items_list))
             .fallback(|| async { StatusCode::NOT_FOUND })
             .with_state(state.clone())
             .layer(
@@ -807,7 +811,7 @@ impl Admin {
                                     Some(rid) => {
                                         tracing::info_span!(
                                             "admin",
-                                            domain = %admin_domain_clone,
+                                            domain = %api_domain_clone,
                                             id = %rid
                                                 .to_str()
                                                 .unwrap_or(Uuid::new_v4().to_string().as_str()),
@@ -819,7 +823,7 @@ impl Admin {
                                     None => {
                                         tracing::info_span!(
                                             "admin",
-                                            domain = %admin_domain_clone,
+                                            domain = %api_domain_clone,
                                             id = %Uuid::new_v4(),
                                             ip,
                                             path = %req.uri().path(),
@@ -900,7 +904,7 @@ impl Admin {
         }
 
         if let Some(listener) = redirect_listener {
-            let admin_domain = admin_domain.clone();
+            let api_domain = api_domain.clone();
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
@@ -918,16 +922,16 @@ impl Admin {
 
                 let handler = async move |uri: Uri,
                                           headers: HeaderMap,
-                                          State(state): State<Arc<ServerState>>|
+                                          State(state): State<Arc<OrdinaryApiServerState>>|
                             -> Result<Redirect, StatusCode> {
                     // todo: handle localhost redirecting
 
                     if let Some(host) = get_host(&headers, &uri) {
-                        if host == admin_domain
+                        if host == api_domain
                             && let Some(path_and_query) = uri.path_and_query()
                         {
                             return Ok(Redirect::permanent(&format!(
-                                "https://{admin_domain}{}",
+                                "https://{api_domain}{}",
                                 path_and_query.as_str()
                             )));
                         }
@@ -1142,14 +1146,14 @@ impl Admin {
                         }
                     }
                     ProvisionMode::Staging | ProvisionMode::Production => {
-                        let contacts = admin_contacts
+                        let contacts = api_contacts
                             .iter()
                             .map(|c| format!("mailto:{c}"))
                             .collect::<Vec<String>>();
 
                         let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                        let mut state = AcmeConfig::new([&admin_domain])
+                        let mut state = AcmeConfig::new([&api_domain])
                             .contact(contacts)
                             .cache_option(Some(DirCache::new(cache_path)))
                             .directory_lets_encrypt(provision == ProvisionMode::Production)
@@ -1168,7 +1172,7 @@ impl Admin {
 
                         let default_rustls_config = Arc::new(default_rustls_config);
 
-                        let admin_domain_clone = admin_domain.clone();
+                        let api_domain_clone = api_domain.clone();
                         let span_clone = span.clone();
 
                         let provision_str = match provision {
@@ -1180,7 +1184,7 @@ impl Admin {
                         let acme_span = span_clone.in_scope(|| {
                             tracing::info_span!(
                                 "acme",
-                                domain = %admin_domain_clone,
+                                domain = %api_domain_clone,
                                 provision = %provision_str
                             )
                         });
@@ -1207,7 +1211,7 @@ impl Admin {
                             );
                         });
 
-                        let admin_domain = Arc::new(admin_domain);
+                        let api_domain = Arc::new(api_domain);
 
                         loop {
                             let span = span.clone();
@@ -1227,7 +1231,7 @@ impl Admin {
                             let challenge_rustls_config = challenge_rustls_config.clone();
                             let default_rustls_config = default_rustls_config.clone();
 
-                            let admin_domain = admin_domain.clone();
+                            let api_domain = api_domain.clone();
                             let apps = self.apps.clone();
 
                             match LazyConfigAcceptor::new(Acceptor::default(), cnx).await {
@@ -1242,7 +1246,7 @@ impl Admin {
                                             }
                                         });
 
-                                        if sni == *admin_domain {
+                                        if sni == *api_domain {
                                             if is_tls_alpn_challenge(
                                                 &start_handshake.client_hello(),
                                             ) {
@@ -1403,7 +1407,7 @@ impl Admin {
     fn start_app(
         &self,
         server_span: &Span,
-        state: &Arc<ServerState>,
+        state: &Arc<OrdinaryApiServerState>,
     ) -> Result<(), Box<dyn Error>> {
         let state_clone = state.clone();
 
@@ -1454,7 +1458,7 @@ impl Admin {
                                         Ok((port, app, kill_tx, stream_tx)) => {
                                             let cnames = app.config.cnames.clone();
 
-                                            let app = Arc::new(WrappedApp {
+                                            let app = Arc::new(WrappedOrdinaryAppServer {
                                                 port,
                                                 app,
                                                 kill_tx,

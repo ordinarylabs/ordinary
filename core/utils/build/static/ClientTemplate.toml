@@ -7,9 +7,9 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-ordinary-types = { package = "notatype", version = "0.5.49" }
-ordinary-auth = { package = "cbwaw", version = "0.5.49", default-features = false, features = ["client"] }
-scramblr = "0.5.49"
+ordinary-types = { package = "notatype", version = "0.5.50" }
+ordinary-auth = { package = "cbwaw", version = "0.5.50", default-features = false, features = ["client"] }
+scramblr = "0.5.50"
 
 wasm-bindgen = "0.2.108"
 serde = { version = "1.0.228", features = ["derive"] }

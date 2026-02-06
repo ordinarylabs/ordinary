@@ -1,5 +1,5 @@
-pub struct AppClient;
+pub struct OrdinaryAppClient;
 
-impl AppClient {
-    // todo
+impl OrdinaryAppClient {
+    // todo: implement client
 }

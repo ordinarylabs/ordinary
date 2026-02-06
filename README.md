@@ -1,7 +1,7 @@
 # Ordinary
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
-[![dependency status](https://deps.rs/crate/ordinary/latest/status.svg)](https://deps.rs/crate/ordinary)
+[![dependency status](https://deps.rs/crate/ordinary/0.5.50/status.svg)](https://deps.rs/crate/ordinary)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, asset manager, proxy, content cache, auth provider,
@@ -16,11 +16,10 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 ## Structure
 
 ```
-| ordinaryd 🌐 (host.example.com)
+| API 🌐 (api.example.com)
     | auth 🔒
-    | api 🛠️
     | monitor 📊
-    | apps 🕸️ (you.example.com)
+    | Apps 🕸️ (you.example.com)
         | templates 📄
         | assets 🖼️
         | content 🔤
@@ -29,7 +28,7 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
         | actions 🎬
         | integrations 🔗
         
-| app client 📱
+| App Clients 📱
     | templates 📄
     | assets 🖼️
     | events 🪵

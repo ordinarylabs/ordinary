@@ -141,7 +141,7 @@ pub struct Manager {
 
     cursors: Arc<Mutex<(Option<PathBuf>, usize)>>,
 
-    admin_domain: String,
+    api_domain: String,
     log_size: bool,
 
     pid: sysinfo::Pid,
@@ -151,7 +151,7 @@ pub struct Manager {
 impl Manager {
     pub fn new(
         dir: PathBuf,
-        admin_domain: String,
+        api_domain: String,
 
         sync_interval: (u64, u64),
         max_ttl_days: u16,
@@ -227,7 +227,7 @@ impl Manager {
             domain_indexes: Arc::new(RwLock::new(BTreeMap::default())),
             cursors: Arc::new(Mutex::new((file_cursor, line_cursor))),
 
-            admin_domain,
+            api_domain,
             log_size,
 
             pid: sysinfo::Pid::from(std::process::id() as usize),
@@ -396,7 +396,7 @@ impl Manager {
             root_index,
             domain_indexes,
             schema,
-            admin_domain,
+            api_domain,
             max_ttl_hours,
             log_size,
             system,
@@ -416,7 +416,7 @@ impl Manager {
         root_index: &Arc<(Index, Arc<IndexReader>, QueryParser)>,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Index, Arc<IndexReader>, QueryParser)>>>,
         schema: &Schema,
-        admin_domain: &String,
+        api_domain: &String,
         max_ttl_hours: u32,
         log_size: bool,
         system: &Arc<Mutex<sysinfo::System>>,
@@ -570,7 +570,7 @@ impl Manager {
                         };
 
                         if let Some(domain) = domain
-                            && &domain != admin_domain
+                            && &domain != api_domain
                             && let Some(offsets) = offset_map.get_mut(&domain)
                         {
                             if let Some(lines) = offsets.get_mut(log_file) {
@@ -797,7 +797,7 @@ impl Manager {
 
         let schema = self.schema.clone();
         let root_index = self.root_index.clone();
-        let admin_domain = self.admin_domain.clone();
+        let api_domain = self.api_domain.clone();
         let log_size = self.log_size;
         let system = self.system.clone();
         let pid = self.pid;
@@ -819,7 +819,7 @@ impl Manager {
                         &root_index,
                         &domain_indexes,
                         &schema,
-                        &admin_domain,
+                        &api_domain,
                         max_ttl_hours,
                         log_size,
                         &system,

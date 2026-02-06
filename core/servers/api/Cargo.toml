@@ -7,10 +7,10 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-description = "Admin server for Ordinary"
+description = "API server for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
-categories = ["virtualization", "wasm", "web-programming"]
+categories = ["web-programming", "wasm"]
 
 [features]
 default = ["server", "client"]
@@ -25,25 +25,31 @@ server = [
     "dep:tokio-stream",
     "dep:rand_chacha",
     "dep:hashbrown",
+    "dep:utoipa",
+    "dep:utoipa-swagger-ui",
+    "dep:hickory-client"
 ]
 
 [dependencies]
+# server
 ordinary-app = { workspace = true, optional = true }
 ordinary-storage = { workspace = true, optional = true }
 ordinary-monitor = { workspace = true, optional = true }
 ordinary-utils = { workspace = true, optional = true }
+ordinary-auth.workspace = true
+ordinary-types.workspace = true
 
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }
 tokio-stream = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 hashbrown = { workspace = true, optional = true }
+utoipa = { workspace = true, features = ["axum_extras"], optional = true }
+utoipa-swagger-ui = { version = "9.0.2", features = ["axum", "vendored"], optional = true }
+hickory-client = { workspace = true, optional = true }
 
+# shared
 ordinary-config = { workspace = true, features = ["utoipa"] }
-ordinary-auth.workspace = true
-ordinary-types.workspace = true
-
-hickory-client.workspace = true
 
 axum-extra.workspace = true
 tokio.workspace = true
@@ -61,25 +67,19 @@ flexbuffers.workspace = true
 bytes.workspace = true
 getrandom.workspace = true
 time.workspace = true
-
-hyper.workspace = true
-hyper-util.workspace = true
-
-reqwest = { workspace = true, optional = true }
 sha2.workspace = true
-
 uuid.workspace = true
-
 zstd.workspace = true
 bytesize.workspace = true
-
 totp-rs = "5.7.0"
 ordinary-certs.workspace = true
 page_size.workspace = true
 futures-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 
-utoipa = { workspace = true, features = ["axum_extras"] }
-utoipa-swagger-ui = { version = "9.0.2", features = ["axum"] }
+# client
+reqwest = { workspace = true, optional = true }
 
 [lints.clippy]
 unwrap_used = "deny"

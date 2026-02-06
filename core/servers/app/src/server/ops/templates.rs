@@ -57,7 +57,7 @@ fn insert_headers(
 
 #[allow(clippy::too_many_lines)]
 pub async fn get(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
     matched_path: MatchedPath,
     req: Request,
@@ -402,7 +402,7 @@ pub async fn get(
 }
 
 pub async fn query(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     Path((idx, path)): Path<(u8, String)>,
     req: Request,
 ) -> impl IntoResponse {

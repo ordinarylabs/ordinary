@@ -1,5 +1,5 @@
 use axum::Json;
-use ordinary_app::server::{App, SecurityMode};
+use ordinary_app::server::{OrdinaryAppServer, SecurityMode};
 use ordinary_auth::Auth;
 use ordinary_config::{OrdinaryConfig, RuntimeMode};
 use ordinary_storage::Storage;
@@ -22,8 +22,8 @@ use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_stream::StreamExt;
 use tracing::Span;
 
-use crate::server::{APPLICATION, WrappedApp};
-use crate::server::{ProvisionMode, ServerState};
+use crate::server::{APPLICATION, WrappedOrdinaryAppServer};
+use crate::server::{OrdinaryApiServerState, ProvisionMode};
 use getrandom::SysRng;
 use ordinary_utils::shutdown_signal;
 use std::error::Error;
@@ -51,7 +51,7 @@ use utoipa::IntoParams;
 )]
 #[allow(clippy::too_many_lines)]
 pub async fn deploy(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     Json(config): Json<OrdinaryConfig>,
 ) -> impl IntoResponse {
@@ -68,7 +68,7 @@ pub async fn deploy(
             },
         );
 
-    if let Err(err) = App::validate_cnames(&config, &state.dns_client).await {
+    if let Err(err) = OrdinaryAppServer::validate_cnames(&config, &state.dns_client).await {
         span.in_scope(|| {
             tracing::error!(%err);
         });
@@ -160,7 +160,7 @@ pub async fn deploy(
 
                 let cnames = app.config.cnames.clone();
 
-                let app = Arc::new(WrappedApp {
+                let app = Arc::new(WrappedOrdinaryAppServer {
                     port,
                     app,
                     kill_tx,
@@ -205,7 +205,7 @@ pub async fn deploy(
 )]
 #[allow(clippy::too_many_lines)]
 pub async fn patch(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     Json(config): Json<OrdinaryConfig>,
 ) -> impl IntoResponse {
@@ -222,7 +222,7 @@ pub async fn patch(
             },
         );
 
-    if let Err(err) = App::validate_cnames(&config, &state.dns_client).await {
+    if let Err(err) = OrdinaryAppServer::validate_cnames(&config, &state.dns_client).await {
         span.in_scope(|| {
             tracing::error!(%err);
         });
@@ -300,7 +300,7 @@ pub async fn patch(
 
                     let cnames = app.config.cnames.clone();
 
-                    let app = Arc::new(WrappedApp {
+                    let app = Arc::new(WrappedOrdinaryAppServer {
                         port,
                         app,
                         kill_tx,
@@ -335,7 +335,7 @@ pub struct MigrateBody {
 }
 
 pub async fn migrate(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     Json(MigrateBody { config, _content }): Json<MigrateBody>,
 ) -> impl IntoResponse {
@@ -372,7 +372,7 @@ pub async fn migrate(
 // todo: fn restart(config) (after kill)
 
 pub async fn list(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
@@ -393,7 +393,7 @@ pub async fn list(
 }
 
 pub async fn bridge(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     Path(domain): Path<String>,
     _body: Bytes,
@@ -433,7 +433,7 @@ pub struct Params {
     ),
 )]
 pub async fn kill(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -472,7 +472,7 @@ pub async fn kill(
 }
 
 pub async fn erase(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -503,14 +503,14 @@ pub async fn erase(
 
         // todo: erase all but a tombstone at the self.apps_dir.join(domain)
         // todo: to prevent later deployment by non-owner in scenario where
-        // todo: domain's DNS record still points to admin IP.
+        // todo: domain's DNS record still points to the IP.
 
         (StatusCode::OK, Bytes::new())
     })
 }
 
 pub async fn accounts_list(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -540,7 +540,7 @@ pub async fn accounts_list(
 }
 
 pub async fn invite(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -573,7 +573,7 @@ pub async fn invite(
 }
 
 pub fn dbs(
-    state: &Arc<ServerState>,
+    state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
     app_span: Option<Span>,
@@ -586,7 +586,7 @@ pub fn dbs(
 }
 
 fn inner_dbs(
-    state: &Arc<ServerState>,
+    state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
 ) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
@@ -697,7 +697,7 @@ fn inner_dbs(
     clippy::type_complexity
 )]
 pub fn start(
-    state: &Arc<ServerState>,
+    state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
@@ -708,7 +708,7 @@ pub fn start(
 ) -> Result<
     (
         u16,
-        Arc<App>,
+        Arc<OrdinaryAppServer>,
         tokio::sync::broadcast::Sender<()>,
         tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
     ),
@@ -768,7 +768,7 @@ pub fn start(
         tracing::error!(%err, "failed to add domain to log manager");
     }
 
-    match App::new(
+    match OrdinaryAppServer::new(
         config.clone(),
         state.config.limits.clone(),
         auth,
@@ -871,7 +871,7 @@ pub fn start(
                             let tls_span = tls_span.clone();
 
                             tokio::select! {
-                                handshake = App::handle_handshake(
+                                handshake = OrdinaryAppServer::handle_handshake(
                                     &tls_span,
                                     &acme_span,
                                     start_handshake,
@@ -940,7 +940,7 @@ pub fn start(
                         }
                     }
 
-                    // todo: allow shutdown_signal to be passed in as callbacks to Admin::start
+                    // todo: allow shutdown_signal to be passed in as callbacks to OrdinaryApiServer::start
                     let socket_fut =
                         app_clone.start(listener, None, mode, configs, shutdown_signal);
 

@@ -183,12 +183,12 @@
             <button class="select nostyle" onclick={toggleApplicationDropdown}>
                 <span><ApplicationIcon/></span>
                 <span>{project.config?.domain}</span>
-                <!-- !! only include if logged into an admin account -->
+                <!-- !! only include if logged into an API account -->
                 <span class="rotate">▲</span>
             </button>
             {#if showApplicationDropdown}
                 <div id="project-dropdown">
-                    <!-- !! only include if logged into an admin account -->
+                    <!-- !! only include if logged into an API account -->
                     <button class="nostyle">Add Application +</button>
                     <hr/>
                     <p>Applications</p>

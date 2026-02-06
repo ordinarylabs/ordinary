@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 pub async fn start(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -33,7 +33,7 @@ pub async fn start(
 }
 
 pub async fn finish(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -83,7 +83,7 @@ pub struct RegisterForm {
 #[allow(clippy::too_many_lines)]
 /// for <noscript> users
 pub async fn form(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"noscript");
@@ -243,7 +243,7 @@ pub async fn form(
 
 #[allow(clippy::too_many_lines)]
 pub async fn hash_only(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"js");

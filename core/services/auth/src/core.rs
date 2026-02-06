@@ -1267,7 +1267,7 @@ impl Auth {
     }
 
     #[instrument(skip(self, domain, account), err)]
-    pub fn admin_invite_get(
+    pub fn api_invite_get(
         &self,
         domain: &str,
         account: &str,

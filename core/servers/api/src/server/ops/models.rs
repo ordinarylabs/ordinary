@@ -1,4 +1,4 @@
-use crate::server::{APPLICATION, ServerState};
+use crate::server::{APPLICATION, OrdinaryApiServerState};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -29,7 +29,7 @@ pub struct ListParams {
     ),
 )]
 pub async fn items_list(
-    State(state): State<Arc<ServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(ListParams { d, i }): Query<ListParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {

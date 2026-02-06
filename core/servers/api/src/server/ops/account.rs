@@ -29,7 +29,7 @@ pub struct Params {
         ),
 )]
 pub async fn invite(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
@@ -87,7 +87,7 @@ pub async fn invite(
 
         match state
             .auth
-            .admin_invite_get(&domain, &account, Some(builder.view()))
+            .api_invite_get(&domain, &account, Some(builder.view()))
         {
             Ok(v) => (StatusCode::OK, v).into_response(),
             Err(err) => {
@@ -113,7 +113,7 @@ pub async fn invite(
         ),
 )]
 pub async fn list(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
@@ -132,7 +132,7 @@ pub async fn list(
             Err(code) => return code.into_response(),
         };
 
-        // todo: list all admin accounts
+        // todo: list all API accounts
 
         (StatusCode::OK, Bytes::new()).into_response()
     })
@@ -153,7 +153,7 @@ pub async fn list(
     ),
 )]
 pub async fn delete(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
@@ -172,7 +172,7 @@ pub async fn delete(
             Err(code) => return code.into_response(),
         };
 
-        // todo: delete admin account
+        // todo: delete API account
 
         StatusCode::OK.into_response()
     })

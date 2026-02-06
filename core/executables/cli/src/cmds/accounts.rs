@@ -1,7 +1,7 @@
 use crate::{Permission, add_http};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use clap::Subcommand;
-use ordinary_admin::client::{AccountMeta, AdminClient};
+use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::error::Error;
 use std::path::Path;
@@ -141,7 +141,7 @@ pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>
     let pair = std::fs::read_to_string(account_path)?;
 
     let split_pair = pair.split('@').collect::<Vec<&str>>();
-    let mut account_meta = AdminClient::get_account(split_pair[1], split_pair[0])?;
+    let mut account_meta = OrdinaryApiClient::get_account(split_pair[1], split_pair[0])?;
 
     account_meta.host = add_http(&account_meta.host, insecure);
     Ok(account_meta)
@@ -162,7 +162,8 @@ impl Accounts {
                 password,
                 invite,
             } => {
-                let client = AdminClient::new(host, account, host_domain, accept_invalid_certs);
+                let client =
+                    OrdinaryApiClient::new(host, account, host_domain, accept_invalid_certs);
 
                 // todo: pull from elsewhere if None
                 let password = password.to_owned().unwrap_or_default();
@@ -212,7 +213,8 @@ impl Accounts {
                 password,
                 mfa,
             } => {
-                let client = AdminClient::new(host, account, host_domain, accept_invalid_certs);
+                let client =
+                    OrdinaryApiClient::new(host, account, host_domain, accept_invalid_certs);
 
                 // todo: pull from elsewhere if None
                 let password = password.to_owned().unwrap_or_default();
@@ -232,7 +234,7 @@ impl Accounts {
                         ..
                     } = get_current_account(insecure)?;
                     let client =
-                        AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
+                        OrdinaryApiClient::new(&host, &account, host_domain, accept_invalid_certs);
                     let access_token = client.get_access(min.map(|m| u32::from(m) * 60)).await?;
                     let b64_token = b64.encode(access_token);
 
@@ -251,7 +253,7 @@ impl Accounts {
                         ..
                     } = get_current_account(insecure)?;
                     let client =
-                        AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
+                        OrdinaryApiClient::new(&host, &account, host_domain, accept_invalid_certs);
 
                     // todo: pull from elsewhere if None
                     let password = password.to_owned().unwrap_or_default();
@@ -273,10 +275,11 @@ impl Accounts {
                     project,
                     ..
                 } = get_current_account(insecure)?;
-                let client = AdminClient::new(&host, &account, host_domain, accept_invalid_certs);
+                let client =
+                    OrdinaryApiClient::new(&host, &account, host_domain, accept_invalid_certs);
 
                 client
-                    .invite_admin_account(
+                    .invite_api_account(
                         &project,
                         their_account,
                         permissions
@@ -293,7 +296,7 @@ impl Accounts {
                 println!("{readable}");
             }
             Self::List => {
-                for account in AdminClient::list_accounts()? {
+                for account in OrdinaryApiClient::list_accounts()? {
                     let readable = Self::account_meta_to_readable(account)?;
                     println!("{readable}");
                 }

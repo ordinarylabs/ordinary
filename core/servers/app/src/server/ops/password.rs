@@ -8,7 +8,7 @@ use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b6
 use hyper::HeaderMap;
 
 pub async fn reset_login_start(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -23,7 +23,7 @@ pub async fn reset_login_start(
 }
 
 pub async fn reset_login_finish(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -38,7 +38,7 @@ pub async fn reset_login_finish(
 }
 
 pub async fn reset_registration_start(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -70,7 +70,7 @@ pub async fn reset_registration_start(
 }
 
 pub async fn reset_registration_finish(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -102,7 +102,7 @@ pub async fn reset_registration_finish(
 }
 
 pub async fn forgot_start(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -117,7 +117,7 @@ pub async fn forgot_start(
 }
 
 pub async fn forgot_finish(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");

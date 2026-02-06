@@ -29,7 +29,7 @@ pub struct Params {
     ),
 )]
 pub async fn update(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
     Json(objects): Json<Vec<ContentObject>>,

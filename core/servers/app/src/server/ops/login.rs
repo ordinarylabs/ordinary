@@ -41,7 +41,7 @@ fn refresh_token_cookie(
 }
 
 pub async fn start(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -56,7 +56,7 @@ pub async fn start(
 }
 
 pub async fn finish(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
@@ -79,7 +79,7 @@ pub struct LoginForm {
 
 /// for <noscript> users
 pub async fn form(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
     Form(login_form): Form<LoginForm>,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
@@ -161,7 +161,7 @@ pub async fn form(
 }
 
 pub async fn hash_only(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {

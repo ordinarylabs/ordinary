@@ -1,4 +1,4 @@
-use crate::server::{AppState, GMT_FORMAT};
+use crate::server::{GMT_FORMAT, OrdinaryAppServerState};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::header;
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use time::{Duration, OffsetDateTime, UtcDateTime};
 
 pub async fn get(
-    State(state): State<Arc<AppState>>,
+    State(state): State<Arc<OrdinaryAppServerState>>,
     Path(path): Path<String>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -20,7 +20,7 @@ pub async fn get(
 
 #[allow(clippy::needless_pass_by_value)]
 pub fn get_asset_to_res(
-    state: Arc<AppState>,
+    state: Arc<OrdinaryAppServerState>,
     path: String,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -76,7 +76,7 @@ pub fn get_asset_to_res(
 }
 
 fn get_asset_with_compression(
-    state: &Arc<AppState>,
+    state: &Arc<OrdinaryAppServerState>,
     path: &str,
     headers: &HeaderMap,
     compression: Option<&CompressionAlgorithm>,

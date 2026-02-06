@@ -12,13 +12,13 @@ use ordinary_types::{
     Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component, json_to_flexbuffer_vec,
 };
 
-use crate::server::AppState;
+use crate::server::OrdinaryAppServerState;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hyper::header::CONTENT_TYPE;
 use ordinary_action::Action;
 
 pub async fn invoke(
-    State(state): State<Arc<AppState>>,
+    State(state): State<Arc<OrdinaryAppServerState>>,
     Path(idx): Path<u8>,
     headers: HeaderMap,
     body: Bytes,
@@ -69,7 +69,7 @@ pub async fn invoke(
 
 #[allow(clippy::too_many_lines)]
 pub async fn form(
-    State(state): State<Arc<AppState>>,
+    State(state): State<Arc<OrdinaryAppServerState>>,
     path: MatchedPath,
     jar: CookieJar,
     body: Form<serde_json::Value>,
@@ -266,7 +266,7 @@ pub async fn form(
 
 #[allow(clippy::too_many_lines)]
 pub async fn rest(
-    State(state): State<Arc<AppState>>,
+    State(state): State<Arc<OrdinaryAppServerState>>,
     path: MatchedPath,
     headers: HeaderMap,
     Json(json_body): Json<serde_json::Value>,
@@ -345,7 +345,7 @@ pub async fn rest(
 }
 
 fn check_auth_header(
-    state: &Arc<AppState>,
+    state: &Arc<OrdinaryAppServerState>,
     headers: &HeaderMap,
     action: &Action,
     payload_vec: &mut VectorBuilder,

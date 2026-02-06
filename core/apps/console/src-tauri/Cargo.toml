@@ -34,9 +34,9 @@ ordinary-modify.workspace = true
 tokio.workspace = true
 parking_lot.workspace = true
 
-ordinary-admin = { package = "godfather", path = "../../../servers/admin", default-features = false, features = [
+ordinary-api = { package = "godfather", path = "../../../servers/api", default-features = false, features = [
     "client",
-], version = "0.5.49" }
+], version = "0.5.50" }
 ordinary-build.workspace = true
 
 tracing.workspace = true

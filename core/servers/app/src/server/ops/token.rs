@@ -41,7 +41,7 @@ fn access_token_cookie(
 }
 
 pub async fn fetch_access_cookies(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -70,7 +70,7 @@ pub async fn fetch_access_cookies(
 }
 
 pub async fn fetch_access(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("token", flv = %"fetch");
@@ -85,7 +85,7 @@ pub async fn fetch_access(
 }
 
 pub async fn redirect_access(
-    State(state): State<Arc<crate::server::AppState>>,
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
     let span = tracing::info_span!("token", flv = %"redirect");

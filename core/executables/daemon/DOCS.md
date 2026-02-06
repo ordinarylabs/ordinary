@@ -20,8 +20,8 @@ Ordinary Server
 * `--environment <ENVIRONMENT>` — environment (e.g production, development, staging)
 
   Default value: `staging`
-* `--admin-domain <ADMIN_DOMAIN>` — domain name for admin console
-* `--admin-contacts <ADMIN_CONTACTS>` — contacts for the admin domain cert provisioning
+* `--api-domain <API_DOMAIN>` — domain name for API console
+* `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
 * `--dedicated-ports` — give each app its own port
 
   Default value: `false`

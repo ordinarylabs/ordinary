@@ -23,9 +23,9 @@ default = []
 docs = ["dep:clap-markdown"]
 
 [dependencies]
-ordinary-admin = { package = "godfather", path = "../../servers/admin", default-features = false, features = [
+ordinary-api = { package = "godfather", path = "../../servers/api", default-features = false, features = [
     "client",
-], version = "0.5.49" }
+], version = "0.5.50" }
 
 clio.workspace = true
 clap.workspace = true

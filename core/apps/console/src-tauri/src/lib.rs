@@ -178,7 +178,7 @@ async fn register(
 ) -> Result<String, String> {
     let (domain, account, password, invite_code) = domain_account_password_invite_code;
 
-    let client = AdminClient::new(domain, account, Some("console.ordinary.local"), false);
+    let client = OrdinaryApiClient::new(domain, account, Some("console.ordinary.local"), false);
 
     let Ok((totp, recovery_codes_str)) = client.register(password, invite_code).await else {
         return Err("failed to register".into());
@@ -235,7 +235,7 @@ async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {
     if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
-        let client = AdminClient::new(domain, account, None, false);
+        let client = OrdinaryApiClient::new(domain, account, None, false);
 
         return if client.login(password, mfa_code).await.is_ok() {
             Ok(())
@@ -256,7 +256,7 @@ async fn login(
                 "root".to_string(),
             ) && let Ok(mfa_code) = totp.generate_current()
             {
-                let client = AdminClient::new(
+                let client = OrdinaryApiClient::new(
                     "http://localhost:8080",
                     "root",
                     Some("console.ordinary.local"),
@@ -282,7 +282,7 @@ async fn login(
 }
 
 async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -308,7 +308,7 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
 }
 
 async fn get_patched(proj_path: &str) -> Result<u16, ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -334,7 +334,7 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -355,7 +355,7 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -376,7 +376,7 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
 
 #[tauri::command]
 async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -398,7 +398,7 @@ async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -420,7 +420,7 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 // asset, theme
 #[tauri::command]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -442,7 +442,7 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 // template
 #[tauri::command]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -464,7 +464,7 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 // templates
 #[tauri::command]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -486,7 +486,7 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -508,7 +508,7 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -528,7 +528,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 }
 
 async fn get_updated(proj_path: &str) -> Result<(), ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -555,7 +555,7 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
-    let client = AdminClient::new(
+    let client = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
@@ -696,7 +696,7 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     String::new()
 }
 
-use ordinary_admin::client::AdminClient;
+use ordinary_api::client::OrdinaryApiClient;
 use ordinaryd::{Cli, LogFileRotation, LogLevel, ProvisionMode};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
@@ -724,8 +724,8 @@ pub fn run() {
         log_size: true,
         stdio_logs: true,
         stdio_pretty: false,
-        admin_domain: Some("console.ordinary.local".into()),
-        admin_contacts: None,
+        api_domain: Some("console.ordinary.local".into()),
+        api_contacts: None,
         dedicated_ports: true,
         domain_override: None,
         with_span_timing: true,

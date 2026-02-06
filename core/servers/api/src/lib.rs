@@ -73,7 +73,7 @@ fn permissions_field(idx: u8) -> ordinary_types::Field {
 }
 
 #[must_use]
-pub fn admin_invite_claims() -> Vec<ordinary_types::Field> {
+pub fn api_invite_claims() -> Vec<ordinary_types::Field> {
     vec![
         ordinary_types::Field {
             idx: 1,
@@ -92,7 +92,7 @@ pub fn admin_invite_claims() -> Vec<ordinary_types::Field> {
 }
 
 #[must_use]
-pub fn admin_account_claims() -> Vec<ordinary_types::Field> {
+pub fn api_account_claims() -> Vec<ordinary_types::Field> {
     vec![
         ordinary_types::Field {
             idx: 1,

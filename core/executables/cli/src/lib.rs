@@ -123,7 +123,7 @@ pub enum Commands {
         #[command(subcommand)]
         app: App,
     },
-    // /// list the admin accounts
+    // /// list the API accounts
     // ListAdminAccounts {
     //     /// Ordinary server
     //     domain: String,
@@ -136,7 +136,7 @@ pub enum Commands {
     //     #[arg(long, default_value_t = false)]
     //     clean_json_to_stdio: bool,
     // },
-    // /// delete an admin account
+    // /// delete an API account
     // DeleteAdminAccount {
     //     /// Ordinary server
     //     domain: String,
@@ -202,7 +202,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         ("hydrospanner", &log_level_str),     // utils
         ("certifiably", &log_level_str),      // certs
         ("cbwaw", &log_level_str),            // auth
-        ("godfather", &log_level_str),        // admin
+        ("godfather", &log_level_str),        // api
         ("skyhook", &log_level_str),          // app
         ("stencilr", &log_level_str),         // templates
         ("startmeup", &log_level_str),        // actions

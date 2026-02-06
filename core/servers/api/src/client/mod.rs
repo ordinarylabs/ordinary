@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use ordinary_auth::token::{check_exp, extract_hmac_no_check, get_exp};
-use ordinary_config::{OrdinaryConfig, OrdinarydLimits};
+use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -15,18 +15,18 @@ use std::time::{Duration, SystemTime};
 use std::{fs::read_to_string, path::Path};
 use tracing::instrument;
 
-use crate::admin_account_claims;
+use crate::api_account_claims;
 use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use ordinary_auth::{AuthClient, OsRng};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
 
-/// client for admin interaction with deployment servers
-pub struct AdminClient<'a> {
+/// client for interaction with Ordinary API Server
+pub struct OrdinaryApiClient<'a> {
     addr: &'a str,
     account: &'a str,
-    admin_domain: Option<&'a str>,
+    api_domain: Option<&'a str>,
     danger_accept_invalid_certs: bool,
 }
 
@@ -71,25 +71,25 @@ pub struct AccountMeta {
     pub refresh_exp: u32,
 }
 
-impl<'a> AdminClient<'a> {
+impl<'a> OrdinaryApiClient<'a> {
     #[must_use]
     pub fn new(
         addr: &'a str,
         account: &'a str,
-        admin_domain: Option<&'a str>,
+        api_domain: Option<&'a str>,
         danger_accept_invalid_certs: bool,
-    ) -> AdminClient<'a> {
-        tracing::debug!("initializing admin client");
-        AdminClient {
+    ) -> OrdinaryApiClient<'a> {
+        tracing::debug!("initializing Ordinary API client");
+        OrdinaryApiClient {
             addr,
             account,
-            admin_domain,
+            api_domain,
             danger_accept_invalid_certs,
         }
     }
 
     fn get_password_hash_and_domain(&self, password: &str) -> (Vec<u8>, &'a str) {
-        let (mut input, domain) = match self.admin_domain {
+        let (mut input, domain) = match self.api_domain {
             Some(domain) => (domain.as_bytes().to_vec(), domain),
             None => (
                 strip_http(self.addr).as_bytes().to_vec(),
@@ -186,7 +186,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("registration starting...");
         let res = client
-            .put(format!("{}/api/v1/accounts/registration/start", self.addr))
+            .put(format!("{}/v1/accounts/registration/start", self.addr))
             .body(compress_zstd(&registration_start_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -207,7 +207,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("finishing registration...");
         let res = client
-            .put(format!("{}/api/v1/accounts/registration/finish", self.addr))
+            .put(format!("{}/v1/accounts/registration/finish", self.addr))
             .body(compress_zstd(&registration_finish_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -247,7 +247,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("login starting...");
         let res = client
-            .put(format!("{}/api/v1/accounts/login/start", self.addr))
+            .put(format!("{}/v1/accounts/login/start", self.addr))
             .body(compress_zstd(&login_start_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -270,7 +270,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("finishing login...");
         let res = client
-            .put(format!("{}/api/v1/accounts/login/finish", self.addr))
+            .put(format!("{}/v1/accounts/login/finish", self.addr))
             .body(compress_zstd(&login_finish_req[..])?)
             .header("Content-Encoding", "zstd")
             .send()
@@ -349,7 +349,7 @@ impl<'a> AdminClient<'a> {
     pub async fn get_access(&self, duration_s: Option<u32>) -> Result<Vec<u8>, Box<dyn Error>> {
         tracing::info!("checking for access token...");
 
-        let domain = match self.admin_domain {
+        let domain = match self.api_domain {
             Some(domain) => domain,
             None => strip_http(self.addr),
         };
@@ -395,7 +395,7 @@ impl<'a> AdminClient<'a> {
             let req = AuthClient::access_get_req(&refresh_token);
 
             let res = client
-                .put(format!("{}/api/v1/accounts/access/get", self.addr))
+                .put(format!("{}/v1/accounts/access/get", self.addr))
                 .body(compress_zstd(&req[..])?)
                 .header("Content-Encoding", "zstd")
                 .send()
@@ -444,7 +444,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("reset login starting...");
         let login_start_res = client
             .put(format!(
-                "{}/api/v1/accounts/password/reset/login/start",
+                "{}/v1/accounts/password/reset/login/start",
                 self.addr
             ))
             .body(compress_zstd(&login_start_req[..])?)
@@ -469,7 +469,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("finishing reset login...");
         let login_finish_res = client
             .put(format!(
-                "{}/api/v1/accounts/password/reset/login/finish",
+                "{}/v1/accounts/password/reset/login/finish",
                 self.addr
             ))
             .body(compress_zstd(&login_finish_req[..])?)
@@ -497,7 +497,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("reset re-registration starting...");
         let registration_start_res = client
             .put(format!(
-                "{}/api/v1/accounts/password/reset/registration/start",
+                "{}/v1/accounts/password/reset/registration/start",
                 self.addr
             ))
             .body(compress_zstd(&registration_start_req[..])?)
@@ -521,7 +521,7 @@ impl<'a> AdminClient<'a> {
         tracing::info!("finishing reset re-registration...");
         client
             .put(format!(
-                "{}/api/v1/accounts/password/reset/registration/finish",
+                "{}/v1/accounts/password/reset/registration/finish",
                 self.addr
             ))
             .body(compress_zstd(&registration_finish_req[..])?)
@@ -546,9 +546,9 @@ impl<'a> AdminClient<'a> {
     // todo: /accounts/delete/
     // todo: /accounts/recovery-codes/reset/
 
-    /// invite admin account
+    /// invite API account
     #[instrument(skip(self), err)]
-    pub async fn invite_admin_account(
+    pub async fn invite_api_account(
         &self,
         app_domain: &str,
         account_name: &str,
@@ -558,7 +558,7 @@ impl<'a> AdminClient<'a> {
 
         let access_token = self.get_access(None).await?;
 
-        tracing::info!("inviting admin account...");
+        tracing::info!("inviting API account...");
 
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
@@ -576,7 +576,7 @@ impl<'a> AdminClient<'a> {
         let params = [("d", app_domain)];
 
         let res = client
-            .put(format!("{}/api/v1/accounts/invite", self.addr))
+            .put(format!("{}/v1/accounts/invite", self.addr))
             .body(compress_zstd(builder.view())?)
             .query(&params)
             .header("Content-Encoding", "zstd")
@@ -607,22 +607,22 @@ impl<'a> AdminClient<'a> {
         let config_json = read_to_string(path)?;
 
         let app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
-        let admin_limits: OrdinarydLimits = client
-            .get(format!("{}/.ordinaryd/limits", self.addr))
+        let api_limits: OrdinaryApiLimits = client
+            .get(format!("{}/.ordinary/limits", self.addr))
             .header("x-correlation-id", correlation_id.as_str())
             .send()
             .await?
             .json()
             .await?;
 
-        app_config.check_config_against_limits(&admin_limits)?;
+        app_config.check_config_against_limits(&api_limits)?;
 
         let access_token = self.get_access(None).await?;
 
         tracing::info!("deploying app...");
 
         let res = client
-            .put(format!("{}/api/v1/app/deploy", self.addr))
+            .put(format!("{}/v1/app/deploy", self.addr))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("x-correlation-id", correlation_id)
             .header("Content-Encoding", "zstd")
@@ -658,21 +658,21 @@ impl<'a> AdminClient<'a> {
         let config_json = read_to_string(path)?;
 
         let app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
-        let admin_limits: OrdinarydLimits = client
-            .get(format!("{}/.ordinaryd/limits", self.addr))
+        let api_limits: OrdinaryApiLimits = client
+            .get(format!("{}/.ordinary/limits", self.addr))
             .header("x-correlation-id", correlation_id.as_str())
             .send()
             .await?
             .json()
             .await?;
 
-        app_config.check_config_against_limits(&admin_limits)?;
+        app_config.check_config_against_limits(&api_limits)?;
 
         let access_token = self.get_access(None).await?;
 
         tracing::info!("patching app...");
         let patch_res = client
-            .put(format!("{}/api/v1/app/patch", self.addr))
+            .put(format!("{}/v1/app/patch", self.addr))
             .body(compress_zstd(config_json.as_bytes())?)
             .header("x-correlation-id", correlation_id)
             .header("Content-Encoding", "zstd")
@@ -710,7 +710,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("killing app...");
         client
-            .put(format!("{}/api/v1/app/kill/{}", self.addr, config.domain))
+            .put(format!("{}/v1/app/kill/{}", self.addr, config.domain))
             .query(&[("d", config.domain)])
             .header("Content-Encoding", "zstd")
             .header(
@@ -729,7 +729,7 @@ impl<'a> AdminClient<'a> {
 
     /// list accounts for an instance
     #[instrument(skip(self), err)]
-    pub async fn admin_accounts_list(
+    pub async fn api_accounts_list(
         &self,
         proj_path: Option<&str>,
     ) -> Result<String, Box<dyn Error>> {
@@ -749,7 +749,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!("{}/api/v1/accounts", self.addr))
+            .get(format!("{}/v1/accounts", self.addr))
             .query(&params)
             .header(
                 "Authorization",
@@ -778,7 +778,7 @@ impl<'a> AdminClient<'a> {
             let account_name = std::str::from_utf8(&account_name_bytes)?;
             account_out.push(Value::from(account_name));
 
-            for claim_field in &admin_account_claims() {
+            for claim_field in &api_account_claims() {
                 let json_val = flexbuffer_reader_to_json(
                     &claim_field.kind,
                     &account.as_vector().idx(claim_field.idx as usize),
@@ -808,7 +808,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!("{}/api/v1/app/accounts", self.addr))
+            .get(format!("{}/v1/app/accounts", self.addr))
             .query(&[("d", config.domain)])
             .header(
                 "Authorization",
@@ -888,7 +888,7 @@ impl<'a> AdminClient<'a> {
 
         tracing::info!("fetching...");
         let res = client
-            .get(format!("{}/api/v1/models/items", self.addr,))
+            .get(format!("{}/v1/models/items", self.addr,))
             .query(&[("d", config.domain), ("i", model_idx.to_string())])
             .header(
                 "Authorization",
@@ -979,7 +979,7 @@ impl<'a> AdminClient<'a> {
             }
 
             let mut request = client
-                .put(format!("{}/api/v1/assets", self.addr))
+                .put(format!("{}/v1/assets", self.addr))
                 .query(&[("d", config.domain), ("p", asset_path.to_owned())])
                 .header(
                     "Authorization",
@@ -1085,7 +1085,7 @@ impl<'a> AdminClient<'a> {
                 };
 
                 let mut request = client
-                    .put(format!("{}/api/v1/assets", self.addr))
+                    .put(format!("{}/v1/assets", self.addr))
                     .query(&[("d", config.domain.clone()), ("p", path)])
                     .header("x-correlation-id", correlation_id.clone())
                     .header(
@@ -1130,7 +1130,7 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/js/core.js to assets...", &config.version);
             client
-                .put(format!("{addr}/api/v1/assets",))
+                .put(format!("{addr}/v1/assets",))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/js/core.js", &config.version)),
@@ -1159,7 +1159,7 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/js/client.js to assets...", &config.version);
             client
-                .put(format!("{addr}/api/v1/assets"))
+                .put(format!("{addr}/v1/assets"))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/js/client.js", &config.version)),
@@ -1193,7 +1193,7 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
             client
-                .put(format!("{addr}/api/v1/assets"))
+                .put(format!("{addr}/v1/assets"))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/wasm/client.js", &config.version)),
@@ -1216,7 +1216,7 @@ impl<'a> AdminClient<'a> {
                 &config.version
             );
             client
-                .put(format!("{addr}/api/v1/assets"))
+                .put(format!("{addr}/v1/assets"))
                 .query(&[
                     ("d", config.domain.clone()),
                     ("p", format!("{}/wasm/client_bg.wasm", &config.version)),
@@ -1316,7 +1316,7 @@ impl<'a> AdminClient<'a> {
                     template.idx
                 );
                 client
-                    .put(format!("{}/api/v1/templates", self.addr))
+                    .put(format!("{}/v1/templates", self.addr))
                     .body(compress_zstd(&template_bytes[..])?)
                     .query(&query)
                     .header("x-correlation-id", correlation_id.as_str())
@@ -1378,7 +1378,7 @@ impl<'a> AdminClient<'a> {
                     template.idx
                 );
                 client
-                    .put(format!("{}/api/v1/templates", self.addr))
+                    .put(format!("{}/v1/templates", self.addr))
                     .body(compress_zstd(&template_bytes[..])?)
                     .query(&[
                         ("d", config.domain.clone()),
@@ -1446,7 +1446,7 @@ impl<'a> AdminClient<'a> {
                 );
 
                 client
-                    .put(format!("{}/api/v1/actions", self.addr))
+                    .put(format!("{}/v1/actions", self.addr))
                     .query(&[("d", config.domain), ("i", action.idx.to_string())])
                     .body(compress_zstd(&action_bytes[..])?)
                     .header("x-correlation-id", correlation_id.as_str())
@@ -1509,7 +1509,7 @@ impl<'a> AdminClient<'a> {
                     &action.idx
                 );
                 client
-                    .put(format!("{}/api/v1/actions", self.addr))
+                    .put(format!("{}/v1/actions", self.addr))
                     .body(compress_zstd(&action_bytes[..])?)
                     .query(&[("d", config.domain.clone()), ("i", action.idx.to_string())])
                     .header("x-correlation-id", correlation_id.as_str())
@@ -1549,7 +1549,7 @@ impl<'a> AdminClient<'a> {
 
             tracing::info!("updating content on deployment server...");
             client
-                .put(format!("{}/api/v1/content", self.addr))
+                .put(format!("{}/v1/content", self.addr))
                 .body(compress_zstd(content_json.as_bytes())?)
                 .query(&[("d", config.domain)])
                 .header("Content-Encoding", "zstd")
@@ -1599,7 +1599,7 @@ impl<'a> AdminClient<'a> {
         }
 
         let res = client
-            .get(format!("{}/api/v1/app/logs", self.addr))
+            .get(format!("{}/v1/app/logs", self.addr))
             .query(&params)
             .header(
                 "Authorization",

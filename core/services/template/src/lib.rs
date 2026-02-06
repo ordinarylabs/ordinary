@@ -592,10 +592,10 @@ impl Template {
             && let Some(http_cache) = &cache.http
             && let Some(http_cache_control) = &http_cache.cache_control
         {
-            // todo: make the default configurable by the admin server
+            // todo: make the default configurable by the API server
             http_cache_control.header_value(&mut cache_control, "")?;
         } else {
-            // todo: set a default for the cache control (dictated by admin)
+            // todo: set a default for the cache control (dictated by Ordinary API Server)
         }
 
         let reporting_endpoints = format!(
@@ -657,7 +657,7 @@ impl Template {
             let cache_span = template_span.in_scope(|| info_span!("cache"));
             let cache_span_clone = cache_span.clone();
 
-            // todo: pass this default and a range check from admin
+            // todo: pass this default and a range check from Ordinary API
             let (mut sync_min, mut sync_max) =
                 cache_config_clone.sync_interval.unwrap_or((60, 60 * 3));
 
@@ -683,7 +683,7 @@ impl Template {
             if let StoredCachePolicy::Permanent = stored_cache.policy {
                 // don't start the cache_clean task
             } else {
-                // todo: pass this default and a range check from admin
+                // todo: pass this default and a range check from Ordinary API
                 let (mut clean_min, mut clean_max) =
                     cache_config_clone.clean_interval.unwrap_or((60, 60 * 3));
 

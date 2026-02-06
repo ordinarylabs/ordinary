@@ -394,7 +394,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env.clone(),
     )?);
 
-    let invite_code = auth.admin_invite_get("admin.example.com", "root", None)?;
+    let invite_code = auth.api_invite_get("api.example.com", "root", None)?;
 
     // registration start
     let (state, req) =

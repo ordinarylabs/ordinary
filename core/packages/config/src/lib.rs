@@ -9,10 +9,10 @@ use std::error::Error;
 use std::fmt::Write;
 
 #[derive(Deserialize, Serialize, Clone)]
-pub struct OrdinarydConfig {
+pub struct OrdinaryApiConfig {
     pub public_dns_ip: [u8; 4],
     pub env_name: String,
-    pub limits: OrdinarydLimits,
+    pub limits: OrdinaryApiLimits,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -184,7 +184,7 @@ impl Default for ModelLimits {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct StorageLimits {
-    /// Maximum total storage for all apps and admin.
+    /// Maximum total storage for all apps and api.
     ///
     /// Unit: bytes.
     ///
@@ -292,7 +292,7 @@ impl Default for TemplateLimits {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct OrdinarydLimits {
+pub struct OrdinaryApiLimits {
     /// Max default timeout for all HTTP requests.
     ///
     /// Default: 10
@@ -306,7 +306,7 @@ pub struct OrdinarydLimits {
     pub template: TemplateLimits,
 }
 
-impl Default for OrdinarydLimits {
+impl Default for OrdinaryApiLimits {
     fn default() -> Self {
         Self {
             max_default_timeout: 10,
@@ -582,7 +582,7 @@ pub struct InviteConfig {
     ///
     /// Defaults to 30 - 90 seconds.
     pub clean_interval: (u32, u32),
-    /// Values that can be used internally in the `admin` server to
+    /// Values that can be used internally in the API server to
     /// set default permissions for new accounts.
     ///
     /// TODO: in the future, these can also be set in order to pre-validate
@@ -1306,9 +1306,9 @@ pub enum SecretSource {
     /// Name of the host provided environment variable/secret.
     ///
     /// `Env` secrets are available to every tenant for a given
-    /// admin server (when running in "multi" mode).
+    /// API server (when running in "multi" mode).
     ///
-    /// This is useful in scenarios where a provider running the admin
+    /// This is useful in scenarios where a provider running the API
     /// server would like to expose convenient integrations with 3rd parties, for
     /// which it only wants to maintain a single set of credentials.
     ///
@@ -1319,7 +1319,7 @@ pub enum SecretSource {
     /// Name of a stored secret.
     ///
     /// `Stored` secrets are application scoped, and can be set
-    /// through an admin server on which the application runs.
+    /// through an API server on which the application runs.
     ///
     /// `Stored` secrets live in their own database and are only
     /// accessible to components with permissions.
@@ -2032,7 +2032,7 @@ impl OrdinaryConfig {
     #[allow(clippy::too_many_lines)]
     pub fn check_config_against_limits(
         &self,
-        limits: &OrdinarydLimits,
+        limits: &OrdinaryApiLimits,
     ) -> Result<(), Box<dyn Error>> {
         if let Some(default_timeout) = self.default_timeout
             && default_timeout > limits.max_default_timeout

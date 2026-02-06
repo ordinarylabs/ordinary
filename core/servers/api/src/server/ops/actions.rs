@@ -31,7 +31,7 @@ pub struct Params {
     ),
 )]
 pub async fn install(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
     Query(Params { d, i }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,

@@ -7,10 +7,10 @@ use getrandom::SysRng;
 use hickory_client::client::Client;
 use hickory_client::proto::runtime::TokioRuntimeProvider;
 use hickory_client::proto::udp::UdpClientStream;
-use ordinary_admin::server::Admin;
-use ordinary_app::server::App;
+use ordinary_api::server::OrdinaryApiServer;
+use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::Auth;
-use ordinary_config::{OrdinaryConfig, OrdinarydLimits, RedactedHashAlg};
+use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig, RedactedHashAlg};
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
 use ordinary_utils::shutdown_signal;
@@ -165,13 +165,13 @@ pub struct Cli {
     #[arg(long, default_value_t = String::from("staging"))]
     pub environment: String,
 
-    /// domain name for admin console
+    /// domain name for API console
     #[arg(long)]
-    pub admin_domain: Option<String>,
+    pub api_domain: Option<String>,
 
-    /// contacts for the admin domain cert provisioning
+    /// contacts for the API domain cert provisioning
     #[arg(long)]
-    pub admin_contacts: Option<Vec<String>>,
+    pub api_contacts: Option<Vec<String>>,
 
     /// give each app its own port
     #[arg(long, default_value_t = false)]
@@ -246,7 +246,7 @@ pub struct Cli {
     #[arg(long, default_value_t = false)]
     pub json_logs: bool,
 
-    // todo: allow setting log levels for admin, app, storage, templates, actions and integrations
+    // todo: allow setting log levels for api, app, storage, templates, actions and integrations
     /// base log level for every component
     #[arg(long, default_value_t = LogLevel::Info)]
     pub log_level: LogLevel,
@@ -406,7 +406,7 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
         ("hydrospanner", &log_level_str),     // utils
         ("certifiably", &log_level_str),      // certs
         ("cbwaw", &log_level_str),            // auth
-        ("godfather", &log_level_str),        // admin
+        ("godfather", &log_level_str),        // api
         ("skyhook", &log_level_str),          // app
         ("stencilr", &log_level_str),         // templates
         ("startmeup", &log_level_str),        // actions
@@ -458,7 +458,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         }
     }
 
-    let limits = OrdinarydLimits::default();
+    let limits = OrdinaryApiLimits::default();
 
     if let Some(project_dir) = &cli.project_dir {
         // standalone
@@ -477,7 +477,8 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         let (client, bg) = Client::connect(conn).await?;
         let bg = tokio::spawn(bg);
 
-        App::validate_cnames(&config, &Arc::new(tokio::sync::Mutex::new(client))).await?;
+        OrdinaryAppServer::validate_cnames(&config, &Arc::new(tokio::sync::Mutex::new(client)))
+            .await?;
         bg.abort();
 
         if let Some(domain_override) = &cli.domain_override {
@@ -586,7 +587,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         )?);
 
         tracing::debug!("instantiating app...");
-        let app = Arc::new(App::new(
+        let app = Arc::new(OrdinaryAppServer::new(
             config.clone(),
             limits,
             auth,
@@ -789,9 +790,9 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         let server_span =
             tracing::info_span!("server", env = %cli.environment, pid = std::process::id());
 
-        let Some(admin_domain) = &cli.admin_domain else {
+        let Some(api_domain) = &cli.api_domain else {
             return Err(
-                "`--admin-domain` not supplied; must be included for multi-domain environments."
+                "`--api-domain` not supplied; must be included for multi-domain environments."
                     .into(),
             );
         };
@@ -805,7 +806,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
 
         let log_manager = Arc::new(ordinary_monitor::Manager::new(
             logs_dir.into(),
-            admin_domain.clone(),
+            api_domain.clone(),
             (cli.log_sync_interval_min, cli.log_sync_interval_max),
             cli.log_max_ttl_days,
             Some(server_span.clone()),
@@ -813,11 +814,11 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         )?);
 
         if cli.init {
-            tracing::debug!("initializing admin...");
+            tracing::debug!("initializing API server...");
 
-            match Admin::init(
+            match OrdinaryApiServer::init(
                 &cli.environment,
-                admin_domain,
+                api_domain,
                 &cli.password,
                 &cli.data_dir,
                 storage_size,
@@ -846,11 +847,11 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             }
         }
 
-        tracing::debug!("constructing admin...");
+        tracing::debug!("constructing API server...");
 
-        let admin = Admin::new(
+        let api_server = OrdinaryApiServer::new(
             &cli.environment,
-            admin_domain,
+            api_domain,
             &cli.data_dir,
             storage_size,
             log_manager.clone(),
@@ -879,7 +880,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             tracing::error!(%err);
         }
 
-        tracing::debug!("starting admin...");
+        tracing::debug!("starting API server...");
 
         let redacted_hash = match cli.redacted_header_hash.as_str() {
             "blake2" => Some(RedactedHashAlg::Blake2),
@@ -887,23 +888,21 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             _ => None,
         };
 
-        admin
+        api_server
             .start(
                 server_span,
                 if cli.insecure {
-                    ordinary_admin::server::SecurityMode::Insecure
+                    ordinary_api::server::SecurityMode::Insecure
                 } else {
-                    ordinary_admin::server::SecurityMode::Secure(
+                    ordinary_api::server::SecurityMode::Secure(
                         cert_dir_path,
                         match cli.provision {
                             ProvisionMode::Localhost => {
-                                ordinary_admin::server::ProvisionMode::Localhost
+                                ordinary_api::server::ProvisionMode::Localhost
                             }
-                            ProvisionMode::Staging => {
-                                ordinary_admin::server::ProvisionMode::Staging
-                            }
+                            ProvisionMode::Staging => ordinary_api::server::ProvisionMode::Staging,
                             ProvisionMode::Production => {
-                                ordinary_admin::server::ProvisionMode::Production
+                                ordinary_api::server::ProvisionMode::Production
                             }
                         },
                     )
@@ -913,8 +912,8 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                 cli.log_headers,
                 cli.log_ips,
                 cli.log_size,
-                admin_domain.clone(),
-                cli.admin_contacts.clone().unwrap_or(vec![]),
+                api_domain.clone(),
+                cli.api_contacts.clone().unwrap_or(vec![]),
                 redirect_listener,
                 cli.dedicated_ports,
                 cli.log_index,

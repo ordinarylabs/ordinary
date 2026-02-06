@@ -31,7 +31,7 @@ pub struct Params {
     ),
 )]
 pub async fn write(
-    State(state): State<Arc<crate::server::ServerState>>,
+    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
     Query(Params { d, p }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,

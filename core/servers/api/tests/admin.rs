@@ -1,6 +1,6 @@
 use std::{error::Error, net::SocketAddr, path::Path, sync::Arc};
 
-use godfather::{client::AdminClient, server::Admin};
+use godfather::{client::OrdinaryApiClient, server::OrdinaryApiServer};
 use ordinary_monitor::Manager;
 use ordinary_utils::shutdown_signal;
 use tokio::net::TcpListener;
@@ -26,32 +26,32 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 
     let log_manager = Arc::new(Manager::new(
         environment_dir.join("logs"),
-        "admin.example.com".into(),
+        "api.example.com".into(),
         (15, 45),
         7,
         Some(server_span.clone()),
         true,
     )?);
 
-    let (_, mfa_secret) = Admin::init(
+    let (_, mfa_secret) = OrdinaryApiServer::init(
         "test",
-        "admin.example.com",
+        "api.example.com",
         "root_password",
         ".ordinary",
         storage_size,
         log_manager.clone(),
     )?;
 
-    let admin = Admin::new(
+    let api_server = OrdinaryApiServer::new(
         "test",
-        "admin.example.com",
+        "api.example.com",
         ".ordinary",
         storage_size,
         log_manager,
     )?;
 
     tokio::spawn(async move {
-        admin
+        api_server
             .start::<&str, _>(
                 server_span,
                 godfather::server::SecurityMode::Insecure,
@@ -60,8 +60,8 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
                 false,
                 false,
                 false,
-                "admin.example.com".into(),
-                vec!["example@admin.example.com".into()],
+                "api.example.com".into(),
+                vec!["example@api.example.com".into()],
                 None,
                 false,
                 false,
@@ -98,7 +98,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let client_dir = Path::new(".ordinary")
         .join("clients")
-        .join("admin.example.com");
+        .join("api.example.com");
 
     if std::fs::read_dir(&client_dir).is_ok() {
         std::fs::remove_dir_all(&client_dir)?;
@@ -106,31 +106,29 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     std::fs::create_dir_all(&client_dir)?;
 
-    // !! `admin.example.com` root login
+    // !! `api.example.com` API root login
 
-    let root_client = AdminClient::new(&addr, "root", Some("admin.example.com"), false);
+    let root_client = OrdinaryApiClient::new(&addr, "root", Some("api.example.com"), false);
 
     root_client.login("root_password", &mfa_code).await?;
 
-    // !! `example.com` admin account invite
+    // !! `example.com` API account invite
 
     let invite_token = root_client
-        .invite_admin_account("example.com", "admin", vec![0])
+        .invite_api_account("example.com", "admin", vec![0])
         .await?;
 
-    // `example.com` admin registration
+    // `example.com` API registration
 
-    let admin_client = AdminClient::new(&addr, "admin", Some("admin.example.com"), false);
+    let api_client = OrdinaryApiClient::new(&addr, "admin", Some("api.example.com"), false);
 
-    let (totp, _recovery_codes_str) = admin_client
-        .register("admin_password", &invite_token)
-        .await?;
+    let (totp, _recovery_codes_str) = api_client.register("api_password", &invite_token).await?;
 
-    // `example.com` admin login
+    // `example.com` API login
 
     let mfa_code = totp.generate_current()?;
 
-    admin_client.login("admin_password", &mfa_code).await?;
+    api_client.login("api_password", &mfa_code).await?;
 
     // !! deploy
 
@@ -139,19 +137,19 @@ async fn admin() -> Result<(), Box<dyn Error>> {
         .join("project");
     let project = project_path.to_str().expect("project path not a string");
 
-    admin_client.deploy(project).await?;
+    api_client.deploy(project).await?;
 
     // todo: more tests
 
     // !! reset password
 
-    admin_client
-        .reset_password("admin_password", &mfa_code, "admin_password1")
+    api_client
+        .reset_password("api_password", &mfa_code, "api_password1")
         .await?;
 
     // !! log in with new password
 
-    admin_client.login("admin_password1", &mfa_code).await?;
+    api_client.login("api_password1", &mfa_code).await?;
 
     Ok(())
 }
