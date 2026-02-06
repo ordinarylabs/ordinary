@@ -83,7 +83,7 @@ impl Integration {
                     }
                 };
 
-                let res = self.rest(method, headers, body)?;
+                let res = self.http(method, headers, body)?;
 
                 let mut builder =
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
@@ -101,8 +101,7 @@ impl Integration {
                 builder_vec.end_vector();
 
                 Ok(Bytes::copy_from_slice(builder.view()))
-            } // todo
-              // IntegrationProtocol::Grpc { metadata: _ } => Ok(Bytes::new()),
+            } // IntegrationProtocol::Grpc { metadata: _ } => Ok(Bytes::new()),
               // IntegrationProtocol::CapnProto => Ok(Bytes::new()),
               // IntegrationProtocol::GraphQL => Ok(Bytes::new()),
               // IntegrationProtocol::Postgres { statement: _ } => Ok(Bytes::new()),
@@ -112,7 +111,7 @@ impl Integration {
     }
 
     #[instrument(skip(self, body, headers), fields(endpoint), err)]
-    fn rest(
+    fn http(
         &self,
         method: &String,
         headers: &Vec<(String, String)>,

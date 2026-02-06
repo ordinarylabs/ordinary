@@ -172,7 +172,7 @@ export async function login(
     return refresh_token;
 }
 
-export async function rest(
+export async function json(
     method,
     path,
     authorization = false,

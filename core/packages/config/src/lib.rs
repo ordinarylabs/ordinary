@@ -8,10 +8,22 @@ use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt::Write;
 
+fn default_public_dns_ip() -> [u8; 4] {
+    // todo: make this something other than goog
+    [8, 8, 8, 8]
+}
+
+fn default_env_name() -> String {
+    "development".to_string()
+}
+
 #[derive(Deserialize, Serialize, Clone)]
 pub struct OrdinaryApiConfig {
+    #[serde(default = "default_public_dns_ip")]
     pub public_dns_ip: [u8; 4],
+    #[serde(default = "default_env_name")]
     pub env_name: String,
+    #[serde(default)]
     pub limits: OrdinaryApiLimits,
 }
 
@@ -1178,7 +1190,11 @@ pub struct TemplateConfig {
     /// `https:` is used when not running in `--insecure` mode.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub content_security_policy: Option<HttpContentSecurityPolicy>,
+    pub csp: Option<HttpCsp>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub cors: Option<HttpCors>,
 
     /// Max duration for the template.
     ///
@@ -1621,7 +1637,7 @@ pub enum ActionTrigger {
     /// HTTP request with the Ordinary data format
     Ordinary,
     /// JSON formatted API call
-    Rest {
+    Json {
         /// API rout
         route: String,
         /// HTTP method
@@ -1700,6 +1716,10 @@ pub struct ActionConfig {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
+    pub cors: Option<HttpCors>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub wasm_opt: Option<WasmOpt>,
 }
 
@@ -1725,8 +1745,102 @@ pub enum RuntimeMode {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum HttpCorsAllowHeaders {
+    Any,
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Headers>
+    Headers(Vec<String>),
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum HttpCorsExposeHeaders {
+    Any,
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Expose-Headers>
+    Headers(Vec<String>),
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum HttpCorsAllowMethods {
+    Any,
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Methods>
+    Methods(Vec<String>),
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum HttpCorsAllowOrigin {
+    Any,
+    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Origin>
+    Origins(Vec<String>),
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub struct HttpContentSecurityPolicy {
+pub struct HttpCors {
+    pub allow_credentials: Option<bool>,
+
+    pub allow_headers: Option<HttpCorsAllowHeaders>,
+
+    /// unit: Seconds
+    pub max_age: Option<u32>,
+
+    pub allow_methods: Option<HttpCorsAllowMethods>,
+
+    pub allow_origin: Option<HttpCorsAllowOrigin>,
+
+    pub expose_headers: Option<HttpCorsExposeHeaders>,
+
+    pub allow_private_network: Option<bool>,
+}
+
+impl HttpCors {
+    #[must_use]
+    pub fn overwrite(&self, base: &Self) -> Self {
+        Self {
+            allow_credentials: if self.allow_credentials.is_none() {
+                base.allow_credentials
+            } else {
+                self.allow_credentials
+            },
+            allow_headers: if self.allow_headers.is_none() {
+                base.allow_headers.clone()
+            } else {
+                self.allow_headers.clone()
+            },
+            max_age: if self.max_age.is_none() {
+                base.max_age
+            } else {
+                self.max_age
+            },
+            allow_methods: if self.allow_methods.is_none() {
+                base.allow_methods.clone()
+            } else {
+                self.allow_methods.clone()
+            },
+            allow_origin: if self.allow_origin.is_none() {
+                base.allow_origin.clone()
+            } else {
+                self.allow_origin.clone()
+            },
+            expose_headers: if self.expose_headers.is_none() {
+                base.expose_headers.clone()
+            } else {
+                self.expose_headers.clone()
+            },
+            allow_private_network: if self.allow_private_network.is_none() {
+                base.allow_private_network
+            } else {
+                self.allow_private_network
+            },
+        }
+    }
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub struct HttpCsp {
     /// defaults to `'self'` (`default-src ` does not need to be included)
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -1764,7 +1878,7 @@ pub struct HttpContentSecurityPolicy {
     pub include_inline_hashes: Option<bool>,
 }
 
-impl HttpContentSecurityPolicy {
+impl HttpCsp {
     #[must_use]
     pub fn build_string(
         &self,
@@ -1914,7 +2028,11 @@ pub struct OrdinaryConfig {
     /// `https:` is used when not running in `--insecure` mode.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub content_security_policy: Option<HttpContentSecurityPolicy>,
+    pub csp: Option<HttpCsp>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub cors: Option<HttpCors>,
 
     /// Specifies runtime mode for application on the host.
     ///

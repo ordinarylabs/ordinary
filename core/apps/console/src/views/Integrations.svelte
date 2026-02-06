@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { IntegrationConfig, Project } from "../types";
+    import {getContext} from "svelte";
+    import type {IntegrationConfig, Project} from "../types";
     import Edit from "../components/icons/Edit.svelte";
     import IntegrationsTree from "../components/trees/Integrations.svelte";
 
@@ -16,14 +16,14 @@
             }
         });
 
-        return { config: ic };
+        return {config: ic};
     });
 </script>
 
 <!-- todo: need a form displayed with the "Send" on the left and then display the response -->
 <!-- todo: on the right. should feel kinda like an API testing client. -->
 
-<IntegrationsTree />
+<IntegrationsTree/>
 
 <section class="center">
     <span>
@@ -34,13 +34,15 @@
 <section class="right">
     <div class="right-header">
         <h5>Configuration</h5>
-        <button><Edit /></button>
+        <button>
+            <Edit/>
+        </button>
     </div>
     <section>
         <div class="field">
             <strong>Protocol</strong>
-            {#if integration.config?.protocol.Rest}
-                REST
+            {#if integration.config?.protocol.Json}
+                JSON
             {:else if integration.config?.protocol.Grpc}
                 gRPC
             {/if}
@@ -63,7 +65,7 @@
                 {integration.config?.send.List.kind} List
             {:else if integration.config?.send.Ref}
                 (Ref) {integration.config?.send.Ref.model +
-                    (integration.config?.send.Ref.many ? "[]" : "")}
+            (integration.config?.send.Ref.many ? "[]" : "")}
             {/if}
         </div>
         <div class="field">
@@ -80,7 +82,7 @@
                 {integration.config?.send.List.kind} List
             {:else if integration.config?.send.Ref}
                 (Ref) {integration.config?.send.Ref.model +
-                    (integration.config?.send.Ref.many ? "[]" : "")}
+            (integration.config?.send.Ref.many ? "[]" : "")}
             {/if}
         </div>
     </section>

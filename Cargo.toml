@@ -97,7 +97,8 @@ tower-http = { version = "0.6.8", features = [
     "decompression-full",
     "set-header",
     "catch-panic",
-    "timeout"
+    "timeout",
+    "cors"
 ] }
 wasi-common = "41.0.3"
 wasmtime = "41.0.3"

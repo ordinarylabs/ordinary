@@ -3,25 +3,25 @@ use std::error::Error;
 
 #[derive(Clone)]
 pub enum Protocol {
-    Rest,
+    Json,
 }
 
 impl Protocol {
     fn as_str(&self) -> &'static str {
         match self {
-            Self::Rest => "REST",
+            Self::Json => "JSON",
         }
     }
 }
 
 impl clap::ValueEnum for Protocol {
     fn value_variants<'a>() -> &'a [Self] {
-        &[Self::Rest]
+        &[Self::Json]
     }
 
     fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
         match self {
-            Self::Rest => Some(clap::builder::PossibleValue::new("REST")),
+            Self::Json => Some(clap::builder::PossibleValue::new("JSON")),
         }
     }
 }

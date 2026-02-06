@@ -286,7 +286,7 @@ pub struct Template {
     pub config: TemplateConfig,
 
     pub cache_control: Option<String>,
-    pub content_security_policy: Arc<RwLock<Option<HeaderValue>>>,
+    pub csp: Arc<RwLock<Option<HeaderValue>>>,
 
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
@@ -619,7 +619,7 @@ impl Template {
                 Some(cache_control)
             },
 
-            content_security_policy: csp,
+            csp: csp,
 
             engine,
             module,
@@ -950,20 +950,12 @@ impl Template {
         let storage_span = info_span!("storage");
         let span = storage_span.in_scope(|| info_span!("artifact"));
 
-        let csp_string = self
-            .config
-            .content_security_policy
-            .clone()
-            .unwrap_or_default()
-            .build_string(
-                &app_config
-                    .content_security_policy
-                    .clone()
-                    .unwrap_or_default(),
-                csp_style,
-                csp_script,
-                secure,
-            );
+        let csp_string = self.config.csp.clone().unwrap_or_default().build_string(
+            &app_config.csp.clone().unwrap_or_default(),
+            csp_style,
+            csp_script,
+            secure,
+        );
 
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
@@ -996,7 +988,7 @@ impl Template {
         if let Ok(mime) = self.mime.to_str()
             && matches!(mime, "text/html" | "text/html; charset=utf-8" | "text/xml")
         {
-            let mut lock = self.content_security_policy.write();
+            let mut lock = self.csp.write();
 
             *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
             drop(lock);

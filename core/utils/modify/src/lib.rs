@@ -30,7 +30,8 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
         storage_size: 10_000_000,
 
         default_timeout: None,
-        content_security_policy: None,
+        csp: None,
+        cors: None,
 
         runtime: None,
 
@@ -207,6 +208,7 @@ node_modules";
             protected: None,
             wasm_opt: None,
             timeout: None,
+            cors: None,
         });
 
         app_config.actions = Some(actions);
@@ -286,7 +288,8 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> Result<(
             // todo: check against valid mime types
             mime: mime.to_string(),
             cache,
-            content_security_policy: None,
+            csp: None,
+            cors: None,
             path: Some(format!("./templates/{file_name}")),
             protected: None,
             globals: None,
@@ -335,7 +338,7 @@ pub fn add_integration(
             idx: u8::try_from(next_idx)?,
             name: name.to_string(),
             protocol: match protocol {
-                "REST" => IntegrationProtocol::Http {
+                "JSON" => IntegrationProtocol::Http {
                     method: "GET".to_string(),
                     headers: vec![],
                     send_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,

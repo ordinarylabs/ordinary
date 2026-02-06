@@ -75,6 +75,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         transactional: None,
         triggered_by: vec![],
         timeout: None,
+        cors: None,
         wasm_opt: None,
     };
 

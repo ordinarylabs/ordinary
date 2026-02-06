@@ -4,7 +4,10 @@ mod ops;
 
 use flate2::read::ZlibDecoder;
 use hashbrown::{HashMap, HashSet};
-use ordinary_config::{CompressionAlgorithm, OrdinaryApiLimits};
+use ordinary_config::{
+    CompressionAlgorithm, HttpCors, HttpCorsAllowHeaders, HttpCorsAllowMethods,
+    HttpCorsAllowOrigin, HttpCorsExposeHeaders, OrdinaryApiLimits,
+};
 
 use axum::Extension;
 use axum::Router;
@@ -13,7 +16,7 @@ use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Response;
 use axum::response::{IntoResponse, Redirect};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{MethodRouter, delete, get, post, put};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
@@ -66,7 +69,7 @@ use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
 use hickory_client::client::{Client, ClientHandle};
 use hickory_client::proto::rr::{DNSClass, Name, Record, RecordType};
-use hyper::{HeaderMap, header};
+use hyper::{HeaderMap, Method, header};
 use mime::Mime;
 use ordinary_utils::json::JsonValuable;
 use ordinary_utils::middleware::{get_etag_hash, modify_etag_for_encoding};
@@ -82,6 +85,7 @@ use tokio::sync::watch;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::cors::{Any, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 
@@ -313,7 +317,7 @@ impl OrdinaryAppServer {
                             ActionTrigger::Registration => {
                                 registration_actions.push(action_config.idx);
                             }
-                            ActionTrigger::Rest { route, method: _ }
+                            ActionTrigger::Json { route, method: _ }
                             | ActionTrigger::Form {
                                 route,
                                 method: _,
@@ -673,57 +677,32 @@ impl OrdinaryAppServer {
                     );
 
                     for trigger in &config.triggered_by {
-                        match trigger {
+                        let (route, mut mr) = match trigger {
                             ActionTrigger::Form {
                                 route,
                                 method,
                                 redirect: _,
                             } => match method {
-                                HttpMethod::GET => {
-                                    router = router
-                                        .route(route, get(ops::actions::form))
-                                        .route_layer(timeout_layer);
-                                }
-                                HttpMethod::PUT => {
-                                    router = router
-                                        .route(route, put(ops::actions::form))
-                                        .route_layer(timeout_layer);
-                                }
-                                HttpMethod::POST => {
-                                    router = router
-                                        .route(route, post(ops::actions::form))
-                                        .route_layer(timeout_layer);
-                                }
-                                HttpMethod::DELETE => {
-                                    router = router
-                                        .route(route, delete(ops::actions::form))
-                                        .route_layer(timeout_layer);
-                                }
+                                HttpMethod::GET => (route, get(ops::actions::form)),
+                                HttpMethod::PUT => (route, put(ops::actions::form)),
+                                HttpMethod::POST => (route, post(ops::actions::form)),
+                                HttpMethod::DELETE => (route, delete(ops::actions::form)),
                             },
-                            ActionTrigger::Rest { route, method } => match method {
-                                HttpMethod::GET => {
-                                    router = router
-                                        .route(route, get(ops::actions::rest))
-                                        .route_layer(timeout_layer);
-                                }
-                                HttpMethod::PUT => {
-                                    router = router
-                                        .route(route, put(ops::actions::rest))
-                                        .route_layer(timeout_layer);
-                                }
-                                HttpMethod::POST => {
-                                    router = router
-                                        .route(route, post(ops::actions::rest))
-                                        .route_layer(timeout_layer);
-                                }
-                                HttpMethod::DELETE => {
-                                    router = router
-                                        .route(route, delete(ops::actions::rest))
-                                        .route_layer(timeout_layer);
-                                }
+                            ActionTrigger::Json { route, method } => match method {
+                                HttpMethod::GET => (route, get(ops::actions::json)),
+                                HttpMethod::PUT => (route, put(ops::actions::json)),
+                                HttpMethod::POST => (route, post(ops::actions::json)),
+                                HttpMethod::DELETE => (route, delete(ops::actions::json)),
                             },
-                            _ => {}
-                        }
+                            _ => {
+                                continue;
+                            }
+                        };
+
+                        mr = mr.route_layer(timeout_layer);
+                        mr = Self::apply_cors_to_route(&state.config.cors, &config.cors, mr);
+
+                        router = router.route(route, mr);
                     }
                 }
             }
@@ -742,14 +721,16 @@ impl OrdinaryAppServer {
                             .timeout
                             .unwrap_or(state.config.default_timeout.unwrap_or(10)),
                     );
-                    let timeout_layer = TimeoutLayer::with_status_code(
-                        StatusCode::REQUEST_TIMEOUT,
-                        Duration::from_secs(timeout_s),
-                    );
 
-                    router = router
-                        .route(&config.route, get(ops::templates::get))
-                        .route_layer(timeout_layer);
+                    let mut route =
+                        get(ops::templates::get).route_layer(TimeoutLayer::with_status_code(
+                            StatusCode::REQUEST_TIMEOUT,
+                            Duration::from_secs(timeout_s),
+                        ));
+
+                    route = Self::apply_cors_to_route(&state.config.cors, &config.cors, route);
+
+                    router = router.route(&config.route, route);
                 }
             }
 
@@ -956,6 +937,103 @@ impl OrdinaryAppServer {
                 log_headers,
             })
         })
+    }
+
+    #[allow(clippy::ref_option)]
+    fn apply_cors_to_route(
+        base_cors: &Option<HttpCors>,
+        route_cors: &Option<HttpCors>,
+        route: MethodRouter<Arc<OrdinaryAppServerState>>,
+    ) -> MethodRouter<Arc<OrdinaryAppServerState>> {
+        if let Some(cors_config) = &route_cors {
+            let cors_config = if let Some(base_cors) = &base_cors {
+                cors_config.overwrite(base_cors)
+            } else {
+                cors_config.clone()
+            };
+
+            let mut cors_layer = CorsLayer::new();
+
+            if let Some(allow_credentials) = cors_config.allow_credentials {
+                cors_layer = cors_layer.allow_credentials(allow_credentials);
+            }
+
+            if let Some(allow_headers) = cors_config.allow_headers {
+                match allow_headers {
+                    HttpCorsAllowHeaders::Any => {
+                        cors_layer = cors_layer.allow_headers(Any);
+                    }
+                    HttpCorsAllowHeaders::Headers(headers) => {
+                        cors_layer = cors_layer.allow_headers(
+                            headers
+                                .iter()
+                                .filter_map(|v| HeaderName::from_str(v.as_str()).ok())
+                                .collect::<Vec<_>>(),
+                        );
+                    }
+                }
+            }
+
+            if let Some(max_age) = cors_config.max_age {
+                cors_layer = cors_layer.max_age(Duration::from_secs(u64::from(max_age)));
+            }
+
+            if let Some(allow_methods) = cors_config.allow_methods {
+                match allow_methods {
+                    HttpCorsAllowMethods::Any => {
+                        cors_layer = cors_layer.allow_methods(Any);
+                    }
+                    HttpCorsAllowMethods::Methods(methods) => {
+                        cors_layer = cors_layer.allow_methods(
+                            methods
+                                .iter()
+                                .filter_map(|v| Method::from_str(v.as_str()).ok())
+                                .collect::<Vec<_>>(),
+                        );
+                    }
+                }
+            }
+
+            if let Some(allow_origin) = cors_config.allow_origin {
+                match allow_origin {
+                    HttpCorsAllowOrigin::Any => {
+                        cors_layer = cors_layer.allow_origin(Any);
+                    }
+                    HttpCorsAllowOrigin::Origins(origins) => {
+                        cors_layer = cors_layer.allow_origin(
+                            origins
+                                .iter()
+                                .filter_map(|v| HeaderValue::from_str(v.as_str()).ok())
+                                .collect::<Vec<_>>(),
+                        );
+                    }
+                }
+            }
+
+            if let Some(expose_headers) = cors_config.expose_headers {
+                match expose_headers {
+                    HttpCorsExposeHeaders::Any => {
+                        cors_layer = cors_layer.expose_headers(Any);
+                    }
+                    HttpCorsExposeHeaders::Headers(headers) => {
+                        cors_layer = cors_layer.expose_headers(
+                            headers
+                                .iter()
+                                .filter_map(|v| HeaderName::from_str(v.as_str()).ok())
+                                .collect::<Vec<_>>(),
+                        );
+                    }
+                }
+            }
+
+            if let Some(allow_private_network) = cors_config.allow_private_network {
+                cors_layer = cors_layer.allow_private_network(allow_private_network);
+            }
+
+            return route.route_layer(cors_layer);
+        }
+
+        route
     }
 
     pub fn get_invite(

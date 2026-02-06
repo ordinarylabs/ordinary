@@ -1,6 +1,7 @@
 # Ordinary
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
+[![docs.rs](https://docs.rs/ordinary/badge.svg)](https://docs.rs/ordinary/)
 [![dependency status](https://deps.rs/crate/ordinary/0.5.50/status.svg)](https://deps.rs/crate/ordinary)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
@@ -17,13 +18,28 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 - Templates and Actions sandboxed as WASM 🕸️
 - Storage components built on LMDB ⚡️
 
+## Security Features
+
+- Automatic TLS with Let's Encrypt
+- Strict Content Security Policy with reports on by default
+- Route-level CSP, CORS, timeout and caching configuration
+- Templates escape runtime string values by default
+- Actions and Templates can only access host fns allocated by the App Server
+- Doubly-signed tokens for all API interaction
+- Time-based one-time passcode MFA
+
+## `ordinaryd` Features
+
+- Single or multi-tenant daemon configuration
+- Support for CNAMEs with built-in DNS record validation
+
 ## Structure
 
 ```
 | API 🛠️ (api.example.com)
     | auth 🔒
     | monitor 📊
-    | Apps 🌐 (you.example.com)
+    | App(s) 🌐 (you.example.com)
         | templates 📄
         | storage 💾
             | assets 🖼️

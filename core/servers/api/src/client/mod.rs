@@ -1149,7 +1149,7 @@ impl<'a> OrdinaryApiClient<'a> {
             tracing::info!("{}/js/core.js written to assets.", &config.version);
         }
 
-        // todo: also check for Actions with Rest triggered_by
+        // todo: also check for Actions with Json triggered_by
         if config.auth.is_some() {
             let js_client_js =
                 read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?

@@ -265,7 +265,7 @@ pub async fn form(
 }
 
 #[allow(clippy::too_many_lines)]
-pub async fn rest(
+pub async fn json(
     State(state): State<Arc<OrdinaryAppServerState>>,
     path: MatchedPath,
     headers: HeaderMap,
@@ -277,7 +277,7 @@ pub async fn rest(
         "action",
         i = tracing::field::Empty,
         nm = tracing::field::Empty,
-        tgr = "Rest",
+        tgr = "Json",
     );
 
     span.in_scope(|| {

@@ -116,7 +116,7 @@ pub async fn get(
 
                 let mut header_map = HeaderMap::with_capacity(11);
 
-                let csp_lock = template.content_security_policy.read();
+                let csp_lock = template.csp.read();
                 if let Some(csp) = csp_lock.as_ref() {
                     header_map.insert(
                         template.reporting_endpoints.0.clone(),
@@ -448,7 +448,7 @@ pub async fn query(
                 Ok(res) => {
                     let mut header_map = HeaderMap::with_capacity(11);
 
-                    let csp_lock = template.content_security_policy.read();
+                    let csp_lock = template.csp.read();
                     if let Some(csp) = csp_lock.as_ref() {
                         header_map.insert(
                             template.reporting_endpoints.0.clone(),

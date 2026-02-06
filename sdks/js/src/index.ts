@@ -113,12 +113,12 @@ export interface ModelConfig {
 
 type IntegrationProtocol =
     | {
-    Rest: {
+    Json: {
         method: string,
         headers: [string, string][],
     }, Grpc: null
 }
-    | { Grpc: {}, Rest: null }
+    | { Grpc: {}, Json: null }
 
 export interface IntegrationConfig {
     idx: number,
@@ -153,9 +153,9 @@ type HttpMethod = 'PUT' | 'POST' | 'GET' | 'DELETE';
 type ActionTrigger =
     | 'Ordinary'
     | 'Registration'
-    | { Rest: { route: string, method: HttpMethod }, Form: null, Content: null }
-    | { Form: { route: string, method: HttpMethod, redirect?: string }, Rest: null, Content: null }
-    | { Content: { name: string }, Rest: null, Form: null };
+    | { Json: { route: string, method: HttpMethod }, Form: null, Content: null }
+    | { Form: { route: string, method: HttpMethod, redirect?: string }, Json: null, Content: null }
+    | { Content: { name: string }, Json: null, Form: null };
 
 export interface ActionConfig {
     idx: number,

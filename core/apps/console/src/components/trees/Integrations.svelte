@@ -1,7 +1,7 @@
 <script lang="ts">
     import {getContext} from "svelte";
     import type {Project} from "../../types";
-    import Rest from "../icons/Rest.svelte";
+    import Json from "../icons/Json.svelte";
     import Grpc from "../icons/Grpc.svelte";
 
     const view: {
@@ -38,8 +38,8 @@
                         onclick={() => view.setIntegration(integration.name)}
                         class="nostyle"
                 >
-                    {#if integration.protocol.Rest}
-                        <Rest/>
+                    {#if integration.protocol.Json}
+                        <Json/>
                     {:else if integration.protocol.Grpc}
                         <Grpc/>
                     {/if}

@@ -30,7 +30,7 @@ Initialize a new instance.
 ordinaryd --init --password '******' --environment development --api-domain ordinaryd.local --api-contacts you@example.com --provision localhost --insecure --port 4433 --redirect-port 8080 --storage-size 10000000 --stdio-logs --swagger
 ```
 
-Restart initialized instance.
+Jsonart initialized instance.
 
 ```sh
 ordinaryd --environment development --api-domain ordinaryd.local --api-contacts you@example.com --provision localhost --insecure --port 4433 --redirect-port 8080 --storage-size 10000000 --stdio-logs --swagger

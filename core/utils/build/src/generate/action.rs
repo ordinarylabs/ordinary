@@ -1186,11 +1186,11 @@ impl Search {
                 Kind::Json | Kind::List { kind: _ } | Kind::Object { name: _, fields: _ } => (),
                 _ => {
                     return Err(
-                        "triggered by 'Rest' must accept kinds 'Json' | 'List' | 'Object'".into(),
+                        "triggered by 'Json' must accept kinds 'Json' | 'List' | 'Object'".into(),
                     );
                 }
             },
-            ActionTrigger::Rest {
+            ActionTrigger::Json {
                 route: _,
                 method: _,
             } => match &action_config.accepts {
@@ -1200,7 +1200,7 @@ impl Search {
                 | Kind::Object { name: _, fields: _ } => (),
                 _ => {
                     return Err(
-                        "triggered by 'Rest' must accept kinds 'Void' | 'Json' | 'List' | 'Object'"
+                        "triggered by 'Json' must accept kinds 'Void' | 'Json' | 'List' | 'Object'"
                             .into(),
                     );
                 }
