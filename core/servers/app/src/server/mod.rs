@@ -89,8 +89,6 @@ use tower_http::timeout::TimeoutLayer;
 struct ClientEvent {
     ts: String,
     lvl: String,
-    #[serde(skip_serializing)]
-    msg: String,
     version: String,
     correlation: String,
     path: String,
@@ -106,6 +104,8 @@ struct ClientEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     fields: Option<BTreeMap<String, String>>,
+    #[serde(skip_serializing)]
+    msg: String,
 }
 
 #[derive(PartialEq)]

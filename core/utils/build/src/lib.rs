@@ -801,9 +801,7 @@ impl Display for CspValues {
                 write!(f, " '{hash}'")?;
             }
 
-            if self.script_src_inline_hashes.is_empty() {
-                write!(f, ";")?;
-            } else {
+            if !self.script_src_inline_hashes.is_empty() {
                 write!(f, "; ")?;
             }
         }
