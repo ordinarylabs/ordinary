@@ -10,7 +10,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.5.48"
+version = "0.5.49"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -20,26 +20,26 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 # internal
-ordinary-types = { package = "notatype", path = "core/packages/types", version = "0.5.48" }
-ordinary-config = { package = "configinator", path = "core/packages/config", version = "0.5.48" }
+ordinary-types = { package = "notatype", path = "core/packages/types", version = "0.5.49" }
+ordinary-config = { package = "configinator", path = "core/packages/config", version = "0.5.49" }
 
-ordinary-app = { package = "skyhook", path = "core/servers/app", version = "0.5.48" }
-ordinary-admin = { package = "godfather", path = "core/servers/admin", version = "0.5.48" }
+ordinary-app = { package = "skyhook", path = "core/servers/app", version = "0.5.49" }
+ordinary-admin = { package = "godfather", path = "core/servers/admin", version = "0.5.49" }
 
-ordinary-auth = { package = "cbwaw", path = "core/services/auth", version = "0.5.48" }
-ordinary-storage = { package = "stewball", path = "core/services/storage", version = "0.5.48" }
-ordinary-action = { package = "startmeup", path = "core/services/action", version = "0.5.48" }
-ordinary-template = { package = "stencilr", path = "core/services/template", version = "0.5.48" }
-ordinary-integration = { package = "gobetween", path = "core/services/integration", version = "0.5.48" }
-ordinary-monitor = { package = "insightful", path = "core/services/monitor", version = "0.5.48" }
+ordinary-auth = { package = "cbwaw", path = "core/services/auth", version = "0.5.49" }
+ordinary-storage = { package = "stewball", path = "core/services/storage", version = "0.5.49" }
+ordinary-action = { package = "startmeup", path = "core/services/action", version = "0.5.49" }
+ordinary-template = { package = "stencilr", path = "core/services/template", version = "0.5.49" }
+ordinary-integration = { package = "gobetween", path = "core/services/integration", version = "0.5.49" }
+ordinary-monitor = { package = "insightful", path = "core/services/monitor", version = "0.5.49" }
 
-ordinary-build = { package = "hammertime", path = "core/utils/build", version = "0.5.48" }
-ordinary-download = { package = "moar", path = "core/utils/download", version = "0.5.48" }
-ordinary-modify = { package = "itsalive", path = "core/utils/modify", version = "0.5.48" }
-ordinary-certs = { package = "certifiably", path = "core/utils/certs", version = "0.5.48" }
-ordinary-utils = { package = "hydrospanner", path = "core/utils/utils", version = "0.5.48" }
+ordinary-build = { package = "hammertime", path = "core/utils/build", version = "0.5.49" }
+ordinary-download = { package = "moar", path = "core/utils/download", version = "0.5.49" }
+ordinary-modify = { package = "itsalive", path = "core/utils/modify", version = "0.5.49" }
+ordinary-certs = { package = "certifiably", path = "core/utils/certs", version = "0.5.49" }
+ordinary-utils = { package = "hydrospanner", path = "core/utils/utils", version = "0.5.49" }
 
-ordinaryd = { path = "core/executables/daemon", version = "0.5.48" }
+ordinaryd = { path = "core/executables/daemon", version = "0.5.49" }
 
 # external
 base64 = "0.22.1"

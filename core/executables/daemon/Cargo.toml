@@ -38,7 +38,7 @@ hickory-client.workspace = true
 
 ordinary-admin = { package = "godfather", path = "../../servers/admin", default-features = false, features = [
     "server",
-], version = "0.5.48" }
+], version = "0.5.49" }
 ordinary-utils.workspace = true
 ordinary-app.workspace = true
 ordinary-config.workspace = true

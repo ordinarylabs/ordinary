@@ -10,7 +10,9 @@ Server daemon for Ordinary.
 The Ordinary Server is primarily built on [axum](https://docs.rs/axum/latest/axum/)
 and [Tokio](https://docs.rs/tokio/latest/tokio/).
 
-Swagger docs are generated with [Utoipa](https://docs.rs/utoipa/latest/utoipa/).
+OpenAPI docs are generated with [Utoipa](https://docs.rs/utoipa/latest/utoipa/).
+
+CNAME verification is performed using [Hickory DNS](https://crates.io/crates/hickory-client).
 
 ## Installation
 
