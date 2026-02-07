@@ -18,21 +18,6 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 - Templates and Actions sandboxed as WASM 🕸️
 - Storage components built on LMDB ⚡️
 
-## Security Features
-
-- Automatic TLS with Let's Encrypt
-- Strict Content Security Policy with reports on by default
-- Route-level CSP, CORS, timeout and caching configuration
-- Templates escape runtime string values by default
-- Actions and Templates can only access host fns allocated by the App Server
-- Doubly-signed tokens for all API interaction
-- Time-based one-time passcode MFA
-
-## `ordinaryd` Features
-
-- Single or multi-tenant daemon configuration
-- Support for CNAMEs with built-in DNS record validation
-
 ## Structure
 
 ```
@@ -80,8 +65,10 @@ rustup target add wasm32-wasip1 wasm32-unknown-unknown
 `ordinary` CLI and `ordinaryd` server.
 
 ```sh
-## ordinary executables
+## ordinary CLI
 cargo install ordinary
+
+## ordinary daemon
 cargo install ordinaryd
 ```
 
@@ -116,3 +103,18 @@ Run the image (after `ordinary build -p ./examples/static`).
 ```sh
 docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd
 ```
+
+## Documentation
+
+- [`ordinary`](./core/executables/cli/DOCS.md)
+- [`ordinaryd`](./core/executables/daemon/DOCS.md)
+
+## Security
+
+- Automatic TLS with Let's Encrypt
+- Strict Content Security Policy with reports on by default
+- Route-level CSP, CORS, timeout and caching configuration
+- Templates escape runtime string values by default
+- Actions and Templates can only access host fns allocated by the App Server
+- Doubly-signed tokens for all API interaction
+- Time-based one-time passcode MFA
