@@ -10,7 +10,7 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 
 *(or at least that's the goal...)*
 
-## Details
+### Details
 
 - API and App servers written in Rust 🦀
 - Authentication extends the OPAQUE protocol 🔐
