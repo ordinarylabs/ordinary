@@ -14,7 +14,7 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 
 - API and App servers written in Rust 🦀
 - Authentication extends the OPAQUE protocol 🔐
-- Monitor log indexing leverages tantivy 🐎
+- Monitor's log indexing leverages tantivy 🐎
 - Templates and Actions sandboxed as WASM 🕸️
 - Storage components built on LMDB ⚡️
 
