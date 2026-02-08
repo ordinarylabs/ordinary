@@ -21,7 +21,7 @@ flexbuffers.workspace = true
 heck.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-url = "2.5.4"
+url.workspace = true
 uuid.workspace = true
 bytes.workspace = true
 utoipa = { workspace = true, optional = true }

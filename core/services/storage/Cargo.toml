@@ -13,14 +13,15 @@ readme = "README.md"
 categories = ["database"]
 
 [dependencies]
+ordinary-types.workspace = true
+ordinary-config.workspace = true
+
 bytes.workspace = true
 flexbuffers.workspace = true
-ordinary-types.workspace = true
 parking_lot.workspace = true
 saferlmdb.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
-ordinary-config.workspace = true
 tracing.workspace = true
 bytesize.workspace = true
 tantivy.workspace = true

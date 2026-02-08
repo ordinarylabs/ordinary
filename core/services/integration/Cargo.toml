@@ -16,12 +16,8 @@ categories = ["web-programming::http-client"]
 bytes.workspace = true
 flexbuffers.workspace = true
 ordinary-types.workspace = true
-reqwest = { version = "0.13.1", default-features = false, features = [
+reqwest = { workspace = true, features = [
     "blocking",
-    "json",
-    "http2",
-    "rustls",
-    "zstd",
 ] }
 serde_json.workspace = true
 ordinary-config.workspace = true

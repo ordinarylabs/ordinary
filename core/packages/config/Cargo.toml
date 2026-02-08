@@ -17,8 +17,9 @@ default = []
 utoipa = ["dep:utoipa", "ordinary-types/utoipa"]
 
 [dependencies]
-serde.workspace = true
 ordinary-types.workspace = true
+
+serde.workspace = true
 utoipa = { workspace = true, optional = true }
 
 [lints.clippy]

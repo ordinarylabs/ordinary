@@ -18,22 +18,22 @@ client = []
 core = ["dep:saferlmdb", "dep:uuid", "dep:ed25519-dalek"]
 
 [dependencies]
+ordinary-config.workspace = true
+
 saferlmdb = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 ed25519-dalek = { workspace = true, optional = true }
-
 sha2.workspace = true
 argon2.workspace = true
 blake2.workspace = true
 bytes.workspace = true
 chacha20poly1305.workspace = true
-ordinary-config.workspace = true
 flexbuffers.workspace = true
 qrcodegen.workspace = true
 x25519-dalek.workspace = true
 
-totp-rs = { version = "5.7.0", features = ["otpauth", "gen_secret"] }
-opaque-ke = { version = "4.0.1", features = ["argon2"] }
+totp-rs = { workspace = true, features = ["otpauth", "gen_secret"] }
+opaque-ke.workspace = true
 tracing.workspace = true
 
 [lints.clippy]

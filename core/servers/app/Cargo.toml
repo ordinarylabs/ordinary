@@ -56,8 +56,8 @@ aes-gcm.workspace = true
 sha2.workspace = true
 
 axum-extra.workspace = true
-mime = "0.3.17"
-cookie = "0.18.1"
+mime.workspace = true
+cookie.workspace = true
 
 rustls-acme.workspace = true
 tokio-stream.workspace = true
@@ -66,7 +66,7 @@ brotli.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
-reqwest.workspace = true
+reqwest = { workspace = true }
 
 [lints.clippy]
 unwrap_used = "deny"

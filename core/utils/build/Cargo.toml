@@ -24,17 +24,17 @@ bytesize.workspace = true
 sha2.workspace = true
 base64.workspace = true
 
-swc_html_minifier = "44.0.0"
-swc_html_parser = "18.0.0"
-swc_common = "18.0.1"
-swc_html_codegen = "19.0.0"
-swc_ecma_minifier = "44.0.0"
-swc = "54.0.0"
-swc_html_ast = "18.0.0"
+swc_html_minifier.workspace = true
+swc_html_parser.workspace = true
+swc_common.workspace = true
+swc_html_codegen.workspace = true
+swc_ecma_minifier.workspace = true
+swc.workspace = true
+swc_html_ast.workspace = true
 
-wasm-bindgen-cli = "0.2.108"
-lightningcss = "1.0.0-alpha.70"
-anyhow = "1.0.101"
+wasm-bindgen-cli.workspace = true
+lightningcss.workspace = true
+anyhow.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

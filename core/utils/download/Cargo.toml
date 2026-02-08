@@ -14,8 +14,9 @@ categories = []
 
 [dependencies]
 ordinary-config.workspace = true
+
 serde_json.workspace = true
-reqwest.workspace = true
+reqwest = { workspace = true }
 ordinary-types.workspace = true
 tracing.workspace = true
 

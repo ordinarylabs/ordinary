@@ -14,10 +14,11 @@ categories = []
 
 [dependencies]
 ordinary-config.workspace = true
+ordinary-types.workspace = true
+
 serde_json.workspace = true
 tracing.workspace = true
 heck.workspace = true
-ordinary-types.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
