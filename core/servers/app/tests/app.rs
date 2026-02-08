@@ -7,8 +7,8 @@ use tokio::net::TcpListener;
 
 use ordinary_auth::{Auth, AuthClient};
 
+use ordinary_app::{self, server::OrdinaryAppServer};
 use ordinary_config::{AuthConfig, OrdinaryApiLimits, OrdinaryConfig, StorageLimits};
-use skyhook::{self, server::OrdinaryAppServer};
 
 use ordinary_utils::shutdown_signal;
 use std::error::Error;
@@ -104,7 +104,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         app.start::<&str, _>(
             listener,
             None,
-            skyhook::server::SecurityMode::Insecure,
+            ordinary_app::server::SecurityMode::Insecure,
             None,
             shutdown_signal,
         )

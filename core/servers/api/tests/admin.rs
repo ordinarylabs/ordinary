@@ -1,6 +1,6 @@
 use std::{error::Error, net::SocketAddr, path::Path, sync::Arc};
 
-use godfather::{client::OrdinaryApiClient, server::OrdinaryApiServer};
+use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};
 use ordinary_monitor::Manager;
 use ordinary_utils::shutdown_signal;
 use tokio::net::TcpListener;
@@ -54,7 +54,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
         api_server
             .start::<&str, _>(
                 server_span,
-                godfather::server::SecurityMode::Insecure,
+                ordinary_api::server::SecurityMode::Insecure,
                 listener,
                 false,
                 false,

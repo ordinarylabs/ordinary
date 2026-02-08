@@ -1,5 +1,5 @@
 [package]
-name = "scramblr"
+name = "ordinary-obfuscation"
 
 version.workspace = true
 edition.workspace = true

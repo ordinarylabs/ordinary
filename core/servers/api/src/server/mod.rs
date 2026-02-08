@@ -103,8 +103,8 @@ pub const AUTHENTICATION: &str = "authentication";
         description = "
 ## ordinary-api
 
-[![docs.rs](https://img.shields.io/docsrs/godfather/0.5.50)](https://docs.rs/godfather/0.5.50)
-[![dependency status](https://img.shields.io/deps-rs/godfather/0.5.50)](https://deps.rs/crate/godfather)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.6.0-pre.0)](https://docs.rs/ordinary-api/0.6.0-pre.0)
+[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.6.0-pre.0)](https://deps.rs/crate/ordinary-api)
 
 ### Access Token
 
@@ -1035,7 +1035,7 @@ impl OrdinaryApiServer {
                     ProvisionMode::Localhost => {
                         let cert_dir_path = cert_dir_path.as_ref();
 
-                        ordinary_certs::generate_self_signed_localhost_certs(cert_dir_path)?;
+                        ordinary_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
 
                         let rustls_config = rustls_server_config(
                             cert_dir_path.join("key.pem"),

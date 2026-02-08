@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-use gobetween::Integration;
 use ordinary_config::{IntegrationConfig, IntegrationProtocol, StorageLimits};
+use ordinary_integration::Integration;
 use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},

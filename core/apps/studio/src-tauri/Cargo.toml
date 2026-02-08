@@ -1,5 +1,5 @@
 [package]
-name = "krystalship"
+name = "ordinary-studio"
 
 version.workspace = true
 edition.workspace = true
@@ -18,7 +18,7 @@ categories = []
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "krystalship_lib"
+name = "ordinary_studio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -34,9 +34,9 @@ ordinary-modify.workspace = true
 tokio.workspace = true
 parking_lot.workspace = true
 
-ordinary-api = { package = "godfather", path = "../../../servers/api", default-features = false, features = [
+ordinary-api = { path = "../../../servers/api", default-features = false, features = [
     "client",
-], version = "0.5.50" }
+], version = "0.6.0-pre.0" }
 ordinary-build.workspace = true
 
 tracing.workspace = true

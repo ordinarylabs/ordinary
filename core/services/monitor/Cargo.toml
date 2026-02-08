@@ -1,5 +1,5 @@
 [package]
-name = "insightful"
+name = "ordinary-monitor"
 
 version.workspace = true
 edition.workspace = true

@@ -25,10 +25,13 @@ use http_body_util::Full;
 use hyper::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
 use hyper::{HeaderMap, StatusCode, Uri, header};
 use ordinary_config::RedactedHashAlg;
+use rcgen::{CertifiedKey, generate_simple_self_signed};
 use std::any::Any;
 use std::error::Error;
 use std::fmt;
 use std::fmt::{Debug, Display};
+use std::fs::File;
+use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use tokio_rustls::{
@@ -227,6 +230,43 @@ pub fn rustls_server_config(
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
     Ok(Arc::new(config))
+}
+
+/// writes crt.pem and key.pem to directory
+pub fn generate_self_signed_localhost_certs(
+    cert_dir_path: impl AsRef<Path>,
+) -> Result<(), Box<dyn Error>> {
+    std::fs::create_dir_all(&cert_dir_path)?;
+
+    let cert_path = cert_dir_path.as_ref().join("crt.pem");
+    let key_path = cert_dir_path.as_ref().join("key.pem");
+
+    if !cert_path.exists() || !key_path.exists() {
+        let subject_alt_names = vec!["localhost".to_string()];
+
+        let CertifiedKey { cert, signing_key } =
+            match generate_simple_self_signed(subject_alt_names) {
+                Ok(ck) => {
+                    tracing::info!("generated self-signed localhost cert");
+                    ck
+                }
+                Err(err) => {
+                    tracing::error!("failed to generate self-signed localhost cert");
+                    return Err(err.into());
+                }
+            };
+
+        let cert = cert.pem();
+        let key = signing_key.serialize_pem();
+
+        let mut cert_file = File::create(cert_path)?;
+        let mut key_file = File::create(key_path)?;
+
+        cert_file.write_all(cert.as_bytes())?;
+        key_file.write_all(key.as_bytes())?;
+    }
+
+    Ok(())
 }
 
 pub fn redirect_service<H, T, S>(

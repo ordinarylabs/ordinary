@@ -1,5 +1,5 @@
 [package]
-name = "stewball"
+name = "ordinary-storage"
 
 version.workspace = true
 edition.workspace = true

@@ -1516,7 +1516,7 @@ impl OrdinaryAppServer {
                     ProvisionMode::Localhost => {
                         let cert_dir_path = cert_dir_path.as_ref();
 
-                        ordinary_certs::generate_self_signed_localhost_certs(cert_dir_path)?;
+                        ordinary_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
 
                         let rustls_config = rustls_server_config(
                             cert_dir_path.join("key.pem"),

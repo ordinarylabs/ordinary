@@ -1,5 +1,5 @@
 [package]
-name = "cbwaw"
+name = "ordinary-auth"
 
 version.workspace = true
 edition.workspace = true

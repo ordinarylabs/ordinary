@@ -86,6 +86,8 @@ Ordinary CLI
 
   Default value: `false`
 
+
+
 ## `ordinary new`
 
 create a new Ordinary project
@@ -96,6 +98,8 @@ create a new Ordinary project
 
 * `<PATH>` — project path
 * `<DOMAIN>` — project domain
+
+
 
 ## `ordinary build`
 
@@ -109,6 +113,8 @@ build your Ordinary project
 
   Default value: `false`
 
+
+
 ## `ordinary templates`
 
 manage templates in your Ordinary project
@@ -120,6 +126,8 @@ manage templates in your Ordinary project
 * `add` — add a new template to the Ordinary project
 * `put` — upload templates to application running on `ordinaryd` instance
 
+
+
 ## `ordinary templates add`
 
 add a new template to the Ordinary project
@@ -130,8 +138,9 @@ add a new template to the Ordinary project
 
 * `<NAME>` — template name
 * `<ROUTE>` — HTTP route (must start with leading "/")
-* `<MIME>` — MIME type for template
-  output: [reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types)
+* `<MIME>` — MIME type for template output: [reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types)
+
+
 
 ## `ordinary templates put`
 
@@ -141,8 +150,9 @@ upload templates to application running on `ordinaryd` instance
 
 ###### **Options:**
 
-* `-n`, `--name <NAME>` — name of a specific template to upload (optional). will upload all when the `--name` flag is
-  not passed
+* `-n`, `--name <NAME>` — name of a specific template to upload (optional). will upload all when the `--name` flag is not passed
+
+
 
 ## `ordinary content`
 
@@ -156,6 +166,8 @@ manage content in your Ordinary project
 * `object` — manage content objects for Ordinary project
 * `put` — update content for application running on `ordinaryd` instance
 
+
+
 ## `ordinary content definition`
 
 manage content definitions for Ordinary project
@@ -165,6 +177,8 @@ manage content definitions for Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a content definition to your Ordinary project
+
+
 
 ## `ordinary content definition add`
 
@@ -176,6 +190,8 @@ add a content definition to your Ordinary project
 
 * `<NAME>` — content definition / instance name
 
+
+
 ## `ordinary content object`
 
 manage content objects for Ordinary project
@@ -185,6 +201,8 @@ manage content objects for Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a content object to your Ordinary project
+
+
 
 ## `ordinary content object add`
 
@@ -196,11 +214,15 @@ add a content object to your Ordinary project
 
 * `<JSON>` — json value of content object
 
+
+
 ## `ordinary content put`
 
 update content for application running on `ordinaryd` instance
 
 **Usage:** `ordinary content put`
+
+
 
 ## `ordinary assets`
 
@@ -212,6 +234,8 @@ manage assets in your Ordinary project
 
 * `put` — write assets to application running on `ordinaryd` instance
 
+
+
 ## `ordinary assets put`
 
 write assets to application running on `ordinaryd` instance
@@ -220,8 +244,9 @@ write assets to application running on `ordinaryd` instance
 
 ###### **Options:**
 
-* `-n`, `--name <NAME>` — name of a specific asset to write (optional). will write all when the `--name` flag is not
-  passed
+* `-n`, `--name <NAME>` — name of a specific asset to write (optional). will write all when the `--name` flag is not passed
+
+
 
 ## `ordinary models`
 
@@ -233,6 +258,8 @@ manage models in your Ordinary project
 
 * `add` — add a new model to your Ordinary project
 * `items` — manage model items for the application running on an `ordinaryd` instance
+
+
 
 ## `ordinary models add`
 
@@ -247,6 +274,9 @@ add a new model to your Ordinary project
 
   Possible values: `v4`, `v7`
 
+
+
+
 ## `ordinary models items`
 
 manage model items for the application running on an `ordinaryd` instance
@@ -256,6 +286,8 @@ manage model items for the application running on an `ordinaryd` instance
 ###### **Subcommands:**
 
 * `list` — list model items for the application running on an `ordinaryd` instance
+
+
 
 ## `ordinary models items list`
 
@@ -273,6 +305,8 @@ list model items for the application running on an `ordinaryd` instance
 
   Default value: `false`
 
+
+
 ## `ordinary actions`
 
 manage actions in your Ordinary project
@@ -283,6 +317,8 @@ manage actions in your Ordinary project
 
 * `add` — add a new action to your Ordinary project
 * `put` — install actions to application running on `ordinaryd` instance
+
+
 
 ## `ordinary actions add`
 
@@ -298,6 +334,9 @@ add a new action to your Ordinary project
 
   Possible values: `true`, `false`
 
+
+
+
 ## `ordinary actions put`
 
 install actions to application running on `ordinaryd` instance
@@ -306,8 +345,9 @@ install actions to application running on `ordinaryd` instance
 
 ###### **Options:**
 
-* `-n`, `--name <NAME>` — name of a specific action to install (optional). will install all when the `--name` flag is
-  not passed
+* `-n`, `--name <NAME>` — name of a specific action to install (optional). will install all when the `--name` flag is not passed
+
+
 
 ## `ordinary integrations`
 
@@ -318,6 +358,8 @@ manage integrations in your Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a new integration to your Ordinary project
+
+
 
 ## `ordinary integrations add`
 
@@ -332,6 +374,9 @@ add a new integration to your Ordinary project
 * `<PROTOCOL>` — protocol for the integration
 
   Possible values: `JSON`
+
+
+
 
 ## `ordinary accounts`
 
@@ -351,6 +396,8 @@ manage accounts connected to `ordinaryd`
 * `list` — list all logged in accounts
 * `switch` — switch to a different logged in account
 
+
+
 ## `ordinary accounts register`
 
 register a new account
@@ -366,6 +413,8 @@ register a new account
 
 * `--password <PASSWORD>` — password for your new account
 * `--invite <INVITE>` — base64 encoded invite token
+
+
 
 ## `ordinary accounts login`
 
@@ -383,11 +432,15 @@ log in to an existing account
 * `--password <PASSWORD>` — password for your existing account
 * `--mfa <MFA>` — 6 digit TOTP MFA code
 
+
+
 ## `ordinary accounts logout`
 
 log out of a logged in account
 
 **Usage:** `ordinary accounts logout`
+
+
 
 ## `ordinary accounts access`
 
@@ -399,6 +452,8 @@ access management subcommands
 
 * `get` — get access
 
+
+
 ## `ordinary accounts access get`
 
 get access
@@ -409,6 +464,8 @@ get access
 
 * `-m`, `--min <MIN>` — how long the client signature is valid for
 
+
+
 ## `ordinary accounts password`
 
 password management
@@ -418,6 +475,8 @@ password management
 ###### **Subcommands:**
 
 * `reset` — reset your password
+
+
 
 ## `ordinary accounts password reset`
 
@@ -430,6 +489,8 @@ reset your password
 * `--password <PASSWORD>` — existing password
 * `--new-password <NEW_PASSWORD>` — new password to be set
 * `--mfa <MFA>` — 6 digit TOTP MFA code
+
+
 
 ## `ordinary accounts invite`
 
@@ -444,6 +505,9 @@ invite another user to a project
 
   Possible values: `admin`, `read`, `write`, `update`, `upload`, `install`, `deploy`, `bridge`, `kill`, `erase`
 
+
+
+
 ## `ordinary accounts current`
 
 display info for current account
@@ -452,11 +516,15 @@ format: <host> <account> <project> <permissions> <session exp>
 
 **Usage:** `ordinary accounts current`
 
+
+
 ## `ordinary accounts list`
 
 list all logged in accounts
 
 **Usage:** `ordinary accounts list`
+
+
 
 ## `ordinary accounts switch`
 
@@ -468,6 +536,8 @@ switch to a different logged in account
 
 * `<HOST>` — location where `orindaryd` is running
 * `<ACCOUNT>` — name of the account you'd like to switch to
+
+
 
 ## `ordinary app`
 
@@ -485,17 +555,23 @@ manage applications running on `ordinaryd`
 * `logs` — query application logs
 * `accounts` — manage application accounts
 
+
+
 ## `ordinary app deploy`
 
 deploy a new application
 
 **Usage:** `ordinary app deploy`
 
+
+
 ## `ordinary app patch`
 
 push a configuration level change
 
 **Usage:** `ordinary app patch`
+
+
 
 ## `ordinary app migrate`
 
@@ -505,11 +581,15 @@ push a configuration change which will modify the shape of your data stores
 
 **Usage:** `ordinary app migrate`
 
+
+
 ## `ordinary app kill`
 
 kill a running instance of the application
 
 **Usage:** `ordinary app kill`
+
+
 
 ## `ordinary app download`
 
@@ -523,6 +603,8 @@ download an application as static files
 * `-o`, `--out <OUT>` — where to store downloaded files
 
   Default value: `out`
+
+
 
 ## `ordinary app logs`
 
@@ -545,6 +627,8 @@ query application logs
 
   Default value: `false`
 
+
+
 ## `ordinary app accounts`
 
 manage application accounts
@@ -554,6 +638,8 @@ manage application accounts
 ###### **Subcommands:**
 
 * `list` — list application accounts
+
+
 
 ## `ordinary app accounts list`
 
@@ -567,9 +653,11 @@ list application accounts
 
   Default value: `false`
 
+
+
 <hr/>
 
 <small><i>
-This document was generated automatically by
-<a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
+    This document was generated automatically by
+    <a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
 </i></small>

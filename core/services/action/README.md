@@ -1,8 +1,8 @@
 # Ordinary Action
 
-[![crates.io](https://img.shields.io/crates/v/startmeup.svg)](https://crates.io/crates/startmeup)
-[![docs.rs](https://docs.rs/startmeup/badge.svg)](https://docs.rs/startmeup/)
-[![dependency status](https://deps.rs/crate/startmeup/0.5.50/status.svg)](https://deps.rs/crate/startmeup)
+[![crates.io](https://img.shields.io/crates/v/ordinary-action.svg)](https://crates.io/crates/ordinary-action)
+[![docs.rs](https://docs.rs/ordinary-action/badge.svg)](https://docs.rs/ordinary-action/)
+[![dependency status](https://deps.rs/crate/ordinary-action/0.6.0-pre.0/status.svg)](https://deps.rs/crate/ordinary-action)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Action bindings and runtime for Ordinary

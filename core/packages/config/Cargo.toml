@@ -1,5 +1,5 @@
 [package]
-name = "configinator"
+name = "ordinary-config"
 
 version.workspace = true
 edition.workspace = true

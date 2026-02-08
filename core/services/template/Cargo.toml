@@ -1,5 +1,5 @@
 [package]
-name = "stencilr"
+name = "ordinary-template"
 
 version.workspace = true
 edition.workspace = true

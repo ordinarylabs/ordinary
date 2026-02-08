@@ -195,22 +195,22 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         .to_ascii_lowercase();
 
     let directives = [
-        ("ordinaryd", &log_level_str),        // studio
-        ("itsalive", &log_level_str),         // studio
-        ("hammertime", &log_level_str),       // utils
-        ("krystalship", &log_level_str),      // studio
-        ("hydrospanner", &log_level_str),     // utils
-        ("certifiably", &log_level_str),      // certs
-        ("cbwaw", &log_level_str),            // auth
-        ("godfather", &log_level_str),        // api
-        ("skyhook", &log_level_str),          // app
-        ("stencilr", &log_level_str),         // templates
-        ("startmeup", &log_level_str),        // actions
-        ("gobetween", &log_level_str),        // integrations
-        ("stewball", &log_level_str),         // storage
-        ("insightful", &log_level_str),       // storage
-        ("tower_http", &log_level_str),       // http
-        ("axum::rejection", &"trace".into()), // http
+        ("ordinaryd", &log_level_str),            // studio
+        ("ordinary-modify", &log_level_str),      // studio
+        ("ordinary-build", &log_level_str),       // utils
+        ("ordinary-studio", &log_level_str),      // studio
+        ("ordinary-utils", &log_level_str),       // utils
+        ("certifiably", &log_level_str),          // certs
+        ("ordinary-auth", &log_level_str),        // auth
+        ("ordinary-api", &log_level_str),         // api
+        ("ordinary-app", &log_level_str),         // app
+        ("ordinary-template", &log_level_str),    // templates
+        ("ordinary-action", &log_level_str),      // actions
+        ("ordinary-integration", &log_level_str), // integrations
+        ("ordinary-storage", &log_level_str),     // storage
+        ("ordinary-monitor", &log_level_str),     // storage
+        ("tower_http", &log_level_str),           // http
+        ("axum::rejection", &"trace".into()),     // http
     ];
 
     let mut directives_string = format!("ordinary={}", &log_level_str);

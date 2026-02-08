@@ -5,8 +5,8 @@ use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
 };
+use ordinary_template::Template;
 use std::{error::Error, path::Path, sync::Arc};
-use stencilr::Template;
 use wasmtime::Engine;
 
 #[test]

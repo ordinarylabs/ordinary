@@ -2,7 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
 [![docs.rs](https://docs.rs/ordinary/badge.svg)](https://docs.rs/ordinary/)
-[![dependency status](https://deps.rs/crate/ordinary/0.5.50/status.svg)](https://deps.rs/crate/ordinary)
+[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.0/status.svg)](https://deps.rs/crate/ordinary)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, asset manager, proxy, content cache, auth provider,

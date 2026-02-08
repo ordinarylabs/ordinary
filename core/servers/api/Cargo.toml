@@ -1,5 +1,5 @@
 [package]
-name = "godfather"
+name = "ordinary-api"
 
 version.workspace = true
 edition.workspace = true
@@ -72,7 +72,6 @@ uuid.workspace = true
 zstd.workspace = true
 bytesize.workspace = true
 totp-rs = "5.7.0"
-ordinary-certs.workspace = true
 page_size.workspace = true
 futures-util.workspace = true
 hyper.workspace = true

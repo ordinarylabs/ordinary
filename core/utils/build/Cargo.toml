@@ -1,5 +1,5 @@
 [package]
-name = "hammertime"
+name = "ordinary-build"
 
 version.workspace = true
 edition.workspace = true
@@ -13,13 +13,16 @@ readme = "README.md"
 categories = []
 
 [dependencies]
+ordinary-types.workspace = true
 ordinary-config.workspace = true
+
 serde_json.workspace = true
 heck.workspace = true
-ordinary-types.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true
+sha2.workspace = true
+base64.workspace = true
 
 swc_html_minifier = "44.0.0"
 swc_html_parser = "18.0.0"
@@ -29,13 +32,8 @@ swc_ecma_minifier = "44.0.0"
 swc = "54.0.0"
 swc_html_ast = "18.0.0"
 
-sha2.workspace = true
-base64.workspace = true
-
 wasm-bindgen-cli = "0.2.108"
-
 lightningcss = "1.0.0-alpha.70"
-
 anyhow = "1.0.101"
 
 [lints.clippy]

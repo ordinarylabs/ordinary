@@ -1,5 +1,5 @@
 [package]
-name = "moar"
+name = "ordinary-download"
 
 version.workspace = true
 edition.workspace = true

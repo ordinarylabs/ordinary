@@ -1,9 +1,9 @@
 use ordinary_config::{ModelConfig, StorageLimits, UuidVersion};
+use ordinary_storage::{RefDepth, Storage};
 use ordinary_types::{Field, Kind};
 use saferlmdb::EnvBuilder;
 use std::collections::BTreeMap;
 use std::{path::Path, sync::Arc};
-use stewball::{RefDepth, Storage};
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {

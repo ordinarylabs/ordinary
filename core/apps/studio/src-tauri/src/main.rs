@@ -4,5 +4,5 @@
 #![allow(clippy::missing_errors_doc)]
 
 fn main() {
-    krystalship_lib::run();
+    ordinary_studio_lib::run();
 }

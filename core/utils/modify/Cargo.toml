@@ -1,5 +1,5 @@
 [package]
-name = "itsalive"
+name = "ordinary-modify"
 
 version.workspace = true
 edition.workspace = true

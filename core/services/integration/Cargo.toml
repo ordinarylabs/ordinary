@@ -1,5 +1,5 @@
 [package]
-name = "gobetween"
+name = "ordinary-integration"
 
 version.workspace = true
 edition.workspace = true

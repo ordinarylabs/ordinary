@@ -2,8 +2,8 @@
 use askama::Template;
 use bytes::Bytes;
 use ordinary_auth::AuthClient;
+use ordinary_obfuscation::*;
 use ordinary_types::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
-use scramblr::*;
 use serde::Serialize;
 use std::error::Error;
 use wasm_bindgen::prelude::*;

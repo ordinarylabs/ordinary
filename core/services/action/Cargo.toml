@@ -1,5 +1,5 @@
 [package]
-name = "startmeup"
+name = "ordinary-action"
 
 version.workspace = true
 edition.workspace = true

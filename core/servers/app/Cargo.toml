@@ -1,5 +1,5 @@
 [package]
-name = "skyhook"
+name = "ordinary-app"
 
 version.workspace = true
 edition.workspace = true
@@ -24,7 +24,6 @@ ordinary-template.workspace = true
 ordinary-integration.workspace = true
 ordinary-auth.workspace = true
 ordinary-utils.workspace = true
-ordinary-certs.workspace = true
 
 hickory-client.workspace = true
 
