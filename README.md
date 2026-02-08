@@ -110,7 +110,7 @@ Features
 - Support for CNAMEs with built-in DNS record validation
 - Templates compiled and validated at build time
 - Rust and JavaScript language support for Actions (more to come)
-- HTTP and server-side persisted caching
+- HTTP and pre-compressed, server-side persisted caching
 - Client-side events using the beacon API
 
 ## Documentation
