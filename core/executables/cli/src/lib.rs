@@ -196,19 +196,18 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
 
     let directives = [
         ("ordinaryd", &log_level_str),            // studio
-        ("ordinary-modify", &log_level_str),      // studio
-        ("ordinary-build", &log_level_str),       // utils
-        ("ordinary-studio", &log_level_str),      // studio
-        ("ordinary-utils", &log_level_str),       // utils
-        ("certifiably", &log_level_str),          // certs
-        ("ordinary-auth", &log_level_str),        // auth
-        ("ordinary-api", &log_level_str),         // api
-        ("ordinary-app", &log_level_str),         // app
-        ("ordinary-template", &log_level_str),    // templates
-        ("ordinary-action", &log_level_str),      // actions
-        ("ordinary-integration", &log_level_str), // integrations
-        ("ordinary-storage", &log_level_str),     // storage
-        ("ordinary-monitor", &log_level_str),     // storage
+        ("ordinary_modify", &log_level_str),      // studio
+        ("ordinary_build", &log_level_str),       // utils
+        ("ordinary_studio", &log_level_str),      // studio
+        ("ordinary_utils", &log_level_str),       // utils
+        ("ordinary_auth", &log_level_str),        // auth
+        ("ordinary_api", &log_level_str),         // api
+        ("ordinary_app", &log_level_str),         // app
+        ("ordinary_template", &log_level_str),    // templates
+        ("ordinary_action", &log_level_str),      // actions
+        ("ordinary_integration", &log_level_str), // integrations
+        ("ordinary_storage", &log_level_str),     // storage
+        ("ordinary_monitor", &log_level_str),     // storage
         ("tower_http", &log_level_str),           // http
         ("axum::rejection", &"trace".into()),     // http
     ];
