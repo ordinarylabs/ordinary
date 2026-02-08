@@ -13,10 +13,10 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 ### Details
 
 - API and App servers written in Rust 🦀
-- Authentication extends the OPAQUE protocol 🔐
-- Monitor's log indexing leverages tantivy 🐎
-- Templates and Actions sandboxed as WASM 🕸️
-- Storage components built on LMDB ⚡️
+- Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
+- Monitoring leverages [tantivy](https://docs.rs/tantivy/latest/tantivy/) for logline indexing/querying 🐎
+- Templates and Actions sandboxed with [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
+- Storage components built on [LMDB](https://docs.rs/saferlmdb/0.2.5/saferlmdb/) ⚡️
 
 ## Structure
 
@@ -103,6 +103,15 @@ Run the image (after `ordinary build -p ./examples/static`).
 ```sh
 docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd
 ```
+
+Features
+
+- Single or multi-tenant daemon configuration
+- Support for CNAMEs with built-in DNS record validation
+- Templates compiled and validated at build time
+- Rust and JavaScript language support for Actions (more to come)
+- HTTP and server-side persisted caching
+- Client-side events using the beacon API
 
 ## Documentation
 
