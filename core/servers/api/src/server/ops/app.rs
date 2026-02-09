@@ -146,7 +146,7 @@ pub async fn deploy(
             Some(state.server_span.clone()),
         ) {
             Ok((port, app, kill_tx, stream_tx)) => {
-                let config_path = app_path.join("config.json");
+                let config_path = app_path.join("ordinary.json");
 
                 let mut config_file =
                     File::create(config_path).expect("failed to create config file");
@@ -286,7 +286,7 @@ pub async fn patch(
                         }
                     }
 
-                    let config_path = state.apps_dir.join(&domain).join("config.json");
+                    let config_path = state.apps_dir.join(&domain).join("ordinary.json");
 
                     let mut config_file =
                         File::create(config_path).expect("failed to create config file");
@@ -454,7 +454,7 @@ pub async fn kill(
             if let Err(err) = wrapped_app.kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
-                let config_path = state.apps_dir.join(&domain).join("config.json");
+                let config_path = state.apps_dir.join(&domain).join("ordinary.json");
                 fs::remove_file(&config_path).expect("failed to remove config.json");
 
                 // todo: remove from `apps` map
@@ -1003,10 +1003,10 @@ pub fn start(
                         std::thread::spawn(move || {
                             if let Some(app_span) = app_span {
                                 app_span.in_scope(|| {
-                                    tracing::info!(runtim = %"shared", "spawning");
+                                    tracing::info!(runtime = %"shared", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtim = %"shared", "spawning");
+                                tracing::info!(domain, runtime = %"shared", "spawning");
                             }
 
                             shared_rt.block_on(app_fut);
@@ -1016,10 +1016,10 @@ pub fn start(
                         std::thread::spawn(move || {
                             if let Some(app_span) = app_span.clone() {
                                 app_span.in_scope(|| {
-                                    tracing::info!(runtim = %"single-threaded", "spawning");
+                                    tracing::info!(runtime = %"single-threaded", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtim = %"single-threaded", "spawning");
+                                tracing::info!(domain, runtime = %"single-threaded", "spawning");
                             }
 
                             let Ok(rt) = tokio::runtime::Builder::new_current_thread()
@@ -1043,10 +1043,10 @@ pub fn start(
                         std::thread::spawn(move || {
                             if let Some(app_span) = app_span.clone() {
                                 app_span.in_scope(|| {
-                                    tracing::info!(runtim = %"multi-threaded", "spawning");
+                                    tracing::info!(runtime = %"multi-threaded", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtim = %"multi-threaded", "spawning");
+                                tracing::info!(domain, runtime = %"multi-threaded", "spawning");
                             }
 
                             let Ok(rt) = tokio::runtime::Runtime::new() else {
@@ -1069,10 +1069,10 @@ pub fn start(
                 std::thread::spawn(move || {
                     if let Some(app_span) = app_span {
                         app_span.in_scope(|| {
-                            tracing::info!(runtim = %"shared", "spawning");
+                            tracing::info!(runtime = %"shared", "spawning");
                         });
                     } else {
-                        tracing::info!(domain, runtim = %"shared", "spawning");
+                        tracing::info!(domain, runtime = %"shared", "spawning");
                     }
 
                     shared_rt.block_on(app_fut);

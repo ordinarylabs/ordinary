@@ -338,7 +338,7 @@ impl OrdinaryApiServer {
                 return Err("environment already initialized".into());
             }
 
-            fs::write(environment_dir_path.join("config.json"), config_file)?;
+            fs::write(environment_dir_path.join("ordinaryd.json"), config_file)?;
 
             let api_server =
                 OrdinaryApiServer::new(env_name, domain, base_dir_path, storage_size, log_manager)?;
@@ -391,7 +391,7 @@ impl OrdinaryApiServer {
             let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
 
             let config: OrdinaryApiConfig = serde_json::from_str(&fs::read_to_string(
-                environment_dir_path.join("config.json"),
+                environment_dir_path.join("ordinaryd.json"),
             )?)?;
 
             let data_path = environment_dir_path.join("data");
@@ -1421,7 +1421,7 @@ impl OrdinaryApiServer {
             let mut apps = state_clone.apps.write();
 
             for entry in fs::read_dir(&self.apps_dir)?.flatten() {
-                let config_path = entry.path().join("config.json");
+                let config_path = entry.path().join("ordinary.json");
 
                 match fs::read_to_string(&config_path) {
                     Ok(config_str) => match serde_json::from_str::<OrdinaryConfig>(&config_str) {
