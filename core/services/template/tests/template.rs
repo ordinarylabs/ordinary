@@ -1,6 +1,8 @@
 use hashbrown::HashMap;
 use ordinary_auth::Auth;
-use ordinary_config::{StorageLimits, TemplateConfig};
+use ordinary_config::{
+    StorageLimits, TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion,
+};
 use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
@@ -62,6 +64,10 @@ fn integration() -> Result<(), Box<dyn Error>> {
     }
 
     let config = TemplateConfig {
+        ffi: TemplateFfi {
+            version: TemplateFfiVersion::V1,
+            serialization: TemplateFfiSerialization::FlexBufferVector,
+        },
         idx: 0,
         name: "test".into(),
         mime: "text/html".into(),

@@ -5031,6 +5031,7 @@ dependencies = [
  "ordinary-integration",
  "ordinary-storage",
  "ordinary-types",
+ "ordinary-utils",
  "parking_lot",
  "tracing",
  "wasi-common",
@@ -5305,6 +5306,7 @@ dependencies = [
  "ordinary-config",
  "ordinary-storage",
  "ordinary-types",
+ "ordinary-utils",
  "parking_lot",
  "rand 0.10.0",
  "tokio",
@@ -5352,6 +5354,8 @@ dependencies = [
  "tracing",
  "uuid",
  "valuable",
+ "wasi-common",
+ "wasmtime",
  "xxhash-rust",
 ]
 

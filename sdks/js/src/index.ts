@@ -158,6 +158,11 @@ type ActionTrigger =
     | { Content: { name: string }, Json: null, Form: null };
 
 export interface ActionConfig {
+    ffi: {
+        version: 'V1',
+        serialization: 'FlexBufferVector' | 'Json',
+    },
+
     idx: number,
     name: string,
     lang: ActionLang,
@@ -207,6 +212,10 @@ export interface TemplateRef {
 }
 
 export interface TemplateConfig {
+    ffi: {
+        version: 'V1',
+        serialization: 'FlexBufferVector' | 'Json',
+    },
     idx: number,
     name: string,
     path: string,

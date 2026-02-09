@@ -18,9 +18,11 @@ ordinary-types.workspace = true
 ordinary-config.workspace = true
 ordinary-storage.workspace = true
 ordinary-auth.workspace = true
+ordinary-utils.workspace = true
 
 wasi-common.workspace = true
 wasmtime.workspace = true
+
 parking_lot.workspace = true
 hashbrown.workspace = true
 bytes.workspace = true

@@ -797,7 +797,8 @@ pub fn start(
             let server_span = state.server_span.clone();
 
             let domain = app_clone.config.domain.clone();
-            let cnames_list = app_clone.config.cnames.clone().unwrap_or_default();
+            let cname_list = app_clone.config.cnames.clone().unwrap_or_default();
+
             let domain_clone = domain.clone();
 
             let provision_str = match provision {
@@ -829,7 +830,15 @@ pub fn start(
                 let domain_clone = domain.clone();
 
                 let acme_span = server_span.in_scope(|| {
-                    tracing::info_span!("acme", domain = %domain_clone, cnames = ?cnames_list, provision = %provision_str)
+                    #[cfg(tracing_unstable)]
+                    {
+                        tracing::info_span!("acme", domain = %domain_clone, cnames = tracing::field::valuable(&cname_list), provision = %provision_str)
+                    }
+
+                    #[cfg(not(tracing_unstable))]
+                    {
+                        tracing::info_span!("acme", domain = %domain_clone, cnames = ?cname_list, provision = %provision_str)
+                    }
                 });
                 let acme_span_clone = acme_span.clone();
 
@@ -840,8 +849,12 @@ pub fn start(
                                 Some(v) => v,
                                 None => break,
                             } {
-                                Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
-                                Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
+                                Ok(evt) => {
+                                    acme_span_clone.in_scope(|| tracing::info!(?evt, "state"));
+                                }
+                                Err(err) => {
+                                    acme_span_clone.in_scope(|| tracing::error!(?err, "state"));
+                                }
                             }
                         }
                     });

@@ -1646,10 +1646,12 @@ impl OrdinaryAppServer {
                                         None => break,
                                     } {
                                         Ok(evt) => {
-                                            acme_span_clone.in_scope(|| tracing::info!(?evt));
+                                            acme_span_clone
+                                                .in_scope(|| tracing::info!(?evt, "state"));
                                         }
                                         Err(err) => {
-                                            acme_span_clone.in_scope(|| tracing::error!(?err));
+                                            acme_span_clone
+                                                .in_scope(|| tracing::error!(?err, "state"));
                                         }
                                     }
                                 }

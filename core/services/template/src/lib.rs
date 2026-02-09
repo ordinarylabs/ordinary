@@ -2,84 +2,30 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
 
-use bytes::{Bytes, BytesMut};
+mod ffi;
+
+use bytes::Bytes;
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue};
-use ordinary_auth::Auth;
-use ordinary_config::{
-    ContentDefinition, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
-    TemplateConfig, TemplateRef, TemplateRefField, TemplateRefFieldBind,
-};
-use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
-use ordinary_types::{Field, Kind};
+use parking_lot::RwLock;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 use std::{collections::BTreeMap, error::Error};
 use tracing::{info_span, instrument};
 
-use parking_lot::{Mutex, RwLock};
-use wasi_common::{
-    WasiCtx,
-    sync::{WasiCtxBuilder, add_to_linker},
+use ordinary_auth::Auth;
+use ordinary_config::{
+    ContentDefinition, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
+    TemplateConfig, TemplateFfiVersion, TemplateRef, TemplateRefField, TemplateRefFieldBind,
 };
-use wasmtime::{
-    AsContext, AsContextMut, Caller, Extern, Linker, Memory, MemoryType, Module, Store,
-};
+use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
+use ordinary_types::{Field, Kind};
+
+use wasmtime::Module;
 
 pub use wasmtime::Engine;
-
-#[inline]
-fn read_wasm_mem(
-    caller: &mut Caller<'_, WasiCtx>,
-    ptr: i32,
-    buf: &mut [u8],
-) -> Result<(), Box<dyn Error>> {
-    let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
-        return Err("no mem".into());
-    };
-
-    mem.read(caller.as_context_mut(), ptr as usize, buf)?;
-    Ok(())
-}
-
-#[inline]
-fn write_wasm_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64> {
-    let alloc = match caller.get_export("alloc") {
-        Some(Extern::Func(malloc)) => match malloc.typed::<i32, i32>(caller.as_context()) {
-            Ok(malloc) => malloc,
-            Err(_) => return None,
-        },
-        _ => return None,
-    };
-
-    let len = bytes.len();
-
-    let Ok(params) = i32::try_from(len) else {
-        return None;
-    };
-
-    let Ok(ptr) = alloc.call(caller.as_context_mut(), params) else {
-        return None;
-    };
-
-    let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
-        return None;
-    };
-
-    match mem.write(caller.as_context_mut(), ptr as usize, bytes) {
-        Ok(()) => {}
-        Err(_) => return None,
-    }
-
-    let ptr64 = i64::from(ptr) << 32;
-    let Ok(len64) = i64::try_from(len) else {
-        return None;
-    };
-
-    Some(ptr64 | len64)
-}
 
 #[derive(Clone, Debug)]
 enum Include {
@@ -619,7 +565,7 @@ impl Template {
                 Some(cache_control)
             },
 
-            csp: csp,
+            csp,
 
             engine,
             module,
@@ -710,6 +656,83 @@ impl Template {
                     }
                 });
             }
+        }
+    }
+
+    #[instrument(skip(self, src, app_config, csp_style, csp_script, secure), err)]
+    pub fn set_wasm(
+        &self,
+        src: &[u8],
+        app_config: &OrdinaryConfig,
+        csp_style: Option<Vec<String>>,
+        csp_script: Option<Vec<String>>,
+        secure: bool,
+    ) -> Result<(), Box<dyn Error>> {
+        let storage_span = info_span!("storage");
+        let span = storage_span.in_scope(|| info_span!("artifact"));
+
+        let csp_string = self.config.csp.clone().unwrap_or_default().build_string(
+            &app_config.csp.clone().unwrap_or_default(),
+            csp_style,
+            csp_script,
+            secure,
+        );
+
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder_vec = builder.start_vector();
+
+        builder_vec.push(csp_string.as_str());
+        builder_vec.push(flexbuffers::Blob(src));
+
+        builder_vec.end_vector();
+
+        span.in_scope(|| {
+            self.storage
+                .artifact
+                .put(self.idx, ArtifactKind::Template, builder.view())
+        })?;
+
+        let span = storage_span.in_scope(|| info_span!("cache"));
+
+        span.in_scope(|| {
+            self.storage
+                .cache
+                .artifact_evict(CacheRead::Template, self.idx)
+        })?;
+
+        let mut lock = self.module.write();
+        let module = Module::new(&self.engine, src)?;
+
+        *lock = Some(module);
+        drop(lock);
+
+        if let Ok(mime) = self.mime.to_str()
+            && matches!(mime, "text/html" | "text/html; charset=utf-8" | "text/xml")
+        {
+            let mut lock = self.csp.write();
+
+            *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
+            drop(lock);
+        }
+
+        Ok(())
+    }
+
+    #[instrument(skip(self, path, params, error, totp, claims), err)]
+    pub fn render(
+        &self,
+        path: String,
+        params: Option<String>,
+        // message and code
+        error: Option<(String, u16)>,
+        // svg qr_code, account and recovery_codes
+        totp: Option<(String, String, String)>,
+        claims: &Option<VectorReader<&[u8]>>,
+    ) -> Result<Bytes, Box<dyn Error>> {
+        let args = self.query(path, params, error, totp, claims)?;
+
+        match self.config.ffi.version {
+            TemplateFfiVersion::V1 => ffi::v1::call(self, &args),
         }
     }
 
@@ -936,145 +959,5 @@ impl Template {
         vec_builder.end_vector();
 
         Ok(Bytes::copy_from_slice(builder.view()))
-    }
-
-    #[instrument(skip(self, src, app_config, csp_style, csp_script, secure), err)]
-    pub fn set_wasm(
-        &self,
-        src: &[u8],
-        app_config: &OrdinaryConfig,
-        csp_style: Option<Vec<String>>,
-        csp_script: Option<Vec<String>>,
-        secure: bool,
-    ) -> Result<(), Box<dyn Error>> {
-        let storage_span = info_span!("storage");
-        let span = storage_span.in_scope(|| info_span!("artifact"));
-
-        let csp_string = self.config.csp.clone().unwrap_or_default().build_string(
-            &app_config.csp.clone().unwrap_or_default(),
-            csp_style,
-            csp_script,
-            secure,
-        );
-
-        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-        let mut builder_vec = builder.start_vector();
-
-        builder_vec.push(csp_string.as_str());
-        builder_vec.push(flexbuffers::Blob(src));
-
-        builder_vec.end_vector();
-
-        span.in_scope(|| {
-            self.storage
-                .artifact
-                .put(self.idx, ArtifactKind::Template, builder.view())
-        })?;
-
-        let span = storage_span.in_scope(|| info_span!("cache"));
-
-        span.in_scope(|| {
-            self.storage
-                .cache
-                .artifact_evict(CacheRead::Template, self.idx)
-        })?;
-
-        let mut lock = self.module.write();
-        let module = Module::new(&self.engine, src)?;
-
-        *lock = Some(module);
-        drop(lock);
-
-        if let Ok(mime) = self.mime.to_str()
-            && matches!(mime, "text/html" | "text/html; charset=utf-8" | "text/xml")
-        {
-            let mut lock = self.csp.write();
-
-            *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
-            drop(lock);
-        }
-
-        Ok(())
-    }
-
-    #[instrument(skip(self, path, params, error, totp, claims), err)]
-    pub fn render(
-        &self,
-        path: String,
-        params: Option<String>,
-        // message and code
-        error: Option<(String, u16)>,
-        // svg qr_code, account and recovery_codes
-        totp: Option<(String, String, String)>,
-        claims: &Option<VectorReader<&[u8]>>,
-    ) -> Result<Bytes, Box<dyn Error>> {
-        let args = self.query(path, params, error, totp, claims)?;
-
-        let mut linker = Linker::new(&self.engine);
-        add_to_linker(&mut linker, |s| s)?;
-
-        let wasi = WasiCtxBuilder::new().build();
-        let mut store = Store::new(&self.engine, wasi);
-
-        let memory_ty = MemoryType::new(1, None);
-        Memory::new(&mut store, memory_ty)?;
-
-        let args = args.to_vec();
-
-        linker.func_wrap(
-            "env",
-            "host_get_input",
-            move |mut caller: Caller<'_, WasiCtx>| -> i64 {
-                let args = args.clone();
-                if let Some(res) = write_wasm_mem(&mut caller, &args) {
-                    return res;
-                }
-
-                0
-            },
-        )?;
-
-        let out = Arc::new(Mutex::new(Bytes::new()));
-        let out_clone = Arc::clone(&out);
-
-        linker.func_wrap(
-            "env",
-            "host_set_output",
-            move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
-                // todo: evaluate whether `zeroed` or `resize` is faster
-                let mut buf = BytesMut::zeroed(len as usize);
-
-                if read_wasm_mem(&mut caller, ptr, &mut buf).is_ok() {
-                    let mut out = out_clone.lock();
-                    *out = buf.into();
-
-                    drop(out);
-
-                    return 1;
-                }
-
-                0
-            },
-        )?;
-
-        let lock = self.module.read();
-
-        if let Some(module) = &*lock {
-            linker.module(&mut store, "", module)?;
-        }
-
-        drop(lock);
-
-        if linker
-            .get_default(&mut store, "")?
-            .typed::<(), ()>(&store)?
-            .call(&mut store, ())
-            .is_err()
-        {
-            return Err("wasm call failed".into());
-        }
-
-        let out = out.lock();
-        Ok(out.clone())
     }
 }

@@ -29,7 +29,7 @@
       "Brotli",
       {
         "Zstd": {
-          "level": 22
+          "level": 17
         }
       },
       "Deflate",
@@ -38,6 +38,10 @@
   },
   "templates": [
     {
+      "ffi": {
+        "version": "V1",
+        "serialization": "FlexBufferVector"
+      },
       "idx": 0,
       "name": "index",
       "mime": "text/html",
@@ -62,6 +66,10 @@
       }
     },
     {
+      "ffi": {
+        "version": "V1",
+        "serialization": "FlexBufferVector"
+      },
       "idx": 1,
       "name": "error",
       "mime": "text/html",

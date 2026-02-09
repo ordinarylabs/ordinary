@@ -563,8 +563,11 @@ impl Manager {
                 if let Some(spans) = log.spans {
                     for span in spans {
                         let domain = match span.name.as_str() {
-                            "app" => span.domain,
-                            "redirect" => span.host,
+                            "app" | "acme" => span.domain,
+                            "redirect" => {
+                                // todo: check a lookup to see if host is a CNAME to another domain
+                                span.host
+                            }
                             "tls" => span.sni,
                             _ => None,
                         };

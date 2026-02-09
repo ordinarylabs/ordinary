@@ -1,7 +1,9 @@
 use hashbrown::HashMap;
 use ordinary_action::Action;
 use ordinary_auth::Auth;
-use ordinary_config::{ActionConfig, StorageLimits};
+use ordinary_config::{
+    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, StorageLimits,
+};
 use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
@@ -64,6 +66,10 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let integrations = Arc::new(vec![]);
 
     let config = ActionConfig {
+        ffi: ActionFfi {
+            version: ActionFfiVersion::V1,
+            serialization: ActionFfiSerialization::FlexBufferVector,
+        },
         idx: 0,
         name: "test".into(),
         lang: ordinary_config::ActionLang::Rust,

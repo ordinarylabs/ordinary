@@ -1,11 +1,12 @@
 [workspace]
 members = [
+    "core/apps/cli",
+    "core/apps/daemon",
     "core/apps/studio/src-tauri",
-    "core/executables/*",
-    "core/packages/*",
+    "core/shared/*",
     "core/servers/*",
     "core/services/*",
-    "core/utils/*",
+    "core/tools/*",
 ]
 resolver = "3"
 
@@ -20,8 +21,8 @@ authors = ["sean watters <sean@ordinarylabs.io>"]
 
 [workspace.dependencies]
 # internal
-ordinary-types = { path = "core/packages/types", version = "0.6.0-pre.0" }
-ordinary-config = { path = "core/packages/config", version = "0.6.0-pre.0" }
+ordinary-types = { path = "core/shared/types", version = "0.6.0-pre.0" }
+ordinary-config = { path = "core/shared/config", version = "0.6.0-pre.0" }
 
 ordinary-app = { path = "core/servers/app", version = "0.6.0-pre.0" }
 ordinary-api = { path = "core/servers/api", version = "0.6.0-pre.0" }
@@ -33,12 +34,12 @@ ordinary-template = { path = "core/services/template", version = "0.6.0-pre.0" }
 ordinary-integration = { path = "core/services/integration", version = "0.6.0-pre.0" }
 ordinary-monitor = { path = "core/services/monitor", version = "0.6.0-pre.0" }
 
-ordinary-build = { path = "core/utils/build", version = "0.6.0-pre.0" }
-ordinary-download = { path = "core/utils/download", version = "0.6.0-pre.0" }
-ordinary-modify = { path = "core/utils/modify", version = "0.6.0-pre.0" }
-ordinary-utils = { path = "core/utils/utils", version = "0.6.0-pre.0" }
+ordinary-build = { path = "core/tools/build", version = "0.6.0-pre.0" }
+ordinary-download = { path = "core/tools/download", version = "0.6.0-pre.0" }
+ordinary-modify = { path = "core/tools/modify", version = "0.6.0-pre.0" }
+ordinary-utils = { path = "core/shared/utils", version = "0.6.0-pre.0" }
 
-ordinaryd = { path = "core/executables/daemon", version = "0.6.0-pre.0" }
+ordinaryd = { path = "core/apps/daemon", version = "0.6.0-pre.0" }
 
 # external
 base64 = "0.22.1"
@@ -94,6 +95,8 @@ wasi-common = "41.0.3"
 wasmtime = "41.0.3"
 rustls = { version = "0.23.36", features = ["aws-lc-rs"] }
 clap = { version = "4.5.57", features = ["derive"] }
+clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
+clap-markdown = "0.1.5"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 zstd = "0.13.3"
 x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
@@ -123,8 +126,6 @@ utoipa = "5.4.0"
 getrandom = { version = "0.4.1", features = ["sys_rng"] }
 hickory-client = "0.25.2"
 totp-rs = "5.7.0"
-clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
-clap-markdown = "0.1.5"
 wasm-bindgen = "0.2.108"
 wasm-bindgen-cli = "0.2.108"
 swc_html_minifier = "44.0.0"
