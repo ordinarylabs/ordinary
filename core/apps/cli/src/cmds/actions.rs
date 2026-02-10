@@ -37,7 +37,8 @@ impl Actions {
             &account.name,
             host_domain,
             accept_invalid_certs,
-        );
+            crate::USER_AGENT,
+        )?;
 
         match self {
             Self::Add {

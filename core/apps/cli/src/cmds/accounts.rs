@@ -162,8 +162,13 @@ impl Accounts {
                 password,
                 invite,
             } => {
-                let client =
-                    OrdinaryApiClient::new(host, account, host_domain, accept_invalid_certs);
+                let client = OrdinaryApiClient::new(
+                    host,
+                    account,
+                    host_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                )?;
 
                 // todo: pull from elsewhere if None
                 let password = password.to_owned().unwrap_or_default();
@@ -213,8 +218,13 @@ impl Accounts {
                 password,
                 mfa,
             } => {
-                let client =
-                    OrdinaryApiClient::new(host, account, host_domain, accept_invalid_certs);
+                let client = OrdinaryApiClient::new(
+                    host,
+                    account,
+                    host_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                )?;
 
                 // todo: pull from elsewhere if None
                 let password = password.to_owned().unwrap_or_default();
@@ -233,8 +243,13 @@ impl Accounts {
                         name: account,
                         ..
                     } = get_current_account(insecure)?;
-                    let client =
-                        OrdinaryApiClient::new(&host, &account, host_domain, accept_invalid_certs);
+                    let client = OrdinaryApiClient::new(
+                        &host,
+                        &account,
+                        host_domain,
+                        accept_invalid_certs,
+                        crate::USER_AGENT,
+                    )?;
                     let access_token = client.get_access(min.map(|m| u32::from(m) * 60)).await?;
                     let b64_token = b64.encode(access_token);
 
@@ -252,8 +267,13 @@ impl Accounts {
                         name: account,
                         ..
                     } = get_current_account(insecure)?;
-                    let client =
-                        OrdinaryApiClient::new(&host, &account, host_domain, accept_invalid_certs);
+                    let client = OrdinaryApiClient::new(
+                        &host,
+                        &account,
+                        host_domain,
+                        accept_invalid_certs,
+                        crate::USER_AGENT,
+                    )?;
 
                     // todo: pull from elsewhere if None
                     let password = password.to_owned().unwrap_or_default();
@@ -275,8 +295,13 @@ impl Accounts {
                     project,
                     ..
                 } = get_current_account(insecure)?;
-                let client =
-                    OrdinaryApiClient::new(&host, &account, host_domain, accept_invalid_certs);
+                let client = OrdinaryApiClient::new(
+                    &host,
+                    &account,
+                    host_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                )?;
 
                 client
                     .invite_api_account(

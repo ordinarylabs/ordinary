@@ -79,7 +79,8 @@ impl Models {
             &account.name,
             host_domain,
             accept_invalid_certs,
-        );
+            crate::USER_AGENT,
+        )?;
 
         match self {
             Self::Add { name, uuid_version } => {

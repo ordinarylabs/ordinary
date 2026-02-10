@@ -1,7 +1,6 @@
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderName, HeaderValue, Request};
-use axum::routing::{MethodRouter, get};
-use std::convert::Infallible;
+use axum::routing::get;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tower::ServiceBuilder;
@@ -13,6 +12,7 @@ use tower_http::trace::TraceLayer;
 use tracing::Span;
 use uuid::Uuid;
 
+use axum::Router;
 use axum::handler::Handler;
 use axum::response::Response;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -277,7 +277,7 @@ pub fn redirect_service<H, T, S>(
     request_id_header: HeaderName,
     handler: H,
     state: S,
-) -> MethodRouter
+) -> Router
 where
     H: Handler<T, S>,
     T: 'static,
@@ -285,15 +285,17 @@ where
 {
     let redacted_hash_clone = redacted_hash.clone();
 
-    get(handler)
+    Router::new()
+        .route("/healthz", get(|| async { StatusCode::OK }))
+        .fallback(handler)
         .with_state(state)
-        .layer::<_, Infallible>(
+        .layer(
             ServiceBuilder::new()
                 .layer(CatchPanicLayer::custom(response_for_panic))
                 .layer(RequestDecompressionLayer::new())
                 .layer(CompressionLayer::new()),
         )
-        .layer::<_, Infallible>(
+        .layer(
             ServiceBuilder::new()
                 .layer(SetRequestIdLayer::new(
                     request_id_header.clone(),

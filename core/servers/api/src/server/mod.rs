@@ -31,7 +31,7 @@ use tower::Layer;
 use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
-use axum::routing::{get, put};
+use axum::routing::{get, patch, post, put};
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -144,9 +144,9 @@ impl Modify for Security {
 
 #[derive(OpenApi)]
 #[openapi(paths(
-    ops::account::invite,
-    ops::account::list,
-    ops::account::delete,
+    ops::accounts::invite,
+    ops::accounts::list,
+    ops::accounts::delete,
     ops::auth::registration_start,
     ops::auth::registration_finish,
     ops::auth::login_start,
@@ -680,6 +680,7 @@ impl OrdinaryApiServer {
         );
 
         let mut service = service
+            .route("/healthz", get(|| async { StatusCode::OK }))
             // auth ops
             .route(
                 "/v1/accounts/registration/start",
@@ -759,15 +760,15 @@ impl OrdinaryApiServer {
             .route("/v1/apps", get(ops::app::list))
             .route("/v1/logs", get(ops::logs::root))
             // admin ops
-            .route("/v1/accounts/invite", put(ops::account::invite))
-            .route("/v1/accounts", get(ops::account::list))
-            .route("/v1/accounts/delete", put(ops::account::delete))
+            .route("/v1/accounts/invite", put(ops::accounts::invite))
+            .route("/v1/accounts", get(ops::accounts::list))
+            .route("/v1/accounts/delete", put(ops::accounts::delete))
             // app account ops
             .route("/v1/app/accounts/invite", put(ops::app::invite))
             .route("/v1/app/accounts", get(ops::app::accounts_list))
             // app ops
-            .route("/v1/app/deploy", put(ops::app::deploy))
-            .route("/v1/app/patch", put(ops::app::patch))
+            .route("/v1/app/deploy", post(ops::app::deploy))
+            .route("/v1/app/patch", patch(ops::app::patch))
             .route("/v1/app/migrate", put(ops::app::migrate))
             .route("/v1/app/bridge", put(ops::app::bridge))
             .route("/v1/app/kill", put(ops::app::kill))

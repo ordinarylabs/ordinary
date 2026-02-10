@@ -16,6 +16,9 @@ use std::time::Duration;
 use std::{env, fs};
 use totp_rs::{Algorithm, Secret, TOTP};
 
+pub(crate) static USER_AGENT: &str =
+    concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+
 #[tauri::command]
 async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     tracing::info!("checking host for installed components...");
@@ -178,7 +181,15 @@ async fn register(
 ) -> Result<String, String> {
     let (domain, account, password, invite_code) = domain_account_password_invite_code;
 
-    let client = OrdinaryApiClient::new(domain, account, Some("console.ordinary.local"), false);
+    let Ok(client) = OrdinaryApiClient::new(
+        domain,
+        account,
+        Some("console.ordinary.local"),
+        false,
+        USER_AGENT,
+    ) else {
+        return Err("failed to build client".into());
+    };
 
     let Ok((totp, recovery_codes_str)) = client.register(password, invite_code).await else {
         return Err("failed to register".into());
@@ -235,7 +246,9 @@ async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {
     if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
-        let client = OrdinaryApiClient::new(domain, account, None, false);
+        let Ok(client) = OrdinaryApiClient::new(domain, account, None, false, USER_AGENT) else {
+            return Err(());
+        };
 
         return if client.login(password, mfa_code).await.is_ok() {
             Ok(())
@@ -256,12 +269,15 @@ async fn login(
                 "root".to_string(),
             ) && let Ok(mfa_code) = totp.generate_current()
             {
-                let client = OrdinaryApiClient::new(
+                let Ok(client) = OrdinaryApiClient::new(
                     "http://localhost:8080",
                     "root",
                     Some("console.ordinary.local"),
                     false,
-                );
+                    USER_AGENT,
+                ) else {
+                    return Err(());
+                };
 
                 match client.login("password", &mfa_code).await {
                     Ok(()) => {
@@ -282,12 +298,15 @@ async fn login(
 }
 
 async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.deploy(proj_path).await {
         Ok(port) => {
@@ -308,12 +327,15 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
 }
 
 async fn get_patched(proj_path: &str) -> Result<u16, ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.patch(proj_path).await {
         Ok(port) => {
@@ -334,12 +356,15 @@ async fn patch(proj_path: &str) -> Result<u16, ()> {
 
 #[tauri::command]
 async fn kill(proj_path: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.kill(proj_path).await {
         Ok(()) => {
@@ -355,12 +380,15 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.app_accounts_list(proj_path).await {
         Ok(json) => {
@@ -376,12 +404,15 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
 
 #[tauri::command]
 async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.items_list(proj_path, model_name).await {
         Ok(res) => {
@@ -398,12 +429,15 @@ async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
 // asset, theme
 #[tauri::command]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.write(proj_path, asset_path).await {
         Ok(()) => {
@@ -420,12 +454,15 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 // asset, theme
 #[tauri::command]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.write_all(proj_path).await {
         Ok(()) => {
@@ -442,12 +479,15 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 // template
 #[tauri::command]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.upload(proj_path, template_name).await {
         Ok(()) => {
@@ -464,12 +504,15 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 // templates
 #[tauri::command]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.upload_all(proj_path).await {
         Ok(()) => {
@@ -486,12 +529,15 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.install(proj_path, action_name).await {
         Ok(()) => {
@@ -508,12 +554,15 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 // action
 #[tauri::command]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.install_all(proj_path).await {
         Ok(()) => {
@@ -528,12 +577,15 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
 }
 
 async fn get_updated(proj_path: &str) -> Result<(), ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.update(proj_path).await {
         Ok(()) => {
@@ -555,12 +607,15 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 
 #[tauri::command]
 async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
-    let client = OrdinaryApiClient::new(
+    let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
         Some("console.ordinary.local"),
         false,
-    );
+        USER_AGENT,
+    ) else {
+        return Err(());
+    };
 
     match client.app_logs(proj_path, query, "all", &None).await {
         Ok(res) => {

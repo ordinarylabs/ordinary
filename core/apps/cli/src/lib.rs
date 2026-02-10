@@ -20,6 +20,9 @@ pub use cmds::{
 };
 pub use permission::Permission;
 
+pub(crate) static USER_AGENT: &str =
+    concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
         format!("http://{domain}")

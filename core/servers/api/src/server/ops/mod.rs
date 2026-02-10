@@ -1,4 +1,4 @@
-pub mod account;
+pub mod accounts;
 pub mod actions;
 pub mod app;
 pub mod assets;

@@ -6,6 +6,8 @@ use ordinary_utils::shutdown_signal;
 use tokio::net::TcpListener;
 use totp_rs::{Secret, TOTP};
 
+static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+
 async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
@@ -108,7 +110,8 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! `api.example.com` API root login
 
-    let root_client = OrdinaryApiClient::new(&addr, "root", Some("api.example.com"), false);
+    let root_client =
+        OrdinaryApiClient::new(&addr, "root", Some("api.example.com"), false, USER_AGENT)?;
 
     root_client.login("root_password", &mfa_code).await?;
 
@@ -120,7 +123,8 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // `example.com` API registration
 
-    let api_client = OrdinaryApiClient::new(&addr, "admin", Some("api.example.com"), false);
+    let api_client =
+        OrdinaryApiClient::new(&addr, "admin", Some("api.example.com"), false, USER_AGENT)?;
 
     let (totp, _recovery_codes_str) = api_client.register("api_password", &invite_token).await?;
 

@@ -36,7 +36,7 @@ use std::sync::Arc;
 use utoipa::IntoParams;
 
 #[utoipa::path(
-    put,
+    post,
     path = "/app/deploy",
     tag = APPLICATION,
     request_body(content = OrdinaryConfig, content_type = "application/json"),
@@ -190,7 +190,7 @@ pub async fn deploy(
 }
 
 #[utoipa::path(
-    put,
+    patch,
     path = "/app/patch",
     tag = APPLICATION,
     request_body(content = OrdinaryConfig, content_type = "application/json"),
