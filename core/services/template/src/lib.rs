@@ -267,10 +267,8 @@ impl Template {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
-        tracing::info!("init");
-
         let (module, csp) = if let Some(src) = src {
-            let root = flexbuffers::Reader::get_root(&src[..])?;
+            let root = flexbuffers::Reader::get_root(src.as_ref())?;
             let root_vec = root.as_vector();
 
             if let Ok(module) = Module::new(&engine, root_vec.idx(1).as_blob().0) {
@@ -293,6 +291,8 @@ impl Template {
         } else {
             (Arc::new(RwLock::new(None)), Arc::new(RwLock::new(None)))
         };
+
+        tracing::info!("init");
 
         let mut queries = vec![];
 

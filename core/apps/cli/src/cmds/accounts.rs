@@ -3,8 +3,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use clap::Subcommand;
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use qrcodegen::{QrCode, QrCodeEcc};
+use std::env::home_dir;
 use std::error::Error;
-use std::path::Path;
 use time::format_description::BorrowedFormatItem;
 use time::{UtcDateTime, format_description};
 
@@ -115,7 +115,11 @@ pub enum Password {
 fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
     tracing::debug!("switching accounts");
 
-    let cli_path = Path::new(".ordinary").join("cli");
+    let cli_path = home_dir()
+        .expect("failed to get home dir")
+        .join(".ordinary")
+        .join("cli");
+
     if !cli_path.exists() {
         std::fs::create_dir_all(&cli_path)?;
     }
@@ -137,7 +141,12 @@ fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
 pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>> {
     tracing::debug!("getting current account");
 
-    let account_path = Path::new(".ordinary").join("cli").join("account");
+    let cli_path = home_dir()
+        .expect("failed to get home dir")
+        .join(".ordinary")
+        .join("cli");
+
+    let account_path = cli_path.join("account");
     let pair = std::fs::read_to_string(account_path)?;
 
     let split_pair = pair.split('@').collect::<Vec<&str>>();

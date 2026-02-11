@@ -3,6 +3,7 @@ mod ops;
 use bytes::{BufMut, BytesMut};
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
 use serde_json::Value;
+use std::env::home_dir;
 use std::error::Error;
 use std::fs::DirEntry;
 use std::path::Path;
@@ -39,7 +40,9 @@ fn strip_http(addr: &str) -> &str {
 }
 
 fn get_client_dir(domain: &str, account: &str) -> PathBuf {
-    Path::new(".ordinary")
+    home_dir()
+        .expect("failed to get home dir")
+        .join(".ordinary")
         .join("clients")
         .join(domain)
         .join(account)
@@ -99,8 +102,12 @@ impl<'a> OrdinaryApiClient<'a> {
         (password, domain)
     }
 
+    #[allow(clippy::missing_panics_doc)]
     pub fn list_accounts() -> Result<Vec<AccountMeta>, Box<dyn Error>> {
-        let clients = Path::new(".ordinary").join("clients");
+        let clients = home_dir()
+            .expect("failed to get home dir")
+            .join(".ordinary")
+            .join("clients");
 
         let mut out = vec![];
 

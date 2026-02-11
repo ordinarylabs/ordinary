@@ -154,6 +154,7 @@ reqwest = { version = "0.13.2", default-features = false, features = [
     "query"
 ] }
 rgp = { version = "0.3.4", default-features = false }
+rayon = "1.11.0"
 
 [profile.dev]
 incremental = true

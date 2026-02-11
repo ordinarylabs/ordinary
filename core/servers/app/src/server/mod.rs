@@ -1,4 +1,6 @@
 use futures_util::future::FutureExt;
+use rayon::iter::IndexedParallelIterator;
+use rayon::iter::ParallelIterator;
 use std::io::Write;
 mod ops;
 
@@ -8,6 +10,7 @@ use ordinary_config::{
     CompressionAlgorithm, HttpCors, HttpCorsAllowHeaders, HttpCorsAllowMethods,
     HttpCorsAllowOrigin, HttpCorsExposeHeaders, OrdinaryApiLimits,
 };
+use rayon::iter::IntoParallelRefIterator;
 
 use axum::Extension;
 use axum::Router;
@@ -307,15 +310,52 @@ impl OrdinaryAppServer {
             if let Some(mut action_configs) = config.actions.clone() {
                 action_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
 
-                for (i, action_config) in action_configs.iter().enumerate() {
-                    if i != action_config.idx as usize {
-                        tracing::error!("gap in action indexes");
-                    }
+                actions = action_configs
+                    .par_iter()
+                    .enumerate()
+                    .filter_map(|(i, action_config)| {
+                        if i != action_config.idx as usize {
+                            tracing::error!("gap in action indexes");
+                        }
 
-                    for trigger in &action_config.triggered_by {
+                        let artifact_span = tracing::info_span!("artifact");
+
+                        let src = artifact_span.in_scope(|| {
+                            match storage
+                                .artifact
+                                .get(action_config.idx, ArtifactKind::Action)
+                            {
+                                Ok(val) => Some(val),
+                                Err(err) => {
+                                    tracing::warn!(
+                                        "action '{}' not stored - {err}",
+                                        action_config.name
+                                    );
+                                    None
+                                }
+                            }
+                        });
+
+                        Action::new(
+                            src,
+                            engine.clone(),
+                            action_config.clone(),
+                            auth.clone(),
+                            storage.clone(),
+                            integrations.clone(),
+                            &model_map,
+                            &content_map,
+                            &config.actions,
+                        )
+                        .ok()
+                    })
+                    .collect::<Vec<Action>>();
+
+                for action in &actions {
+                    for trigger in &action.config.triggered_by {
                         match trigger {
                             ActionTrigger::Registration => {
-                                registration_actions.push(action_config.idx);
+                                registration_actions.push(action.idx);
                             }
                             ActionTrigger::Json { route, method: _ }
                             | ActionTrigger::Form {
@@ -323,42 +363,10 @@ impl OrdinaryAppServer {
                                 method: _,
                                 redirect: _,
                             } => {
-                                action_route_map.insert(route.clone(), action_config.idx as usize);
+                                action_route_map.insert(route.clone(), action.idx as usize);
                             }
                             _ => {}
                         }
-                    }
-
-                    let artifact_span = tracing::info_span!("artifact");
-
-                    let src = artifact_span.in_scope(|| {
-                        match storage
-                            .artifact
-                            .get(action_config.idx, ArtifactKind::Action)
-                        {
-                            Ok(val) => Some(val),
-                            Err(err) => {
-                                tracing::warn!(
-                                    "action '{}' not stored - {err}",
-                                    action_config.name
-                                );
-                                None
-                            }
-                        }
-                    });
-
-                    if let Ok(action) = Action::new(
-                        src,
-                        engine.clone(),
-                        action_config.clone(),
-                        auth.clone(),
-                        storage.clone(),
-                        integrations.clone(),
-                        &model_map,
-                        &content_map,
-                        &config.actions,
-                    ) {
-                        actions.push(action);
                     }
                 }
             }
@@ -371,63 +379,65 @@ impl OrdinaryAppServer {
             if let Some(mut template_configs) = config.templates.clone() {
                 template_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
 
-                for (i, template_config) in template_configs.iter().enumerate() {
-                    if i != template_config.idx as usize {
-                        tracing::error!("gap in template indexes");
+                templates = template_configs
+                    .par_iter()
+                    .enumerate()
+                    .filter_map(|(i, template_config)| {
+                        if i != template_config.idx as usize {
+                            tracing::error!("gap in template indexes");
+                        }
+
+                        let artifact_span = tracing::info_span!("artifact");
+
+                        let src = artifact_span.in_scope(|| {
+                            match storage
+                                .artifact
+                                .get(template_config.idx, ArtifactKind::Template)
+                            {
+                                Ok(val) => Some(val),
+                                Err(err) => {
+                                    tracing::warn!(
+                                        name = template_config.name,
+                                        err = err,
+                                        "template not stored",
+                                    );
+                                    None
+                                }
+                            }
+                        });
+
+                        Template::new(
+                            &config.domain,
+                            secure,
+                            src,
+                            template_config.clone(),
+                            auth.clone(),
+                            &model_map,
+                            &content_map,
+                            engine.clone(),
+                            storage.clone(),
+                        )
+                        .ok()
+                    })
+                    .collect::<Vec<Template>>();
+
+                for template in &templates {
+                    if let Some(auth) = &config.auth
+                        && let Some(totp_template) = &auth.mfa.totp.template
+                        && &template.config.name == totp_template
+                    {
+                        mfa_totp_template_idx = Some(template.idx);
                     }
 
-                    template_route_map
-                        .insert(template_config.route.clone(), template_config.idx as usize);
-
-                    let artifact_span = tracing::info_span!("artifact");
-
-                    let src = artifact_span.in_scope(|| {
-                        match storage
-                            .artifact
-                            .get(template_config.idx, ArtifactKind::Template)
-                        {
-                            Ok(val) => Some(val),
-                            Err(err) => {
-                                tracing::warn!(
-                                    name = template_config.name,
-                                    err = err,
-                                    "template not stored",
-                                );
-                                None
-                            }
-                        }
-                    });
-
-                    match Template::new(
-                        &config.domain,
-                        secure,
-                        src,
-                        template_config.clone(),
-                        auth.clone(),
-                        &model_map,
-                        &content_map,
-                        engine.clone(),
-                        storage.clone(),
-                    ) {
-                        Ok(template) => {
-                            if let Some(auth) = &config.auth
-                                && let Some(totp_template) = &auth.mfa.totp.template
-                                && &template.config.name == totp_template
-                            {
-                                mfa_totp_template_idx = Some(template.idx);
-                            }
-
-                            if let Some(error) = &config.error
-                                && template.config.name == error.template
-                            {
-                                error_template_idx = Some(template.idx);
-                            }
-
-                            template.start_tasks();
-                            templates.push(template);
-                        }
-                        Err(err) => tracing::error!("{err}"),
+                    if let Some(error) = &config.error
+                        && template.config.name == error.template
+                    {
+                        error_template_idx = Some(template.idx);
                     }
+
+                    template_route_map.insert(template.config.route.clone(), template.idx as usize);
+
+                    template.start_tasks();
                 }
             }
 

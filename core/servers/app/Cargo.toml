@@ -64,6 +64,7 @@ tokio-stream.workspace = true
 flate2.workspace = true
 brotli.workspace = true
 zstd.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
 reqwest = { workspace = true }

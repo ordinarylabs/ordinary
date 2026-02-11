@@ -755,14 +755,19 @@ use ordinary_api::client::OrdinaryApiClient;
 use ordinaryd::{Cli, LogFileRotation, LogLevel, ProvisionMode};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let ordinaryd_args = Cli {
         init: true,
         password: "password".into(),
         mfa_stored: true,
-        data_dir: "./.ordinary".into(),
+        data_dir: home_dir()
+            .expect("failed to get home dir")
+            .join(".ordinary")
+            .to_str()
+            .expect("failed to convert to clio")
+            .to_string(),
         environment: "console".into(),
         port: Some(8080),
         redirect_port: None,

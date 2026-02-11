@@ -5146,6 +5146,7 @@ dependencies = [
  "ordinary-template",
  "ordinary-types",
  "ordinary-utils",
+ "rayon",
  "reqwest",
  "rustls-acme",
  "serde",

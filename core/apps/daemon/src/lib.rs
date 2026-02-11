@@ -29,7 +29,7 @@ use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum LogLevel {
     Error,
     Warn,
@@ -85,7 +85,7 @@ impl Display for LogLevel {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum LogFileRotation {
     Day,
     Hour,
@@ -120,7 +120,7 @@ impl Display for LogFileRotation {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum ProvisionMode {
     Localhost,
     Staging,
@@ -153,7 +153,7 @@ impl Display for ProvisionMode {
 }
 
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Parser)]
+#[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
@@ -194,7 +194,7 @@ pub struct Cli {
     pub mfa_stored: bool,
 
     /// specify the data directory
-    #[arg(long, default_value_t = String::from("./.ordinary"))]
+    #[arg(long, default_value_t = std::env::home_dir().expect("failed to get home dir").join(".ordinary").to_str().expect("failed to convert to str").to_string())]
     pub data_dir: String,
 
     /// for running a standalone project. (project must already be built)
@@ -313,13 +313,18 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
             let config_str = std::fs::read_to_string(Path::new(project_dir).join("ordinary.json"))?;
             let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
-            Path::new(&cli.data_dir).join(config.domain).join("logs")
+            Path::new(&cli.data_dir)
+                .join("apps")
+                .join(config.domain)
+                .join("logs")
         }
         None => Path::new(&cli.data_dir)
             .join("environments")
             .join(&cli.environment)
             .join("logs"),
     };
+
+    std::fs::create_dir_all(&logs_dir)?;
 
     let json_log = if cli.json_logs {
         let appender = match cli.log_file_rotation {
@@ -484,7 +489,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
             config.domain = domain_override.clone();
         }
 
-        let data_dir = Path::new(&cli.data_dir).join(&config.domain);
+        let data_dir = Path::new(&cli.data_dir).join("apps").join(&config.domain);
 
         tracing::debug!("setting up DB environment...");
         let store_path = data_dir.join("store");
@@ -819,7 +824,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
                 &cli.environment,
                 api_domain,
                 &cli.password,
-                &cli.data_dir,
+                Path::new(&cli.data_dir),
                 storage_size,
                 log_manager.clone(),
             ) {
@@ -851,7 +856,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         let api_server = OrdinaryApiServer::new(
             &cli.environment,
             api_domain,
-            &cli.data_dir,
+            Path::new(&cli.data_dir),
             storage_size,
             log_manager.clone(),
         )?;
