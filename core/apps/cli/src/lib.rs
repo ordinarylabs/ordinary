@@ -1,4 +1,4 @@
-#![doc = include_str!("../DOCS.md")]
+#![doc = include_str!("../docs/cli-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
@@ -54,7 +54,7 @@ pub struct Globals {
     pub danger_accept_invalid_certs: bool,
 }
 
-#[derive(Parser)]
+#[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
@@ -65,10 +65,10 @@ pub struct Cli {
     pub globals: Globals,
 
     #[command(subcommand)]
-    pub command: Commands,
+    pub commands: Commands,
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Commands {
     /// create a new Ordinary project
     New {
@@ -256,7 +256,7 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
         .to_str()
         .expect("failed to get string from path");
 
-    match &cli.command {
+    match &cli.commands {
         Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
         Commands::Build { ignore_cache } => ordinary_build::build(project, *ignore_cache)?,
         Commands::Templates { templates } => {

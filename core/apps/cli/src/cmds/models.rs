@@ -4,7 +4,7 @@ use ordinary_api::client::OrdinaryApiClient;
 use serde_json::Value;
 use std::error::Error;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum UuidVersion {
     /// random
     V4,
@@ -34,7 +34,7 @@ impl clap::ValueEnum for UuidVersion {
     }
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Models {
     /// add a new model to your Ordinary project
     Add {
@@ -52,7 +52,7 @@ pub enum Models {
     },
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Items {
     /// list model items for the application running on an `ordinaryd` instance
     List {

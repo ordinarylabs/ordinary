@@ -115,8 +115,8 @@ Features
 
 ## Documentation
 
-- [`ordinary`](core/apps/cli/DOCS.md)
-- [`ordinaryd`](core/apps/daemon/DOCS.md)
+- [`ordinary`](core/apps/cli/docs/cli-reference.md)
+- [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
 
 ## Security
 

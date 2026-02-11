@@ -5,7 +5,7 @@ use ordinary_api::client::OrdinaryApiClient;
 use serde_json::Value;
 use std::error::Error;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum LogFormat {
     /// all logs that match query
     All,
@@ -39,7 +39,7 @@ impl clap::ValueEnum for LogFormat {
     }
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum App {
     /// deploy a new application
     Deploy,
@@ -93,7 +93,7 @@ pub enum App {
     },
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Accounts {
     /// list application accounts
     List {

@@ -39,4 +39,4 @@ ordinaryd --project-dir example.com --port 8080 --insecure --stdio-logs --log-he
 
 ## CLI Documentation
 
-See: [DOCS.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/executables/cli/DOCS.md).
+See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/executables/cli/docs/cli-reference.md).

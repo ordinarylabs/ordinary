@@ -24,11 +24,24 @@ static GLOBAL: Jemalloc = Jemalloc;
 async fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(feature = "docs")]
     {
+        use clap::{CommandFactory, ValueEnum};
+
         let markdown: String = clap_markdown::help_markdown::<ordinaryd::Cli>();
         std::fs::write(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("DOCS.md"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/cli-reference.md"),
             markdown,
         )?;
+
+        let outdir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated");
+        std::fs::create_dir_all(&outdir)?;
+
+        let cmd = ordinaryd::Cli::command();
+        clap_mangen::generate_to(cmd, &outdir)?;
+
+        let mut cmd = ordinaryd::Cli::command();
+        for &shell in clap_complete::Shell::value_variants() {
+            clap_complete::generate_to(shell, &mut cmd, env!("CARGO_PKG_NAME"), &outdir)?;
+        }
     }
 
     #[cfg(not(feature = "docs"))]

@@ -1,7 +1,7 @@
 use clap::Subcommand;
 use std::error::Error;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Protocol {
     Json,
 }
@@ -26,7 +26,7 @@ impl clap::ValueEnum for Protocol {
     }
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Integrations {
     /// add a new integration to your Ordinary project
     Add {

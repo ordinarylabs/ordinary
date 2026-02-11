@@ -3,7 +3,7 @@ use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
 use std::error::Error;
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Actions {
     /// add a new action to your Ordinary project
     Add {

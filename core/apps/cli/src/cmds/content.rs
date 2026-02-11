@@ -3,7 +3,7 @@ use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
 use std::error::Error;
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Content {
     /// manage content definitions for Ordinary project
     Definition {
@@ -19,7 +19,7 @@ pub enum Content {
     Update,
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Definition {
     /// add a content definition to your Ordinary project
     Add {
@@ -28,7 +28,7 @@ pub enum Definition {
     },
 }
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Object {
     /// add a content object to your Ordinary project
     Add {

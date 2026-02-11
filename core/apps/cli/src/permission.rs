@@ -1,5 +1,5 @@
 /// permission for app operations on the Ordinary Server
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Permission {
     /// all
     Admin,

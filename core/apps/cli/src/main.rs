@@ -8,13 +8,27 @@ use std::error::Error;
 async fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(feature = "docs")]
     {
+        use clap::{CommandFactory, ValueEnum};
+
         let markdown: String = clap_markdown::help_markdown::<ordinary::Cli>();
         std::fs::write(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("DOCS.md"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/cli-reference.md"),
             markdown,
         )?;
+
+        let outdir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated");
+        std::fs::create_dir_all(&outdir)?;
+
+        let cmd = ordinary::Cli::command();
+        clap_mangen::generate_to(cmd, &outdir)?;
+
+        let mut cmd = ordinary::Cli::command();
+        for &shell in clap_complete::Shell::value_variants() {
+            clap_complete::generate_to(shell, &mut cmd, env!("CARGO_PKG_NAME"), &outdir)?;
+        }
     }
 
+    #[allow(clippy::redundant_closure)]
     #[cfg(not(feature = "docs"))]
     {
         use clap::Parser;

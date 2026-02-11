@@ -7,6 +7,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+include = ["/generated", "/src", "LICENSE", "README.md", "/docs"]
 description = "Ordinary CLI"
 license = "AGPL-3.0-only"
 readme = "README.md"
@@ -20,7 +21,7 @@ categories = [
 
 [features]
 default = []
-docs = ["dep:clap-markdown"]
+docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
 
 [dependencies]
 ordinary-download.workspace = true
@@ -33,7 +34,9 @@ ordinary-api = { path = "../../servers/api", default-features = false, features 
 clio.workspace = true
 clap.workspace = true
 clap-verbosity-flag.workspace = true
+clap_complete = { workspace = true, optional = true }
 clap-markdown = { workspace = true, optional = true }
+clap_mangen = { workspace = true, optional = true }
 
 tokio.workspace = true
 tracing.workspace = true

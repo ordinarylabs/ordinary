@@ -3,7 +3,7 @@ use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
 use std::error::Error;
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Templates {
     /// add a new template to the Ordinary project
     Add {

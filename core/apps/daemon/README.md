@@ -38,7 +38,7 @@ ordinaryd --environment development --api-domain ordinaryd.local --api-contacts 
 
 ## CLI Documentation
 
-See: [DOCS.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/executables/daemon/DOCS.md).
+See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/executables/daemon/docs/cli-reference.md).
 
 ## On Shutdown (terminate/ctrl-c)
 

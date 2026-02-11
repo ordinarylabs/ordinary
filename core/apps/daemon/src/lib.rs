@@ -1,4 +1,4 @@
-#![doc = include_str!("../DOCS.md")]
+#![doc = include_str!("../docs/cli-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 

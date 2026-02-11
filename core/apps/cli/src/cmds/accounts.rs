@@ -17,7 +17,7 @@ pub static GMT_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
     });
 
 /// account management subcommands
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Accounts {
     /// register a new account
     Register {
@@ -83,7 +83,7 @@ pub enum Accounts {
 }
 
 /// access management subcommands
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Access {
     /// get access
     Get {
@@ -94,7 +94,7 @@ pub enum Access {
 }
 
 /// password management subcommands
-#[derive(Subcommand)]
+#[derive(Subcommand, Debug)]
 pub enum Password {
     /// reset your password
     Reset {
