@@ -1,4 +1,4 @@
-import type {OrdinaryConfig} from "ordinary-sdk";
+import type {AppConfig as OrdinaryConfig} from "ordinary-sdk";
 
 export * from "ordinary-sdk";
 

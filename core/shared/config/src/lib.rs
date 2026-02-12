@@ -2112,7 +2112,7 @@ pub struct OrdinaryConfig {
     /// Include E2EE handler code in the client WASM.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub client_e2ee: Option<bool>,
+    pub obfuscation: Option<bool>,
 
     /// Include E2EE handler code in the client WASM.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -9,7 +9,6 @@ edition = "2024"
 [dependencies]
 ordinary-types = { version = "0.6.0-pre.0" }
 ordinary-auth = { version = "0.6.0-pre.0", default-features = false, features = ["client"] }
-ordinary-obfuscation = "0.6.0-pre.0"
 
 wasm-bindgen = "0.2.108"
 serde = { version = "1.0.228", features = ["derive"] }

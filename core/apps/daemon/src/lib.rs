@@ -658,14 +658,20 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
         }
 
         if config.auth.is_some()
-            || config.client_e2ee == Some(true)
+            || config.obfuscation == Some(true)
             || config.client_rendering == Some(true)
         {
             let client_js = std::fs::read_to_string(
                 project_path.join("./.ordinary/gen/client/wasm/client.js"),
             )?;
-            let client_wasm =
-                std::fs::read(project_path.join("./.ordinary/gen/client/wasm/client_bg_opt.wasm"))?;
+            let client_wasm = std::fs::read(
+                Path::new(project_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
+            )
+            .or_else(|_| {
+                std::fs::read(
+                    Path::new(project_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
+                )
+            })?;
 
             app.put_asset(
                 &format!("{}/wasm/client.js", config.version),

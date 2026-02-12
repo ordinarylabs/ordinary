@@ -43,7 +43,6 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
     | flags 🚩
     | auth 🔒
     | actions 🎬
-    | obfuscation 📦
 ```
 
 ## Getting Started

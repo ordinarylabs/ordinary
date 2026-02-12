@@ -227,8 +227,8 @@
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("wasm-opt-116")) {
-            componentsToInstallSet.add("wasm-opt-116");
+        if (!installedComponents.components.has("wasm-opt-125")) {
+            componentsToInstallSet.add("wasm-opt-125");
         }
 
         project.config?.actions?.forEach((action) => {

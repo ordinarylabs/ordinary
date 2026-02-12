@@ -38,7 +38,7 @@ pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Erro
 
         hide_schema: None,
 
-        client_e2ee: None,
+        obfuscation: None,
         client_rendering: None,
         client_events: None,
 

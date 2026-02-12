@@ -8,6 +8,7 @@ use std::fmt::{Display, Formatter};
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir},
+    fs,
     fs::{DirEntry, File, create_dir_all},
     io::Write,
     path::Path,
@@ -559,7 +560,7 @@ extensions = ["js", "json"]
     }
 
     if config.auth.is_some()
-        || config.client_e2ee == Some(true)
+        || config.obfuscation == Some(true)
         || config.client_rendering == Some(true)
     {
         create_dir_all(client_dir_path.join("src"))?;
@@ -625,38 +626,142 @@ extensions = ["js", "json"]
                 ])
                 .output()?;
 
-            if !opt_output.status.success() {
+            if opt_output.status.success() {
+                let wasm_path = Path::new("wasm").join("client_bg.wasm");
+                let wasm_opt_path = Path::new("wasm").join("client_bg_opt.wasm");
+
+                let wasm = fs::read(wasm_path)?;
+                let wasm_opt = fs::read(wasm_opt_path)?;
+
+                tracing::info!(
+                    path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
+                    ext = "wasm",
+                    size.source = %bytesize::ByteSize(wasm.len() as u64)
+                        .display()
+                        .si(),
+                    size.optimized = %bytesize::ByteSize(wasm_opt.len() as u64)
+                        .display()
+                        .si(),
+                    size.reduction = %PercentageDisplay(((wasm.len() as f64 - wasm_opt.len() as f64)
+                        / wasm.len() as f64)
+                        * 100.0),
+                    "asset"
+                );
+            } else {
                 print!("{}", std::str::from_utf8(&opt_output.stderr)?);
             }
+        } else {
+            let wasm_path = Path::new("wasm").join("client_bg.wasm");
+            let wasm = fs::read(wasm_path)?;
+
+            tracing::info!(
+                path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
+                ext = "wasm",
+                size.source = %bytesize::ByteSize(wasm.len() as u64)
+                    .display()
+                    .si(),
+                "asset"
+            );
         }
     }
 
     set_current_dir(&project_dir)?;
 
-    if config.auth.is_some() || config.client_events == Some(true) {
-        create_dir_all("./.ordinary/gen/client/js")?;
-
-        let mut core_js_file = File::create("./.ordinary/gen/client/js/core.js")?;
-        core_js_file.write_all(js::minify(CORE_JS)?.as_bytes())?;
-    }
-
     if config.auth.is_some()
-        || config.client_e2ee == Some(true)
+        || config.obfuscation == Some(true)
         || config.client_rendering == Some(true)
     {
-        let client_js = std::fs::read_to_string("./.ordinary/gen/client/wasm/client.js")?;
+        let wasm_path = Path::new(".ordinary")
+            .join("gen")
+            .join("client")
+            .join("wasm");
+        let wasm_client_path = wasm_path.join("client.js");
 
-        if !client_js.contains(&js::minify(APPEND_WASM_JS)?) {
+        let client_js = std::fs::read_to_string(&wasm_client_path)?;
+
+        if client_js.contains(&js::minify(APPEND_WASM_JS)?) {
+            tracing::info!(
+                path = %format!("/assets/{}/wasm/client.js", config.version),
+                ext = "js",
+                size.minified = %bytesize::ByteSize(client_js.len() as u64)
+                    .display()
+                    .si(),
+                "asset"
+            );
+        } else {
             let final_js = format!("{client_js}\n{APPEND_WASM_JS}");
 
-            let mut client_js_file = File::create("./.ordinary/gen/client/wasm/client.js")?;
-            client_js_file.write_all(js::minify(&final_js)?.as_bytes())?;
+            let mut client_js_file = File::create(&wasm_client_path)?;
+
+            let minified_client_js_file = js::minify(&final_js)?;
+            client_js_file.write_all(minified_client_js_file.as_bytes())?;
+
+            tracing::info!(
+                path = %format!("/assets/{}/wasm/client.js", config.version),
+                ext = "js",
+                size.source = %bytesize::ByteSize(final_js.len() as u64)
+                    .display()
+                    .si(),
+                size.minified = %bytesize::ByteSize(minified_client_js_file.len() as u64)
+                    .display()
+                    .si(),
+                size.reduction = %PercentageDisplay(((final_js.len() as f64 - minified_client_js_file.len() as f64)
+                    / final_js.len() as f64)
+                    * 100.0),
+                "asset"
+            );
         }
     }
 
+    if config.auth.is_some() || config.client_events == Some(true) {
+        let js_path = Path::new(".ordinary").join("gen").join("client").join("js");
+        create_dir_all(&js_path)?;
+
+        let core_js_path = js_path.join("core.js");
+        let mut core_js_file = File::create(&core_js_path)?;
+
+        let minified_core_js = js::minify(CORE_JS)?;
+        core_js_file.write_all(minified_core_js.as_bytes())?;
+
+        tracing::info!(
+            path = %format!("/assets/{}/js/core.js", config.version),
+            ext = "js",
+            size.source = %bytesize::ByteSize(CORE_JS.len() as u64)
+                .display()
+                .si(),
+            size.minified = %bytesize::ByteSize(minified_core_js.len() as u64)
+                .display()
+                .si(),
+            size.reduction = %PercentageDisplay(((CORE_JS.len() as f64 - minified_core_js.len() as f64)
+                / CORE_JS.len() as f64)
+                * 100.0),
+            "asset"
+        );
+    }
+
     if config.auth.is_some() {
-        let mut js_only_client = File::create("./.ordinary/gen/client/js/client.js")?;
-        js_only_client.write_all(js::minify(JS_ONLY_JS)?.as_bytes())?;
+        let js_path = Path::new(".ordinary").join("gen").join("client").join("js");
+
+        let js_client_path = js_path.join("client.js");
+
+        let mut js_only_client = File::create(&js_client_path)?;
+        let js_client_minified = js::minify(JS_ONLY_JS)?;
+        js_only_client.write_all(js_client_minified.as_bytes())?;
+
+        tracing::info!(
+            path = %format!("/assets/{}/js/client.js", config.version),
+            ext = "js",
+            size.source = %bytesize::ByteSize(JS_ONLY_JS.len() as u64)
+                .display()
+                .si(),
+            size.minified = %bytesize::ByteSize(js_client_minified.len() as u64)
+                .display()
+                .si(),
+            size.reduction = %PercentageDisplay(((JS_ONLY_JS.len() as f64 - js_client_minified.len() as f64)
+                / JS_ONLY_JS.len() as f64)
+                * 100.0),
+            "asset"
+        );
     }
 
     if let Some(assets) = config.assets
@@ -673,7 +778,7 @@ extensions = ["js", "json"]
             let rel_path = path2.strip_prefix(dir_path)?;
 
             if path.extension() == Some(OsStr::new("css")) {
-                let file_str = std::fs::read_to_string(path)?;
+                let file_str = fs::read_to_string(path)?;
                 let file_str_len = file_str.len();
 
                 if let Ok(minified) = css::minify(&file_str) {
@@ -685,7 +790,7 @@ extensions = ["js", "json"]
                         content_file.write_all(minified.as_bytes())?;
 
                         tracing::info!(
-                            path = %rel_path.display(),
+                            path = %format!("/assets/{}", rel_path.display()),
                             ext = "css",
                             size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
                             size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
@@ -709,7 +814,7 @@ extensions = ["js", "json"]
                         content_file.write_all(minified.as_bytes())?;
 
                         tracing::info!(
-                            path = %rel_path.display(),
+                            path = %format!("/assets/{}", rel_path.display()),
                             ext= "js",
                             size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
                             size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),

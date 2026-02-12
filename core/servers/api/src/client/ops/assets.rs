@@ -257,7 +257,7 @@ pub async fn write_frontend(
     }
 
     if config.auth.is_some()
-        || config.client_e2ee == Some(true)
+        || config.obfuscation == Some(true)
         || config.client_rendering == Some(true)
     {
         let client_js =
@@ -267,7 +267,10 @@ pub async fn write_frontend(
                 .to_vec();
         let client_wasm = std::fs::read(
             Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
-        )?;
+        )
+        .or_else(|_| {
+            std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"))
+        })?;
 
         tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
         api_client
