@@ -29,7 +29,7 @@ ordinary-modify.workspace = true
 ordinary-build.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
-], version = "0.6.0-pre.0" }
+], version = "0.6.0-pre.1" }
 
 clio.workspace = true
 clap.workspace = true

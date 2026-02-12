@@ -2,7 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
 [![docs.rs](https://docs.rs/ordinary/badge.svg)](https://docs.rs/ordinary/)
-[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.0/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.0)
+[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.1/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.1)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, asset manager, proxy, content cache, auth provider,
@@ -65,48 +65,47 @@ rustup target add wasm32-wasip1 wasm32-unknown-unknown
 
 ```sh
 ## ordinary CLI
-cargo install ordinary
+cargo install ordinary@0.6.0-pre.1
 
 ## ordinary daemon
-cargo install ordinaryd
+cargo install ordinaryd@0.6.0-pre.1
 ```
 
 Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
 
 ### Build
 
-An example project.
-
 ```sh
-ordinary build ./examples/static -vv
+ordinary build -p ./examples/static -vv
 ```
 
 ### Run
 
-As standalone.
+```sh
+ordinaryd app --project-dir ./examples/static --port 8080 --insecure
+```
+
+View at <http://localhost:8080>.
+
+### Help
+
+Run the help command to see what other flags can be set (e.g. `--stdio-logs`).
 
 ```sh
-ordinaryd app \
-    --project-dir ./examples/static \
-    --port 8080 \
-    --insecure \
-    --insecure-cookies \
-    --stdio-logs \
-    --log-level debug \
-    --log-ips \
-    --log-headers \
-    --log-size
+ordinaryd app --help
 ```
 
 ## Using Containers
 
-Build the image.
+### Build
 
 ```sh
 docker build -t ordinaryd .
 ```
 
-Run the image (after `ordinary build -p ./examples/static`).
+### Run
+
+(after `ordinary build -p ./examples/static`).
 
 ```sh
 docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd

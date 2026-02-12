@@ -1,7 +1,6 @@
 use std::{error::Error, net::SocketAddr, path::Path, sync::Arc};
 
 use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};
-use ordinary_monitor::Manager;
 use ordinary_utils::shutdown_signal;
 use tokio::net::TcpListener;
 use totp_rs::{Secret, TOTP};

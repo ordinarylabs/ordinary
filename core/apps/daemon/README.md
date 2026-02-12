@@ -2,7 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/ordinaryd.svg)](https://crates.io/crates/ordinaryd)
 [![docs.rs](https://docs.rs/ordinaryd/badge.svg)](https://docs.rs/ordinaryd/)
-[![dependency status](https://deps.rs/crate/ordinaryd/0.6.0-pre.0/status.svg)](https://deps.rs/crate/ordinaryd/0.6.0-pre.0)
+[![dependency status](https://deps.rs/crate/ordinaryd/0.6.0-pre.1/status.svg)](https://deps.rs/crate/ordinaryd/0.6.0-pre.1)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Server daemon for Ordinary.
@@ -19,7 +19,7 @@ CNAME verification is performed using [Hickory DNS](https://crates.io/crates/hic
 From [releases](https://codeberg.org/ordinarylabs/Ordinary/releases) or using cargo.
 
 ```sh
-cargo install ordinaryd
+cargo install ordinaryd@0.6.0-pre.1
 ```
 
 ## Quick Start
@@ -50,6 +50,10 @@ ordinaryd api \
 ```
 
 ## CLI Documentation
+
+```sh
+ordinaryd --help
+```
 
 See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/executables/daemon/docs/cli-reference.md).
 
