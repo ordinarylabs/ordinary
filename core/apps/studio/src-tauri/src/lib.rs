@@ -752,54 +752,79 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
 }
 
 use ordinary_api::client::OrdinaryApiClient;
-use ordinaryd::{Cli, LogFileRotation, LogLevel, ProvisionMode};
+use ordinaryd::{ApiInit, AppApi, Cli, Commands, LogFileRotation, LogLevel, ProvisionMode};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let ordinaryd_args = Cli {
-        init: true,
-        password: "password".into(),
-        mfa_stored: true,
-        data_dir: home_dir()
-            .expect("failed to get home dir")
-            .join(".ordinary")
-            .to_str()
-            .expect("failed to convert to clio")
-            .to_string(),
-        environment: "console".into(),
-        port: Some(8080),
-        redirect_port: None,
-        storage_size: Some(10_000_000),
-        log_headers: true,
+    let data_dir = home_dir()
+        .expect("failed to get home dir")
+        .join(".ordinary")
+        .to_str()
+        .expect("failed to convert to clio")
+        .to_string();
+
+    let ordinaryd_init_args = Cli {
+        commands: Commands::Init {
+            api_init: ApiInit {
+                environment: "studio".to_string(),
+                api_domain: "studio.ordinary.local".to_string(),
+                storage_size: 10_000_000,
+            },
+            password: "password".to_string(),
+            mfa_stored: true,
+        },
+        data_dir: data_dir.clone(),
         json_logs: true,
-        insecure: true,
-        insecure_cookies: true,
         log_level: LogLevel::Debug,
-        log_index: true,
-        log_sync_interval_min: 15,
-        log_sync_interval_max: 45,
-        log_max_ttl_days: 7,
         log_size: true,
         stdio_logs: true,
         stdio_pretty: false,
-        api_domain: Some("console.ordinary.local".into()),
-        api_contacts: None,
-        dedicated_ports: true,
-        domain_override: None,
         with_span_timing: true,
-        user: "root".into(),
-        project_dir: None,
-        provision: ProvisionMode::Localhost,
         stdio_json: false,
         log_file_rotation: LogFileRotation::Day,
-        log_ips: false,
-        redacted_header_hash: String::from("none"),
-        swagger: true,
     };
 
-    if let Ok(logs_dir) = ordinaryd::setup(&ordinaryd_args) {
+    let ordinaryd_api_args = Cli {
+        commands: Commands::Api {
+            api_init: ApiInit {
+                environment: "studio".to_string(),
+                api_domain: "studio.ordiary.local".to_string(),
+                storage_size: 10_000_000,
+            },
+            app_api: AppApi {
+                provision: ProvisionMode::Localhost,
+                port: Some(8080),
+                redirect_port: None,
+                insecure: true,
+                insecure_cookies: true,
+                log_headers: true,
+                log_ips: false,
+                redacted_header_hash: "none".to_string(),
+            },
+            api_contacts: vec![],
+            dedicated_ports: true,
+            log_index: true,
+            log_sync_interval_min: 15,
+            log_sync_interval_max: 45,
+            log_max_ttl_days: 7,
+            swagger: true,
+        },
+        data_dir: data_dir.clone(),
+        json_logs: true,
+        log_level: LogLevel::Debug,
+        log_size: true,
+        stdio_logs: true,
+        stdio_pretty: false,
+        with_span_timing: true,
+        stdio_json: false,
+        log_file_rotation: LogFileRotation::Day,
+    };
+
+    if let Ok(logs_dir) = ordinaryd::setup(&ordinaryd_api_args) {
+        let logs_dir = logs_dir.into_boxed_path();
+
         std::thread::spawn(move || {
             let Ok(rt) = tokio::runtime::Runtime::new() else {
                 tracing::error!("failed to start runtime");
@@ -807,8 +832,11 @@ pub fn run() {
             };
 
             rt.block_on(async {
-                if let Err(err) = ordinaryd::run(&ordinaryd_args, &logs_dir.into_boxed_path()).await
-                {
+                if let Err(err) = ordinaryd::run(&ordinaryd_init_args, &logs_dir).await {
+                    tracing::error!(%err, "ordinaryd");
+                }
+
+                if let Err(err) = ordinaryd::run(&ordinaryd_api_args, &logs_dir).await {
                     tracing::error!(%err, "ordinaryd");
                 }
             });

@@ -5,7 +5,7 @@
 mod cmds;
 mod permission;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
 use std::error::Error;
@@ -31,41 +31,35 @@ pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     }
 }
 
-#[derive(Debug, Args)]
-pub struct Globals {
-    /// whether to pretty print events to stdio
-    #[arg(long, default_value_t = false)]
-    pub pretty: bool,
-
-    /// project path
-    #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
-    pub project: ClioPath,
-
-    /// use HTTP instead of HTTPS
-    #[arg(long, default_value_t = false)]
-    pub insecure: bool,
-
-    /// should only be necessary with localhost or when addressing by IP
-    #[arg(long)]
-    pub host_domain: Option<String>,
-
-    /// DANGER: only use when working with self-signed localhost certs
-    #[arg(long, default_value_t = false)]
-    pub danger_accept_invalid_certs: bool,
-}
-
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
+    #[command(subcommand)]
+    pub commands: Commands,
+
+    /// project path
+    #[arg(short, long, global = true, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
+    pub project: ClioPath,
+
+    /// should only be necessary with localhost or when addressing by IP
+    #[arg(long, global = true)]
+    pub api_domain: Option<String>,
+
+    /// use HTTP instead of HTTPS
+    #[arg(long, global = true, default_value_t = false)]
+    pub insecure: bool,
+
+    /// DANGER: only use when working with self-signed localhost certs
+    #[arg(long, global = true, default_value_t = false)]
+    pub danger_accept_invalid_certs: bool,
+
     #[command(flatten)]
     pub verbosity: Verbosity,
 
-    #[command(flatten)]
-    pub globals: Globals,
-
-    #[command(subcommand)]
-    pub commands: Commands,
+    /// whether to pretty print events to stdio
+    #[arg(long, global = true, default_value_t = false)]
+    pub pretty: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -170,7 +164,7 @@ pub enum Commands {
 }
 
 pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
-    let pretty_layer = if cli.globals.pretty {
+    let pretty_layer = if cli.pretty {
         Some(
             tracing_subscriber::fmt::layer()
                 .pretty()
@@ -180,7 +174,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         None
     };
 
-    let ugly_layer = if cli.globals.pretty {
+    let ugly_layer = if cli.pretty {
         None
     } else {
         Some(
@@ -221,7 +215,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
         directives_string = format!("{directives_string},{lib}={lvl}",);
     }
 
-    if cli.verbosity.is_present() || cli.globals.pretty {
+    if cli.verbosity.is_present() || cli.pretty {
         tracing_subscriber::registry()
             .with(
                 tracing_subscriber::EnvFilter::try_from_default_env()
@@ -248,10 +242,9 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(skip(cli), err)]
 pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
-    let host_domain = cli.globals.host_domain.as_deref();
+    let api_domain = cli.api_domain.as_deref();
 
     let project = cli
-        .globals
         .project
         .to_str()
         .expect("failed to get string from path");
@@ -262,50 +255,50 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
         Commands::Templates { templates } => {
             templates
                 .handle(
-                    host_domain,
-                    cli.globals.danger_accept_invalid_certs,
+                    api_domain,
+                    cli.danger_accept_invalid_certs,
                     project,
-                    cli.globals.insecure,
+                    cli.insecure,
                 )
                 .await?;
         }
         Commands::Content { content } => {
             content
                 .handle(
-                    host_domain,
-                    cli.globals.danger_accept_invalid_certs,
+                    api_domain,
+                    cli.danger_accept_invalid_certs,
                     project,
-                    cli.globals.insecure,
+                    cli.insecure,
                 )
                 .await?;
         }
         Commands::Assets { assets } => {
             assets
                 .handle(
-                    host_domain,
-                    cli.globals.danger_accept_invalid_certs,
+                    api_domain,
+                    cli.danger_accept_invalid_certs,
                     project,
-                    cli.globals.insecure,
+                    cli.insecure,
                 )
                 .await?;
         }
         Commands::Models { models } => {
             models
                 .handle(
-                    host_domain,
-                    cli.globals.danger_accept_invalid_certs,
+                    api_domain,
+                    cli.danger_accept_invalid_certs,
                     project,
-                    cli.globals.insecure,
+                    cli.insecure,
                 )
                 .await?;
         }
         Commands::Actions { actions } => {
             actions
                 .handle(
-                    host_domain,
-                    cli.globals.danger_accept_invalid_certs,
+                    api_domain,
+                    cli.danger_accept_invalid_certs,
                     project,
-                    cli.globals.insecure,
+                    cli.insecure,
                 )
                 .await?;
         }
@@ -314,19 +307,15 @@ pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
         }
         Commands::Accounts { accounts } => {
             accounts
-                .handle(
-                    host_domain,
-                    cli.globals.danger_accept_invalid_certs,
-                    cli.globals.insecure,
-                )
+                .handle(api_domain, cli.danger_accept_invalid_certs, cli.insecure)
                 .await?;
         }
         Commands::App { app } => {
             app.handle(
-                host_domain,
-                cli.globals.danger_accept_invalid_certs,
+                api_domain,
+                cli.danger_accept_invalid_certs,
                 project,
-                cli.globals.insecure,
+                cli.insecure,
             )
             .await?;
         }

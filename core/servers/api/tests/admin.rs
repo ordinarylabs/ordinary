@@ -26,22 +26,13 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
 
     let server_span = tracing::info_span!("test");
 
-    let log_manager = Arc::new(Manager::new(
-        environment_dir.join("logs"),
-        "api.example.com".into(),
-        (15, 45),
-        7,
-        Some(server_span.clone()),
-        true,
-    )?);
-
     let (_, mfa_secret) = OrdinaryApiServer::init(
         "test",
         "api.example.com",
         "root_password",
         ".ordinary",
         storage_size,
-        log_manager.clone(),
+        Arc::new(None),
     )?;
 
     let api_server = OrdinaryApiServer::new(
@@ -49,7 +40,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
         "api.example.com",
         ".ordinary",
         storage_size,
-        log_manager,
+        Arc::new(None),
     )?;
 
     tokio::spawn(async move {
@@ -63,7 +54,7 @@ async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
                 false,
                 false,
                 "api.example.com".into(),
-                vec!["example@api.example.com".into()],
+                &["example@api.example.com".into()],
                 None,
                 false,
                 false,

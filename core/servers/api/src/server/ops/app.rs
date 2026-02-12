@@ -763,7 +763,8 @@ pub fn start(
     };
 
     if state.log_index
-        && let Err(err) = state.log_manager.add(config.domain.clone())
+        && let Some(log_manager) = &*state.log_manager
+        && let Err(err) = log_manager.add(config.domain.clone())
     {
         tracing::error!(%err, "failed to add domain to log manager");
     }

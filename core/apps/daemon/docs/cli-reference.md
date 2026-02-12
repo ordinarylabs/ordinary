@@ -5,58 +5,27 @@ This document contains the help content for the `ordinaryd` command-line program
 **Command Overview:**
 
 * [`ordinaryd`↴](#ordinaryd)
+* [`ordinaryd init`↴](#ordinaryd-init)
+* [`ordinaryd api`↴](#ordinaryd-api)
+* [`ordinaryd app`↴](#ordinaryd-app)
 
 ## `ordinaryd`
 
 Ordinary Server
 
-**Usage:** `ordinaryd [OPTIONS]`
+**Usage:** `ordinaryd [OPTIONS] <COMMAND>`
+
+###### **Subcommands:**
+
+* `init` — initialize the environment for an Ordinary API server
+* `api` — start the Ordinary API server
+* `app` — start an Ordinary Application server
 
 ###### **Options:**
 
-* `--init` — whether a multi-domain project should be initialized
-
-  Default value: `false`
-* `--environment <ENVIRONMENT>` — environment (e.g production, development, staging)
-
-  Default value: `staging`
-* `--api-domain <API_DOMAIN>` — domain name for API console
-* `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
-* `--dedicated-ports` — give each app its own port
-
-  Default value: `false`
-* `--domain-override <DOMAIN_OVERRIDE>` — use a different domain than the config
-* `--user <USER>` — user to run the instance under
-
-  Default value: `root`
-* `--password <PASSWORD>` — instance user password
-
-  Default value: `password`
-* `--mfa-stored` — store the MFA key instead of copying a QR code
-
-  Default value: `false`
 * `--data-dir <DATA_DIR>` — specify the data directory
 
-  Default value: `./.ordinary`
-* `--project-dir <PROJECT_DIR>` — for running a standalone project. (project must already be built)
-* `--insecure` — run without HTTPS
-
-  Default value: `false`
-* `--insecure-cookies` — run with insecure cookies
-
-  Default value: `false`
-* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
-
-  Default value: `localhost`
-
-  Possible values: `staging`, `production`, `localhost`
-
-* `--port <PORT>` — specify HTTP(s) port for server
-* `--redirect-port <REDIRECT_PORT>` — specify HTTP port for server when running in secure mode
-* `--storage-size <STORAGE_SIZE>` — Storage size in bytes (rounded up to nearest OS page size)
-* `--swagger` — Storage size in bytes (rounded up to nearest OS page size)
-
-  Default value: `false`
+  Default value: `/Users/seanwatters/.ordinary`
 * `--stdio-logs` — logs events to stdio
 
   Default value: `false`
@@ -84,16 +53,72 @@ Ordinary Server
 
   Possible values: `day`, `hour`, `minute`, `never`
 
+* `--log-size` — whether storage sizes are logged
+
+  Default value: `false`
+
+
+
+## `ordinaryd init`
+
+initialize the environment for an Ordinary API server
+
+**Usage:** `ordinaryd init [OPTIONS] --api-domain <API_DOMAIN> --storage-size <STORAGE_SIZE>`
+
+###### **Options:**
+
+* `--environment <ENVIRONMENT>` — environment (e.g production, development, staging)
+
+  Default value: `staging`
+* `--api-domain <API_DOMAIN>` — domain name for API console
+* `--storage-size <STORAGE_SIZE>` — Storage size in bytes (rounded up to nearest OS page size)
+* `--password <PASSWORD>` — instance user password
+
+  Default value: `password`
+* `--mfa-stored` — store the MFA key locally instead of copying a QR code
+
+  Default value: `false`
+
+
+
+## `ordinaryd api`
+
+start the Ordinary API server
+
+**Usage:** `ordinaryd api [OPTIONS] --api-domain <API_DOMAIN> --storage-size <STORAGE_SIZE>`
+
+###### **Options:**
+
+* `--environment <ENVIRONMENT>` — environment (e.g production, development, staging)
+
+  Default value: `staging`
+* `--api-domain <API_DOMAIN>` — domain name for API console
+* `--storage-size <STORAGE_SIZE>` — Storage size in bytes (rounded up to nearest OS page size)
+* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
+
+  Default value: `localhost`
+
+  Possible values: `staging`, `production`, `localhost`
+
+* `--port <PORT>` — specify HTTP(s) port for server
+* `--redirect-port <REDIRECT_PORT>` — specify HTTP port for server when running in secure mode
+* `--insecure` — run without HTTPS
+
+  Default value: `false`
+* `--insecure-cookies` — run with insecure cookies
+
+  Default value: `false`
 * `--log-headers` — whether HTTP request and response headers are logged
 
   Default value: `false`
-* `--redacted-header-hash <REDACTED_HEADER_HASH>`
-
-  Default value: `none`
 * `--log-ips` — whether IP Addresses are logged with HTTP requests
 
   Default value: `false`
-* `--log-size` — whether storage sizes are logged
+* `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
+
+  Default value: `none`
+* `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
+* `--dedicated-ports` — give each app its own port
 
   Default value: `false`
 * `--log-index` — whether to index logs so they can be queried
@@ -108,6 +133,45 @@ Ordinary Server
 * `--log-max-ttl-days <LOG_MAX_TTL_DAYS>` — max period of time logs are indexed/stored
 
   Default value: `7`
+* `--swagger` — Storage size in bytes (rounded up to nearest OS page size)
+
+  Default value: `false`
+
+
+
+## `ordinaryd app`
+
+start an Ordinary Application server
+
+**Usage:** `ordinaryd app [OPTIONS] --project-dir <PROJECT_DIR>`
+
+###### **Options:**
+
+* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
+
+  Default value: `localhost`
+
+  Possible values: `staging`, `production`, `localhost`
+
+* `--port <PORT>` — specify HTTP(s) port for server
+* `--redirect-port <REDIRECT_PORT>` — specify HTTP port for server when running in secure mode
+* `--insecure` — run without HTTPS
+
+  Default value: `false`
+* `--insecure-cookies` — run with insecure cookies
+
+  Default value: `false`
+* `--log-headers` — whether HTTP request and response headers are logged
+
+  Default value: `false`
+* `--log-ips` — whether IP Addresses are logged with HTTP requests
+
+  Default value: `false`
+* `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
+
+  Default value: `none`
+* `--project-dir <PROJECT_DIR>` — for running a standalone project. (project must already be built)
+* `--domain-override <DOMAIN_OVERRIDE>` — use a different domain than what's in the `ordinary.json`
 
 
 

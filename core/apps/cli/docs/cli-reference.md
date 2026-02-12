@@ -70,19 +70,19 @@ Ordinary CLI
 
 ###### **Options:**
 
-* `-v`, `--verbose` — Increase logging verbosity
-* `-q`, `--quiet` — Decrease logging verbosity
-* `--pretty` — whether to pretty print events to stdio
-
-  Default value: `false`
 * `-p`, `--project <PROJECT>` — project path
 
   Default value: `.`
+* `--api-domain <API_DOMAIN>` — should only be necessary with localhost or when addressing by IP
 * `--insecure` — use HTTP instead of HTTPS
 
   Default value: `false`
-* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
 * `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
+* `-v`, `--verbose` — Increase logging verbosity
+* `-q`, `--quiet` — Decrease logging verbosity
+* `--pretty` — whether to pretty print events to stdio
 
   Default value: `false`
 

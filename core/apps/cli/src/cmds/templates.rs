@@ -27,7 +27,7 @@ pub enum Templates {
 impl Templates {
     pub async fn handle(
         &self,
-        host_domain: Option<&str>,
+        api_domain: Option<&str>,
         accept_invalid_certs: bool,
         project: &str,
         insecure: bool,
@@ -36,7 +36,7 @@ impl Templates {
         let client = OrdinaryApiClient::new(
             &account.host,
             &account.name,
-            host_domain,
+            api_domain,
             accept_invalid_certs,
             crate::USER_AGENT,
         )?;

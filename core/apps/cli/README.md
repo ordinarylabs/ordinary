@@ -34,7 +34,7 @@ ordinary new . example.com && ordinary build example.com
 Run new project at <http://localhost:8080>.
 
 ```
-ordinaryd --project-dir example.com --port 8080 --insecure --stdio-logs --log-headers --log-level debug
+ordinaryd app --project-dir example.com --port 8080 --insecure --stdio-logs --log-headers --log-level debug
 ```
 
 ## CLI Documentation

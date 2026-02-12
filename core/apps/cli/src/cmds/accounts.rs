@@ -160,7 +160,7 @@ impl Accounts {
     #[allow(clippy::too_many_lines)]
     pub async fn handle(
         &self,
-        host_domain: Option<&str>,
+        api_domain: Option<&str>,
         accept_invalid_certs: bool,
         insecure: bool,
     ) -> Result<(), Box<dyn Error>> {
@@ -174,7 +174,7 @@ impl Accounts {
                 let client = OrdinaryApiClient::new(
                     host,
                     account,
-                    host_domain,
+                    api_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                 )?;
@@ -230,7 +230,7 @@ impl Accounts {
                 let client = OrdinaryApiClient::new(
                     host,
                     account,
-                    host_domain,
+                    api_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                 )?;
@@ -255,7 +255,7 @@ impl Accounts {
                     let client = OrdinaryApiClient::new(
                         &host,
                         &account,
-                        host_domain,
+                        api_domain,
                         accept_invalid_certs,
                         crate::USER_AGENT,
                     )?;
@@ -279,7 +279,7 @@ impl Accounts {
                     let client = OrdinaryApiClient::new(
                         &host,
                         &account,
-                        host_domain,
+                        api_domain,
                         accept_invalid_certs,
                         crate::USER_AGENT,
                     )?;
@@ -307,7 +307,7 @@ impl Accounts {
                 let client = OrdinaryApiClient::new(
                     &host,
                     &account,
-                    host_domain,
+                    api_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                 )?;

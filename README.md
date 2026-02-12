@@ -86,7 +86,7 @@ ordinary build ./examples/static -vv
 As standalone.
 
 ```sh
-ordinaryd --project-dir ./examples/static --port 8080 --insecure --insecure-cookies --stdio-logs --log-level debug --log-ips --log-headers --log-size
+ordinaryd app --project-dir ./examples/static --port 8080 --insecure --insecure-cookies --stdio-logs --log-level debug --log-ips --log-headers --log-size
 ```
 
 ## Using Containers

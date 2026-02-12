@@ -277,7 +277,7 @@ pub struct OrdinaryApiServerState {
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
     pub server_span: Span,
-    pub log_manager: Arc<Manager>,
+    pub log_manager: Arc<Option<Manager>>,
     pub log_index: bool,
     pub limits: String,
     pub config: OrdinaryApiConfig,
@@ -306,7 +306,7 @@ pub struct OrdinaryApiServer {
     config: OrdinaryApiConfig,
     apps: Arc<RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>,
     apps_dir: PathBuf,
-    log_manager: Arc<Manager>,
+    log_manager: Arc<Option<Manager>>,
 }
 
 #[cfg(feature = "server")]
@@ -318,7 +318,7 @@ impl OrdinaryApiServer {
         password: &str,
         base_dir_path: impl AsRef<Path>,
         storage_size: usize,
-        log_manager: Arc<Manager>,
+        log_manager: Arc<Option<Manager>>,
     ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
 
@@ -381,7 +381,7 @@ impl OrdinaryApiServer {
         domain: &str,
         base_dir_path: impl AsRef<Path>,
         storage_size: usize,
-        log_manager: Arc<Manager>,
+        log_manager: Arc<Option<Manager>>,
     ) -> Result<OrdinaryApiServer, Box<dyn Error>> {
         use ordinary_config::{HmacTokenConfig, SignedTokenConfig};
 
@@ -511,7 +511,7 @@ impl OrdinaryApiServer {
         log_ips: bool,
         log_size: bool,
         api_domain: String,
-        api_contacts: Vec<String>,
+        api_contacts: &[String],
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
         log_index: bool,

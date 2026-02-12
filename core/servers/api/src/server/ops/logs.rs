@@ -89,61 +89,56 @@ pub async fn app(
 }
 
 fn search(state: &Arc<OrdinaryApiServerState>, query: &Params) -> Response {
-    match query.f.as_str() {
-        "all" => {
-            match state
-                .log_manager
-                .search_all(&query.d, &query.q, &QueryFormat::All, &query.l)
-            {
-                Ok(json) => (
-                    StatusCode::OK,
-                    [("content-type", "application/jsonl")],
-                    Body::from_stream(iter(json)),
-                )
-                    .into_response(),
-                Err(err) => {
-                    tracing::error!(%err);
-                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    if let Some(log_manager) = &*state.log_manager {
+        match query.f.as_str() {
+            "all" => {
+                match log_manager.search_all(&query.d, &query.q, &QueryFormat::All, &query.l) {
+                    Ok(json) => (
+                        StatusCode::OK,
+                        [("content-type", "application/jsonl")],
+                        Body::from_stream(iter(json)),
+                    )
+                        .into_response(),
+                    Err(err) => {
+                        tracing::error!(%err);
+                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                    }
                 }
             }
-        }
-        "top" => {
-            match state
-                .log_manager
-                .search_top(&query.d, &query.q, &QueryFormat::Top, &query.l)
-            {
-                Ok(json) => (
-                    StatusCode::OK,
-                    [("content-type", "application/jsonl")],
-                    Body::from_stream(iter(json)),
-                )
-                    .into_response(),
-                Err(err) => {
-                    tracing::error!(%err);
-                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            "top" => {
+                match log_manager.search_top(&query.d, &query.q, &QueryFormat::Top, &query.l) {
+                    Ok(json) => (
+                        StatusCode::OK,
+                        [("content-type", "application/jsonl")],
+                        Body::from_stream(iter(json)),
+                    )
+                        .into_response(),
+                    Err(err) => {
+                        tracing::error!(%err);
+                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                    }
                 }
             }
-        }
-        "count" => {
-            match state
-                .log_manager
-                .search_count(&query.d, &query.q, &QueryFormat::Count, &query.l)
-            {
-                Ok(count) => (
-                    StatusCode::OK,
-                    [("content-type", "text/plain")],
-                    count.to_string(),
-                )
-                    .into_response(),
-                Err(err) => {
-                    tracing::error!(%err);
-                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            "count" => {
+                match log_manager.search_count(&query.d, &query.q, &QueryFormat::Count, &query.l) {
+                    Ok(count) => (
+                        StatusCode::OK,
+                        [("content-type", "text/plain")],
+                        count.to_string(),
+                    )
+                        .into_response(),
+                    Err(err) => {
+                        tracing::error!(%err);
+                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                    }
                 }
             }
+            _ => {
+                tracing::error!("invalid format");
+                StatusCode::BAD_REQUEST.into_response()
+            }
         }
-        _ => {
-            tracing::error!("invalid format");
-            StatusCode::BAD_REQUEST.into_response()
-        }
+    } else {
+        StatusCode::NOT_FOUND.into_response()
     }
 }
