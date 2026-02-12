@@ -96,7 +96,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
     set_current_dir(path)?;
     let project_dir = current_dir()?;
 
-    let config_str = std::fs::read_to_string("./ordinary.json")?;
+    let config_str = fs::read_to_string("./ordinary.json")?;
     let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
     let gen_dir_path = project_dir.join(".ordinary/gen");
@@ -160,7 +160,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                     return Ok(());
                 }
 
-                let curr_content = std::fs::read(&path).unwrap_or_else(|_| Vec::new());
+                let curr_content = fs::read(&path).unwrap_or_else(|_| Vec::new());
 
                 if let Ok(child_path) = path.strip_prefix(input_action_dir) {
                     if let Some(parent) = child_path.parent()
@@ -171,7 +171,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                     let cache_path = cache_dir.join(child_path);
 
-                    let cached_content = std::fs::read(&cache_path).unwrap_or_else(|_| Vec::new());
+                    let cached_content = fs::read(&cache_path).unwrap_or_else(|_| Vec::new());
 
                     if curr_content != cached_content
                         && let Ok(mut content_file) = File::create(&cache_path)
@@ -273,7 +273,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
                         }
                     }
 
-                    let action_bytes = std::fs::read(action_path)?;
+                    let action_bytes = fs::read(action_path)?;
 
                     tracing::info!(
                         name = action_config.name,
@@ -306,7 +306,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
             if let Some(template_path) = &template_config.path {
                 let path = project_dir.join(template_path);
 
-                let mut template_string = std::fs::read_to_string(&path)?;
+                let mut template_string = fs::read_to_string(&path)?;
                 template_string = template_string.replace("{{ version }}", &config.version);
 
                 let (template_final, csp_hashes) = if template_config.minify == Some(true) {
@@ -437,7 +437,7 @@ pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error
 
                 let file_path = templates_dir_path.join(file_name);
 
-                if !no_cache && file_path.exists() && std::fs::read(&file_path)? == template_final {
+                if !no_cache && file_path.exists() && fs::read(&file_path)? == template_final {
                     tracing::info!(
                         name = template_config.name,
                         "template has not changed; skipping."
@@ -511,7 +511,7 @@ extensions = ["js", "json"]
                         }
                     }
 
-                    let template_bytes = std::fs::read(template_wasm_path)?;
+                    let template_bytes = fs::read(template_wasm_path)?;
 
                     if template_config.minify == Some(true) {
                         tracing::info!(
@@ -677,7 +677,7 @@ extensions = ["js", "json"]
             .join("wasm");
         let wasm_client_path = wasm_path.join("client.js");
 
-        let client_js = std::fs::read_to_string(&wasm_client_path)?;
+        let client_js = fs::read_to_string(&wasm_client_path)?;
 
         if client_js.contains(&js::minify(APPEND_WASM_JS)?) {
             tracing::info!(
@@ -802,7 +802,7 @@ extensions = ["js", "json"]
                     }
                 }
             } else if path.extension() == Some(OsStr::new("js")) {
-                let file_str = std::fs::read_to_string(path)?;
+                let file_str = fs::read_to_string(path)?;
                 let file_str_len = file_str.len();
 
                 if let Ok(minified) = js::minify(&file_str) {
@@ -856,7 +856,7 @@ fn save_inline_hashes(
         walk_document(document.children.clone(), &mut csp_values);
 
         if let Ok(script_src_json) = serde_json::to_string(&csp_values.script_src_inline_hashes)
-            && let Err(err) = std::fs::write(
+            && let Err(err) = fs::write(
                 new_dir_path.join("script-src.json"),
                 script_src_json.as_bytes(),
             )
@@ -865,7 +865,7 @@ fn save_inline_hashes(
         }
 
         if let Ok(style_src_json) = serde_json::to_string(&csp_values.style_src_inline_hashes)
-            && let Err(err) = std::fs::write(
+            && let Err(err) = fs::write(
                 new_dir_path.join("style-src.json"),
                 style_src_json.as_bytes(),
             )
@@ -883,7 +883,7 @@ pub fn traverse(
     cb: &dyn Fn(&DirEntry) -> Result<(), Box<dyn std::error::Error>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if dir.is_dir() {
-        for entry in std::fs::read_dir(dir)? {
+        for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {
