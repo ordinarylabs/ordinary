@@ -24,5 +24,11 @@ ordinary build ./examples/static -vv
 ## Start
 
 ```sh
-ordinaryd app --project-dir ./examples/static --log-headers --stdio-logs --port 8081 --insecure --log-level debug
+ordinaryd app \
+    --project-dir ./examples/static \
+    --log-headers \
+    --stdio-logs \
+    --port 8081 \
+    --insecure \
+    --log-level debug
 ```

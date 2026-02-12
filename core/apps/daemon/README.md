@@ -27,13 +27,26 @@ cargo install ordinaryd
 Initialize a new instance.
 
 ```sh
-ordinaryd init --password '******' --environment development --api-domain ordinaryd.local --storage-size 10000000
+ordinaryd init \
+    --password '******' \
+    --environment development \
+    --api-domain ordinaryd.local \
+    --storage-size 10000000
 ```
 
 Start initialized instance.
 
 ```sh
-ordinaryd api --environment development --api-domain ordinaryd.local --provision localhost --insecure --port 4433 --redirect-port 8080 --storage-size 10000000 --stdio-logs --swagger
+ordinaryd api \
+    --environment development \
+    --api-domain ordinaryd.local \
+    --provision localhost \
+    --insecure \
+    --port 4433 \
+    --redirect-port 8080 \
+    --storage-size 10000000 \
+    --stdio-logs \
+    --swagger
 ```
 
 ## CLI Documentation

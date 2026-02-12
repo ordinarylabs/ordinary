@@ -27,14 +27,20 @@ Optionally [install](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/
 
 Create and build new project `example.com`.
 
-```
+```sh
 ordinary new . example.com && ordinary build example.com
 ```
 
 Run new project at <http://localhost:8080>.
 
-```
-ordinaryd app --project-dir example.com --port 8080 --insecure --stdio-logs --log-headers --log-level debug
+```sh
+ordinaryd app \
+    --project-dir example.com \
+    --port 8080 \
+    --insecure \
+    --stdio-logs \
+    --log-headers \
+    --log-level debug
 ```
 
 ## CLI Documentation

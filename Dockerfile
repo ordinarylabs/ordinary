@@ -33,4 +33,15 @@ USER ordinaryd:ordinaryd
 
 EXPOSE 433
 
-CMD ["./ordinaryd", "app", "--project-dir", "project", "--port", "80", "--insecure", "--insecure-cookies", "--stdio-logs", "--log-level", "debug", "--log-ips", "--log-headers", "--log-size"]
+CMD [
+    "./ordinaryd", "app",
+    "--project-dir", "project",
+    "--port", "80",
+    "--insecure",
+    "--insecure-cookies",
+    "--stdio-logs",
+    "--log-level", "debug",
+    "--log-ips",
+    "--log-headers",
+    "--log-size"
+]
