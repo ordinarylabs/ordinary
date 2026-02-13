@@ -1,9 +1,3 @@
-<!--
-Copyright (C) 2026 Ordinary Labs, LLC.
-
-SPDX-License-Identifier: AGPL-3.0-only
--->
-
 # Command-Line Help for `ordinaryd`
 
 This document contains the help content for the `ordinaryd` command-line program.
@@ -63,6 +57,8 @@ Ordinary Server
 
   Default value: `false`
 
+
+
 ## `ordinaryd init`
 
 initialize the environment for an Ordinary API server
@@ -82,6 +78,8 @@ initialize the environment for an Ordinary API server
 * `--mfa-stored` — store the MFA key locally instead of copying a QR code
 
   Default value: `false`
+
+
 
 ## `ordinaryd api`
 
@@ -139,6 +137,8 @@ start the Ordinary API server
 
   Default value: `false`
 
+
+
 ## `ordinaryd app`
 
 start an Ordinary Application server
@@ -173,9 +173,11 @@ start an Ordinary Application server
 * `--project-dir <PROJECT_DIR>` — for running a standalone project. (project must already be built)
 * `--domain-override <DOMAIN_OVERRIDE>` — use a different domain than what's in the `ordinary.json`
 
+
+
 <hr/>
 
 <small><i>
-This document was generated automatically by
-<a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
+    This document was generated automatically by
+    <a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
 </i></small>

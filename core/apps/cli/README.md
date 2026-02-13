@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 # Ordinary CLI
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
-[![docs.rs](https://docs.rs/ordinary/badge.svg)](https://docs.rs/ordinary/)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.2)](https://docs.rs/ordinary/0.6.0-pre.2)
 [![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.2/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 

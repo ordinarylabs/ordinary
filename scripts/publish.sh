@@ -12,12 +12,12 @@ cargo run -p ordinary --features docs
 cargo run -p ordinaryd --features docs
 
 # add licence and copyright header to files
-reuse annotate \
-    --copyright="Ordinary Labs, LLC." \
-    --copyright-prefix string-c \
-    --merge-copyrights \
-    --license="AGPL-3.0-only" \
-    (core|sdks|.cargo|scripts|examples)/**/*(.rs|.toml|.svelte|.js|.ts|.sh|.md|.html|.css|.svg) README.md Cargo.toml Dockerfile
+#reuse annotate \
+#    --copyright="Ordinary Labs, LLC." \
+#    --copyright-prefix string-c \
+#    --merge-copyrights \
+#    --license="AGPL-3.0-only" \
+#    (core|sdks|.cargo|scripts|examples)/**/*(.rs|.toml|.svelte|.js|.ts|.sh|.md|.html|.css|.svg) README.md Cargo.toml Dockerfile
 
 # publish
 cargo publish -p ordinary-types --allow-dirty --no-verify
