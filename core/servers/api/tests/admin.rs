@@ -12,6 +12,13 @@ use totp_rs::{Secret, TOTP};
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
+    if tokio_rustls::rustls::crypto::ring::default_provider()
+        .install_default()
+        .is_err()
+    {
+        tracing::error!("failed to get rustls default provider");
+    }
+
     let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
 

@@ -18,6 +18,13 @@ use ordinary_utils::shutdown_signal;
 use std::error::Error;
 
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
+    if tokio_rustls::rustls::crypto::ring::default_provider()
+        .install_default()
+        .is_err()
+    {
+        tracing::error!("failed to get rustls default provider");
+    }
+
     let config = OrdinaryConfig {
         domain: "example.com".into(),
         cnames: None,

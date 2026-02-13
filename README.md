@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
 [![docs.rs](https://docs.rs/ordinary/badge.svg)](https://docs.rs/ordinary/)
-[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.1/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.1)
+[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.2/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, asset manager, proxy, content cache, auth provider,
@@ -71,10 +71,10 @@ rustup target add wasm32-wasip1 wasm32-unknown-unknown
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.6.0-pre.1
+cargo install ordinary@0.6.0-pre.2
 
 ## ordinary daemon
-cargo install ordinaryd@0.6.0-pre.1
+cargo install ordinaryd@0.6.0-pre.2
 ```
 
 Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.

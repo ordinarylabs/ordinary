@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 [![crates.io](https://img.shields.io/crates/v/ordinaryd.svg)](https://crates.io/crates/ordinaryd)
 [![docs.rs](https://docs.rs/ordinaryd/badge.svg)](https://docs.rs/ordinaryd/)
-[![dependency status](https://deps.rs/crate/ordinaryd/0.6.0-pre.1/status.svg)](https://deps.rs/crate/ordinaryd/0.6.0-pre.1)
+[![dependency status](https://deps.rs/crate/ordinaryd/0.6.0-pre.2/status.svg)](https://deps.rs/crate/ordinaryd/0.6.0-pre.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Server daemon for Ordinary.
@@ -25,7 +25,7 @@ CNAME verification is performed using [Hickory DNS](https://crates.io/crates/hic
 From [releases](https://codeberg.org/ordinarylabs/Ordinary/releases) or using cargo.
 
 ```sh
-cargo install ordinaryd@0.6.0-pre.1
+cargo install ordinaryd@0.6.0-pre.2
 ```
 
 ## Quick Start

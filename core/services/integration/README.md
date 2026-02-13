@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 [![crates.io](https://img.shields.io/crates/v/ordinary-integration.svg)](https://crates.io/crates/ordinary-integration)
 [![docs.rs](https://docs.rs/ordinary-integration/badge.svg)](https://docs.rs/ordinary-integration/)
-[![dependency status](https://deps.rs/crate/ordinary-integration/0.6.0-pre.1/status.svg)](https://deps.rs/crate/ordinary-integration/0.6.0-pre.1)
+[![dependency status](https://deps.rs/crate/ordinary-integration/0.6.0-pre.2/status.svg)](https://deps.rs/crate/ordinary-integration/0.6.0-pre.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Integration for Ordinary.
@@ -17,4 +17,4 @@ Integration for Ordinary.
 
 Copyright 2026 Ordinary Labs, LLC
 
-Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html
+Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>
