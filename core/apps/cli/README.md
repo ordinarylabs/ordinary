@@ -55,4 +55,4 @@ See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/bran
 
 Copyright 2026 Ordinary Labs, LLC
 
-Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html
+Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>

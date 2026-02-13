@@ -79,4 +79,4 @@ and after all connections have been closed.
 
 Copyright 2026 Ordinary Labs, LLC
 
-Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html
+Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>
