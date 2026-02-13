@@ -1,6 +1,10 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use std::error::Error;
 
 #[allow(clippy::too_many_lines)]
@@ -35,6 +39,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         use ordinary::{run, setup};
 
         let cli = ordinary::Cli::parse();
+
+        if tokio_rustls::rustls::crypto::ring::default_provider()
+            .install_default()
+            .is_err()
+        {
+            tracing::error!("failed to get rustls default provider");
+        }
 
         setup(&cli)?;
         run(&cli).await?;

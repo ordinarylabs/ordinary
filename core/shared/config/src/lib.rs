@@ -3,6 +3,10 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
 use std::error::Error;

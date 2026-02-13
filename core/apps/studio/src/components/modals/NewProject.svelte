@@ -1,20 +1,26 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
-    import { getContext } from "svelte";
-    import { newProject } from "../../bridge";
-    import { open } from "@tauri-apps/plugin-dialog";
-    import type { Project } from "../../types";
-    import { setNewProject } from "../../utils/setNewProject";
+    import {getContext} from "svelte";
+    import {newProject} from "../../bridge";
+    import {open} from "@tauri-apps/plugin-dialog";
+    import type {Project} from "../../types";
+    import {setNewProject} from "../../utils/setNewProject";
 
     import Wrapper from "./Wrapper.svelte";
 
-    const { setProject } = getContext("project") as {
+    const {setProject} = getContext("project") as {
         setProject(params: Project): void;
     };
 
     let {
         showNewProjectModal = $bindable(),
     }: { showNewProjectModal: { show: boolean } } = $props();
-    let dest: { path: null | string } = $state({ path: null });
+    let dest: { path: null | string } = $state({path: null});
 
     let name = $state("");
     let domain = $state("");
@@ -30,7 +36,7 @@
         }
     }
 
-    let isLoading = $state({ loading: false });
+    let isLoading = $state({loading: false});
 
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
@@ -63,22 +69,22 @@
      todo: or copy from a git repo. -->
 
 <Wrapper
-    bind:isLoading
-    title="New Project"
-    onclose={() => (showNewProjectModal.show = false)}
+        bind:isLoading
+        title="New Project"
+        onclose={() => (showNewProjectModal.show = false)}
 >
     <form onsubmit={handleSubmit}>
         <label>
             Name:
-            <input placeholder="my-project" bind:value={name} type="text" />
+            <input placeholder="my-project" bind:value={name} type="text"/>
         </label>
 
         <label>
             Domain:
             <input
-                placeholder="my.project.com"
-                bind:value={domain}
-                type="text"
+                    placeholder="my.project.com"
+                    bind:value={domain}
+                    type="text"
             />
         </label>
 
@@ -90,7 +96,7 @@
             Select where your project should live.
         </button>
 
-        <input type="submit" value="Create" />
+        <input type="submit" value="Create"/>
     </form>
 </Wrapper>
 

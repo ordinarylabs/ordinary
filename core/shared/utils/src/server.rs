@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderName, HeaderValue, Request};
 use axum::routing::get;

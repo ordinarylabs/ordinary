@@ -1,6 +1,12 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { InsightsChildren, Project } from "../../types";
+    import {getContext} from "svelte";
+    import type {InsightsChildren, Project} from "../../types";
 
     const view: {
         view: {
@@ -35,20 +41,20 @@
     <h4>Insights</h4>
     <nav>
         <button
-            class={view.view.insights === "metrics" ? undefined : "nostyle"}
-            onclick={() => view.setDashboardChild("metrics")}
+                class={view.view.insights === "metrics" ? undefined : "nostyle"}
+                onclick={() => view.setDashboardChild("metrics")}
         >
             Metrics
         </button>
         <button
-            class={view.view.insights === "logs" ? undefined : "nostyle"}
-            onclick={() => view.setDashboardChild("logs")}
+                class={view.view.insights === "logs" ? undefined : "nostyle"}
+                onclick={() => view.setDashboardChild("logs")}
         >
             Logs
         </button>
         <button
-            class={view.view.insights === "traces" ? undefined : "nostyle"}
-            onclick={() => view.setDashboardChild("traces")}
+                class={view.view.insights === "traces" ? undefined : "nostyle"}
+                onclick={() => view.setDashboardChild("traces")}
         >
             Traces
         </button>
@@ -56,66 +62,66 @@
     <div class="dropdowns">
         <h6>Applications</h6>
         <details>
-            <summary>ordinary.so <input type="checkbox" /></summary>
+            <summary>ordinary.so <input type="checkbox"/></summary>
             <details>
-                <summary>Content <input type="checkbox" /></summary>
+                <summary>Content <input type="checkbox"/></summary>
                 <ul>
                     {#each project.project.config?.content?.definitions ?? [] as def (def.idx)}
-                        <li>{def.name} <input type="checkbox" /></li>
+                        <li>{def.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
             </details>
             <details>
-                <summary>Assets <input type="checkbox" /></summary>
+                <summary>Assets <input type="checkbox"/></summary>
                 <ul>
                     {#each filteredPaths ?? [] as path (path)}
-                        <li>{path} <input type="checkbox" /></li>
+                        <li>{path} <input type="checkbox"/></li>
                     {/each}
                 </ul>
             </details>
             <details>
-                <summary>Templates <input type="checkbox" /></summary>
+                <summary>Templates <input type="checkbox"/></summary>
                 <ul>
                     {#each project.project.config?.templates ?? [] as template (template.idx)}
-                        <li>{template.name} <input type="checkbox" /></li>
+                        <li>{template.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
             </details>
             <details>
-                <summary>Actions <input type="checkbox" /></summary>
+                <summary>Actions <input type="checkbox"/></summary>
                 <ul>
                     {#each project.project.config?.actions ?? [] as action (action.idx)}
-                        <li>{action.name} <input type="checkbox" /></li>
+                        <li>{action.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
             </details>
             <details>
-                <summary>Models <input type="checkbox" /></summary>
+                <summary>Models <input type="checkbox"/></summary>
                 <ul>
                     {#each project.project.config?.models ?? [] as model (model.idx)}
-                        <li>{model.name} <input type="checkbox" /></li>
+                        <li>{model.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
             </details>
             <details>
-                <summary>Integrations <input type="checkbox" /></summary>
+                <summary>Integrations <input type="checkbox"/></summary>
                 <ul>
                     {#each project.project.config?.integrations ?? [] as integration (integration.idx)}
-                        <li>{integration.name} <input type="checkbox" /></li>
+                        <li>{integration.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
             </details>
             <details>
-                <summary>Accounts <input type="checkbox" /></summary>
+                <summary>Accounts <input type="checkbox"/></summary>
             </details>
             <details>
-                <summary>Administration <input type="checkbox" /></summary>
+                <summary>Administration <input type="checkbox"/></summary>
             </details>
         </details>
 
         <h6>Servers</h6>
         <details>
-            <summary>localhost:8080 <input type="checkbox" /></summary>
+            <summary>localhost:8080 <input type="checkbox"/></summary>
         </details>
     </div>
 </section>

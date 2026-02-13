@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import {fileURLToPath} from 'node:url';
 import {includeIgnoreFile} from '@eslint/compat';
 import js from '@eslint/js';

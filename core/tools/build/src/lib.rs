@@ -2,6 +2,10 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::cast_precision_loss)]
 
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use std::env::home_dir;
 use std::ffi::OsStr;
 use std::fmt::{Display, Formatter};

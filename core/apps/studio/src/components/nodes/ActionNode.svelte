@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
     import {
         Handle,
@@ -5,21 +11,21 @@
         type NodeProps,
         type Node,
     } from "@xyflow/svelte";
-    import type { ActionConfig } from "../../types";
+    import type {ActionConfig} from "../../types";
     import Wrapper from "./Wrapper.svelte";
 
-    let { data }: NodeProps<Node<{ config: ActionConfig }>> = $props();
+    let {data}: NodeProps<Node<{ config: ActionConfig }>> = $props();
 </script>
 
 <Wrapper
-    title="Action"
-    primaryColor="red"
-    secondaryColor="white"
-    name={data.config.name}
+        title="Action"
+        primaryColor="red"
+        secondaryColor="white"
+        name={data.config.name}
 >
     <div class="node">
-        <Handle type="target" position={Position.Left} />
-        <Handle type="source" position={Position.Right} />
+        <Handle type="target" position={Position.Left}/>
+        <Handle type="source" position={Position.Right}/>
     </div>
 </Wrapper>
 

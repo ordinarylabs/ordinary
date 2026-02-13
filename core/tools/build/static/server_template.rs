@@ -1,8 +1,11 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /// generated
 use askama::Template;
 use serde::Serialize;
 use std::error::Error;
-
 
 const EMPTY: &'static [u8] = &[];
 

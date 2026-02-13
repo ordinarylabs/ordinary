@@ -1,3 +1,7 @@
+# Copyright (C) 2026 Ordinary Labs, LLC.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
 FROM rust:1.92-bookworm AS builder
 
 ENV USER=ordinaryd

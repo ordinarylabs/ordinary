@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
     import {Handle, type Node, type NodeProps, Position,} from "@xyflow/svelte";
     import type {AuthConfig} from "../../types";

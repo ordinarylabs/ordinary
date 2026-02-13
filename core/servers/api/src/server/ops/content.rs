@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::server::APPLICATION;
 use axum::Json;
 use axum::extract::{Query, State};

@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
     import {Controls, type Edge, MiniMap, type Node, Position, SvelteFlow,} from "@xyflow/svelte";
     import "@xyflow/svelte/dist/style.css";
@@ -31,8 +37,7 @@
     const defaultNodeHeight = 90;
 
     const modelNodeHeight = 230;
-
-    // copied from: https://svelteflow.dev/examples/layout/dagre
+    
     function getLayoutedElements(
         nodes: Node[],
         edges: Edge[],

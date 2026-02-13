@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::{
     Accessor, RefDepth, Transaction, add_field_to_doc_flexbuffer, build_schema_for_fields,
     field_to_bytes, get_term, push_field_from_bytes,

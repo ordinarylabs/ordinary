@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use std::{error::Error, net::SocketAddr, path::Path, sync::Arc};
 
 use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};

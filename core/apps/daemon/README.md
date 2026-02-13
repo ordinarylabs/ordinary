@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 # Ordinary Server
 
 [![crates.io](https://img.shields.io/crates/v/ordinaryd.svg)](https://crates.io/crates/ordinaryd)
@@ -55,7 +61,7 @@ ordinaryd api \
 ordinaryd --help
 ```
 
-See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/executables/daemon/docs/cli-reference.md).
+See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/daemon/docs/cli-reference.md).
 
 ## On Shutdown (terminate/ctrl-c)
 
@@ -68,3 +74,9 @@ method; this should allow for all connection dependent tasks to resolve prior to
 Non-connection based background tasks (cache and log syncing) still need to be set up to run a final time prior to
 termination
 and after all connections have been closed.
+
+## License
+
+Copyright 2026 Ordinary Labs, LLC
+
+Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html

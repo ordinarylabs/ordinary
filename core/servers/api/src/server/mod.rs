@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use futures_util::FutureExt;
 mod ops;
 
@@ -49,7 +53,6 @@ use parking_lot::Mutex;
 use rustls_acme::is_tls_alpn_challenge;
 use rustls_acme::{AcmeConfig, caches::DirCache};
 use tokio::io::AsyncWriteExt;
-use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
@@ -83,6 +86,7 @@ use std::error::Error;
 use std::pin::pin;
 use time::UtcDateTime;
 use tokio::sync::watch;
+use tokio_rustls::rustls::crypto::ring;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -1161,12 +1165,11 @@ impl OrdinaryApiServer {
                             .state();
 
                         let challenge_rustls_config = state.challenge_rustls_config();
-                        let mut default_rustls_config = ServerConfig::builder_with_provider(
-                            Arc::new(aws_lc_rs::default_provider()),
-                        )
-                        .with_safe_default_protocol_versions()?
-                        .with_no_client_auth()
-                        .with_cert_resolver(state.resolver());
+                        let mut default_rustls_config =
+                            ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+                                .with_safe_default_protocol_versions()?
+                                .with_no_client_auth()
+                                .with_cert_resolver(state.resolver());
 
                         default_rustls_config.alpn_protocols =
                             vec![b"h2".to_vec(), b"http/1.1".to_vec()];

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type {AppConfig as OrdinaryConfig} from "ordinary-sdk";
 
 export * from "ordinary-sdk";

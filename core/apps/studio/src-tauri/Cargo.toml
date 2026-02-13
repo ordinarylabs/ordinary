@@ -1,3 +1,7 @@
+# Copyright (C) 2026 Ordinary Labs, LLC.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
 [package]
 name = "ordinary-studio"
 
@@ -35,6 +39,7 @@ ordinary-api = { path = "../../../servers/api", default-features = false, featur
 ordinary-build.workspace = true
 
 tokio.workspace = true
+tokio-rustls.workspace = true
 parking_lot.workspace = true
 tracing.workspace = true
 serde_json.workspace = true

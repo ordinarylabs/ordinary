@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use ordinary_config::{IntegrationConfig, IntegrationProtocol, StorageLimits};

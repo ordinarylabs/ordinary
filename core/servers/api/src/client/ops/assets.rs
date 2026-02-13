@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::client::{OrdinaryApiClient, compress_zstd, traverse};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::OrdinaryConfig;

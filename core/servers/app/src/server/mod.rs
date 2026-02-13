@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use futures_util::future::FutureExt;
 use rayon::iter::IndexedParallelIterator;
 use rayon::iter::ParallelIterator;
@@ -31,7 +35,6 @@ use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
-use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::server::TlsStream;
 use tower::Layer;
 
@@ -65,6 +68,7 @@ use uuid::Uuid;
 use rustls_acme::caches::DirCache;
 use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
+use tokio_rustls::rustls::crypto::ring;
 use tokio_stream::StreamExt;
 
 use brotli::enc::BrotliEncoderParams;
@@ -1615,7 +1619,7 @@ impl OrdinaryAppServer {
                                 let challenge_rustls_config = state.challenge_rustls_config();
                                 let mut default_rustls_config =
                                     ServerConfig::builder_with_provider(Arc::new(
-                                        aws_lc_rs::default_provider(),
+                                        ring::default_provider(),
                                     ))
                                     .with_safe_default_protocol_versions()?
                                     .with_no_client_auth()

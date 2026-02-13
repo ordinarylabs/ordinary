@@ -1,6 +1,10 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use std::error::Error;
 
 #[cfg(feature = "mimalloc")]
@@ -50,6 +54,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         use ordinaryd::{run, setup};
 
         let cli = ordinaryd::Cli::parse();
+
+        if tokio_rustls::rustls::crypto::ring::default_provider()
+            .install_default()
+            .is_err()
+        {
+            tracing::error!("failed to get rustls default provider");
+        }
 
         let logs_dir = setup(&cli)?;
         run(&cli, &logs_dir.into_boxed_path()).await?;

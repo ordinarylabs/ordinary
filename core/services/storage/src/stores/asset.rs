@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_config::{AssetsLimits, CompressionAlgorithm};
 use parking_lot::Mutex;

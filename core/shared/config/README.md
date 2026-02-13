@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 # Ordinary Config
 
 [![crates.io](https://img.shields.io/crates/v/ordinary-config.svg)](https://crates.io/crates/ordinary-config)
@@ -6,3 +12,9 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Config for Ordinary.
+
+## License
+
+Copyright 2026 Ordinary Labs, LLC
+
+Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html

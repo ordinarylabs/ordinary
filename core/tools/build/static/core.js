@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 const ACCESS_TOKEN = 'ORDINARY_ACCESS_TOKEN';
 const REFRESH_TOKEN = 'ORDINARY_REFRESH_TOKEN';
 const TOKEN_SIGNING_KEY = 'ORDINARY_TOKEN_SIGNING_KEY';

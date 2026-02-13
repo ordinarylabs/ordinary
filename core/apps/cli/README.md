@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 # Ordinary CLI
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
@@ -37,12 +43,16 @@ Run new project at <http://localhost:8080>.
 ordinaryd app --project-dir example.com --port 8080 --insecure
 ```
 
-View at <http://localhost:8080>.
-
 ## CLI Documentation
 
 ```sh
 ordinary --help
 ```
 
-See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/executables/cli/docs/cli-reference.md).
+See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/docs/cli-reference.md).
+
+## License
+
+Copyright 2026 Ordinary Labs, LLC
+
+Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html

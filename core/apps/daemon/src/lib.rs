@@ -2,6 +2,10 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 pub mod cmds;
 
 use clap::{Args, Parser, Subcommand};
@@ -469,13 +473,6 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
-    match rustls::crypto::aws_lc_rs::default_provider().install_default() {
-        Ok(()) => {}
-        Err(_self) => {
-            tracing::error!("failed to install default crypto provider for rustls");
-        }
-    }
-
     match &cli.commands {
         Commands::App {
             app_api,

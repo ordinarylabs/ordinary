@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
     import {
         Handle,
@@ -5,20 +11,20 @@
         type NodeProps,
         type Node,
     } from "@xyflow/svelte";
-    import type { IntegrationConfig } from "../../types";
+    import type {IntegrationConfig} from "../../types";
     import Wrapper from "./Wrapper.svelte";
 
-    let { data }: NodeProps<Node<{ config: IntegrationConfig }>> = $props();
+    let {data}: NodeProps<Node<{ config: IntegrationConfig }>> = $props();
 </script>
 
 <Wrapper
-    title="Integration"
-    primaryColor="orange"
-    secondaryColor="white"
-    name={data.config.name}
+        title="Integration"
+        primaryColor="orange"
+        secondaryColor="white"
+        name={data.config.name}
 >
     <div class="node">
-        <Handle type="target" position={Position.Left} />
+        <Handle type="target" position={Position.Left}/>
     </div>
 </Wrapper>
 

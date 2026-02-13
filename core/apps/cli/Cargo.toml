@@ -1,3 +1,7 @@
+# Copyright (C) 2026 Ordinary Labs, LLC.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
 [package]
 name = "ordinary"
 
@@ -39,6 +43,7 @@ clap-markdown = { workspace = true, optional = true }
 clap_mangen = { workspace = true, optional = true }
 
 tokio.workspace = true
+tokio-rustls.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 serde_json.workspace = true

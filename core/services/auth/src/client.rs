@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use blake2::{
     Blake2bVar,
     digest::{Update, VariableOutput},
@@ -499,12 +503,9 @@ impl AuthClient {
     }
 }
 
-// copied from qrcodegen examples https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L169
 fn to_svg_string(qr: &QrCode, border: u8) -> Result<String, Box<dyn Error>> {
     let border: i32 = border.into();
     let mut result = String::new();
-    // result += "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    // result += "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n";
 
     if let Some(border) = border.checked_mul(2)
         && let Some(dimension) = qr.size().checked_add(border)

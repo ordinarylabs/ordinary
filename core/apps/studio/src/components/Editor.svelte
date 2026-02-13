@@ -1,10 +1,16 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
     import ace from "ace-builds";
     import "ace-builds/esm-resolver";
-    import { onMount } from "svelte";
+    import {onMount} from "svelte";
 
     let editorElement: HTMLElement;
-    let { editor = $bindable() }: { editor: ace.Editor | null } = $props();
+    let {editor = $bindable()}: { editor: ace.Editor | null } = $props();
 
     onMount(() => {
         editor = ace.edit(editorElement);

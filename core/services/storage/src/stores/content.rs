@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_config::{ContentDefinition, ContentLimits};

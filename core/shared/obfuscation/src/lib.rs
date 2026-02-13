@@ -2,6 +2,10 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc, clippy::needless_pass_by_value)]
 
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

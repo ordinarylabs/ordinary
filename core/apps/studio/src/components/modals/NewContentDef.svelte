@@ -1,9 +1,15 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 <script lang="ts">
-    import { getContext } from "svelte";
-    import type { Project } from "../../types";
+    import {getContext} from "svelte";
+    import type {Project} from "../../types";
     import Wrapper from "./Wrapper.svelte";
-    import { newContentDef } from "../../bridge";
-    import { setNewProject } from "../../utils/setNewProject";
+    import {newContentDef} from "../../bridge";
+    import {setNewProject} from "../../utils/setNewProject";
 
     let project = getContext("project") as {
         project: Project;
@@ -16,7 +22,7 @@
         showNewContentDefModal: { show: boolean };
     } = $props();
 
-    let isLoading = $state({ loading: false });
+    let isLoading = $state({loading: false});
 
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
@@ -44,17 +50,17 @@
 </script>
 
 <Wrapper
-    bind:isLoading
-    title="New Definition"
-    onclose={() => (showNewContentDefModal.show = false)}
+        bind:isLoading
+        title="New Definition"
+        onclose={() => (showNewContentDefModal.show = false)}
 >
     <form id={formId} onsubmit={handleSubmit}>
         <label>
             Name
-            <input id="name" name="name" type="text" />
+            <input id="name" name="name" type="text"/>
         </label>
 
-        <input type="submit" value="Create" />
+        <input type="submit" value="Create"/>
     </form>
 </Wrapper>
 

@@ -2,6 +2,11 @@
 #![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(
+
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
     clippy::missing_errors_doc,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss

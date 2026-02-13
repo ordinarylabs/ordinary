@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 # Ordinary
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
@@ -12,11 +18,11 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 
 ### Details
 
-- API and App servers written in Rust 🦀
+- API and App servers written in [Rust](https://rust-lang.org) 🦀
 - Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
 - Monitoring leverages [tantivy](https://docs.rs/tantivy/latest/tantivy/) for logline indexing/querying 🐎
 - Templates and Actions sandboxed with [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
-- Storage components built on [LMDB](https://docs.rs/saferlmdb/0.2.5/saferlmdb/) ⚡️
+- Storage components built on [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
 
 ## Structure
 
@@ -125,7 +131,7 @@ Features
 - [`ordinary`](core/apps/cli/docs/cli-reference.md)
 - [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
 
-## Security
+## Security Features
 
 - Automatic TLS with Let's Encrypt
 - Strict Content Security Policy with reports on by default
@@ -134,3 +140,15 @@ Features
 - Actions and Templates can only access host fns allocated by the App Server
 - Doubly-signed tokens for all API interaction
 - Time-based one-time passcode MFA
+
+## 'AI' Notice
+
+The authors of this project do not use 'AI', "agents", LLMs, or generative models
+of any kind, and are not interested in contributions produced by anything other than
+real, human, people.
+
+## License
+
+Copyright 2026 Ordinary Labs, LLC
+
+Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html

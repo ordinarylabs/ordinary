@@ -1,17 +1,18 @@
-// taken from https://play.rust-lang.org/?version=stable&mode=debug&edition=2024&gist=54ac52636f7b7bbd839b9ca9ddf33612
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
+use ref_cast::RefCast;
 use serde_json::{Map, Value as Json};
 use valuable::{Listable, Mappable, Valuable, Value, Visit};
 
-#[derive(Clone)]
+#[derive(RefCast)]
+#[repr(transparent)]
 pub struct JsonValuable(pub Json);
 
 impl JsonValuable {
     fn new(json: &Json) -> &JsonValuable {
-        // SAFETY: we can cast a &Json to a &JsonValuable because they
-        // have the same layout (thanks to #[repr(transparent)]) and the
-        // function signature ensures they have the same lifetime
-        unsafe { &*(json as *const _ as *const JsonValuable) }
+        JsonValuable::ref_cast(json)
     }
 }
 
@@ -56,15 +57,13 @@ impl Valuable for JsonValuable {
     }
 }
 
+#[derive(RefCast)]
 #[repr(transparent)]
 pub struct JsonValuableMap(pub Map<String, Json>);
 
 impl JsonValuableMap {
     fn new(map: &Map<String, Json>) -> &JsonValuableMap {
-        // SAFETY: we can cast a &Map to a &JsonValuableMap because they
-        // have the same layout (thanks to #[repr(transparent)]) and the
-        // function signature ensures they have the same lifetime
-        unsafe { &*(map as *const _ as *const JsonValuableMap) }
+        JsonValuableMap::ref_cast(map)
     }
 }
 
@@ -89,15 +88,13 @@ impl Mappable for JsonValuableMap {
     }
 }
 
+#[derive(RefCast)]
 #[repr(transparent)]
 pub struct JsonValuableArray(pub Vec<Json>);
 
 impl JsonValuableArray {
     fn new(arr: &Vec<Json>) -> &JsonValuableArray {
-        // SAFETY: we can cast a &Vec to a &JsonValuableArray because they
-        // have the same layout (thanks to #[repr(transparent)]) and the
-        // function signature ensures they have the same lifetime
-        unsafe { &*(arr as *const _ as *const JsonValuableArray) }
+        JsonValuableArray::ref_cast(arr)
     }
 }
 
