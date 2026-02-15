@@ -117,21 +117,12 @@ docker build -t ordinaryd .
 docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd
 ```
 
-Features
-
-- Single or multi-tenant daemon configuration
-- Support for CNAMEs with built-in DNS record validation
-- Templates compiled and validated at build time
-- Rust and JavaScript language support for Actions (more to come)
-- HTTP and pre-compressed, server-side persisted caching
-- Client-side events using the beacon API
-
 ## Documentation
 
 - [`ordinary`](core/apps/cli/docs/cli-reference.md)
 - [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
 
-## Security Features
+# Features
 
 - Automatic TLS with Let's Encrypt
 - Strict Content Security Policy with reports on by default
@@ -140,8 +131,14 @@ Features
 - Actions and Templates can only access host fns allocated by the App Server
 - Doubly-signed tokens for all API interaction
 - Time-based one-time passcode MFA
+- Single or multi-tenant daemon configuration
+- Support for CNAMEs with built-in DNS record validation
+- Templates compiled and validated at build time
+- Rust and JavaScript language support for Actions (more to come)
+- HTTP and pre-compressed, server-side persisted caching
+- Client-side events using the beacon API
 
-## 'AI' Notice
+## 'AI' Contributions
 
 The authors of this project do not use 'AI', "agents", LLMs, or generative models
 of any kind, and are not interested in contributions produced by anything other than
