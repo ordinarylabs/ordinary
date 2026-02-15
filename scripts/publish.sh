@@ -17,7 +17,7 @@ cargo run -p ordinaryd --features docs
 #    --copyright-prefix string-c \
 #    --merge-copyrights \
 #    --license="AGPL-3.0-only" \
-#    (core|sdks|.cargo|scripts|examples)/**/*(.rs|.toml|.svelte|.js|.ts|.sh|.md|.html|.css|.svg) README.md Cargo.toml Dockerfile
+#    (core|sdks|.cargo|scripts|examples)/**/*(.rs|.toml|.svelte|.js|.ts|.sh|.md|.html|.css) README.md Cargo.toml Dockerfile
 
 # publish
 cargo publish -p ordinary-types --allow-dirty --no-verify
