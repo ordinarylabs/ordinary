@@ -53,6 +53,27 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
     | actions 🎬
 ```
 
+## Features
+
+- Automatic TLS with Let's Encrypt
+- Strict Content Security Policy with reports on by default
+- Route-level CSP, CORS, timeout and caching configuration
+- Templates escape runtime string values by default
+- Actions and Templates can only access host fns allocated by the App Server
+- Doubly-signed tokens for all API interaction
+- Time-based one-time passcode MFA
+- Single or multi-tenant daemon configuration
+- Support for CNAMEs with built-in DNS record validation
+- Templates compiled and validated at build time
+- Rust and JavaScript language support for Actions (more to come)
+- HTTP and pre-compressed, server-side persisted caching
+- Client-side events using the beacon API
+
+## Documentation
+
+- CLI: [`ordinary`](core/apps/cli/docs/cli-reference.md)
+- API & Application Servers: [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
+
 ## Getting Started
 
 ### Install
@@ -118,27 +139,6 @@ docker build -t ordinaryd .
 ```sh
 docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd
 ```
-
-## Documentation
-
-- [`ordinary`](core/apps/cli/docs/cli-reference.md)
-- [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
-
-# Features
-
-- Automatic TLS with Let's Encrypt
-- Strict Content Security Policy with reports on by default
-- Route-level CSP, CORS, timeout and caching configuration
-- Templates escape runtime string values by default
-- Actions and Templates can only access host fns allocated by the App Server
-- Doubly-signed tokens for all API interaction
-- Time-based one-time passcode MFA
-- Single or multi-tenant daemon configuration
-- Support for CNAMEs with built-in DNS record validation
-- Templates compiled and validated at build time
-- Rust and JavaScript language support for Actions (more to come)
-- HTTP and pre-compressed, server-side persisted caching
-- Client-side events using the beacon API
 
 ## 'AI' Contributions
 
