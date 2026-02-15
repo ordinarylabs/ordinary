@@ -4,9 +4,11 @@ Copyright (C) 2026 Ordinary Labs, LLC.
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
+<h1 style="color:transparent;height:0;margin:0;padding:0">Ordinary</h1>
+
 ![ORDINARY](./header.svg)
 
-# Ordinary
+---
 
 [![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary)
 [![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.2)](https://docs.rs/ordinary/0.6.0-pre.2)
