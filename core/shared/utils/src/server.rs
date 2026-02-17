@@ -5,6 +5,7 @@
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderName, HeaderValue, Request};
 use axum::routing::get;
+use futures_util::stream::StreamExt;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tower::ServiceBuilder;
@@ -30,6 +31,7 @@ use hyper::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
 use hyper::{HeaderMap, StatusCode, Uri, header};
 use ordinary_config::RedactedHashAlg;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
+use rustls_acme::{AcmeState, EventError, EventOk};
 use std::any::Any;
 use std::error::Error;
 use std::fmt;
@@ -38,6 +40,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
+use tokio::sync::watch::Sender;
 use tokio_rustls::{
     rustls::ServerConfig,
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
@@ -271,6 +274,74 @@ pub fn generate_self_signed_localhost_certs(
     }
 
     Ok(())
+}
+
+pub fn acme_task(
+    acme_span_clone: Span,
+    mut state: AcmeState<std::io::Error>,
+    signal_tx: Sender<()>,
+) {
+    tokio::spawn(async move {
+        loop {
+            let event = tokio::select! {
+                state = state.next() => state,
+                () = signal_tx.closed() => {
+                    acme_span_clone.in_scope(|| {
+                       tracing::warn!("not accepting new connections");
+                    });
+                    break;
+                }
+            };
+
+            if let Some(event) = event {
+                match event {
+                    Ok(evt) => {
+                        acme_span_clone.in_scope(|| match evt {
+                            EventOk::DeployedNewCert => {
+                                tracing::info!(evt.deploy = %"new", "cert");
+                            }
+                            EventOk::CertCacheStore => {
+                                tracing::info!(evt.cache = %"stored", "cert");
+                            }
+                            EventOk::AccountCacheStore => {
+                                tracing::info!(evt.cache = %"stored", "account");
+                            }
+                            EventOk::DeployedCachedCert => {
+                                tracing::info!(evt.deploy = %"cached", "cert");
+                            }
+                        });
+                    }
+                    Err(err) => match err {
+                        EventError::AccountCacheStore(err) => {
+                            tracing::error!(%err, evt.cache = %"store", "account");
+                        }
+                        EventError::CertCacheStore(err) => {
+                            tracing::error!(%err, evt.cache = %"store", "cert");
+                        }
+                        EventError::AccountCacheLoad(err) => {
+                            tracing::error!(%err, evt.cache = %"load", "account");
+                        }
+                        EventError::CachedCertParse(err) => {
+                            tracing::error!(%err, evt.parse = %"cache", "cert");
+                        }
+                        EventError::NewCertParse(err) => {
+                            tracing::error!(%err, evt.parse = %"new", "cert");
+                        }
+                        EventError::CertCacheLoad(err) => {
+                            tracing::error!(%err, evt.cache = %"load", "cert");
+                        }
+                        EventError::Order(err) => {
+                            tracing::error!(%err, "order");
+                        }
+                    },
+                }
+            } else {
+                break;
+            }
+        }
+
+        drop(signal_tx);
+    });
 }
 
 pub fn redirect_service<H, T, S>(

@@ -23,7 +23,6 @@ use tokio::net::TcpStream;
 use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::ring;
-use tokio_stream::StreamExt;
 use tracing::Span;
 
 use crate::server::{APPLICATION, WrappedOrdinaryAppServer};
@@ -845,24 +844,11 @@ pub fn start(
                         tracing::info_span!("acme", domain = %domain_clone, cnames = ?cname_list, provision = %provision_str)
                     }
                 });
-                let acme_span_clone = acme_span.clone();
 
-                if let Some(mut state) = acme_state {
-                    tokio::spawn(async move {
-                        loop {
-                            match match state.next().await {
-                                Some(v) => v,
-                                None => break,
-                            } {
-                                Ok(evt) => {
-                                    acme_span_clone.in_scope(|| tracing::info!(?evt, "state"));
-                                }
-                                Err(err) => {
-                                    acme_span_clone.in_scope(|| tracing::error!(?err, "state"));
-                                }
-                            }
-                        }
-                    });
+                if let Some(state) = acme_state
+                    && let Some(signal_tx) = &signal_tx
+                {
+                    ordinary_utils::acme_task(acme_span.clone(), state, signal_tx.clone());
                 }
 
                 let channel_app = app_clone.clone();

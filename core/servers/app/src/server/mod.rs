@@ -69,7 +69,6 @@ use rustls_acme::caches::DirCache;
 use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::ring;
-use tokio_stream::StreamExt;
 
 use brotli::enc::BrotliEncoderParams;
 use flate2::Compression;
@@ -89,6 +88,7 @@ use std::fmt::Debug;
 use std::pin::pin;
 use time::UtcDateTime;
 use tokio::sync::watch;
+use tokio::sync::watch::{Receiver, Sender};
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
@@ -1333,8 +1333,8 @@ impl OrdinaryAppServer {
         tower_service: Router,
         addr: SocketAddr,
         stream: TokioIo<TlsStream<TcpStream>>,
-        signal_tx: &watch::Sender<()>,
-        close_rx: &watch::Receiver<()>,
+        signal_tx: &Sender<()>,
+        close_rx: &Receiver<()>,
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
         let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
             let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
@@ -1384,8 +1384,8 @@ impl OrdinaryAppServer {
         addr: SocketAddr,
         challenge_rustls_config: Arc<ServerConfig>,
         default_rustls_config: Arc<ServerConfig>,
-        signal_tx: &watch::Sender<()>,
-        close_rx: &watch::Receiver<()>,
+        signal_tx: &Sender<()>,
+        close_rx: &Receiver<()>,
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
             acme_span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
@@ -1595,6 +1595,8 @@ impl OrdinaryAppServer {
                                 }
                             }
                         }
+
+                        drop(signal_tx);
                     }
                     ProvisionMode::Staging | ProvisionMode::Production => {
                         let (state, (challenge_rustls_config, default_rustls_config)) =
@@ -1651,25 +1653,8 @@ impl OrdinaryAppServer {
                             )
                         });
 
-                        let acme_span_clone = acme_span.clone();
-                        if let Some(mut state) = state {
-                            tokio::spawn(async move {
-                                loop {
-                                    match match state.next().await {
-                                        Some(v) => v,
-                                        None => break,
-                                    } {
-                                        Ok(evt) => {
-                                            acme_span_clone
-                                                .in_scope(|| tracing::info!(?evt, "state"));
-                                        }
-                                        Err(err) => {
-                                            acme_span_clone
-                                                .in_scope(|| tracing::error!(?err, "state"));
-                                        }
-                                    }
-                                }
-                            });
+                        if let Some(state) = state {
+                            ordinary_utils::acme_task(acme_span.clone(), state, signal_tx.clone());
                         }
 
                         span.in_scope(|| {
@@ -1760,6 +1745,8 @@ impl OrdinaryAppServer {
                                 }
                             }
                         }
+
+                        drop(signal_tx);
                     }
                 }
 

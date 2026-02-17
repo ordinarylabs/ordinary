@@ -54,7 +54,6 @@ use rustls_acme::is_tls_alpn_challenge;
 use rustls_acme::{AcmeConfig, caches::DirCache};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
-use tokio_stream::StreamExt;
 use tower::{Service, ServiceBuilder};
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
@@ -1149,6 +1148,8 @@ impl OrdinaryApiServer {
                                 }
                             }
                         }
+
+                        drop(signal_tx);
                     }
                     ProvisionMode::Staging | ProvisionMode::Production => {
                         let contacts = api_contacts
@@ -1158,7 +1159,7 @@ impl OrdinaryApiServer {
 
                         let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                        let mut state = AcmeConfig::new([&api_domain])
+                        let state = AcmeConfig::new([&api_domain])
                             .contact(contacts)
                             .cache_option(Some(DirCache::new(cache_path)))
                             .directory_lets_encrypt(provision == ProvisionMode::Production)
@@ -1193,18 +1194,7 @@ impl OrdinaryApiServer {
                             )
                         });
 
-                        let acme_span_clone = acme_span.clone();
-                        tokio::spawn(async move {
-                            loop {
-                                match match state.next().await {
-                                    Some(v) => v,
-                                    None => break,
-                                } {
-                                    Ok(evt) => acme_span_clone.in_scope(|| tracing::info!(?evt)),
-                                    Err(err) => acme_span_clone.in_scope(|| tracing::error!(?err)),
-                                }
-                            }
-                        });
+                        ordinary_utils::acme_task(acme_span.clone(), state, signal_tx.clone());
 
                         span.in_scope(|| {
                             tracing::info!(
@@ -1384,6 +1374,8 @@ impl OrdinaryApiServer {
                                 }
                             }
                         }
+
+                        drop(signal_tx);
                     }
                 }
 

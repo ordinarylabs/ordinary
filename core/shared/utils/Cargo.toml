@@ -20,6 +20,8 @@ categories = []
 ordinary-config.workspace = true
 
 tokio.workspace = true
+rustls-acme.workspace = true
+futures-util.workspace = true
 bytes.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true

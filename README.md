@@ -60,7 +60,7 @@ relational database, ORM, edge runtime, and observability platform, all rolled i
 - Route-level CSP, CORS, timeout and caching configuration
 - Templates escape runtime string values by default
 - Actions and Templates can only access host fns allocated by the App Server
-- Doubly-signed tokens for all API interaction
+- Client-signed tokens for all API interaction
 - Time-based one-time passcode MFA
 - Single or multi-tenant daemon configuration
 - Support for CNAMEs with built-in DNS record validation
