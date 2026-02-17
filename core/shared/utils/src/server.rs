@@ -339,8 +339,6 @@ pub fn acme_task(
                 break;
             }
         }
-
-        drop(signal_tx);
     });
 }
 

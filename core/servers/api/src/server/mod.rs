@@ -85,6 +85,7 @@ use std::error::Error;
 use std::pin::pin;
 use time::UtcDateTime;
 use tokio::sync::watch;
+use tokio::time::timeout;
 use tokio_rustls::rustls::crypto::ring;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
@@ -1071,27 +1072,45 @@ impl OrdinaryApiServer {
                             let tower_service = service.clone();
                             let tls_acceptor = tls_acceptor.clone();
 
-                            match tls_acceptor.accept(cnx).await {
-                                Ok(stream) => {
-                                    let stream = TokioIo::new(stream);
+                            let signal_tx = signal_tx.clone();
+                            let close_rx = close_rx.clone();
 
-                                    let hyper_service = hyper::service::service_fn(
-                                        move |request: Request<Incoming>| {
-                                            let mut tower_service = Extension(ConnectInfo(addr))
-                                                .layer(tower_service.clone());
-                                            tower_service.call(request)
-                                        },
-                                    );
+                            tokio::spawn(async move {
+                                // todo: determine a better timeout
+                                match timeout(Duration::from_secs(3), tls_acceptor.accept(cnx))
+                                    .await
+                                {
+                                    Ok(stream) => {
+                                        let stream = match stream {
+                                            Ok(stream) => TokioIo::new(stream),
+                                            Err(err) => {
+                                                span.in_scope(|| {
+                                                    if log_ips {
+                                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
+                                                    } else {
+                                                        tracing::warn!(%err, "accept");
+                                                    }
+                                                });
 
-                                    let mut builder = hyper_util::server::conn::auto::Builder::new(
-                                        TokioExecutor::new(),
-                                    );
-                                    builder.http2().enable_connect_protocol();
+                                                return;
+                                            }
+                                        };
 
-                                    let signal_tx = signal_tx.clone();
-                                    let close_rx = close_rx.clone();
+                                        let hyper_service = hyper::service::service_fn(
+                                            move |request: Request<Incoming>| {
+                                                let mut tower_service =
+                                                    Extension(ConnectInfo(addr))
+                                                        .layer(tower_service.clone());
+                                                tower_service.call(request)
+                                            },
+                                        );
 
-                                    tokio::spawn(async move {
+                                        let mut builder =
+                                            hyper_util::server::conn::auto::Builder::new(
+                                                TokioExecutor::new(),
+                                            );
+                                        builder.http2().enable_connect_protocol();
+
                                         let mut conn =
                                             pin!(builder.serve_connection_with_upgrades(
                                                 stream,
@@ -1133,23 +1152,19 @@ impl OrdinaryApiServer {
                                         }
 
                                         drop(close_rx);
-                                    });
-                                }
-                                Err(err) => {
-                                    if log_ips {
+                                    }
+                                    Err(_) => {
                                         span.in_scope(|| {
-                                            tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
-                                        });
-                                    } else {
-                                        span.in_scope(|| {
-                                            tracing::warn!(%err, "accept");
+                                            if log_ips {
+                                                tracing::warn!(ip = %addr.ip(), port = addr.port(), "timeout");
+                                            } else {
+                                                tracing::warn!("timeout");
+                                            }
                                         });
                                     }
                                 }
-                            }
+                            });
                         }
-
-                        drop(signal_tx);
                     }
                     ProvisionMode::Staging | ProvisionMode::Production => {
                         let contacts = api_contacts
@@ -1228,72 +1243,103 @@ impl OrdinaryApiServer {
                             let api_domain = api_domain.clone();
                             let apps = self.apps.clone();
 
-                            match LazyConfigAcceptor::new(Acceptor::default(), cnx).await {
-                                Ok(start_handshake) => {
-                                    if let Some(sni) = start_handshake.client_hello().server_name()
-                                    {
-                                        let tls_span = span.in_scope(|| {
-                                            if log_ips {
-                                                tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
-                                            } else {
-                                                tracing::info_span!("tls", %sni)
-                                            }
-                                        });
+                            let signal_tx = signal_tx.clone();
+                            let close_rx = close_rx.clone();
 
-                                        if sni == *api_domain {
-                                            if is_tls_alpn_challenge(
-                                                &start_handshake.client_hello(),
-                                            ) {
-                                                acme_span.in_scope(|| {
-                                                    tracing::info!("TLS-ALPN-01 validation");
-                                                });
+                            tokio::spawn(async move {
+                                // todo: determine a better timeout
+                                match timeout(
+                                    Duration::from_secs(3),
+                                    LazyConfigAcceptor::new(Acceptor::default(), cnx),
+                                )
+                                .await
+                                {
+                                    Ok(start_handshake) => {
+                                        let start_handshake = match start_handshake {
+                                            Ok(start_handshake) => start_handshake,
+                                            Err(err) => {
+                                                if log_ips {
+                                                    let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
 
-                                                match start_handshake
-                                                    .into_stream(challenge_rustls_config)
-                                                    .await
-                                                {
-                                                    Ok(mut tls) => match tls.shutdown().await {
-                                                        Ok(()) => {}
-                                                        Err(err) => tls_span.in_scope(
-                                                            || tracing::error!(%err, "shutdown"),
-                                                        ),
-                                                    },
-                                                    Err(err) => {
-                                                        tls_span.in_scope(
-                                                            || tracing::error!(%err, "stream"),
-                                                        );
-                                                    }
+                                                    tls_span.in_scope(
+                                                        || tracing::error!(%err, "accept"),
+                                                    );
+                                                } else {
+                                                    let tls_span = span
+                                                        .in_scope(|| tracing::error_span!("tls"));
+
+                                                    tls_span.in_scope(
+                                                        || tracing::error!(%err, "accept"),
+                                                    );
                                                 }
-                                            } else {
-                                                tls_span.in_scope(|| tracing::info!("connecting"));
 
-                                                match start_handshake
-                                                    .into_stream(default_rustls_config)
-                                                    .await
-                                                {
-                                                    Ok(as_stream) => {
-                                                        let stream = TokioIo::new(as_stream);
+                                                return;
+                                            }
+                                        };
 
-                                                        let hyper_service = hyper::service::service_fn(
-                                                            move |request: Request<Incoming>| {
-                                                                let mut tower_service =
-                                                                    Extension(ConnectInfo(addr))
-                                                                        .layer(tower_service.clone());
-                                                                tower_service.call(request)
-                                                            },
-                                                        );
+                                        if let Some(sni) =
+                                            start_handshake.client_hello().server_name()
+                                        {
+                                            let tls_span = span.in_scope(|| {
+                                                if log_ips {
+                                                    tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
+                                                } else {
+                                                    tracing::info_span!("tls", %sni)
+                                                }
+                                            });
 
-                                                        let mut builder =
-                                                            hyper_util::server::conn::auto::Builder::new(
-                                                                TokioExecutor::new(),
+                                            if sni == *api_domain {
+                                                if is_tls_alpn_challenge(
+                                                    &start_handshake.client_hello(),
+                                                ) {
+                                                    acme_span.in_scope(|| {
+                                                        tracing::info!(evt = %"validation", "TLS-ALPN-01");
+                                                    });
+
+                                                    match start_handshake
+                                                        .into_stream(challenge_rustls_config)
+                                                        .await
+                                                    {
+                                                        Ok(mut tls) => match tls.shutdown().await {
+                                                            Ok(()) => {}
+                                                            Err(err) => acme_span.in_scope(
+                                                                || tracing::error!(%err, "shutdown"),
+                                                            ),
+                                                        },
+                                                        Err(err) => {
+                                                            acme_span.in_scope(
+                                                                || tracing::error!(%err, "stream"),
                                                             );
-                                                        builder.http2().enable_connect_protocol();
+                                                        }
+                                                    }
+                                                } else {
+                                                    tls_span
+                                                        .in_scope(|| tracing::info!("connecting"));
 
-                                                        let signal_tx = signal_tx.clone();
-                                                        let close_rx = close_rx.clone();
-                                                        let tls_span = span.clone();
+                                                    match start_handshake
+                                                        .into_stream(default_rustls_config)
+                                                        .await
+                                                    {
+                                                        Ok(as_stream) => {
+                                                            let stream = TokioIo::new(as_stream);
 
-                                                        tokio::spawn(async move {
+                                                            let hyper_service = hyper::service::service_fn(
+                                                                move |request: Request<Incoming>| {
+                                                                    let mut tower_service =
+                                                                        Extension(ConnectInfo(addr))
+                                                                            .layer(tower_service.clone());
+                                                                    tower_service.call(request)
+                                                                },
+                                                            );
+
+                                                            let mut builder =
+                                                                hyper_util::server::conn::auto::Builder::new(
+                                                                    TokioExecutor::new(),
+                                                                );
+                                                            builder
+                                                                .http2()
+                                                                .enable_connect_protocol();
+
                                                             let mut conn = pin!(
                                                                 builder
                                                                     .serve_connection_with_upgrades(
@@ -1322,60 +1368,59 @@ impl OrdinaryApiServer {
                                                             }
 
                                                             drop(close_rx);
-                                                        });
+                                                        }
+                                                        Err(err) => {
+                                                            tls_span.in_scope(
+                                                                || tracing::warn!(%err, "handshake"),
+                                                            );
+                                                        }
                                                     }
-                                                    Err(err) => {
+                                                }
+                                            } else {
+                                                let apps = apps.read();
+
+                                                if let Some(app) = apps.get(sni) {
+                                                    if let Err(err) = app.stream_tx.send((
+                                                        start_handshake,
+                                                        addr,
+                                                        tls_span.clone(),
+                                                    )) {
                                                         tls_span.in_scope(
-                                                            || tracing::warn!(%err, "handshake"),
+                                                            || tracing::error!(%err, "handoff"),
                                                         );
                                                     }
+                                                } else {
+                                                    tls_span
+                                                        .in_scope(|| tracing::warn!("no match"));
                                                 }
                                             }
                                         } else {
-                                            let apps = apps.read();
-
-                                            if let Some(app) = apps.get(sni) {
-                                                if let Err(err) = app.stream_tx.send((
-                                                    start_handshake,
-                                                    addr,
-                                                    tls_span.clone(),
-                                                )) {
-                                                    tls_span.in_scope(
-                                                        || tracing::error!(%err, "handoff"),
-                                                    );
+                                            let tls_span = span.in_scope(|| {
+                                                if log_ips {
+                                                    tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                                } else {
+                                                    tracing::info_span!("tls")
                                                 }
-                                            } else {
-                                                tls_span.in_scope(|| tracing::warn!("no match"));
-                                            }
+                                            });
+
+                                            tls_span.in_scope(|| tracing::warn!("no sni"));
                                         }
-                                    } else {
-                                        let tls_span = span.in_scope(|| {
-                                            if log_ips {
-                                                tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
-                                            } else {
-                                                tracing::info_span!("tls")
-                                            }
-                                        });
+                                    }
+                                    Err(_) => {
+                                        if log_ips {
+                                            let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
 
-                                        tls_span.in_scope(|| tracing::warn!("no sni"));
+                                            tls_span.in_scope(|| tracing::error!("timeout"));
+                                        } else {
+                                            let tls_span =
+                                                span.in_scope(|| tracing::error_span!("tls"));
+
+                                            tls_span.in_scope(|| tracing::error!("timeout"));
+                                        }
                                     }
                                 }
-                                Err(err) => {
-                                    if log_ips {
-                                        let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
-
-                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
-                                    } else {
-                                        let tls_span =
-                                            span.in_scope(|| tracing::error_span!("tls"));
-
-                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
-                                    }
-                                }
-                            }
+                            });
                         }
-
-                        drop(signal_tx);
                     }
                 }
 

@@ -89,6 +89,7 @@ use std::pin::pin;
 use time::UtcDateTime;
 use tokio::sync::watch;
 use tokio::sync::watch::{Receiver, Sender};
+use tokio::time::timeout;
 use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
@@ -1328,7 +1329,7 @@ impl OrdinaryAppServer {
         })
     }
 
-    pub fn handle_stream(
+    pub async fn handle_stream(
         span: &Span,
         tower_service: Router,
         addr: SocketAddr,
@@ -1348,29 +1349,27 @@ impl OrdinaryAppServer {
         let close_rx = close_rx.clone();
         let span = span.clone();
 
-        tokio::spawn(async move {
-            let mut conn = pin!(builder.serve_connection_with_upgrades(stream, hyper_service));
-            let mut signal_closed = pin!(signal_tx.closed().fuse());
+        let mut conn = pin!(builder.serve_connection_with_upgrades(stream, hyper_service));
+        let mut signal_closed = pin!(signal_tx.closed().fuse());
 
-            loop {
-                tokio::select! {
-                    result = conn.as_mut() => {
-                        match result {
-                            Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
-                        }
+        loop {
+            tokio::select! {
+                result = conn.as_mut() => {
+                    match result {
+                        Ok(()) => span.in_scope(|| tracing::info!("closed")),
+                        Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
+                    }
 
-                        break;
-                    }
-                    () = &mut signal_closed => {
-                        span.in_scope(|| tracing::warn!("shutdown"));
-                        conn.as_mut().graceful_shutdown();
-                    }
+                    break;
+                }
+                () = &mut signal_closed => {
+                    span.in_scope(|| tracing::warn!("shutdown"));
+                    conn.as_mut().graceful_shutdown();
                 }
             }
+        }
 
-            drop(close_rx);
-        });
+        drop(close_rx);
 
         Ok(())
     }
@@ -1388,7 +1387,7 @@ impl OrdinaryAppServer {
         close_rx: &Receiver<()>,
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-            acme_span.in_scope(|| tracing::info!("TLS-ALPN-01 validation"));
+            acme_span.in_scope(|| tracing::info!(evt = %"validation", "TLS-ALPN-01"));
             let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
 
             tls.shutdown().await?;
@@ -1398,7 +1397,7 @@ impl OrdinaryAppServer {
 
             let stream = TokioIo::new(as_stream);
 
-            Self::handle_stream(tls_span, tower_service, addr, stream, signal_tx, close_rx)?;
+            Self::handle_stream(tls_span, tower_service, addr, stream, signal_tx, close_rx).await?;
         }
 
         Ok(())
@@ -1558,45 +1557,61 @@ impl OrdinaryAppServer {
 
                             let tower_service = self.service.clone();
                             let tls_acceptor = tls_acceptor.clone();
+                            let signal_tx = signal_tx.clone();
+                            let close_rx = close_rx.clone();
 
-                            match tls_acceptor.accept(cnx).await {
-                                Ok(stream) => {
-                                    let stream = TokioIo::new(stream);
+                            tokio::spawn(async move {
+                                match timeout(Duration::from_secs(3), tls_acceptor.accept(cnx))
+                                    .await
+                                {
+                                    Ok(stream) => {
+                                        let stream = match stream {
+                                            Ok(stream) => TokioIo::new(stream),
+                                            Err(err) => {
+                                                span.in_scope(|| {
+                                                    if log_ips {
+                                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
+                                                    } else {
+                                                        tracing::warn!(%err, "accept");
+                                                    }
+                                                });
 
-                                    let ret = Self::handle_stream(
-                                        &span,
-                                        tower_service,
-                                        addr,
-                                        stream,
-                                        &signal_tx,
-                                        &close_rx,
-                                    );
+                                                return;
+                                            }
+                                        };
 
-                                    if let Err(err) = ret {
+                                        let ret = Self::handle_stream(
+                                            &span,
+                                            tower_service,
+                                            addr,
+                                            stream,
+                                            &signal_tx,
+                                            &close_rx,
+                                        )
+                                        .await;
+
+                                        if let Err(err) = ret {
+                                            span.in_scope(|| {
+                                                if log_ips {
+                                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "stream");
+                                                } else {
+                                                    tracing::warn!(%err, "stream");
+                                                }
+                                            });
+                                        }
+                                    }
+                                    Err(_) => {
                                         span.in_scope(|| {
                                             if log_ips {
-                                                tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "stream");
+                                                tracing::warn!(ip = %addr.ip(), port = addr.port(), "timeout");
                                             } else {
-                                                tracing::warn!(%err, "stream");
+                                                tracing::warn!("timeout");
                                             }
                                         });
                                     }
                                 }
-                                Err(err) => {
-                                    if log_ips {
-                                        span.in_scope(|| {
-                                            tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
-                                        });
-                                    } else {
-                                        span.in_scope(|| {
-                                            tracing::warn!(%err, "accept");
-                                        });
-                                    }
-                                }
-                            }
+                            });
                         }
-
-                        drop(signal_tx);
                     }
                     ProvisionMode::Staging | ProvisionMode::Production => {
                         let (state, (challenge_rustls_config, default_rustls_config)) =
@@ -1666,6 +1681,7 @@ impl OrdinaryAppServer {
                         });
 
                         let log_ips = self.log_ips;
+                        let domain = Arc::new(self.config.domain.to_string());
 
                         loop {
                             let span = span.clone();
@@ -1685,68 +1701,101 @@ impl OrdinaryAppServer {
                             let challenge_rustls_config = challenge_rustls_config.clone();
                             let default_rustls_config = default_rustls_config.clone();
                             let acme_span = acme_span.clone();
+                            let cnames = cnames.clone();
+                            let signal_tx = signal_tx.clone();
+                            let close_rx = close_rx.clone();
+                            let domain = domain.clone();
 
-                            match LazyConfigAcceptor::new(Acceptor::default(), cnx).await {
-                                Ok(start_handshake) => {
-                                    if let Some(sni) = start_handshake.client_hello().server_name()
-                                    {
-                                        let tls_span = span.in_scope(|| {
-                                            if log_ips {
-                                                tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
-                                            } else {
-                                                tracing::info_span!("tls", %sni)
+                            tokio::spawn(async move {
+                                // todo: determine a better timeout
+                                match timeout(
+                                    Duration::from_secs(3),
+                                    LazyConfigAcceptor::new(Acceptor::default(), cnx),
+                                )
+                                .await
+                                {
+                                    Ok(start_handshake) => {
+                                        let start_handshake = match start_handshake {
+                                            Ok(start_handshake) => start_handshake,
+                                            Err(err) => {
+                                                if log_ips {
+                                                    let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
+
+                                                    tls_span.in_scope(
+                                                        || tracing::error!(%err, "accept"),
+                                                    );
+                                                } else {
+                                                    let tls_span = span
+                                                        .in_scope(|| tracing::error_span!("tls"));
+
+                                                    tls_span.in_scope(
+                                                        || tracing::error!(%err, "accept"),
+                                                    );
+                                                }
+
+                                                return;
                                             }
-                                        });
+                                        };
 
-                                        if sni == self.config.domain || cnames.contains(sni) {
-                                            if let Err(err) = Self::handle_handshake(
-                                                &tls_span,
-                                                &acme_span,
-                                                start_handshake,
-                                                tower_service,
-                                                addr,
-                                                challenge_rustls_config,
-                                                default_rustls_config,
-                                                &signal_tx,
-                                                &close_rx,
-                                            )
-                                            .await
-                                            {
-                                                tls_span.in_scope(|| {
-                                                    tracing::error!(%err, "handshake");
-                                                });
+                                        if let Some(sni) =
+                                            start_handshake.client_hello().server_name()
+                                        {
+                                            let tls_span = span.in_scope(|| {
+                                                if log_ips {
+                                                    tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
+                                                } else {
+                                                    tracing::info_span!("tls", %sni)
+                                                }
+                                            });
+
+                                            if sni == *domain || cnames.contains(sni) {
+                                                if let Err(err) = Self::handle_handshake(
+                                                    &tls_span,
+                                                    &acme_span,
+                                                    start_handshake,
+                                                    tower_service,
+                                                    addr,
+                                                    challenge_rustls_config,
+                                                    default_rustls_config,
+                                                    &signal_tx,
+                                                    &close_rx,
+                                                )
+                                                .await
+                                                {
+                                                    tls_span.in_scope(|| {
+                                                        tracing::error!(%err, "handshake");
+                                                    });
+                                                }
+                                            } else {
+                                                tls_span.in_scope(|| tracing::warn!("no match"));
                                             }
                                         } else {
-                                            tls_span.in_scope(|| tracing::warn!("no match"));
+                                            let tls_span = span.in_scope(|| {
+                                                if log_ips {
+                                                    tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                                } else {
+                                                    tracing::info_span!("tls")
+                                                }
+                                            });
+
+                                            tls_span.in_scope(|| tracing::warn!("no sni"));
                                         }
-                                    } else {
-                                        let tls_span = span.in_scope(|| {
-                                            if log_ips {
-                                                tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
-                                            } else {
-                                                tracing::info_span!("tls")
-                                            }
-                                        });
+                                    }
+                                    Err(_) => {
+                                        if log_ips {
+                                            let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
 
-                                        tls_span.in_scope(|| tracing::warn!("no sni"));
+                                            tls_span.in_scope(|| tracing::error!("timeout"));
+                                        } else {
+                                            let tls_span =
+                                                span.in_scope(|| tracing::error_span!("tls"));
+
+                                            tls_span.in_scope(|| tracing::error!("timeout"));
+                                        }
                                     }
                                 }
-                                Err(err) => {
-                                    if log_ips {
-                                        let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
-
-                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
-                                    } else {
-                                        let tls_span =
-                                            span.in_scope(|| tracing::error_span!("tls"));
-
-                                        tls_span.in_scope(|| tracing::error!(%err, "accept"));
-                                    }
-                                }
-                            }
+                            });
                         }
-
-                        drop(signal_tx);
                     }
                 }
 
