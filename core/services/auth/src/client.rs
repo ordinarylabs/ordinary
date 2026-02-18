@@ -16,6 +16,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
+use crate::ZEROED_KEY;
 use std::error::Error;
 use std::fmt::Write;
 
@@ -88,9 +89,17 @@ impl AuthClient {
     ) -> Result<(TOTP, String), Box<dyn Error>> {
         let static_secret = StaticSecret::from(private_key);
         let public_key_bytes: [u8; 32] = response[115..147].try_into()?;
-        let public_key = PublicKey::from(public_key_bytes);
 
+        if public_key_bytes == ZEROED_KEY {
+            return Err("public key cannot be all 0s".into());
+        }
+
+        let public_key = PublicKey::from(public_key_bytes);
         let shared_secret = static_secret.diffie_hellman(&public_key);
+
+        if !shared_secret.was_contributory() {
+            return Err("non-contributory shared secret".into());
+        }
 
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
 

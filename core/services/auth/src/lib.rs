@@ -13,6 +13,8 @@ use opaque_ke::ciphersuite::CipherSuite;
 pub use chacha20poly1305::aead::OsRng;
 pub use opaque_ke::ServerSetup;
 
+pub(crate) const ZEROED_KEY: [u8; 32] = [0u8; 32];
+
 #[cfg(feature = "core")]
 pub mod keys;
 

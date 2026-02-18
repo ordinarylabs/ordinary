@@ -11,7 +11,8 @@ use blake2::digest::{
 };
 use bytes::{BufMut, Bytes, BytesMut};
 
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use crate::ZEROED_KEY;
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 /// returns Ok(false) if expired
 pub fn check_exp(token: &[u8]) -> Result<bool, Box<dyn Error>> {
@@ -91,6 +92,10 @@ pub fn verify_signed<'a>(
     token: &'a [u8],
     public_key: [u8; 32],
 ) -> Result<&'a [u8], Box<dyn Error>> {
+    if public_key == ZEROED_KEY {
+        return Err("public key cannot be all 0s".into());
+    }
+
     let (exp, exp_as_bytes) = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
         (u32::from_be_bytes(exp_as_bytes), exp_as_bytes)
@@ -120,7 +125,7 @@ pub fn verify_signed<'a>(
         let signature = Signature::from_bytes(&signature_bytes);
         let verifying_key = VerifyingKey::from_bytes(&public_key)?;
 
-        verifying_key.verify(&buf, &signature)?;
+        verifying_key.verify_strict(&buf, &signature)?;
 
         Ok(claims)
     } else {
@@ -209,10 +214,11 @@ pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<d
     }
 }
 
-pub fn verify_client_signature(
-    token: &[u8],
-    verifying_key_bytes: [u8; 32],
-) -> Result<(), Box<dyn Error>> {
+pub fn verify_client_signature(token: &[u8], public_key: [u8; 32]) -> Result<(), Box<dyn Error>> {
+    if public_key == ZEROED_KEY {
+        return Err("public key cannot be all 0s".into());
+    }
+
     let client_exp_as_bytes = token[token.len() - (4 + 64)..token.len() - 64].try_into()?;
     let client_exp = u32::from_be_bytes(client_exp_as_bytes);
 
@@ -229,9 +235,9 @@ pub fn verify_client_signature(
     let signature_bytes: [u8; 64] = token[token.len() - 64..].try_into()?;
 
     let signature = Signature::from_bytes(&signature_bytes);
-    let verifying_key = VerifyingKey::from_bytes(&verifying_key_bytes)?;
+    let verifying_key = VerifyingKey::from_bytes(&public_key)?;
 
-    verifying_key.verify(&token[..token.len() - 64], &signature)?;
+    verifying_key.verify_strict(&token[..token.len() - 64], &signature)?;
 
     Ok(())
 }

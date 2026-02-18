@@ -257,17 +257,24 @@ pub async fn hash_only(
             let account_len = *account_len as usize;
 
             if body.len() < account_len + 1 + 32 + 32 {
-                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+                return StatusCode::BAD_REQUEST.into_response();
             }
 
             let account_bytes = &body[1..=account_len];
             let password = &body[account_len + 1..account_len + 1 + 32];
             let public_key: [u8; 32] =
                 match body[account_len + 1 + 32..account_len + 1 + 32 + 32].try_into() {
-                    Ok(pk) => pk,
+                    Ok(pk) => {
+                        if pk == [0u8; 32] {
+                            tracing::error!("public key cannot be all 0s");
+                            return StatusCode::BAD_REQUEST.into_response();
+                        }
+
+                        pk
+                    }
                     Err(err) => {
                         tracing::error!(%err);
-                        return (StatusCode::EXPECTATION_FAILED, Bytes::new());
+                        return StatusCode::EXPECTATION_FAILED.into_response();
                     }
                 };
 
@@ -275,7 +282,7 @@ pub async fn hash_only(
 
             if state.auth.config.invite.is_some() {
                 if body.len() < account_len + 1 + 32 + 32 + 1 {
-                    return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
 
                 let token = &body[account_len + 1 + 32 + 32..];
@@ -338,6 +345,12 @@ pub async fn hash_only(
 
                                                 let shared_secret =
                                                     ephemeral_secret.diffie_hellman(&public_key);
+                                                if !shared_secret.was_contributory() {
+                                                    tracing::error!(
+                                                        "non-contributory shared secret"
+                                                    );
+                                                    return StatusCode::BAD_REQUEST.into_response();
+                                                }
 
                                                 let key = Key::<Aes256Gcm>::from_slice(
                                                     shared_secret.as_bytes(),
@@ -353,10 +366,8 @@ pub async fn hash_only(
                                                     Ok(v) => v,
                                                     Err(err) => {
                                                         tracing::error!(%err);
-                                                        return (
-                                                            StatusCode::INTERNAL_SERVER_ERROR,
-                                                            Bytes::new(),
-                                                        );
+                                                        return StatusCode::INTERNAL_SERVER_ERROR
+                                                            .into_response();
                                                     }
                                                 };
 
@@ -366,7 +377,7 @@ pub async fn hash_only(
                                                 res.put(&nonce[..]);
                                                 res.put(&ciphertext[..]);
 
-                                                return (StatusCode::OK, res.into());
+                                                return (StatusCode::OK, res).into_response();
                                             }
                                             Err(err) => tracing::error!(%err),
                                         }
@@ -383,6 +394,6 @@ pub async fn hash_only(
             }
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
     })
 }

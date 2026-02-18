@@ -30,7 +30,7 @@ pub use opaque_ke::ServerSetup;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::{
-    DefaultCipherSuite,
+    DefaultCipherSuite, ZEROED_KEY,
     keys::decrypt_256_bit_key,
     recovery::{check_code, consume_code},
     token::generate_hmac,
@@ -416,6 +416,10 @@ impl Auth {
 
             let public_key: [u8; 32] = payload[account_len + 1..account_len + 33].try_into()?;
 
+            if public_key == ZEROED_KEY {
+                return Err("public key cannot be all 0s".into());
+            }
+
             let client_finish = &payload[account_len + 33..];
 
             // todo: `password_file` should be encrypted
@@ -535,6 +539,10 @@ impl Auth {
                 let ephemeral_public_key = PublicKey::from(&ephemeral_secret);
 
                 let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
+
+                if !shared_secret.was_contributory() {
+                    return Err("non-contributory shared secret".into());
+                }
 
                 let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
                 let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
