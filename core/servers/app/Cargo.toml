@@ -6,6 +6,7 @@
 name = "ordinary-app"
 
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -18,15 +19,15 @@ categories = []
 
 [features]
 default = ["server", "client"]
-client = []
-server = []
+client = ["ordinary-auth/client"]
+server = ["ordinary-auth/core"]
 
 [dependencies]
 ordinary-storage.workspace = true
 ordinary-action.workspace = true
 ordinary-template.workspace = true
 ordinary-integration.workspace = true
-ordinary-auth.workspace = true
+ordinary-auth = { workspace = true }
 ordinary-utils.workspace = true
 
 hickory-client.workspace = true

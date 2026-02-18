@@ -3,15 +3,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use std::error::Error;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
+#[cfg(feature = "core")]
+use std::time::Duration;
+
+#[cfg(feature = "core")]
 use blake2::digest::{
     FixedOutput, Mac,
     generic_array::{GenericArray, typenum},
 };
+#[cfg(feature = "core")]
 use bytes::{BufMut, Bytes, BytesMut};
 
+#[cfg(feature = "core")]
 use crate::ZEROED_KEY;
+
+#[cfg(feature = "core")]
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 /// returns Ok(false) if expired
@@ -43,6 +51,7 @@ pub fn get_exp(token: &[u8]) -> Result<u32, Box<dyn Error>> {
     Ok(exp)
 }
 
+#[cfg(feature = "core")]
 pub fn generate_signed(
     claims: &[u8],
     from_now_secs: u32,
@@ -88,6 +97,7 @@ pub fn extract_signed_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn 
     }
 }
 
+#[cfg(feature = "core")]
 pub fn verify_signed<'a>(
     token: &'a [u8],
     public_key: [u8; 32],
@@ -133,7 +143,7 @@ pub fn verify_signed<'a>(
     }
 }
 
-#[inline]
+#[cfg(feature = "core")]
 pub fn generate_hmac(
     claims: &[u8],
     from_now_secs: u32,
@@ -175,7 +185,7 @@ pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Er
     }
 }
 
-#[inline]
+#[cfg(feature = "core")]
 pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<dyn Error>> {
     let (exp, exp_as_bytes) = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
@@ -214,6 +224,7 @@ pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<d
     }
 }
 
+#[cfg(feature = "core")]
 pub fn verify_client_signature(token: &[u8], public_key: [u8; 32]) -> Result<(), Box<dyn Error>> {
     if public_key == ZEROED_KEY {
         return Err("public key cannot be all 0s".into());

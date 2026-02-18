@@ -4982,7 +4982,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -5006,7 +5006,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-action"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "bytes",
  "fexbluffers",
@@ -5026,7 +5026,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-api"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "axum",
  "axum-extra",
@@ -5073,7 +5073,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-app"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "aes-gcm",
  "arrayvec",
@@ -5119,7 +5119,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-auth"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "argon2",
  "blake2",
@@ -5140,7 +5140,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-build"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5165,7 +5165,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "ordinary-types",
  "serde",
@@ -5174,7 +5174,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-download"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "ordinary-config",
  "ordinary-types",
@@ -5185,7 +5185,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-integration"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "bytes",
  "fexbluffers",
@@ -5199,7 +5199,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-modify"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "heck 0.5.0",
  "ordinary-config",
@@ -5210,7 +5210,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-monitor"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "axum",
  "bytesize",
@@ -5229,7 +5229,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-obfuscation"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "rgp",
  "wasm-bindgen",
@@ -5237,7 +5237,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-storage"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "arrayvec",
  "bytes",
@@ -5259,7 +5259,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-studio"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "base64 0.22.1",
  "ordinary-api",
@@ -5283,7 +5283,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-template"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "bytes",
  "fexbluffers",
@@ -5305,7 +5305,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-types"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "bytes",
  "fexbluffers",
@@ -5319,7 +5319,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-utils"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "ahash 0.8.12",
  "axum",
@@ -5351,7 +5351,7 @@ dependencies = [
 
 [[package]]
 name = "ordinaryd"
-version = "0.6.0-pre.2"
+version = "0.6.0-pre.3"
 dependencies = [
  "bytesize",
  "clap",
@@ -6489,9 +6489,9 @@ dependencies = [
 
 [[package]]
 name = "rgp"
-version = "0.3.4"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e9e8dcc61d84d667e52a79d15346cb89d1c0e42b40522c67ee75130f208060f7"
+checksum = "6e7b6eddc54de502de373bbed92cee4be98e454fb16242274f960acdce1ba702"
 dependencies = [
  "blake2",
  "chacha20 0.9.1",

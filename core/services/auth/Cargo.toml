@@ -6,6 +6,7 @@
 name = "ordinary-auth"
 
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -17,28 +18,38 @@ readme = "README.md"
 categories = ["authentication"]
 
 [features]
-default = ["client", "core"]
-client = []
-core = ["dep:saferlmdb", "dep:uuid", "dep:ed25519-dalek"]
+default = ["core", "client"]
+client = ["dep:qrcodegen"]
+core = [
+    "dep:saferlmdb",
+    "dep:uuid",
+    "dep:ed25519-dalek",
+    "dep:tracing",
+    "totp-rs/gen_secret",
+]
 
 [dependencies]
 ordinary-config.workspace = true
 
+# core only
 saferlmdb = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 ed25519-dalek = { workspace = true, optional = true }
-sha2.workspace = true
+tracing = { workspace = true, optional = true }
+
+# shared
 argon2.workspace = true
 blake2.workspace = true
 bytes.workspace = true
+sha2.workspace = true
 chacha20poly1305.workspace = true
 flexbuffers.workspace = true
-qrcodegen.workspace = true
 x25519-dalek.workspace = true
-
-totp-rs = { workspace = true, features = ["otpauth", "gen_secret"] }
+totp-rs = { workspace = true, features = ["otpauth"] }
 opaque-ke.workspace = true
-tracing.workspace = true
+
+# client only
+qrcodegen = { workspace = true, optional = true }
 
 [lints.clippy]
 unwrap_used = "deny"

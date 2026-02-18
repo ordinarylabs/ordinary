@@ -6,6 +6,7 @@
 name = "ordinary-template"
 
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -20,7 +21,7 @@ categories = ["wasm", "web-programming", "template-engine"]
 ordinary-types.workspace = true
 ordinary-storage.workspace = true
 ordinary-config.workspace = true
-ordinary-auth.workspace = true
+ordinary-auth = { workspace = true, features = ["core"] }
 ordinary-utils.workspace = true
 
 wasi-common.workspace = true

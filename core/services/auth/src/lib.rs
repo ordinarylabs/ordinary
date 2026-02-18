@@ -20,8 +20,6 @@ pub mod keys;
 
 pub mod login;
 pub mod registration;
-
-#[cfg(feature = "core")]
 pub mod token;
 
 #[cfg(feature = "core")]

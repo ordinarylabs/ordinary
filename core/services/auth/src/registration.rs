@@ -5,11 +5,12 @@
 use crate::DefaultCipherSuite;
 
 use bytes::Bytes;
-use opaque_ke::{
-    ClientRegistration, ClientRegistrationFinishParameters, RegistrationRequest,
-    RegistrationResponse, RegistrationUpload, ServerRegistration, ServerSetup,
-};
+#[cfg(feature = "client")]
+use opaque_ke::{ClientRegistration, ClientRegistrationFinishParameters, RegistrationResponse};
+#[cfg(feature = "core")]
+use opaque_ke::{RegistrationRequest, RegistrationUpload, ServerRegistration, ServerSetup};
 
+#[cfg(feature = "client")]
 use chacha20poly1305::aead::OsRng;
 
 /// message

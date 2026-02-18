@@ -6,6 +6,7 @@
 name = "ordinary"
 
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -33,7 +34,7 @@ ordinary-modify.workspace = true
 ordinary-build.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
-], version = "0.6.0-pre.2" }
+], version = "0.6.0-pre.3" }
 
 clio.workspace = true
 clap.workspace = true

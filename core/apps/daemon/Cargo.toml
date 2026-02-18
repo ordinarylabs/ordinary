@@ -6,6 +6,7 @@
 name = "ordinaryd"
 
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -26,12 +27,12 @@ docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
 [dependencies]
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "server",
-], version = "0.6.0-pre.2" }
+], version = "0.6.0-pre.3" }
 ordinary-utils.workspace = true
 ordinary-app.workspace = true
 ordinary-config.workspace = true
 ordinary-storage.workspace = true
-ordinary-auth.workspace = true
+ordinary-auth = { workspace = true, features = ["core", "client"] }
 ordinary-types.workspace = true
 ordinary-monitor.workspace = true
 

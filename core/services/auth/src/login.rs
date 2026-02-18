@@ -2,21 +2,26 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use bytes::Bytes;
+use std::error::Error;
+
 use blake2::{
     Blake2bVar,
     digest::{Update, VariableOutput},
 };
-use bytes::Bytes;
+#[cfg(feature = "core")]
+use chacha20poly1305::aead::AeadCore;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit, OsRng},
+    aead::{Aead, KeyInit, OsRng},
 };
+#[cfg(feature = "client")]
+use opaque_ke::{ClientLogin, ClientLoginFinishParameters, CredentialResponse};
+#[cfg(feature = "core")]
 use opaque_ke::{
-    ClientLogin, ClientLoginFinishParameters, CredentialFinalization, CredentialRequest,
-    CredentialResponse, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup,
+    CredentialFinalization, CredentialRequest, ServerLogin, ServerLoginParameters,
+    ServerRegistration, ServerSetup,
 };
-use std::error::Error;
-use tracing::instrument;
 
 use crate::DefaultCipherSuite;
 
@@ -109,7 +114,6 @@ pub fn server_finish(
 }
 
 /// (state, message)
-#[instrument(skip(password), err)]
 #[cfg(feature = "client")]
 pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let mut rng = OsRng;
@@ -124,7 +128,6 @@ pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error
 }
 
 /// (message, `session_key`)
-#[instrument(skip(password, client_start, server_start), err)]
 #[cfg(feature = "client")]
 pub fn client_finish(
     password: &[u8],
