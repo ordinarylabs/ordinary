@@ -34,8 +34,10 @@ pub fn run(
             if mfa_stored {
                 let mut mfa_secret_file = File::create(environment_path.join("mfa_secret"))?;
                 mfa_secret_file.write_all(&secret)?;
+
+                let mut mfa_url_file = File::create(environment_path.join("mfa_url"))?;
+                mfa_url_file.write_all(mfa_url.as_bytes())?;
             } else {
-                // taken from QR code demo on qrcodegen repo https://github.com/nayuki/QR-Code-generator/blob/2c9044de6b049ca25cb3cd1649ed7e27aa055138/rust/examples/qrcodegen-demo.rs#L196
                 let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
                 let border: i32 = 4;
                 for y in -border..qr.size() + border {

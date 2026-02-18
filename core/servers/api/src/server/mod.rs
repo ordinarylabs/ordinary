@@ -85,9 +85,11 @@ use std::error::Error;
 use std::pin::pin;
 use time::UtcDateTime;
 use tokio::sync::watch;
+use tokio::sync::watch::{Receiver, Sender};
 use tokio::time::timeout;
 use tokio_rustls::rustls::crypto::ring;
 use tokio_rustls::rustls::server::Acceptor;
+use tokio_rustls::server::TlsStream;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -286,8 +288,8 @@ pub struct OrdinaryApiServerState {
     pub limits: String,
     pub config: OrdinaryApiConfig,
 
-    pub signal_tx: Arc<RwLock<Option<watch::Sender<()>>>>,
-    pub close_rx: Arc<RwLock<Option<watch::Receiver<()>>>>,
+    pub signal_tx: Arc<RwLock<Option<Sender<()>>>>,
+    pub close_rx: Arc<RwLock<Option<Receiver<()>>>>,
 
     pub dns_client: Arc<tokio::sync::Mutex<Client>>,
 }
@@ -982,20 +984,18 @@ impl OrdinaryApiServer {
 
         let span = server_span_clone2;
 
+        self.start_apps(&span, &state)?;
+
         match mode {
             SecurityMode::Insecure => {
                 span.in_scope(|| {
-                    span.in_scope(|| {
-                        tracing::info!(
-                            server = %"primary",
-                            addr = %local_addr,
-                            provision = %"none",
-                            "listening"
-                        );
-                    });
+                    tracing::info!(
+                        server = %"primary",
+                        addr = %local_addr,
+                        provision = %"none",
+                        "listening"
+                    );
                 });
-
-                self.start_app(&span, &state)?;
 
                 axum::serve(
                     listener,
@@ -1005,6 +1005,8 @@ impl OrdinaryApiServer {
                 .await?;
             }
             SecurityMode::Secure(cert_dir_path, provision) => {
+                let span_clone = span.clone();
+
                 let (signal_tx, signal_rx) = watch::channel(());
                 let (close_tx, close_rx) = watch::channel(());
 
@@ -1016,7 +1018,6 @@ impl OrdinaryApiServer {
                     *close_rx_lock = Some(close_rx.clone());
                 }
 
-                let span_clone = span.clone();
                 let signal_tx_clone = state.signal_tx.clone();
 
                 tokio::spawn(async move {
@@ -1034,8 +1035,6 @@ impl OrdinaryApiServer {
                     drop(signal_rx);
                 });
 
-                self.start_app(&span, &state)?;
-
                 match provision {
                     ProvisionMode::Localhost => {
                         let cert_dir_path = cert_dir_path.as_ref();
@@ -1046,8 +1045,8 @@ impl OrdinaryApiServer {
                             cert_dir_path.join("key.pem"),
                             cert_dir_path.join("crt.pem"),
                         )?;
-                        let tls_acceptor = TlsAcceptor::from(rustls_config);
 
+                        let tls_acceptor = TlsAcceptor::from(rustls_config);
                         span.in_scope(|| {
                             tracing::info!(
                                 server = %"primary",
@@ -1096,62 +1095,15 @@ impl OrdinaryApiServer {
                                             }
                                         };
 
-                                        let hyper_service = hyper::service::service_fn(
-                                            move |request: Request<Incoming>| {
-                                                let mut tower_service =
-                                                    Extension(ConnectInfo(addr))
-                                                        .layer(tower_service.clone());
-                                                tower_service.call(request)
-                                            },
-                                        );
-
-                                        let mut builder =
-                                            hyper_util::server::conn::auto::Builder::new(
-                                                TokioExecutor::new(),
-                                            );
-                                        builder.http2().enable_connect_protocol();
-
-                                        let mut conn =
-                                            pin!(builder.serve_connection_with_upgrades(
-                                                stream,
-                                                hyper_service
-                                            ));
-                                        let mut signal_closed = pin!(signal_tx.closed().fuse());
-
-                                        loop {
-                                            tokio::select! {
-                                                result = conn.as_mut() => {
-                                                    span.in_scope(|| {
-                                                        match result {
-                                                            Ok(()) => {
-                                                                if log_ips {
-                                                                    tracing::info!(ip = %addr.ip(), port = addr.port(), "closed");
-                                                                } else {
-                                                                    tracing::info!("closed");
-                                                                }
-                                                            },
-                                                            Err(err) => {
-                                                                if log_ips {
-                                                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "connection");
-                                                                } else {
-                                                                    tracing::warn!(%err, "connection");
-                                                                }
-                                                            },
-                                                        }
-                                                    });
-
-                                                    break;
-                                                }
-                                                () = &mut signal_closed => {
-                                                    span.in_scope(|| {
-                                                        tracing::warn!("shutdown");
-                                                    });
-                                                    conn.as_mut().graceful_shutdown();
-                                                }
-                                            }
-                                        }
-
-                                        drop(close_rx);
+                                        Self::handle_stream(
+                                            &span,
+                                            tower_service,
+                                            addr,
+                                            stream,
+                                            &signal_tx,
+                                            &close_rx,
+                                        )
+                                        .await;
                                     }
                                     Err(_) => {
                                         span.in_scope(|| {
@@ -1289,92 +1241,22 @@ impl OrdinaryApiServer {
                                             });
 
                                             if sni == *api_domain {
-                                                if is_tls_alpn_challenge(
-                                                    &start_handshake.client_hello(),
-                                                ) {
-                                                    acme_span.in_scope(|| {
-                                                        tracing::info!(evt = %"validation", "TLS-ALPN-01");
+                                                if let Err(err) = Self::handle_handshake(
+                                                    &tls_span,
+                                                    &acme_span,
+                                                    start_handshake,
+                                                    tower_service,
+                                                    addr,
+                                                    challenge_rustls_config,
+                                                    default_rustls_config,
+                                                    &signal_tx,
+                                                    &close_rx,
+                                                )
+                                                .await
+                                                {
+                                                    tls_span.in_scope(|| {
+                                                        tracing::error!(%err, "handshake");
                                                     });
-
-                                                    match start_handshake
-                                                        .into_stream(challenge_rustls_config)
-                                                        .await
-                                                    {
-                                                        Ok(mut tls) => match tls.shutdown().await {
-                                                            Ok(()) => {}
-                                                            Err(err) => acme_span.in_scope(
-                                                                || tracing::error!(%err, "shutdown"),
-                                                            ),
-                                                        },
-                                                        Err(err) => {
-                                                            acme_span.in_scope(
-                                                                || tracing::error!(%err, "stream"),
-                                                            );
-                                                        }
-                                                    }
-                                                } else {
-                                                    tls_span
-                                                        .in_scope(|| tracing::info!("connecting"));
-
-                                                    match start_handshake
-                                                        .into_stream(default_rustls_config)
-                                                        .await
-                                                    {
-                                                        Ok(as_stream) => {
-                                                            let stream = TokioIo::new(as_stream);
-
-                                                            let hyper_service = hyper::service::service_fn(
-                                                                move |request: Request<Incoming>| {
-                                                                    let mut tower_service =
-                                                                        Extension(ConnectInfo(addr))
-                                                                            .layer(tower_service.clone());
-                                                                    tower_service.call(request)
-                                                                },
-                                                            );
-
-                                                            let mut builder =
-                                                                hyper_util::server::conn::auto::Builder::new(
-                                                                    TokioExecutor::new(),
-                                                                );
-                                                            builder
-                                                                .http2()
-                                                                .enable_connect_protocol();
-
-                                                            let mut conn = pin!(
-                                                                builder
-                                                                    .serve_connection_with_upgrades(
-                                                                        stream,
-                                                                        hyper_service
-                                                                    )
-                                                            );
-                                                            let mut signal_closed =
-                                                                pin!(signal_tx.closed().fuse());
-
-                                                            loop {
-                                                                tokio::select! {
-                                                                    result = conn.as_mut() => {
-                                                                        match result {
-                                                                            Ok(()) => tls_span.in_scope(|| tracing::info!("closed")),
-                                                                            Err(err) => tls_span.in_scope(|| tracing::warn!(%err, "connection")),
-                                                                        }
-
-                                                                        break;
-                                                                    }
-                                                                    () = &mut signal_closed => {
-                                                                        tls_span.in_scope(|| tracing::warn!("shutdown"));
-                                                                        conn.as_mut().graceful_shutdown();
-                                                                    }
-                                                                }
-                                                            }
-
-                                                            drop(close_rx);
-                                                        }
-                                                        Err(err) => {
-                                                            tls_span.in_scope(
-                                                                || tracing::warn!(%err, "handshake"),
-                                                            );
-                                                        }
-                                                    }
                                                 }
                                             } else {
                                                 let apps = apps.read();
@@ -1445,7 +1327,82 @@ impl OrdinaryApiServer {
         Ok(())
     }
 
-    fn start_app(
+    async fn handle_stream(
+        span: &Span,
+        tower_service: Router,
+        addr: SocketAddr,
+        stream: TokioIo<TlsStream<TcpStream>>,
+        signal_tx: &Sender<()>,
+        close_rx: &Receiver<()>,
+    ) {
+        let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
+            let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
+            tower_service.call(request)
+        });
+
+        let mut builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
+        builder.http2().enable_connect_protocol();
+
+        let signal_tx = signal_tx.clone();
+        let close_rx = close_rx.clone();
+
+        let mut conn = pin!(builder.serve_connection_with_upgrades(stream, hyper_service));
+        let mut signal_closed = pin!(signal_tx.closed().fuse());
+
+        loop {
+            tokio::select! {
+                result = conn.as_mut() => {
+                    span.in_scope(|| {
+                        match result {
+                            Ok(()) => span.in_scope(|| tracing::info!("closed")),
+                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
+                        }
+                    });
+
+                    break;
+                }
+                () = &mut signal_closed => {
+                    span.in_scope(|| {
+                        tracing::warn!("shutdown");
+                    });
+                    conn.as_mut().graceful_shutdown();
+                }
+            }
+        }
+
+        drop(close_rx);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn handle_handshake(
+        tls_span: &Span,
+        acme_span: &Span,
+        start_handshake: StartHandshake<TcpStream>,
+        tower_service: Router,
+        addr: SocketAddr,
+        challenge_rustls_config: Arc<ServerConfig>,
+        default_rustls_config: Arc<ServerConfig>,
+        signal_tx: &Sender<()>,
+        close_rx: &Receiver<()>,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        if is_tls_alpn_challenge(&start_handshake.client_hello()) {
+            acme_span.in_scope(|| tracing::info!(evt = %"validation", "TLS-ALPN-01"));
+            let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
+
+            tls.shutdown().await?;
+        } else {
+            tls_span.in_scope(|| tracing::info!("connecting"));
+            let as_stream = start_handshake.into_stream(default_rustls_config).await?;
+
+            let stream = TokioIo::new(as_stream);
+
+            Self::handle_stream(tls_span, tower_service, addr, stream, signal_tx, close_rx).await;
+        }
+
+        Ok(())
+    }
+
+    fn start_apps(
         &self,
         server_span: &Span,
         state: &Arc<OrdinaryApiServerState>,

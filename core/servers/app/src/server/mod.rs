@@ -2,19 +2,19 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use futures_util::future::FutureExt;
-use rayon::iter::IndexedParallelIterator;
-use rayon::iter::ParallelIterator;
-use std::io::Write;
 mod ops;
 
 use flate2::read::ZlibDecoder;
+use futures_util::future::FutureExt;
 use hashbrown::{HashMap, HashSet};
 use ordinary_config::{
     CompressionAlgorithm, HttpCors, HttpCorsAllowHeaders, HttpCorsAllowMethods,
     HttpCorsAllowOrigin, HttpCorsExposeHeaders, OrdinaryApiLimits,
 };
+use rayon::iter::IndexedParallelIterator;
 use rayon::iter::IntoParallelRefIterator;
+use rayon::iter::ParallelIterator;
+use std::io::Write;
 
 use axum::Extension;
 use axum::Router;
@@ -1336,7 +1336,7 @@ impl OrdinaryAppServer {
         stream: TokioIo<TlsStream<TcpStream>>,
         signal_tx: &Sender<()>,
         close_rx: &Receiver<()>,
-    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+    ) {
         let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
             let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
             tower_service.call(request)
@@ -1370,8 +1370,6 @@ impl OrdinaryAppServer {
         }
 
         drop(close_rx);
-
-        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1397,7 +1395,7 @@ impl OrdinaryAppServer {
 
             let stream = TokioIo::new(as_stream);
 
-            Self::handle_stream(tls_span, tower_service, addr, stream, signal_tx, close_rx).await?;
+            Self::handle_stream(tls_span, tower_service, addr, stream, signal_tx, close_rx).await;
         }
 
         Ok(())
@@ -1491,6 +1489,7 @@ impl OrdinaryAppServer {
         }
 
         let local_addr = listener.local_addr()?;
+        let log_ips = self.log_ips;
 
         match mode {
             SecurityMode::Insecure => {
@@ -1510,8 +1509,10 @@ impl OrdinaryAppServer {
                 Ok(())
             }
             SecurityMode::Secure(cert_dir_path, provision) => {
-                let (signal_tx, signal_rx) = watch::channel(());
                 let span_clone = span.clone();
+
+                let (signal_tx, signal_rx) = watch::channel(());
+                let (close_tx, close_rx) = watch::channel(());
 
                 tokio::spawn(async move {
                     signal().await;
@@ -1522,8 +1523,6 @@ impl OrdinaryAppServer {
 
                     drop(signal_rx);
                 });
-
-                let (close_tx, close_rx) = watch::channel(());
 
                 match provision {
                     ProvisionMode::Localhost => {
@@ -1541,8 +1540,6 @@ impl OrdinaryAppServer {
                             tracing::info!(server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
                         });
 
-                        let log_ips = self.log_ips;
-
                         loop {
                             let span = span.clone();
                             let (cnx, addr) = tokio::select! {
@@ -1557,10 +1554,12 @@ impl OrdinaryAppServer {
 
                             let tower_service = self.service.clone();
                             let tls_acceptor = tls_acceptor.clone();
+
                             let signal_tx = signal_tx.clone();
                             let close_rx = close_rx.clone();
 
                             tokio::spawn(async move {
+                                // todo: determine a better timeout
                                 match timeout(Duration::from_secs(3), tls_acceptor.accept(cnx))
                                     .await
                                 {
@@ -1580,7 +1579,7 @@ impl OrdinaryAppServer {
                                             }
                                         };
 
-                                        let ret = Self::handle_stream(
+                                        Self::handle_stream(
                                             &span,
                                             tower_service,
                                             addr,
@@ -1589,16 +1588,6 @@ impl OrdinaryAppServer {
                                             &close_rx,
                                         )
                                         .await;
-
-                                        if let Err(err) = ret {
-                                            span.in_scope(|| {
-                                                if log_ips {
-                                                    tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "stream");
-                                                } else {
-                                                    tracing::warn!(%err, "stream");
-                                                }
-                                            });
-                                        }
                                     }
                                     Err(_) => {
                                         span.in_scope(|| {
@@ -1680,8 +1669,7 @@ impl OrdinaryAppServer {
                             );
                         });
 
-                        let log_ips = self.log_ips;
-                        let domain = Arc::new(self.config.domain.to_string());
+                        let domain = Arc::new(self.config.domain.clone());
 
                         loop {
                             let span = span.clone();
