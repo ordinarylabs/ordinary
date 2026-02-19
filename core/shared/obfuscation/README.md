@@ -18,3 +18,7 @@ Obfuscation for Ordinary.
 Copyright 2026 Ordinary Labs, LLC
 
 Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>
+
+## Security
+
+THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
