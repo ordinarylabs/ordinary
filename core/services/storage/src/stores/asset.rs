@@ -2,13 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_config::{AssetsLimits, CompressionAlgorithm};
 use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
-use std::error::Error;
 use std::sync::Arc;
 use tracing::{Level, instrument};
 
@@ -30,7 +30,7 @@ impl AssetStore {
         limits: AssetsLimits,
         env: &Arc<Environment>,
         log_size: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         let asset_db = Arc::new(Database::open(
             env.clone(),
             Some("asset"),
@@ -70,7 +70,7 @@ impl AssetStore {
         path: &str,
         asset: &[u8],
         compression: Option<&CompressionAlgorithm>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let mut key = BytesMut::with_capacity(path.len() + 1);
         key.put(path.as_bytes());
 
@@ -81,13 +81,13 @@ impl AssetStore {
         let size = (key.len() + asset.len()) as u64;
 
         if size > self.limits.max_asset_size {
-            return Err("exceeds asset size limit".into());
+            bail!("exceeds asset size limit");
         }
 
         let mut store_size = self.store_size.lock();
 
         if *store_size + size > self.limits.max_store_size {
-            return Err("exceeds store size limit".into());
+            bail!("exceeds store size limit");
         }
 
         let mut overwrite_size = 0;
@@ -138,7 +138,7 @@ impl AssetStore {
         &self,
         path: &str,
         compression: Option<&CompressionAlgorithm>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         tracing::info!(
             path,
             compression = match compression {
@@ -167,7 +167,7 @@ impl AssetStore {
         &self,
         path: &str,
         compression: Option<&CompressionAlgorithm>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         tracing::info!(
             path,
             compression = match compression {

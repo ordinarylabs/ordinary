@@ -12,7 +12,6 @@ mod permission;
 use clap::{Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
-use std::error::Error;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
@@ -167,7 +166,7 @@ pub enum Commands {
     // },
 }
 
-pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
+pub fn setup(cli: &Cli) -> anyhow::Result<()> {
     let pretty_layer = if cli.pretty {
         Some(
             tracing_subscriber::fmt::layer()
@@ -245,7 +244,7 @@ pub fn setup(cli: &Cli) -> Result<(), Box<dyn Error>> {
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(skip(cli), err)]
-pub async fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
+pub async fn run(cli: &Cli) -> anyhow::Result<()> {
     let api_domain = cli.api_domain.as_deref();
 
     let project = cli

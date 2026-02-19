@@ -7,9 +7,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
-use std::error::Error;
 use std::fmt::Write;
 
 fn default_public_dns_ip() -> [u8; 4] {
@@ -876,11 +876,7 @@ pub struct HttpCacheControl {
 }
 
 impl HttpCacheControl {
-    pub fn header_value(
-        &self,
-        cache_control: &mut String,
-        default: &str,
-    ) -> Result<(), Box<dyn Error>> {
+    pub fn header_value(&self, cache_control: &mut String, default: &str) -> anyhow::Result<()> {
         if let Some(max_age) = self.max_age {
             write!(cache_control, "max-age={max_age}, ")?;
         }
@@ -1312,7 +1308,7 @@ pub struct AssetsConfig {
 }
 
 impl AssetsConfig {
-    pub fn init(&mut self, default_cache_control_header_value: &str) -> Result<(), Box<dyn Error>> {
+    pub fn init(&mut self, default_cache_control_header_value: &str) -> anyhow::Result<()> {
         if let Some(http_cache) = &self.http
             && let Some(http_cache_control) = &http_cache.cache_control
         {
@@ -2206,39 +2202,36 @@ pub struct OrdinaryConfig {
 
 impl OrdinaryConfig {
     #[allow(clippy::too_many_lines)]
-    pub fn check_config_against_limits(
-        &self,
-        limits: &OrdinaryApiLimits,
-    ) -> Result<(), Box<dyn Error>> {
+    pub fn check_config_against_limits(&self, limits: &OrdinaryApiLimits) -> anyhow::Result<()> {
         if let Some(default_timeout) = self.default_timeout
             && default_timeout > limits.max_default_timeout
         {
-            return Err(format!(
+            bail!(
                 "default timeout {} greater than limit {}",
-                default_timeout, limits.max_default_timeout
-            )
-            .into());
+                default_timeout,
+                limits.max_default_timeout
+            );
         }
 
         if let Some(templates) = &self.templates {
             if templates.len() > limits.template.count as usize {
-                return Err(format!(
+                bail!(
                     "template count {} greater than limit {}",
                     templates.len(),
                     limits.template.count
-                )
-                .into());
+                );
             }
 
             for template in templates {
                 if let Some(timeout) = template.timeout
                     && timeout > limits.template.max_timeout
                 {
-                    return Err(format!(
+                    bail!(
                         "template timeout {} greater than limit {} for {}",
-                        timeout, limits.template.max_timeout, template.name
-                    )
-                    .into());
+                        timeout,
+                        limits.template.max_timeout,
+                        template.name
+                    );
                 }
 
                 if let Some(cache) = &template.cache
@@ -2248,28 +2241,26 @@ impl OrdinaryConfig {
                         && (max_size < limits.storage.cache.max_size_range.0
                             || max_size > limits.storage.cache.max_size_range.1)
                     {
-                        return Err(format!(
+                        bail!(
                             "template cache max_size {} is not within range [{}, {}] for {}",
                             max_size,
                             limits.storage.cache.max_size_range.0,
                             limits.storage.cache.max_size_range.1,
                             template.name
-                        )
-                        .into());
+                        );
                     }
 
                     if let Some(max_count) = stored_cache.max_count
                         && (max_count < limits.storage.cache.max_count_range.0
                             || max_count > limits.storage.cache.max_count_range.1)
                     {
-                        return Err(format!(
+                        bail!(
                             "template cache max_count {} is not within range [{}, {}] for {}",
                             max_count,
                             limits.storage.cache.max_count_range.0,
                             limits.storage.cache.max_count_range.1,
                             template.name
-                        )
-                        .into());
+                        );
                     }
 
                     if let Some((sync_interval_min, sync_interval_max)) = stored_cache.sync_interval
@@ -2277,27 +2268,25 @@ impl OrdinaryConfig {
                         if sync_interval_min < limits.storage.cache.sync_interval_ranges.0.0
                             || sync_interval_min > limits.storage.cache.sync_interval_ranges.0.1
                         {
-                            return Err(format!(
+                            bail!(
                                 "template cache sync_interval min {} is not within range [{}, {}] for {}",
                                 sync_interval_min,
                                 limits.storage.cache.sync_interval_ranges.0.0,
                                 limits.storage.cache.sync_interval_ranges.0.1,
                                 template.name
-                            )
-                                .into());
+                            );
                         }
 
                         if sync_interval_max < limits.storage.cache.sync_interval_ranges.1.0
                             || sync_interval_max > limits.storage.cache.sync_interval_ranges.1.1
                         {
-                            return Err(format!(
+                            bail!(
                                 "template cache sync_interval min {} is not within range [{}, {}] for {}",
                                 sync_interval_max,
                                 limits.storage.cache.sync_interval_ranges.1.0,
                                 limits.storage.cache.sync_interval_ranges.1.1,
                                 template.name
-                            )
-                                .into());
+                            );
                         }
                     }
 
@@ -2307,27 +2296,25 @@ impl OrdinaryConfig {
                         if clean_interval_min < limits.storage.cache.clean_interval_ranges.0.0
                             || clean_interval_min > limits.storage.cache.clean_interval_ranges.0.1
                         {
-                            return Err(format!(
+                            bail!(
                                 "template cache clean_interval min {} is not within range [{}, {}] for {}",
                                 clean_interval_min,
                                 limits.storage.cache.clean_interval_ranges.0.0,
                                 limits.storage.cache.clean_interval_ranges.0.1,
                                 template.name
-                            )
-                                .into());
+                            );
                         }
 
                         if clean_interval_max < limits.storage.cache.clean_interval_ranges.1.0
                             || clean_interval_max > limits.storage.cache.clean_interval_ranges.1.1
                         {
-                            return Err(format!(
+                            bail!(
                                 "template cache clean_interval min {} is not within range [{}, {}] for {}",
                                 clean_interval_max,
                                 limits.storage.cache.clean_interval_ranges.1.0,
                                 limits.storage.cache.clean_interval_ranges.1.1,
                                 template.name
-                            )
-                                .into());
+                            );
                         }
                     }
                 }
@@ -2336,82 +2323,80 @@ impl OrdinaryConfig {
 
         if let Some(integrations) = &self.integrations {
             if integrations.len() > limits.integration.count as usize {
-                return Err(format!(
+                bail!(
                     "integration count {} greater than limit {}",
                     integrations.len(),
                     limits.integration.count
-                )
-                .into());
+                );
             }
 
             for integration in integrations {
                 if let Some(timeout) = integration.timeout
                     && timeout > limits.integration.max_timeout
                 {
-                    return Err(format!(
+                    bail!(
                         "integration timeout {} greater than limit {} for {}",
-                        timeout, limits.integration.max_timeout, integration.name,
-                    )
-                    .into());
+                        timeout,
+                        limits.integration.max_timeout,
+                        integration.name,
+                    );
                 }
             }
         }
 
         if let Some(actions) = &self.actions {
             if actions.len() > limits.action.count as usize {
-                return Err(format!(
+                bail!(
                     "action count {} greater than limit {}",
                     actions.len(),
                     limits.action.count
-                )
-                .into());
+                );
             }
 
             for action in actions {
                 if let Some(timeout) = action.timeout
                     && timeout > limits.action.max_timeout
                 {
-                    return Err(format!(
+                    bail!(
                         "action timeout {} greater than limit {} for {}",
-                        timeout, limits.action.max_timeout, action.name
-                    )
-                    .into());
+                        timeout,
+                        limits.action.max_timeout,
+                        action.name
+                    );
                 }
             }
         }
 
         if self.storage_size > limits.storage.max_app_storage {
-            return Err("storage size is greater than limit".into());
+            bail!("storage size is greater than limit");
         }
 
         if let Some(content) = &self.content {
             if content.definitions.len() > limits.storage.content.max_content_definitions as usize {
-                return Err(format!(
+                bail!(
                     "content definition count {} greater than limit {}",
                     content.definitions.len(),
                     limits.storage.content.max_content_definitions
-                )
-                .into());
+                );
             }
 
             for content_def in &content.definitions {
                 if content_def.fields.len() > limits.storage.content.max_content_fields as usize {
-                    return Err(format!(
+                    bail!(
                         "content field count {} greater than limit {} for {}",
                         content_def.fields.len(),
                         limits.storage.content.max_content_fields,
                         content_def.name,
-                    )
-                    .into());
+                    );
                 }
 
                 for field in &content_def.fields {
                     if field.searchable == Some(true) && !limits.storage.content.search_enabled {
-                        return Err(format!(
+                        bail!(
                             "content field cannot be 'searchable' for field {} on definition {}",
-                            field.name, content_def.name,
-                        )
-                        .into());
+                            field.name,
+                            content_def.name,
+                        );
                     }
                 }
             }
@@ -2419,32 +2404,30 @@ impl OrdinaryConfig {
 
         if let Some(models) = &self.models {
             if models.len() > limits.storage.model.max_model_definitions as usize {
-                return Err(format!(
+                bail!(
                     "model definition count {} greater than limit {}",
                     models.len(),
                     limits.storage.model.max_model_definitions
-                )
-                .into());
+                );
             }
 
             for model in models {
                 if model.fields.len() > limits.storage.model.max_model_fields as usize {
-                    return Err(format!(
+                    bail!(
                         "model field count {} greater than limit {} for {}",
                         model.fields.len(),
                         limits.storage.content.max_content_fields,
                         model.name,
-                    )
-                    .into());
+                    );
                 }
 
                 for field in &model.fields {
                     if field.searchable == Some(true) && !limits.storage.content.search_enabled {
-                        return Err(format!(
+                        bail!(
                             "content field cannot be 'searchable' for field {} on definition {}",
-                            field.name, model.name,
-                        )
-                        .into());
+                            field.name,
+                            model.name,
+                        );
                     }
                 }
             }

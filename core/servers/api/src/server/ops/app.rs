@@ -27,9 +27,9 @@ use tracing::Span;
 
 use crate::server::{APPLICATION, WrappedOrdinaryAppServer};
 use crate::server::{OrdinaryApiServerState, ProvisionMode};
+use anyhow::{anyhow, bail};
 use getrandom::SysRng;
 use ordinary_utils::shutdown_signal;
-use std::error::Error;
 use std::fs;
 use std::fs::File;
 use std::io::Write;
@@ -580,7 +580,7 @@ pub fn dbs(
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
     app_span: Option<Span>,
-) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
+) -> anyhow::Result<(Arc<Auth>, Arc<Storage>)> {
     if let Some(app_span) = app_span {
         app_span.in_scope(|| inner_dbs(state, config, app_path))
     } else {
@@ -592,7 +592,7 @@ fn inner_dbs(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
-) -> Result<(Arc<Auth>, Arc<Storage>), Box<dyn Error>> {
+) -> anyhow::Result<(Arc<Auth>, Arc<Storage>)> {
     let data_dir = app_path.join("data");
 
     fs::create_dir_all(&data_dir)?;
@@ -613,7 +613,7 @@ fn inner_dbs(
         env_builder.open(
             match data_dir.to_str() {
                 Some(v) => v,
-                None => return Err("data_dir not a str".into()),
+                None => bail!("data_dir not a str"),
             },
             &saferlmdb::open::Flags::empty(),
             0o600,
@@ -853,6 +853,7 @@ pub fn start(
 
                 let channel_app = app_clone.clone();
                 let configs_clone = configs.clone();
+                let app_span_clone2 = app_span_clone.clone();
 
                 let channel_fut = async move {
                     if let Some((challenge_rustls_config, default_rustls_config)) = configs_clone
@@ -864,9 +865,19 @@ pub fn start(
                                 message
                             }
                             () = signal_tx.closed() => {
+                                if let Some(span) = &app_span_clone2 {
+                                    span.in_scope(|| {
+                                      tracing::warn!("handshake channel closed");
+                                    });
+                                } else {
+                                    tracing::warn!(domain = %channel_app.config.domain, "handshake channel closed");
+                                }
                                 None
                             }
                         } {
+                            let signal_tx = signal_tx.clone();
+                            let close_rx = close_rx.clone();
+
                             let acme_span = acme_span.clone();
                             let app_service = channel_app.service.clone();
                             let challenge_rustls_config = challenge_rustls_config.clone();
@@ -874,8 +885,8 @@ pub fn start(
 
                             let tls_span = tls_span.clone();
 
-                            tokio::select! {
-                                handshake = OrdinaryAppServer::handle_handshake(
+                            tokio::spawn(async move {
+                                if let Err(err) = OrdinaryAppServer::handle_handshake(
                                     &tls_span,
                                     &acme_span,
                                     start_handshake,
@@ -883,20 +894,16 @@ pub fn start(
                                     addr,
                                     challenge_rustls_config,
                                     default_rustls_config,
-                                    signal_tx,
-                                    close_rx,
-                                ) => {
-                                    if let Err(err) = handshake {
-                                        tracing::error!(%err);
-                                    }
-                                }
-                                () = signal_tx.closed() => {
+                                    &signal_tx,
+                                    &close_rx,
+                                )
+                                .await
+                                {
                                     tls_span.in_scope(|| {
-                                       tracing::warn!("not establishing new handshakes");
+                                        tracing::error!(%err, "handshake");
                                     });
-                                    break;
                                 }
-                            }
+                            });
                         }
                     } else {
                         while let Some((_, _, _)) = stream_rx.recv().await {
@@ -907,7 +914,7 @@ pub fn start(
                     drop(signal_tx);
                     drop(close_rx);
 
-                    Ok::<(), Box<dyn Error>>(())
+                    Ok(())
                 };
 
                 let res = if dedicated_port {
@@ -951,7 +958,7 @@ pub fn start(
                     tokio::select! {
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
-                        _ = kill_rx.recv() => Err("killed".into()),
+                        _ = kill_rx.recv() => Err(anyhow!("killed")),
                     }
                 } else {
                     if let Err(err) = tx.send(0) {
@@ -966,7 +973,7 @@ pub fn start(
 
                     tokio::select! {
                         channel = channel_fut => channel,
-                        _ = kill_rx.recv() => Err("killed".into()),
+                        _ = kill_rx.recv() => Err(anyhow!("killed")),
                     }
                 };
 

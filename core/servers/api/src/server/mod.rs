@@ -2,17 +2,15 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use futures_util::FutureExt;
 mod ops;
 
+use axum::extract::ConnectInfo;
 use axum::http::{HeaderValue, Uri};
 use axum::http::{Request, header};
 use axum::response::Redirect;
-use axum::{Extension, extract::ConnectInfo};
 use hashbrown::HashMap;
 use hyper::HeaderMap;
-use hyper::body::Incoming;
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::TokioIo;
 use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
 use ordinary_config::OrdinaryApiLimits;
@@ -30,7 +28,6 @@ use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
-use tower::Layer;
 
 use axum::Router;
 use axum::http::HeaderName;
@@ -50,11 +47,9 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 
-use rustls_acme::is_tls_alpn_challenge;
 use rustls_acme::{AcmeConfig, caches::DirCache};
-use tokio::io::AsyncWriteExt;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
-use tower::{Service, ServiceBuilder};
+use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::trace::TraceLayer;
@@ -65,6 +60,7 @@ use ordinary_auth::{Auth, AuthClient};
 use std::fs;
 
 use crate::{api_account_claims, api_invite_claims};
+use anyhow::bail;
 use axum::middleware::Next;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use getrandom::SysRng;
@@ -81,15 +77,12 @@ use ordinary_utils::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
     get_host, redirect_service, response_for_panic, rustls_server_config, shutdown_signal,
 };
-use std::error::Error;
-use std::pin::pin;
 use time::UtcDateTime;
 use tokio::sync::watch;
 use tokio::sync::watch::{Receiver, Sender};
 use tokio::time::timeout;
 use tokio_rustls::rustls::crypto::ring;
 use tokio_rustls::rustls::server::Acceptor;
-use tokio_rustls::server::TlsStream;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -325,7 +318,7 @@ impl OrdinaryApiServer {
         base_dir_path: impl AsRef<Path>,
         storage_size: usize,
         log_manager: Arc<Option<Manager>>,
-    ) -> Result<(String, Vec<u8>), Box<dyn Error>> {
+    ) -> anyhow::Result<(String, Vec<u8>)> {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
 
         span.in_scope(|| {
@@ -341,7 +334,7 @@ impl OrdinaryApiServer {
             let data_path = environment_dir_path.join("data");
 
             if data_path.exists() {
-                return Err("environment already initialized".into());
+                bail!("environment already initialized");
             }
 
             fs::write(environment_dir_path.join("ordinaryd.json"), config_file)?;
@@ -388,7 +381,7 @@ impl OrdinaryApiServer {
         base_dir_path: impl AsRef<Path>,
         storage_size: usize,
         log_manager: Arc<Option<Manager>>,
-    ) -> Result<OrdinaryApiServer, Box<dyn Error>> {
+    ) -> anyhow::Result<OrdinaryApiServer> {
         use ordinary_config::{HmacTokenConfig, SignedTokenConfig};
 
         let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
@@ -420,7 +413,7 @@ impl OrdinaryApiServer {
                 env_builder.open(
                     match data_path.to_str() {
                         Some(v) => v,
-                        None => return Err("data_path not a str".into()),
+                        None => bail!("data_path not a str"),
                     },
                     &saferlmdb::open::Flags::empty(),
                     0o600,
@@ -524,7 +517,7 @@ impl OrdinaryApiServer {
         redacted_hash: Option<RedactedHashAlg>,
         swagger: bool,
         signal: fn() -> F,
-    ) -> Result<(), Box<dyn Error>>
+    ) -> anyhow::Result<()>
     where
         P: AsRef<Path>,
         F: Future<Output = ()> + Send + 'static,
@@ -984,8 +977,6 @@ impl OrdinaryApiServer {
 
         let span = server_span_clone2;
 
-        self.start_apps(&span, &state)?;
-
         match mode {
             SecurityMode::Insecure => {
                 span.in_scope(|| {
@@ -996,6 +987,8 @@ impl OrdinaryApiServer {
                         "listening"
                     );
                 });
+
+                self.start_apps(&span, &state)?;
 
                 axum::serve(
                     listener,
@@ -1056,6 +1049,8 @@ impl OrdinaryApiServer {
                             );
                         });
 
+                        self.start_apps(&span, &state)?;
+
                         loop {
                             let span = span.clone();
                             let (cnx, addr) = tokio::select! {
@@ -1095,7 +1090,7 @@ impl OrdinaryApiServer {
                                             }
                                         };
 
-                                        Self::handle_stream(
+                                        OrdinaryAppServer::handle_stream(
                                             &span,
                                             tower_service,
                                             addr,
@@ -1126,18 +1121,18 @@ impl OrdinaryApiServer {
 
                         let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                        let state = AcmeConfig::new([&api_domain])
+                        let acme_state = AcmeConfig::new([&api_domain])
                             .contact(contacts)
                             .cache_option(Some(DirCache::new(cache_path)))
                             .directory_lets_encrypt(provision == ProvisionMode::Production)
                             .state();
 
-                        let challenge_rustls_config = state.challenge_rustls_config();
+                        let challenge_rustls_config = acme_state.challenge_rustls_config();
                         let mut default_rustls_config =
                             ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
                                 .with_safe_default_protocol_versions()?
                                 .with_no_client_auth()
-                                .with_cert_resolver(state.resolver());
+                                .with_cert_resolver(acme_state.resolver());
 
                         default_rustls_config.alpn_protocols =
                             vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -1161,7 +1156,8 @@ impl OrdinaryApiServer {
                             )
                         });
 
-                        ordinary_utils::acme_task(acme_span.clone(), state, signal_tx.clone());
+                        self.start_apps(&span, &state)?;
+                        ordinary_utils::acme_task(acme_span.clone(), acme_state, signal_tx.clone());
 
                         span.in_scope(|| {
                             tracing::info!(
@@ -1241,18 +1237,19 @@ impl OrdinaryApiServer {
                                             });
 
                                             if sni == *api_domain {
-                                                if let Err(err) = Self::handle_handshake(
-                                                    &tls_span,
-                                                    &acme_span,
-                                                    start_handshake,
-                                                    tower_service,
-                                                    addr,
-                                                    challenge_rustls_config,
-                                                    default_rustls_config,
-                                                    &signal_tx,
-                                                    &close_rx,
-                                                )
-                                                .await
+                                                if let Err(err) =
+                                                    OrdinaryAppServer::handle_handshake(
+                                                        &tls_span,
+                                                        &acme_span,
+                                                        start_handshake,
+                                                        tower_service,
+                                                        addr,
+                                                        challenge_rustls_config,
+                                                        default_rustls_config,
+                                                        &signal_tx,
+                                                        &close_rx,
+                                                    )
+                                                    .await
                                                 {
                                                     tls_span.in_scope(|| {
                                                         tracing::error!(%err, "handshake");
@@ -1327,93 +1324,18 @@ impl OrdinaryApiServer {
         Ok(())
     }
 
-    async fn handle_stream(
-        span: &Span,
-        tower_service: Router,
-        addr: SocketAddr,
-        stream: TokioIo<TlsStream<TcpStream>>,
-        signal_tx: &Sender<()>,
-        close_rx: &Receiver<()>,
-    ) {
-        let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
-            let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
-            tower_service.call(request)
-        });
-
-        let mut builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-        builder.http2().enable_connect_protocol();
-
-        let signal_tx = signal_tx.clone();
-        let close_rx = close_rx.clone();
-
-        let mut conn = pin!(builder.serve_connection_with_upgrades(stream, hyper_service));
-        let mut signal_closed = pin!(signal_tx.closed().fuse());
-
-        loop {
-            tokio::select! {
-                result = conn.as_mut() => {
-                    span.in_scope(|| {
-                        match result {
-                            Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
-                        }
-                    });
-
-                    break;
-                }
-                () = &mut signal_closed => {
-                    span.in_scope(|| {
-                        tracing::warn!("shutdown");
-                    });
-                    conn.as_mut().graceful_shutdown();
-                }
-            }
-        }
-
-        drop(close_rx);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn handle_handshake(
-        tls_span: &Span,
-        acme_span: &Span,
-        start_handshake: StartHandshake<TcpStream>,
-        tower_service: Router,
-        addr: SocketAddr,
-        challenge_rustls_config: Arc<ServerConfig>,
-        default_rustls_config: Arc<ServerConfig>,
-        signal_tx: &Sender<()>,
-        close_rx: &Receiver<()>,
-    ) -> Result<(), Box<dyn Error + Send + Sync>> {
-        if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-            acme_span.in_scope(|| tracing::info!(evt = %"validation", "TLS-ALPN-01"));
-            let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
-
-            tls.shutdown().await?;
-        } else {
-            tls_span.in_scope(|| tracing::info!("connecting"));
-            let as_stream = start_handshake.into_stream(default_rustls_config).await?;
-
-            let stream = TokioIo::new(as_stream);
-
-            Self::handle_stream(tls_span, tower_service, addr, stream, signal_tx, close_rx).await;
-        }
-
-        Ok(())
-    }
-
     fn start_apps(
         &self,
         server_span: &Span,
         state: &Arc<OrdinaryApiServerState>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let state_clone = state.clone();
 
         let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
-            return Err("failed to get shared runtime".into());
+            bail!("failed to get shared runtime");
         };
 
-        server_span.in_scope(|| -> Result<(), Box<dyn Error>> {
+        server_span.in_scope(|| -> anyhow::Result<()> {
             // todo: sleep this for 2 seconds or something to wait for the server to get started up
 
             let mut apps = state_clone.apps.write();

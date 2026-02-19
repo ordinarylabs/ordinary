@@ -2,13 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::error::Error;
-
+use anyhow::anyhow;
 use ordinary_config::{
     ActionAccessAuthOps, ActionAccessModelOps, ActionAccessPermission, ActionConfig, ActionLang,
     ActionTrigger, AuthConfig, ContentDefinition, IntegrationConfig, ModelConfig,
 };
+use std::collections::{BTreeMap, BTreeSet};
 
 use heck::{ToLowerCamelCase, ToPascalCase};
 use ordinary_types::{Field, Kind};
@@ -134,7 +133,7 @@ fn flex_to_struct_fill(
     model_map: &BTreeMap<String, ModelConfig>,
     include_refs: bool,
     is_read: bool,
-) -> Result<String, Box<dyn Error>> {
+) -> anyhow::Result<String> {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
     let mut struct_fill = String::new();
@@ -211,7 +210,7 @@ fn flex_to_struct_fill(
                             }
                         }
                         _ => {
-                            return Err("all other kinds should've been handled".into());
+                            return Err(anyhow!("all other kinds should've been handled"));
                         }
                     }
                 }
@@ -556,7 +555,7 @@ pub fn generate_action_bindings(
     integrations_map: &BTreeMap<String, IntegrationConfig>,
     auth_config: &Option<AuthConfig>,
     domain: &String,
-) -> Result<(String, Option<(String, String, String)>), Box<dyn Error>> {
+) -> anyhow::Result<(String, Option<(String, String, String)>)> {
     let use_cow_str = match action_config.lang {
         ActionLang::JavaScript => true,
         ActionLang::Rust => false,
@@ -636,13 +635,13 @@ fn print(lvl: u8, s: String) {
     ordinary::trace(lvl, &s).unwrap();
 }
 
-fn main() -> Result<()> {
+fn main() -> anyhow::Result<()> {
     std::panic::set_hook(Box::new(|info| print(4, info.to_string())));
 
     let rt = Runtime::new()?;
     let ctx = Context::full(&rt)?;
 
-    ctx.with(|ctx| -> Result<()> {
+    ctx.with(|ctx| -> anyhow::Result<()> {
         let global = ctx.globals();
 
         global.set(
@@ -803,7 +802,7 @@ declare namespace Ordinary {
             };
 
         let block = format!(
-            r"pub fn recv_in() -> Result<({accepts_input_name}, Claims), Box<dyn Error>> {{
+            r"pub fn recv_in() -> anyhow::Result<({accepts_input_name}, Claims), Box<dyn Error>> {{
     let input = unsafe {{ host_get_input() }};
 
     let input_ptr = (input >> 32) as i32;
@@ -885,7 +884,7 @@ declare namespace Ordinary {
             };
 
         let block = format!(
-            r"pub fn recv_in() -> Result<{accepts_input_name}, Box<dyn Error>> {{
+            r"pub fn recv_in() -> anyhow::Result<{accepts_input_name}, Box<dyn Error>> {{
         let input = unsafe {{ host_get_input() }};
 
         let input_ptr = (input >> 32) as i32;
@@ -971,7 +970,7 @@ declare namespace Ordinary {
         };
 
     let block = format!(
-        r#"pub fn send_out<'a>(output: {returns_name}) -> Result<(), Box<dyn Error>> {{
+        r#"pub fn send_out<'a>(output: {returns_name}) -> anyhow::Result<(), Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 
     {returns_builder}
@@ -994,7 +993,7 @@ declare namespace Ordinary {
 
     block_defs.push(block);
 
-    let block = r#"pub fn trace(level: u8, val: &str) -> Result<(), Box<dyn Error>> {
+    let block = r#"pub fn trace(level: u8, val: &str) -> anyhow::Result<(), Box<dyn Error>> {
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut log = builder.start_vector();
 
@@ -1166,7 +1165,9 @@ impl Search {
             ActionTrigger::Registration => match &action_config.accepts {
                 Kind::String => (),
                 _ => {
-                    return Err("triggered by 'Registration' must accept kind String".into());
+                    return Err(anyhow!(
+                        "triggered by 'Registration' must accept kind String"
+                    ));
                 }
             },
             ActionTrigger::Login => {
@@ -1189,9 +1190,9 @@ impl Search {
             } => match &action_config.accepts {
                 Kind::Json | Kind::List { kind: _ } | Kind::Object { name: _, fields: _ } => (),
                 _ => {
-                    return Err(
-                        "triggered by 'Json' must accept kinds 'Json' | 'List' | 'Object'".into(),
-                    );
+                    return Err(anyhow!(
+                        "triggered by 'Json' must accept kinds 'Json' | 'List' | 'Object'"
+                    ));
                 }
             },
             ActionTrigger::Json {
@@ -1203,10 +1204,9 @@ impl Search {
                 | Kind::List { kind: _ }
                 | Kind::Object { name: _, fields: _ } => (),
                 _ => {
-                    return Err(
+                    return Err(anyhow!(
                         "triggered by 'Json' must accept kinds 'Void' | 'Json' | 'List' | 'Object'"
-                            .into(),
-                    );
+                    ));
                 }
             },
             // todo: Grpc
@@ -1222,7 +1222,9 @@ impl Search {
                     match &action_config.accepts {
                         Kind::Object { name: _, fields } => {
                             if fields.len() != 2 {
-                                return Err("triggered by 'Content' must accept kind Object with exactly two fields".into());
+                                return Err(anyhow!(
+                                    "triggered by 'Content' must accept kind Object with exactly two fields"
+                                ));
                             }
 
                             for field in fields {
@@ -1234,34 +1236,31 @@ impl Search {
                                                     content_fields_map.get(&field.name)
                                                     && kind != &field.kind
                                                 {
-                                                    return Err(format!(
+                                                    return Err(anyhow!(
                                                         "field '{}' is not of kind '{}'",
                                                         field.name,
                                                         kind.to_stringified_type("").0
-                                                    )
-                                                    .into());
+                                                    ));
                                                 }
                                             }
                                         }
                                         _ => {
-                                            return Err(format!(
+                                            return Err(anyhow!(
                                                 "List '{}' is not of kind Object.",
                                                 field.name
-                                            )
-                                            .into());
+                                            ));
                                         }
                                     },
                                     _ => {
-                                        return Err(format!(
+                                        return Err(anyhow!(
                                             "field '{}' is not of kind List.",
                                             field.name
-                                        )
-                                        .into());
+                                        ));
                                     }
                                 }
                             }
                         }
-                        _ => return Err("triggered by 'Content' must accept kind Object".into()),
+                        _ => return Err(anyhow!("triggered by 'Content' must accept kind Object")),
                     }
                 }
             } // todo: Side-effect
@@ -1298,7 +1297,7 @@ impl Search {
 
                                 let block = format!(
                                     r"
-    pub fn set_claims(account: &str, claims: Claims) -> Result<(), Box<dyn Error>> {{
+    pub fn set_claims(account: &str, claims: Claims) -> anyhow::Result<(), Box<dyn Error>> {{
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut req = builder.start_vector();
 
@@ -1348,7 +1347,7 @@ impl Search {
                             "__setTokenClaims",
                             Function::new(
                                 ctx.clone(),
-                                |_ctx: Ctx, account: String, claims: String| -> Result<()> {{
+                                |_ctx: Ctx, account: String, claims: String| -> anyhow::Result<()> {{
                                     let claims: ordinary::Claims =
                                         serde_json::from_str(&claims).expect("failed to deserialize claims");
 
@@ -1420,7 +1419,7 @@ impl Search {
 
                                 block = format!(
                                     r#"{}
-pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
+pub fn insert_{}_model({}: {}) -> anyhow::Result<[u8; 16], Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1489,7 +1488,7 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
                                             r#"{}
         global.set(
             "__insert{}Model",
-            Function::new(ctx.clone(), |ctx: Ctx, val: String| -> Result<()> {{
+            Function::new(ctx.clone(), |ctx: Ctx, val: String| -> anyhow::Result<()> {{
                 let object: ordinary::{} =
                     serde_json::from_str(val.as_str()).expect("failed to deserialize object");
 
@@ -1567,7 +1566,7 @@ pub fn insert_{}_model({}: {}) -> Result<[u8; 16], Box<dyn Error>> {{
 
                                 block = format!(
                                     r#"{}
-pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> Result<(), Box<dyn Error>> {{
+pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> anyhow::Result<(), Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1628,7 +1627,7 @@ pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> Result<(), Box<dyn Error>> {{
                                             r#"{}
         global.set(
             "__update{}Model",
-            Function::new(ctx.clone(), |ctx: Ctx, uuid: Vec<u8>, val: String| -> Result<()> {{
+            Function::new(ctx.clone(), |ctx: Ctx, uuid: Vec<u8>, val: String| -> anyhow::Result<()> {{
                 let uuid: [u8; 16] = uuid[..].try_into().unwrap();
 
                 let object: ordinary::{} =
@@ -1675,7 +1674,7 @@ pub fn update_{}_model(uuid: [u8; 16], {}: {}) -> Result<(), Box<dyn Error>> {{
 
                                 block = format!(
                                     r#"{}
-pub fn delete_{}_model(uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {{
+pub fn delete_{}_model(uuid: [u8; 16]) -> anyhow::Result<(), Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1722,7 +1721,7 @@ pub fn delete_{}_model(uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {{
                                             r#"{}
         global.set(
             "__delete{}Model",
-            Function::new(ctx.clone(), |ctx: Ctx, uuid: Vec<u8>| -> Result<()> {{
+            Function::new(ctx.clone(), |ctx: Ctx, uuid: Vec<u8>| -> anyhow::Result<()> {{
                 let uuid: [u8; 16] = uuid[..].try_into().unwrap();
                 if let Err(err) = ordinary::delete_{}_model(uuid) {{
                     ordinary::trace(4, &format!("{{err}}")).unwrap();
@@ -1790,7 +1789,7 @@ pub fn delete_{}_model(uuid: [u8; 16]) -> Result<(), Box<dyn Error>> {{
 
                                 block = format!(
                                     r#"{}
-pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
+pub fn get_{}_model(field_idx: u8, value: Get) -> anyhow::Result<{}, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -1858,7 +1857,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
                                             r#"{}
         global.set(
             "__get{}Model",
-            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, kind: u8, value: String| -> Result<()> {{
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, kind: u8, value: String| -> anyhow::Result<()> {{
                 let get = match kind {{
                     0 => ordinary::Get::Uuid(serde_json::from_str(&value).unwrap()),
                     1 => ordinary::Get::String(serde_json::from_str(&value).unwrap()),
@@ -1910,11 +1909,11 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
                                     .iter()
                                     .any(|f| f.queryable == Some(true))
                                 {
-                                    return Err(format!(
+                                    return Err(anyhow!(
                                         "no queryable fields for model {} ({})",
-                                        model_config.idx, model_config.name
-                                    )
-                                    .into());
+                                        model_config.idx,
+                                        model_config.name
+                                    ));
                                 }
 
                                 if !model_query_has_been_def {
@@ -1958,7 +1957,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
 
                                 block = format!(
                                     r#"{}
-pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> anyhow::Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -2032,7 +2031,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                                             r#"{}
         global.set(
             "__query{}Model",
-            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, expression: u8, kind: u8, value: String| -> Result<()> {{
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, expression: u8, kind: u8, value: String| -> anyhow::Result<()> {{
                 let exp = match expression {{
                     0 => ordinary::Expression::Gte,
                     1 => ordinary::Expression::Lte,
@@ -2113,11 +2112,11 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                                     .iter()
                                     .any(|f| f.searchable == Some(true))
                                 {
-                                    return Err(format!(
+                                    return Err(anyhow!(
                                         "no searchable fields for model {} ({})",
-                                        model_config.idx, model_config.name
-                                    )
-                                    .into());
+                                        model_config.idx,
+                                        model_config.name
+                                    ));
                                 }
 
                                 if !model_search_has_been_def {
@@ -2161,7 +2160,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
 
                                 block = format!(
                                     r#"{}
-pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn search_{}_model(field_idx: u8, value: Search) -> anyhow::Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -2234,7 +2233,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
                                             r#"{}
         global.set(
             "__search{}Model",
-            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, kind: u8, value: String| -> Result<()> {{
+            Function::new(ctx.clone(), |ctx: Ctx, field_idx: u8, kind: u8, value: String| -> anyhow::Result<()> {{
                 let search = match kind {{
                     0 => ordinary::Search::Uuid(serde_json::from_str(&value).unwrap()),
                     1 => ordinary::Search::String(serde_json::from_str(&value).unwrap()),
@@ -2336,7 +2335,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
 
                     block = format!(
                         r#"{}
-pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn list_{}_content() -> anyhow::Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -2373,7 +2372,7 @@ pub fn list_{}_content() -> Result<Vec<{}>, Box<dyn Error>> {{
     Ok(out)
 }}
 
-pub fn get_{}_content(field: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
+pub fn get_{}_content(field: u8, value: Get) -> anyhow::Result<{}, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -2407,7 +2406,7 @@ pub fn get_{}_content(field: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
     Ok({})
 }}
 
-pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Error>> {{
+pub fn search_{}_content(field: u8, value: Search) -> anyhow::Result<Vec<{}>, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut req = builder.start_vector();
 
@@ -2512,7 +2511,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
             "__get{}Content",
             Function::new(
                 ctx.clone(),
-                |ctx: Ctx, field: u8, kind: u8, val: String| -> Result<()> {{
+                |ctx: Ctx, field: u8, kind: u8, val: String| -> anyhow::Result<()> {{
                     let get = match kind {{
                         0 => ordinary::Get::Uuid(serde_json::from_str(&val).unwrap()),
                         1 => ordinary::Get::String(serde_json::from_str(&val).unwrap()),
@@ -2674,7 +2673,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                     };
 
                     let block = format!(
-                        r#"pub fn {}<'a>(send: {}) -> Result<{}, Box<dyn Error>> {{
+                        r#"pub fn {}<'a>(send: {}) -> anyhow::Result<{}, Box<dyn Error>> {{
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 
     {}
@@ -2730,7 +2729,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
             "__{}",
             Function::new(
                 ctx.clone(),
-                |ctx: Ctx, send: String| -> Result<()> {{
+                |ctx: Ctx, send: String| -> anyhow::Result<()> {{
                     let send: ordinary::{} =
                         serde_json::from_str(send.as_str()).expect("failed to deserialize send");
 

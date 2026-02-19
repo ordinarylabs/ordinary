@@ -12,12 +12,13 @@
     clippy::cast_sign_loss
 )]
 
+use anyhow::bail;
 use bytes::{BufMut, BytesMut};
 use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{error::Error, str::FromStr};
+use std::str::FromStr;
 use url::Url;
 use uuid::Uuid;
 
@@ -275,7 +276,7 @@ impl Kind {
         src: &flexbuffers::Reader<&[u8]>,
         dest: &mut VectorBuilder,
         size: Option<&mut usize>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         match self {
             Self::Ref {
                 model: _,
@@ -410,7 +411,7 @@ impl Kind {
                 let uuid = src.as_blob();
 
                 if uuid.0.len() != 16 {
-                    return Err("uuid is not len 16".into());
+                    bail!("uuid is not len 16");
                 }
 
                 dest.push(uuid);
@@ -616,20 +617,20 @@ pub fn json_to_flexbuffer_vec(
     kind: &Kind,
     value: &Value,
     vec: &mut VectorBuilder<'_>,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     match &value {
         Value::Null => {
             if let Kind::Void = kind {
                 vec.push(());
             } else {
-                return Err("should not be null".into());
+                bail!("should not be null");
             }
         }
         Value::Bool(v) => {
             if let Kind::Bool = kind {
                 vec.push(*v);
             } else {
-                return Err("got back invalid type for...".into());
+                bail!("got back invalid type for...");
             }
         }
         Value::Number(v) => match kind {
@@ -637,56 +638,56 @@ pub fn json_to_flexbuffer_vec(
                 if let Some(number) = v.as_i64() {
                     vec.push(i8::try_from(number)?);
                 } else {
-                    return Err("not a i8".into());
+                    bail!("not a i8");
                 }
             }
             Kind::U8 => {
                 if let Some(number) = v.as_u64() {
                     vec.push(u8::try_from(number)?);
                 } else {
-                    return Err("not a u8".into());
+                    bail!("not a u8");
                 }
             }
             Kind::I16 => {
                 if let Some(number) = v.as_i64() {
                     vec.push(i16::try_from(number)?);
                 } else {
-                    return Err("not a i16".into());
+                    bail!("not a i16");
                 }
             }
             Kind::U16 => {
                 if let Some(number) = v.as_u64() {
                     vec.push(u16::try_from(number)?);
                 } else {
-                    return Err("not a u16".into());
+                    bail!("not a u16");
                 }
             }
             Kind::I32 => {
                 if let Some(number) = v.as_i64() {
                     vec.push(i32::try_from(number)?);
                 } else {
-                    return Err("not a i32".into());
+                    bail!("not a i32");
                 }
             }
             Kind::U32 => {
                 if let Some(number) = v.as_u64() {
                     vec.push(u32::try_from(number)?);
                 } else {
-                    return Err("not a u32".into());
+                    bail!("not a u32");
                 }
             }
             Kind::I64 => {
                 if let Some(number) = v.as_i64() {
                     vec.push(number);
                 } else {
-                    return Err("not a i64".into());
+                    bail!("not a i64");
                 }
             }
             Kind::U64 => {
                 if let Some(number) = v.as_u64() {
                     vec.push(number);
                 } else {
-                    return Err("not a u64".into());
+                    bail!("not a u64");
                 }
             }
             Kind::F32 => {
@@ -695,14 +696,14 @@ pub fn json_to_flexbuffer_vec(
                         vec.push(number as f32);
                     }
                 } else {
-                    return Err("not a f32".into());
+                    bail!("not a f32");
                 }
             }
             Kind::F64 => {
                 if let Some(number) = v.as_f64() {
                     vec.push(number);
                 } else {
-                    return Err("not a f64".into());
+                    bail!("not a f64");
                 }
             }
             Kind::Timestamp { unit } => match unit {
@@ -710,7 +711,7 @@ pub fn json_to_flexbuffer_vec(
                     if let Some(number) = v.as_i64() {
                         vec.push(number);
                     } else {
-                        return Err("not a i64".into());
+                        bail!("not a i64");
                     }
                 }
             },
@@ -723,10 +724,10 @@ pub fn json_to_flexbuffer_vec(
                         }
                     }
                 } else {
-                    return Err(format!("not an i64 for {name}").into());
+                    bail!("not an i64 for {name}");
                 }
             }
-            _ => return Err("not supposed to be a number".into()),
+            _ => bail!("not supposed to be a number"),
         },
         Value::String(v) => match kind {
             Kind::String | Kind::Json | Kind::Markdown => {
@@ -749,7 +750,7 @@ pub fn json_to_flexbuffer_vec(
                     }
                 }
             }
-            _ => return Err("not destined for `kind` String".into()),
+            _ => bail!("not destined for `kind` String"),
         },
         Value::Array(v) => match kind {
             Kind::List { kind } => {
@@ -793,7 +794,7 @@ pub fn json_to_flexbuffer_vec(
                     vec.push(stringified.as_str());
                 }
             }
-            _ => return Err("not array type".into()),
+            _ => bail!("not array type"),
         },
         Value::Object(v) => {
             if let Kind::Object { name, fields } = &kind {
@@ -806,11 +807,11 @@ pub fn json_to_flexbuffer_vec(
                     if let Some(val) = v.get(&field.name) {
                         json_to_flexbuffer_vec(&field.kind, val, &mut object)?;
                     } else {
-                        return Err(format!(
+                        bail!(
                             "field '{}' doesn't exist on JSON for object '{}'",
-                            field.name, name
-                        )
-                        .into());
+                            field.name,
+                            name
+                        );
                     }
                 }
 
@@ -830,7 +831,7 @@ pub fn json_to_flexbuffer_vec(
 pub fn flexbuffer_reader_to_string(
     kind: &Kind,
     val: &flexbuffers::Reader<&[u8]>,
-) -> Result<String, Box<dyn Error>> {
+) -> anyhow::Result<String> {
     let out = match kind {
         Kind::Ref { .. } | Kind::Void => String::new(),
         Kind::Bool => format!("{}", val.as_bool()),
@@ -910,7 +911,7 @@ pub fn flexbuffer_reader_to_string(
 pub fn flexbuffer_reader_to_json(
     kind: &Kind,
     val: &flexbuffers::Reader<&[u8]>,
-) -> Result<Value, Box<dyn Error>> {
+) -> anyhow::Result<Value> {
     let out = match kind {
         Kind::Ref {
             model: _,
@@ -936,12 +937,12 @@ pub fn flexbuffer_reader_to_json(
         Kind::F32 => Value::Number(
             match serde_json::Number::from_f64(f64::from(val.as_f32())) {
                 Some(v) => v,
-                None => return Err("not a number".into()),
+                None => bail!("not a number"),
             },
         ),
         Kind::F64 => Value::Number(match serde_json::Number::from_f64(val.as_f64()) {
             Some(v) => v,
-            None => return Err("not a number".into()),
+            None => bail!("not a number"),
         }),
         Kind::Uuid => Value::String(
             Uuid::from_bytes(val.as_blob().0.try_into().unwrap_or([0u8; 16])).to_string(),
@@ -1009,7 +1010,7 @@ pub fn flexbuffer_reader_to_json(
 pub fn flexbuffer_reader_to_path_component(
     kind: &Kind,
     val: &flexbuffers::Reader<&[u8]>,
-) -> Result<String, Box<dyn Error>> {
+) -> anyhow::Result<String> {
     Ok(match kind {
         Kind::Ref {
             model: _,
@@ -1036,14 +1037,14 @@ pub fn flexbuffer_reader_to_path_component(
             "{}",
             match serde_json::Number::from_f64(f64::from(val.as_f32())) {
                 Some(v) => v,
-                None => return Err("not a number".into()),
+                None => bail!("not a number"),
             }
         ),
         Kind::F64 => format!(
             "{}",
             match serde_json::Number::from_f64(val.as_f64()) {
                 Some(v) => v,
-                None => return Err("not a number".into()),
+                None => bail!("not a number"),
             }
         ),
         Kind::Uuid => Uuid::from_bytes(val.as_blob().0.try_into().unwrap_or([0u8; 16])).to_string(),

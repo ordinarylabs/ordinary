@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::{add_field_to_doc_json, build_schema_for_fields, get_term};
+use anyhow::bail;
 use bytes::{BufMut, Bytes, BytesMut};
 use ordinary_config::{ContentDefinition, ContentLimits};
 use ordinary_types::{ContentObject, Kind, json_to_flexbuffer_vec};
@@ -10,7 +11,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
-use std::error::Error;
+
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -48,7 +49,7 @@ impl ContentStore {
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
         log_size: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         let content_db = Arc::new(Database::open(
             env.clone(),
             Some("content"),
@@ -111,7 +112,7 @@ impl ContentStore {
 
     #[allow(clippy::too_many_lines)]
     #[instrument(skip(self, objects), err)]
-    pub fn update(&self, objects: &Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+    pub fn update(&self, objects: &Vec<ContentObject>) -> anyhow::Result<()> {
         // todo: write objects even if not indexed, queryable or searchable. "all" is still valid
 
         let mut size = 0;
@@ -197,12 +198,12 @@ impl ContentStore {
                                         key.put(value.as_bytes());
 
                                         if keys.contains(&key) {
-                                            return Err(format!(
+                                            bail!(
                                                 "duplicate index value '{}' for definition '{}' on field '{}'",
                                                 value,
                                                 content_def.name,
                                                 field.name
-                                            ).into());
+                                            );
                                         }
 
                                         if first_indexed {
@@ -230,12 +231,12 @@ impl ContentStore {
                                         key.put(uuid.as_ref());
 
                                         if keys.contains(&key) {
-                                            return Err(format!(
+                                            bail!(
                                                 "duplicate index value '{}' for definition '{}' on field '{}'",
                                                 value,
                                                 content_def.name,
                                                 field.name
-                                            ).into());
+                                            );
                                         }
 
                                         if first_indexed {
@@ -254,9 +255,7 @@ impl ContentStore {
                                     }
                                 }
                                 _ => {
-                                    return Err(
-                                        "cannot index on type non-uuid/string/url types".into()
-                                    );
+                                    bail!("cannot index on type non-uuid/string/url types");
                                 }
                             }
                         }
@@ -362,12 +361,7 @@ impl ContentStore {
     }
 
     #[instrument(skip(self, def_idx, field_idx, field_value), fields(i, nm), err)]
-    pub fn get(
-        &self,
-        def_idx: u8,
-        field_idx: u8,
-        field_value: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    pub fn get(&self, def_idx: u8, field_idx: u8, field_value: &[u8]) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);
@@ -389,7 +383,7 @@ impl ContentStore {
                                 v = Uuid::from_bytes(uuid).to_string()
                             );
                         } else {
-                            return Err("uuid is not 16 bytes".into());
+                            bail!("uuid is not 16 bytes");
                         }
                     }
                     _ => tracing::error!("kind {:?} not yet supported as indexable", field.kind),
@@ -405,15 +399,15 @@ impl ContentStore {
 
                 Ok(Bytes::copy_from_slice(result))
             } else {
-                Err(format!("no field idx {field_idx} for content definition {def_idx}").into())
+                bail!("no field idx {field_idx} for content definition {def_idx}")
             }
         } else {
-            Err(format!("no content definition for idx {def_idx}").into())
+            bail!("no content definition for idx {def_idx}")
         }
     }
 
     #[instrument(skip(self, def_idx), fields(i, nm), err)]
-    pub fn list(&self, def_idx: u8) -> Result<Bytes, Box<dyn Error>> {
+    pub fn list(&self, def_idx: u8) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);
@@ -456,7 +450,7 @@ impl ContentStore {
             return Ok(Bytes::copy_from_slice(objects_builder.view()));
         }
 
-        Err(format!("no content definition for idx {def_idx}").into())
+        bail!("no content definition for idx {def_idx}")
     }
 
     #[instrument(skip(self, value, def_idx, field_idx), fields(i, nm), err)]
@@ -465,7 +459,7 @@ impl ContentStore {
         def_idx: u8,
         field_idx: u8,
         value: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", content_def.idx);
@@ -512,19 +506,19 @@ impl ContentStore {
 
                             Ok(Bytes::copy_from_slice(objects_builder.view()))
                         } else {
-                            Err(format!("no field idx {field_idx} for content {def_idx}").into())
+                            bail!("no field idx {field_idx} for content {def_idx}")
                         }
                     } else {
-                        Err(format!("content {def_idx} has no searchable fields").into())
+                        bail!("content {def_idx} has no searchable fields")
                     }
                 } else {
-                    Err(format!("content {def_idx} has no searchable fields").into())
+                    bail!("content {def_idx} has no searchable fields")
                 }
             } else {
-                Err(format!("content {def_idx} has no indexed fields").into())
+                bail!("content {def_idx} has no indexed fields")
             }
         } else {
-            Err(format!("no content definition at idx {def_idx}").into())
+            bail!("no content definition at idx {def_idx}")
         }
     }
 }

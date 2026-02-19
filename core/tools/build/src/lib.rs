@@ -80,7 +80,7 @@ const JS_ONLY_JS: &str = include_str!(concat!(
 const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-pub fn build(path: &str, no_cache: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     let wasm_opt_path = home_dir()
         .expect("home dir doesn't exist")
         .join(".ordinary")
@@ -882,10 +882,7 @@ fn save_inline_hashes(
 }
 
 #[allow(clippy::type_complexity)]
-pub fn traverse(
-    dir: &Path,
-    cb: &dyn Fn(&DirEntry) -> Result<(), Box<dyn std::error::Error>>,
-) -> Result<(), Box<dyn std::error::Error>> {
+pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry) -> anyhow::Result<()>) -> anyhow::Result<()> {
     if dir.is_dir() {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;

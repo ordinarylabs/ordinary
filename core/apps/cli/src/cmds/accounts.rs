@@ -8,7 +8,6 @@ use clap::Subcommand;
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env::home_dir;
-use std::error::Error;
 use time::format_description::BorrowedFormatItem;
 use time::{UtcDateTime, format_description};
 
@@ -116,7 +115,7 @@ pub enum Password {
     },
 }
 
-fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
+fn switch_account(host: &str, account: &str) -> anyhow::Result<()> {
     tracing::debug!("switching accounts");
 
     let cli_path = home_dir()
@@ -142,7 +141,7 @@ fn switch_account(host: &str, account: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-pub fn get_current_account(insecure: bool) -> Result<AccountMeta, Box<dyn Error>> {
+pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
     tracing::debug!("getting current account");
 
     let cli_path = home_dir()
@@ -167,7 +166,7 @@ impl Accounts {
         api_domain: Option<&str>,
         accept_invalid_certs: bool,
         insecure: bool,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         match self {
             Self::Register {
                 host,
@@ -347,7 +346,7 @@ impl Accounts {
         Ok(())
     }
 
-    fn account_meta_to_readable(account: AccountMeta) -> Result<String, Box<dyn Error>> {
+    fn account_meta_to_readable(account: AccountMeta) -> anyhow::Result<String> {
         let mut perms_str = String::new();
 
         for permission in account.permissions {

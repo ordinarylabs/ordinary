@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use clap::Subcommand;
-use std::error::Error;
 
 #[derive(Clone, Debug)]
 pub enum Protocol {
@@ -46,7 +45,7 @@ pub enum Integrations {
 }
 
 impl Integrations {
-    pub fn handle(&self, project: &str) -> Result<(), Box<dyn Error>> {
+    pub fn handle(&self, project: &str) -> anyhow::Result<()> {
         match self {
             Self::Add {
                 name,

@@ -2,13 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use bytes::Bytes;
-use std::error::Error;
-
+use anyhow::bail;
 use blake2::{
     Blake2bVar,
     digest::{Update, VariableOutput},
 };
+use bytes::Bytes;
 #[cfg(feature = "core")]
 use chacha20poly1305::aead::AeadCore;
 use chacha20poly1305::{
@@ -32,7 +31,7 @@ pub fn server_start(
     account: &[u8],
     password_file: &[u8],
     client_start: &[u8],
-) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+) -> anyhow::Result<(Vec<u8>, Bytes)> {
     let password_file = ServerRegistration::<DefaultCipherSuite>::deserialize(password_file)?;
     let mut rng = OsRng;
     let login_start_result = ServerLogin::start(
@@ -61,7 +60,7 @@ pub fn server_finish(
     mfa_hash_nonce: &[u8],
     client_finish: &[u8],
     server_start: &[u8],
-) -> Result<(Bytes, [u8; 32], Option<Bytes>), Box<dyn Error>> {
+) -> anyhow::Result<(Bytes, [u8; 32], Option<Bytes>)> {
     let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start)?;
 
     let finish_result = start_state.finish(
@@ -73,11 +72,11 @@ pub fn server_finish(
 
     let mut hasher = match Blake2bVar::new(32) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
     hasher.update(&finish_result.session_key);
     if let Err(err) = hasher.finalize_variable(&mut key) {
-        return Err(err.to_string().into());
+        bail!("{err}");
     }
 
     let cipher = XChaCha20Poly1305::new(&key.into());
@@ -85,11 +84,11 @@ pub fn server_finish(
     let mfa_nonce = XNonce::from_slice(mfa_hash_nonce);
     let mfa_hash_verifier_key_bytes = match cipher.decrypt(mfa_nonce, encrypted_mfa_hash) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     if mfa_hash != &mfa_hash_verifier_key_bytes[0..32] {
-        return Err("MFA codes do not match".into());
+        bail!("MFA codes do not match");
     }
 
     let verifier;
@@ -105,7 +104,7 @@ pub fn server_finish(
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
     let mut ciphertext = match cipher.encrypt(&nonce, token.as_ref()) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     ciphertext.extend_from_slice(&nonce);
@@ -115,7 +114,7 @@ pub fn server_finish(
 
 /// (state, message)
 #[cfg(feature = "client")]
-pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
+pub fn client_start(password: &[u8]) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     let mut rng = OsRng;
 
     match ClientLogin::<DefaultCipherSuite>::start(&mut rng, password) {
@@ -123,7 +122,7 @@ pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error
             login.state.serialize().to_vec(),
             login.message.serialize().to_vec(),
         )),
-        Err(err) => Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     }
 }
 
@@ -133,15 +132,15 @@ pub fn client_finish(
     password: &[u8],
     client_start: &[u8],
     server_start: &[u8],
-) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
+) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
     let client_login = match ClientLogin::<DefaultCipherSuite>::deserialize(client_start) {
         Ok(l) => l,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     let server_start = match CredentialResponse::deserialize(server_start) {
         Ok(s) => s,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     let mut rng = OsRng;
@@ -156,22 +155,22 @@ pub fn client_finish(
             finish.message.serialize().to_vec(),
             finish.session_key.to_vec(),
         )),
-        Err(err) => Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     }
 }
 
 /// token
 #[cfg(feature = "client")]
-pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> anyhow::Result<Bytes> {
     let mut key = [0u8; 32];
 
     let mut hasher = match Blake2bVar::new(32) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
     hasher.update(session_key);
     if let Err(err) = hasher.finalize_variable(&mut key) {
-        return Err(err.to_string().into());
+        bail!("{err}");
     }
 
     if encrypted_token.len() > 24 {
@@ -182,11 +181,11 @@ pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> Result<Bytes
 
         let plaintext = match cipher.decrypt(nonce, encrypted_token[..nonce_start].as_ref()) {
             Ok(pt) => pt,
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         };
 
         Ok(Bytes::copy_from_slice(&plaintext))
     } else {
-        Err("encrypted token is not long enough to have nonce or claims".into())
+        bail!("encrypted token is not long enough to have nonce or claims")
     }
 }

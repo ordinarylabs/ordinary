@@ -6,7 +6,7 @@ use lightningcss::printer::PrinterOptions;
 use lightningcss::stylesheet::{MinifyOptions, ParserOptions, StyleSheet};
 use std::error::Error;
 
-pub fn minify(file_string: &str) -> Result<String, Box<dyn Error + '_>> {
+pub fn minify(file_string: &str) -> anyhow::Result<String, Box<dyn Error + '_>> {
     let mut stylesheet = StyleSheet::parse(file_string, ParserOptions::default())?;
     stylesheet.minify(MinifyOptions::default())?;
 

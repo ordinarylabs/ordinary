@@ -5,7 +5,6 @@
 use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
-use std::error::Error;
 
 #[derive(Subcommand, Debug)]
 pub enum Assets {
@@ -25,7 +24,7 @@ impl Assets {
         accept_invalid_certs: bool,
         project: &str,
         insecure: bool,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let account = get_current_account(insecure)?;
         let client = OrdinaryApiClient::new(
             &account.host,

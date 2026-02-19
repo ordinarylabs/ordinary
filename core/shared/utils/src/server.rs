@@ -33,7 +33,6 @@ use ordinary_config::RedactedHashAlg;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use rustls_acme::{AcmeState, EventError, EventOk};
 use std::any::Any;
-use std::error::Error;
 use std::fmt;
 use std::fmt::{Debug, Display};
 use std::fs::File;
@@ -225,7 +224,7 @@ pub fn response_for_panic(_: Box<dyn Any + Send + 'static>) -> Response<Full<Byt
 pub fn rustls_server_config(
     key: impl AsRef<Path>,
     cert: impl AsRef<Path>,
-) -> Result<Arc<ServerConfig>, Box<dyn Error>> {
+) -> anyhow::Result<Arc<ServerConfig>> {
     let key = PrivateKeyDer::from_pem_file(key)?;
 
     let certs = CertificateDer::pem_file_iter(cert)?.flatten().collect();
@@ -240,9 +239,7 @@ pub fn rustls_server_config(
 }
 
 /// writes crt.pem and key.pem to directory
-pub fn generate_self_signed_localhost_certs(
-    cert_dir_path: impl AsRef<Path>,
-) -> Result<(), Box<dyn Error>> {
+pub fn generate_self_signed_localhost_certs(cert_dir_path: impl AsRef<Path>) -> anyhow::Result<()> {
     std::fs::create_dir_all(&cert_dir_path)?;
 
     let cert_path = cert_dir_path.as_ref().join("crt.pem");

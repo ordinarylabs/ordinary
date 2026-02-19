@@ -21,6 +21,7 @@ categories = ["database"]
 ordinary-types.workspace = true
 ordinary-config.workspace = true
 
+anyhow.workspace = true
 bytes.workspace = true
 flexbuffers.workspace = true
 parking_lot.workspace = true

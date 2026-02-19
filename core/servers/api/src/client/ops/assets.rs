@@ -6,7 +6,6 @@ use crate::client::{OrdinaryApiClient, compress_zstd, traverse};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::OrdinaryConfig;
 use parking_lot::Mutex;
-use std::error::Error;
 use std::ffi::OsStr;
 use std::fs::read_to_string;
 use std::path::{Path, PathBuf};
@@ -16,7 +15,7 @@ pub async fn write(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
     asset_path: &str,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
@@ -85,10 +84,7 @@ pub async fn write(
     Ok(())
 }
 
-pub async fn write_all(
-    api_client: &OrdinaryApiClient<'_>,
-    proj_path: &str,
-) -> Result<(), Box<dyn Error>> {
+pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
@@ -201,7 +197,7 @@ pub async fn write_frontend(
     config: &OrdinaryConfig,
     access_token: &Vec<u8>,
     correlation_id: &str,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     if config.auth.is_some() || config.client_events == Some(true) {
         let core_js = read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
             .replace("{{ version }}", &config.version)

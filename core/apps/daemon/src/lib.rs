@@ -10,7 +10,6 @@ pub mod cmds;
 
 use clap::{Args, Parser, Subcommand};
 use ordinary_config::OrdinaryConfig;
-use std::error::Error;
 use std::fmt::Display;
 use std::fs::DirEntry;
 use std::path::{Path, PathBuf};
@@ -323,7 +322,7 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 }
 
 #[allow(clippy::too_many_lines)]
-pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
+pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
     let logs_dir = match &cli.commands {
         Commands::App { project_dir, .. } => {
             let config_str = std::fs::read_to_string(Path::new(project_dir).join("ordinary.json"))?;
@@ -472,7 +471,7 @@ pub fn setup(cli: &Cli) -> Result<PathBuf, Box<dyn Error>> {
 }
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-pub async fn run(cli: &Cli, logs_dir: &Path) -> Result<(), Box<dyn Error>> {
+pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
     match &cli.commands {
         Commands::App {
             app_api,

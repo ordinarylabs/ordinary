@@ -32,6 +32,7 @@ ordinary-utils.workspace = true
 
 hickory-client.workspace = true
 
+anyhow.workspace = true
 futures-util.workspace = true
 serde.workspace = true
 flexbuffers.workspace = true

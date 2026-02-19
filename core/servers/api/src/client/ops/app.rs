@@ -3,20 +3,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::client::{OrdinaryApiClient, compress_zstd};
+use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Buf;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
-use std::error::Error;
 use std::fs::read_to_string;
 use std::io::BufRead;
 use std::path::Path;
 
-pub async fn deploy(
-    api_client: &OrdinaryApiClient<'_>,
-    proj_path: &str,
-) -> Result<u16, Box<dyn Error>> {
+pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
     let correlation_id = uuid::Uuid::new_v4().to_string();
 
     let path = Path::new(proj_path).join("ordinary.json");
@@ -61,14 +58,11 @@ pub async fn deploy(
         tracing::info!("app deployed; running on port :{}.", port);
         Ok(port)
     } else {
-        Err(format!("response is not a port number. status: {deploy_status}").into())
+        bail!("response is not a port number. status: {deploy_status}")
     }
 }
 
-pub async fn patch(
-    api_client: &OrdinaryApiClient<'_>,
-    proj_path: &str,
-) -> Result<u16, Box<dyn Error>> {
+pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
     let correlation_id = uuid::Uuid::new_v4().to_string();
 
     let path = Path::new(proj_path).join("ordinary.json");
@@ -111,14 +105,11 @@ pub async fn patch(
         tracing::info!("app patched; running on port :{}.", port);
         Ok(port)
     } else {
-        Err("response is not a port number".into())
+        bail!("response is not a port number")
     }
 }
 
-pub async fn kill(
-    api_client: &OrdinaryApiClient<'_>,
-    proj_path: &str,
-) -> Result<(), Box<dyn Error>> {
+pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
@@ -153,7 +144,7 @@ pub async fn logs(
     query: &str,
     format: &str,
     limit: &Option<usize>,
-) -> Result<Value, Box<dyn Error>> {
+) -> anyhow::Result<Value> {
     tracing::info!("fetching logs...");
 
     let path = Path::new(proj_path).join("ordinary.json");
@@ -229,7 +220,7 @@ pub async fn logs(
 pub async fn accounts_list(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
-) -> Result<String, Box<dyn Error>> {
+) -> anyhow::Result<String> {
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
@@ -291,7 +282,7 @@ pub async fn items_list(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
     model_name: &str,
-) -> Result<String, Box<dyn Error>> {
+) -> anyhow::Result<String> {
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
@@ -311,7 +302,7 @@ pub async fn items_list(
     let access_token = api_client.get_access(None).await?;
 
     let Some(model_idx) = idx else {
-        return Err("no model by that name".into());
+        bail!("no model by that name");
     };
 
     tracing::info!("fetching...");

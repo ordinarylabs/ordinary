@@ -16,14 +16,14 @@ pub use stores::{
     secrets::SecretsStore,
 };
 
-use std::{error::Error, path::Path, str::FromStr, sync::Arc};
-
+use anyhow::bail;
 use flexbuffers::Reader;
 use ordinary_config::{ContentDefinition, ModelConfig, StorageLimits};
 use ordinary_types::{Field, Kind, TimeUnit};
 use saferlmdb::{
     ConstAccessor, Environment, ReadTransaction, Stat, WriteAccessor, WriteTransaction,
 };
+use std::{path::Path, str::FromStr, sync::Arc};
 
 pub use bytes;
 use bytes::{BufMut, Bytes, BytesMut};
@@ -138,7 +138,7 @@ fn add_field_to_doc_json(
     kind: &Kind,
     tantivy_field: tantivy::schema::Field,
     value: &Value,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     match kind {
         Kind::Uuid => {
             let bytes = match value {
@@ -195,11 +195,7 @@ fn add_field_to_doc_json(
     Ok(())
 }
 
-fn get_term(
-    kind: &Kind,
-    field: tantivy::schema::Field,
-    value: &[u8],
-) -> Result<Term, Box<dyn Error>> {
+fn get_term(kind: &Kind, field: tantivy::schema::Field, value: &[u8]) -> anyhow::Result<Term> {
     match kind {
         Kind::Uuid => Ok(Term::from_field_bytes(field, value)),
         Kind::Bool => Ok(Term::from_field_bool(
@@ -264,7 +260,7 @@ fn get_term(
                 i64::from_be_bytes(value[..].try_into()?),
             )),
         },
-        _ => Err(format!("cannot search kind {kind:?}").into()),
+        _ => bail!("cannot search kind {kind:?}"),
     }
 }
 
@@ -313,7 +309,7 @@ fn push_field_from_bytes(
     field: &Field,
     bytes: &[u8],
     dest: &mut flexbuffers::VectorBuilder,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     match &field.kind {
         Kind::Uuid => dest.push(flexbuffers::Blob(bytes)),
         Kind::Bool => dest.push(if bytes.len() == 1 {
@@ -412,7 +408,7 @@ impl Storage {
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
         log_size: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         Ok(Self {
             env: env.clone(),
 
@@ -432,12 +428,12 @@ impl Storage {
         })
     }
 
-    pub fn stat(&self) -> Result<Stat, Box<dyn Error>> {
+    pub fn stat(&self) -> anyhow::Result<Stat> {
         let stat = self.env.stat()?;
         Ok(stat)
     }
 
-    pub fn write_txn(&self) -> Result<WriteTransaction<'_>, Box<dyn Error>> {
+    pub fn write_txn(&self) -> anyhow::Result<WriteTransaction<'_>> {
         let txn = WriteTransaction::new(self.env.clone())?;
         Ok(txn)
     }

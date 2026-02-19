@@ -6,19 +6,18 @@ use crate::Template;
 
 use ordinary_utils::wasm::{read_mem, write_mem};
 
+use anyhow::bail;
 use bytes::{Bytes, BytesMut};
-use parking_lot::Mutex;
-use std::error::Error;
-use std::sync::Arc;
-
 use ordinary_config::TemplateFfiSerialization;
+use parking_lot::Mutex;
+use std::sync::Arc;
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
 };
 use wasmtime::{Caller, Linker, Memory, MemoryType, Store};
 
-pub fn call(template: &Template, args: &Bytes) -> Result<Bytes, Box<dyn Error>> {
+pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<Bytes> {
     let mut linker = Linker::new(&template.engine);
     add_to_linker(&mut linker, |s| s)?;
 
@@ -79,7 +78,7 @@ pub fn call(template: &Template, args: &Bytes) -> Result<Bytes, Box<dyn Error>> 
         .call(&mut store, ())
         .is_err()
     {
-        return Err("wasm call failed".into());
+        bail!("wasm call failed");
     }
 
     let out = out.lock();

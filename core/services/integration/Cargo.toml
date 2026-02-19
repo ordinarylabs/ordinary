@@ -18,6 +18,7 @@ readme = "README.md"
 categories = ["web-programming::http-client"]
 
 [dependencies]
+anyhow.workspace = true
 bytes.workspace = true
 flexbuffers.workspace = true
 ordinary-types.workspace = true

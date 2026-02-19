@@ -5,8 +5,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::error::Error;
-
 #[cfg(feature = "mimalloc")]
 use mimalloc::MiMalloc;
 
@@ -25,7 +23,7 @@ static GLOBAL: Jemalloc = Jemalloc;
 
 #[allow(clippy::too_many_lines)]
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn main() -> anyhow::Result<()> {
     #[cfg(feature = "docs")]
     {
         use clap::{CommandFactory, ValueEnum};

@@ -6,7 +6,6 @@ use crate::ProvisionMode;
 use ordinary_api::server::OrdinaryApiServer;
 use ordinary_config::RedactedHashAlg;
 use ordinary_utils::shutdown_signal;
-use std::error::Error;
 use std::net::Ipv6Addr;
 use std::path::Path;
 use std::sync::Arc;
@@ -35,7 +34,7 @@ pub async fn run(
     api_contacts: &[String],
     dedicated_ports: bool,
     swagger: bool,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     tracing::debug!("starting multi-domain...");
 
     let environment_path = Path::new(&data_dir).join("environments").join(environment);

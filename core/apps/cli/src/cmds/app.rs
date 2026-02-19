@@ -7,7 +7,6 @@ use clap::Subcommand;
 use clio::ClioPath;
 use ordinary_api::client::OrdinaryApiClient;
 use serde_json::Value;
-use std::error::Error;
 
 #[derive(Clone, Debug)]
 pub enum LogFormat {
@@ -115,7 +114,7 @@ impl App {
         accept_invalid_certs: bool,
         project: &str,
         insecure: bool,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let account = get_current_account(insecure)?;
         let client = OrdinaryApiClient::new(
             &account.host,

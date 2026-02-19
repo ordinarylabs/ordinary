@@ -20,6 +20,7 @@ categories = []
 [dependencies]
 ordinary-config.workspace = true
 
+anyhow.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 rustls-acme.workspace = true

@@ -15,7 +15,6 @@ use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
 use ordinary_utils::shutdown_signal;
 use rand_chacha::rand_core::SeedableRng;
-use std::error::Error;
 use std::fs::File;
 use std::io::Write;
 use std::net::{Ipv6Addr, SocketAddr};
@@ -41,7 +40,7 @@ pub async fn run(
     port: Option<u16>,
     redirect_port: Option<u16>,
     provision: &ProvisionMode,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     tracing::debug!("installing standalone project...");
 
     let project_path = Path::new(&project_dir);

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use arrayvec::ArrayVec;
 use bytes::{BufMut, Bytes, BytesMut};
 use hashbrown::HashMap;
@@ -12,7 +13,6 @@ use saferlmdb::{
 };
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
-use std::error::Error;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tracing::instrument;
@@ -276,7 +276,7 @@ impl CacheStore {
         limits: CacheLimits,
         env: &Arc<Environment>,
         log_size: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         // todo: get from `cache_db` on startup
         let eviction_queue = BinaryHeap::new();
 
@@ -448,7 +448,7 @@ impl CacheStore {
         val: &[u8],
         last_hit_is_stored_at: bool,
         dependency_map: &mut HashMap<CacheDependency, BTreeSet<(u8, u8, String, u8)>>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let root = flexbuffers::Reader::get_root(val)?;
         let internal_vec = root.as_vector().idx(0).as_vector();
 
@@ -505,7 +505,7 @@ impl CacheStore {
         compression: &'a ArrayVec<CacheCompression, 4>,
         idx: u8,
         addr: &str,
-    ) -> Result<Option<(Bytes, Option<&'a CacheCompression>)>, Box<dyn Error>> {
+    ) -> anyhow::Result<Option<(Bytes, Option<&'a CacheCompression>)>> {
         let mut key = BytesMut::new();
 
         let addr_bytes = addr.as_bytes();
@@ -604,7 +604,7 @@ impl CacheStore {
         config: &StoredCacheConfig,
         addr: &str,
         dependencies: Vec<CacheDependency>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)?
             .as_secs();
@@ -837,10 +837,7 @@ impl CacheStore {
     }
 
     #[instrument(skip(self, dependencies), err)]
-    pub fn dependency_evict(
-        &self,
-        dependencies: Vec<CacheDependency>,
-    ) -> Result<(), Box<dyn Error>> {
+    pub fn dependency_evict(&self, dependencies: Vec<CacheDependency>) -> anyhow::Result<()> {
         let mut lock_dep_map = self.dependency_map.lock();
         let mut lock_addr_map = self.addresses_map.lock();
 
@@ -892,7 +889,7 @@ impl CacheStore {
     }
 
     #[instrument(skip(self, kind, idx), err)]
-    pub fn artifact_evict(&self, kind: CacheRead, idx: u8) -> Result<(), Box<dyn Error>> {
+    pub fn artifact_evict(&self, kind: CacheRead, idx: u8) -> anyhow::Result<()> {
         let mut key = BytesMut::new();
 
         key.put_u8(kind.as_u8());
@@ -971,9 +968,9 @@ impl CacheStore {
         cache_kind: &CacheRead,
         config: &StoredCacheConfig,
         idx: u8,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         if let StoredCachePolicy::Permanent = config.policy {
-            return Err("'Permanent' cache should never be cleaned up".into());
+            bail!("'Permanent' cache should never be cleaned up");
         }
 
         let mut key = BytesMut::new();
@@ -1103,7 +1100,7 @@ impl CacheStore {
     /// Syncs in-memory variables to disk
     #[allow(clippy::similar_names)]
     #[instrument(skip(self, cache_kind, idx), err)]
-    pub fn sync(&self, cache_kind: &CacheRead, idx: u8) -> Result<(), Box<dyn Error>> {
+    pub fn sync(&self, cache_kind: &CacheRead, idx: u8) -> anyhow::Result<()> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 
         let lock = self.addresses_map.lock();

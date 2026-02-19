@@ -2,12 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::error::Error;
 use std::time::SystemTime;
 
-#[cfg(feature = "core")]
-use std::time::Duration;
-
+use anyhow::bail;
 #[cfg(feature = "core")]
 use blake2::digest::{
     FixedOutput, Mac,
@@ -15,6 +12,8 @@ use blake2::digest::{
 };
 #[cfg(feature = "core")]
 use bytes::{BufMut, Bytes, BytesMut};
+#[cfg(feature = "core")]
+use std::time::Duration;
 
 #[cfg(feature = "core")]
 use crate::ZEROED_KEY;
@@ -23,12 +22,12 @@ use crate::ZEROED_KEY;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 /// returns Ok(false) if expired
-pub fn check_exp(token: &[u8]) -> Result<bool, Box<dyn Error>> {
+pub fn check_exp(token: &[u8]) -> anyhow::Result<bool> {
     let exp = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
         u32::from_be_bytes(exp_as_bytes)
     } else {
-        return Err("no exp on token".into());
+        bail!("no exp on token");
     };
 
     let now = u32::try_from(
@@ -40,12 +39,12 @@ pub fn check_exp(token: &[u8]) -> Result<bool, Box<dyn Error>> {
     Ok(exp >= now)
 }
 
-pub fn get_exp(token: &[u8]) -> Result<u32, Box<dyn Error>> {
+pub fn get_exp(token: &[u8]) -> anyhow::Result<u32> {
     let exp = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
         u32::from_be_bytes(exp_as_bytes)
     } else {
-        return Err("no exp on token".into());
+        bail!("no exp on token");
     };
 
     Ok(exp)
@@ -56,7 +55,7 @@ pub fn generate_signed(
     claims: &[u8],
     from_now_secs: u32,
     secret_key: [u8; 32],
-) -> Result<Bytes, Box<dyn Error>> {
+) -> anyhow::Result<Bytes> {
     match SystemTime::now().checked_add(Duration::from_secs(u64::from(from_now_secs))) {
         Some(future_time) => {
             let exp_as_bytes = u32::try_from(
@@ -83,34 +82,31 @@ pub fn generate_signed(
 
             Ok(out.into())
         }
-        None => Err("date is out of range".into()),
+        None => bail!("date is out of range"),
     }
 }
 
-pub fn extract_signed_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
+pub fn extract_signed_no_check<'a>(token: &'a [u8]) -> anyhow::Result<&'a [u8]> {
     if token.len() >= 4 + 64 {
         let claims: &'a [u8] = &token[4 + 64..];
 
         Ok(claims)
     } else {
-        Err("no signature for token".into())
+        bail!("no signature for token")
     }
 }
 
 #[cfg(feature = "core")]
-pub fn verify_signed<'a>(
-    token: &'a [u8],
-    public_key: [u8; 32],
-) -> Result<&'a [u8], Box<dyn Error>> {
+pub fn verify_signed<'a>(token: &'a [u8], public_key: [u8; 32]) -> anyhow::Result<&'a [u8]> {
     if public_key == ZEROED_KEY {
-        return Err("public key cannot be all 0s".into());
+        bail!("public key cannot be all 0s");
     }
 
     let (exp, exp_as_bytes) = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
         (u32::from_be_bytes(exp_as_bytes), exp_as_bytes)
     } else {
-        return Err("no exp on token".into());
+        bail!("no exp on token");
     };
 
     let now = u32::try_from(
@@ -120,7 +116,7 @@ pub fn verify_signed<'a>(
     )?;
 
     if exp < now {
-        return Err("token is expired".into());
+        bail!("token is expired");
     }
 
     if token.len() >= 4 + 64 {
@@ -139,16 +135,12 @@ pub fn verify_signed<'a>(
 
         Ok(claims)
     } else {
-        Err("no signature for token".into())
+        bail!("no signature for token")
     }
 }
 
 #[cfg(feature = "core")]
-pub fn generate_hmac(
-    claims: &[u8],
-    from_now_secs: u32,
-    key: [u8; 32],
-) -> Result<Bytes, Box<dyn Error>> {
+pub fn generate_hmac(claims: &[u8], from_now_secs: u32, key: [u8; 32]) -> anyhow::Result<Bytes> {
     match SystemTime::now().checked_add(Duration::from_secs(u64::from(from_now_secs))) {
         Some(future_time) => {
             let exp_as_bytes = u32::try_from(
@@ -171,27 +163,27 @@ pub fn generate_hmac(
 
             Ok(buf.into())
         }
-        None => Err("date is out of range".into()),
+        None => bail!("date is out of range"),
     }
 }
 
-pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> Result<&'a [u8], Box<dyn Error>> {
+pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> anyhow::Result<&'a [u8]> {
     if token.len() >= 4 + 32 {
         let claims: &'a [u8] = &token[4 + 32..];
 
         Ok(claims)
     } else {
-        Err("no signature for token".into())
+        bail!("no signature for token")
     }
 }
 
 #[cfg(feature = "core")]
-pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<dyn Error>> {
+pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> anyhow::Result<&'a [u8]> {
     let (exp, exp_as_bytes) = if token.len() > 4 {
         let exp_as_bytes: [u8; 4] = token[0..4].try_into()?;
         (u32::from_be_bytes(exp_as_bytes), exp_as_bytes)
     } else {
-        return Err("no exp on token".into());
+        bail!("no exp on token");
     };
 
     let now = u32::try_from(
@@ -201,7 +193,7 @@ pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<d
     )?;
 
     if exp < now {
-        return Err("token is expired".into());
+        bail!("token is expired");
     }
 
     if token.len() >= 4 + 32 {
@@ -217,17 +209,17 @@ pub fn verify_hmac<'a>(token: &'a [u8], key: [u8; 32]) -> Result<&'a [u8], Box<d
         if &comp == hmac {
             Ok(claims)
         } else {
-            Err("invalid token".into())
+            bail!("invalid token")
         }
     } else {
-        Err("no token hmac".into())
+        bail!("no token hmac")
     }
 }
 
 #[cfg(feature = "core")]
-pub fn verify_client_signature(token: &[u8], public_key: [u8; 32]) -> Result<(), Box<dyn Error>> {
+pub fn verify_client_signature(token: &[u8], public_key: [u8; 32]) -> anyhow::Result<()> {
     if public_key == ZEROED_KEY {
-        return Err("public key cannot be all 0s".into());
+        bail!("public key cannot be all 0s");
     }
 
     let client_exp_as_bytes = token[token.len() - (4 + 64)..token.len() - 64].try_into()?;
@@ -240,7 +232,7 @@ pub fn verify_client_signature(token: &[u8], public_key: [u8; 32]) -> Result<(),
     )?;
 
     if client_exp < now {
-        return Err("client exp exceeded".into());
+        bail!("client exp exceeded");
     }
 
     let signature_bytes: [u8; 64] = token[token.len() - 64..].try_into()?;
@@ -262,7 +254,7 @@ mod test {
     const HMAC_KEY: [u8; 32] = [0u8; 32];
 
     #[test]
-    fn hmac() -> Result<(), Box<dyn Error>> {
+    fn hmac() -> anyhow::Result<()> {
         let token = generate_hmac(b"test", 60 * 60 * 24, HMAC_KEY)?;
         let payload = verify_hmac(&token[..], HMAC_KEY)?;
 
@@ -272,7 +264,7 @@ mod test {
     }
 
     #[test]
-    fn signed() -> Result<(), Box<dyn Error>> {
+    fn signed() -> anyhow::Result<()> {
         let mut rng = OsRng;
 
         let signing_key = SigningKey::generate(&mut rng);

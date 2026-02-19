@@ -56,6 +56,7 @@ hickory-client = { workspace = true, optional = true }
 
 # shared
 ordinary-config = { workspace = true, features = ["utoipa"] }
+anyhow.workspace = true
 
 axum-extra.workspace = true
 tokio.workspace = true

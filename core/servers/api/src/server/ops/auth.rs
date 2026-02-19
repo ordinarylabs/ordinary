@@ -11,14 +11,10 @@ use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b6
 
 use crate::server::AUTHENTICATION;
 use flexbuffers::VectorReader;
-use std::error::Error;
 use std::sync::Arc;
 
 #[allow(clippy::unnecessary_wraps)]
-fn invite_claims_validator(
-    account: &str,
-    claims: &VectorReader<&[u8]>,
-) -> Result<bool, Box<dyn Error>> {
+fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyhow::Result<bool> {
     let claims_account = claims.idx(1).as_str();
 
     if claims_account != account {

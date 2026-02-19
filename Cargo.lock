@@ -4984,6 +4984,7 @@ dependencies = [
 name = "ordinary"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "base64 0.22.1",
  "clap",
  "clap-markdown",
@@ -5008,6 +5009,7 @@ dependencies = [
 name = "ordinary-action"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "bytes",
  "fexbluffers",
  "hashbrown 0.16.1",
@@ -5028,6 +5030,7 @@ dependencies = [
 name = "ordinary-api"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "axum",
  "axum-extra",
  "base64 0.22.1",
@@ -5076,6 +5079,7 @@ name = "ordinary-app"
 version = "0.6.0-pre.3"
 dependencies = [
  "aes-gcm",
+ "anyhow",
  "arrayvec",
  "axum",
  "axum-extra",
@@ -5121,6 +5125,7 @@ dependencies = [
 name = "ordinary-auth"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "argon2",
  "blake2",
  "bytes",
@@ -5167,6 +5172,7 @@ dependencies = [
 name = "ordinary-config"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "ordinary-types",
  "serde",
  "utoipa",
@@ -5176,6 +5182,7 @@ dependencies = [
 name = "ordinary-download"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "ordinary-config",
  "ordinary-types",
  "reqwest",
@@ -5187,6 +5194,7 @@ dependencies = [
 name = "ordinary-integration"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "bytes",
  "fexbluffers",
  "ordinary-config",
@@ -5201,6 +5209,7 @@ dependencies = [
 name = "ordinary-modify"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "heck 0.5.0",
  "ordinary-config",
  "ordinary-types",
@@ -5212,6 +5221,7 @@ dependencies = [
 name = "ordinary-monitor"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "axum",
  "bytesize",
  "num_threads",
@@ -5239,6 +5249,7 @@ dependencies = [
 name = "ordinary-storage"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "arrayvec",
  "bytes",
  "bytesize",
@@ -5285,6 +5296,7 @@ dependencies = [
 name = "ordinary-template"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "bytes",
  "fexbluffers",
  "hashbrown 0.16.1",
@@ -5307,6 +5319,7 @@ dependencies = [
 name = "ordinary-types"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "bytes",
  "fexbluffers",
  "heck 0.5.0",
@@ -5322,6 +5335,7 @@ name = "ordinary-utils"
 version = "0.6.0-pre.3"
 dependencies = [
  "ahash 0.8.12",
+ "anyhow",
  "axum",
  "base64 0.22.1",
  "blake2",
@@ -5353,6 +5367,7 @@ dependencies = [
 name = "ordinaryd"
 version = "0.6.0-pre.3"
 dependencies = [
+ "anyhow",
  "bytesize",
  "clap",
  "clap-markdown",

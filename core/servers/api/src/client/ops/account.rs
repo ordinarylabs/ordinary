@@ -4,6 +4,7 @@
 
 use crate::api_account_claims;
 use crate::client::{OrdinaryApiClient, compress_zstd, get_client_dir, strip_http};
+use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Bytes, BytesMut};
 use ed25519_dalek::SigningKey;
@@ -12,7 +13,6 @@ use ordinary_auth::{AuthClient, OsRng};
 use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
-use std::error::Error;
 use std::fs::read_to_string;
 use std::path::Path;
 use totp_rs::TOTP;
@@ -21,7 +21,7 @@ pub async fn register(
     api_client: &OrdinaryApiClient<'_>,
     password: &str,
     invite_code: &&str,
-) -> Result<(TOTP, String), Box<dyn Error>> {
+) -> anyhow::Result<(TOTP, String)> {
     let (password, domain) = api_client.get_password_hash_and_domain(password);
 
     let decoded_invite_token = Bytes::copy_from_slice(&b64.decode(invite_code)?[..]);
@@ -45,7 +45,7 @@ pub async fn register(
         .await?;
 
     if !res.status().is_success() {
-        return Err("failed 'registration' request".into());
+        bail!("failed 'registration' request");
     }
 
     let registration_start_res = res.bytes().await?;
@@ -70,7 +70,7 @@ pub async fn register(
         .await?;
 
     if !res.status().is_success() {
-        return Err("failed 'registration' request".into());
+        bail!("failed 'registration' request");
     }
 
     let registration_finish_res = res.bytes().await?;
@@ -91,7 +91,7 @@ pub async fn login(
     api_client: &OrdinaryApiClient<'_>,
     password: &str,
     mfa_code: &str,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     let (password, _) = api_client.get_password_hash_and_domain(password);
     let (mfa_code, domain) = api_client.get_password_hash_and_domain(mfa_code);
 
@@ -111,7 +111,7 @@ pub async fn login(
         .await?;
 
     if !res.status().is_success() {
-        return Err("failed 'login' request".into());
+        bail!("failed 'login' request");
     }
 
     let login_start_res = res.bytes().await?;
@@ -135,7 +135,7 @@ pub async fn login(
         .await?;
 
     if !res.status().is_success() {
-        return Err("failed 'login' request".into());
+        bail!("failed 'login' request");
     }
 
     let login_finish_res = res.bytes().await?;
@@ -167,7 +167,7 @@ pub async fn login(
 pub async fn get_access(
     api_client: &OrdinaryApiClient<'_>,
     duration_s: Option<u32>,
-) -> Result<Vec<u8>, Box<dyn Error>> {
+) -> anyhow::Result<Vec<u8>> {
     tracing::info!("checking for access token...");
 
     let domain = match api_client.api_domain {
@@ -199,7 +199,7 @@ pub async fn get_access(
             Bytes::copy_from_slice(&std::fs::read(client_dir.join("refresh_token"))?[..]).into();
 
         if !check_exp(&refresh_token[..])? {
-            return Err("expired refresh token. login again".into());
+            bail!("expired refresh token. login again");
         }
 
         OrdinaryApiClient::sign_token(&client_dir, &mut refresh_token, None, None)?;
@@ -215,7 +215,7 @@ pub async fn get_access(
             .await?;
 
         if !res.status().is_success() {
-            return Err("failed 'access' request".into());
+            bail!("failed 'access' request");
         }
 
         let access_token = res.bytes().await?;
@@ -242,7 +242,7 @@ pub async fn reset_password(
     old_password: &str,
     mfa_code: &str,
     new_password: &str,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     let (old_password, domain) = api_client.get_password_hash_and_domain(old_password);
     let (mfa_code, _) = api_client.get_password_hash_and_domain(mfa_code);
 
@@ -365,7 +365,7 @@ pub async fn invite_account(
     app_domain: &str,
     account_name: &str,
     permissions: Vec<u8>,
-) -> Result<String, Box<dyn Error>> {
+) -> anyhow::Result<String> {
     let access_token = api_client.get_access(None).await?;
 
     tracing::info!("inviting API account...");
@@ -399,7 +399,7 @@ pub async fn invite_account(
         .await?;
 
     if !res.status().is_success() {
-        return Err("failed 'invite' request".into());
+        bail!("failed 'invite' request");
     }
 
     let invite_token = res.bytes().await?;
@@ -410,7 +410,7 @@ pub async fn invite_account(
 pub async fn accounts_list(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: Option<&str>,
-) -> Result<String, Box<dyn Error>> {
+) -> anyhow::Result<String> {
     let mut params = vec![];
 
     if let Some(proj_path) = proj_path {

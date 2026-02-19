@@ -6,6 +6,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
+use ordinary_config::{OrdinaryConfig, TemplateRefFieldBind};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     fs::{File, read_to_string},
@@ -13,11 +16,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ordinary_config::{OrdinaryConfig, TemplateRefFieldBind};
-use serde_json::Value;
-
 #[allow(clippy::too_many_lines)]
-pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn download(path: &str, url: &str, dest: &str) -> anyhow::Result<()> {
     let path = Path::new(path);
 
     let config_str = read_to_string(path.join("./ordinary.json"))?;
@@ -161,7 +161,7 @@ pub async fn download(path: &str, url: &str, dest: &str) -> Result<(), Box<dyn s
                         _ => path.join(file_name),
                     }
                 } else {
-                    return Err("no file_name or path".into());
+                    bail!("no file_name or path");
                 };
 
                 tracing::info!("output: {:?}", file_path);

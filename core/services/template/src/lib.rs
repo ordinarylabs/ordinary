@@ -8,15 +8,16 @@
 
 mod ffi;
 
+use anyhow::bail;
 use bytes::Bytes;
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue};
 use parking_lot::RwLock;
+use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
-use std::{collections::BTreeMap, error::Error};
 use tracing::{info_span, instrument};
 
 use ordinary_auth::Auth;
@@ -43,7 +44,7 @@ impl Include {
         ref_field: &TemplateRefField,
         model_map: &HashMap<String, ModelConfig>,
         ref_depth: &mut RefDepth,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         let field_idx = field.idx;
 
         match &ref_field.fields {
@@ -62,7 +63,7 @@ impl Include {
 
                             is_list = true;
                         } else {
-                            return Err("cannot have nested fields on non object".into());
+                            bail!("cannot have nested fields on non object");
                         }
                     }
                     Kind::Object { name: _, fields } => {
@@ -83,7 +84,7 @@ impl Include {
                             ref_depth.0.push(((field.idx, 1, None), RefDepth(vec![])));
                         }
                     }
-                    _ => return Err("cannot have nested fields on non object".into()),
+                    _ => bail!("cannot have nested fields on non object"),
                 }
 
                 let mut fields_clone = nested_ref_fields.clone();
@@ -110,7 +111,7 @@ impl Include {
     fn build_for_content(
         content_def: &ContentDefinition,
         template_ref: &TemplateRef,
-    ) -> Result<Vec<Self>, Box<dyn Error>> {
+    ) -> anyhow::Result<Vec<Self>> {
         let mut include_fields = vec![];
 
         let mut fields_clone = template_ref.fields.clone();
@@ -141,7 +142,7 @@ impl Include {
         model_config: &ModelConfig,
         template_ref: &TemplateRef,
         model_map: &HashMap<String, ModelConfig>,
-    ) -> Result<(Vec<Self>, RefDepth), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<Self>, RefDepth)> {
         let mut include_fields = vec![];
 
         let mut fields_clone = template_ref.fields.clone();
@@ -168,7 +169,7 @@ impl Include {
         &self,
         builder: &mut flexbuffers::VectorBuilder,
         reader: &VectorReader<&[u8]>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         match self {
             Include::Field(idx, kind) => {
                 kind.copy_to(&reader.idx(*idx as usize), builder, None)?;
@@ -267,7 +268,7 @@ impl Template {
 
         engine: Engine,
         storage: Arc<Storage>,
-    ) -> Result<Template, Box<dyn Error>> {
+    ) -> anyhow::Result<Template> {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
@@ -351,7 +352,9 @@ impl Template {
                                             include_fields.clone(),
                                         ));
                                     } else {
-                                        return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                        bail!(
+                                            "cannot bind to segment {{{name}}} as it is not present in the route"
+                                        );
                                     }
                                 }
                                 TemplateRefFieldBind::Token {
@@ -378,9 +381,7 @@ impl Template {
                                             include_fields.clone(),
                                         ));
                                     } else {
-                                        return Err(
-                                            format!("auth field {field} does not exist").into()
-                                        );
+                                        bail!("auth field {field} does not exist");
                                     }
                                 }
                             }
@@ -474,7 +475,9 @@ impl Template {
                                             include_fields.clone(),
                                         ));
                                     } else {
-                                        return Err(format!("cannot bind to segment {{{name}}} as it is not present in the route").into());
+                                        bail!(
+                                            "cannot bind to segment {{{name}}} as it is not present in the route"
+                                        );
                                     }
                                 }
                                 TemplateRefFieldBind::Token { field, expression } => {
@@ -524,9 +527,7 @@ impl Template {
                                             include_fields.clone(),
                                         ));
                                     } else {
-                                        return Err(
-                                            format!("auth field {field} does not exist").into()
-                                        );
+                                        bail!("auth field {field} does not exist");
                                     }
                                 }
                             }
@@ -671,7 +672,7 @@ impl Template {
         csp_style: Option<Vec<String>>,
         csp_script: Option<Vec<String>>,
         secure: bool,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let storage_span = info_span!("storage");
         let span = storage_span.in_scope(|| info_span!("artifact"));
 
@@ -732,7 +733,7 @@ impl Template {
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         let args = self.query(path, params, error, totp, claims)?;
 
         match self.config.ffi.version {
@@ -752,7 +753,7 @@ impl Template {
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
@@ -805,7 +806,7 @@ impl Template {
                                 _ => Bytes::copy_from_slice(val.as_bytes()),
                             }
                         } else {
-                            return Err("position out of bounds for route".into());
+                            bail!("position out of bounds for route");
                         }
                     }
                     QueryKind::Token(field_idx) => {
@@ -818,7 +819,7 @@ impl Template {
                                 _ => Bytes::new(),
                             }
                         } else {
-                            return Err("no claims on query".into());
+                            bail!("no claims on query");
                         }
                     }
                     QueryKind::None => Bytes::new(),

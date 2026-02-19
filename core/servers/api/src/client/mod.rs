@@ -4,11 +4,11 @@
 
 mod ops;
 
+use anyhow::bail;
 use bytes::{BufMut, BytesMut};
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
 use serde_json::Value;
 use std::env::home_dir;
-use std::error::Error;
 use std::fs::DirEntry;
 use std::path::Path;
 use std::path::PathBuf;
@@ -67,7 +67,7 @@ impl<'a> OrdinaryApiClient<'a> {
         api_domain: Option<&'a str>,
         danger_accept_invalid_certs: bool,
         user_agent: &str,
-    ) -> Result<OrdinaryApiClient<'a>, Box<dyn Error>> {
+    ) -> anyhow::Result<OrdinaryApiClient<'a>> {
         tracing::debug!("initializing Ordinary API client");
 
         let mut client_builder = Client::builder().use_rustls_tls().zstd(true);
@@ -107,7 +107,7 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     #[allow(clippy::missing_panics_doc)]
-    pub fn list_accounts() -> Result<Vec<AccountMeta>, Box<dyn Error>> {
+    pub fn list_accounts() -> anyhow::Result<Vec<AccountMeta>> {
         let clients = home_dir()
             .expect("failed to get home dir")
             .join(".ordinary")
@@ -136,7 +136,7 @@ impl<'a> OrdinaryApiClient<'a> {
         Ok(out)
     }
 
-    pub fn get_account(host: &str, account: &str) -> Result<AccountMeta, Box<dyn Error>> {
+    pub fn get_account(host: &str, account: &str) -> anyhow::Result<AccountMeta> {
         let path = get_client_dir(host, account);
 
         let refresh_token = std::fs::read(path.join("refresh_token"))?;
@@ -174,18 +174,18 @@ impl<'a> OrdinaryApiClient<'a> {
         &self,
         password: &str,
         invite_code: &str,
-    ) -> Result<(TOTP, String), Box<dyn Error>> {
+    ) -> anyhow::Result<(TOTP, String)> {
         ops::account::register(self, password, &invite_code).await
     }
 
     /// log in to API server
     #[instrument(skip(self, password, mfa_code), err)]
-    pub async fn login(&self, password: &str, mfa_code: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn login(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
         ops::account::login(self, password, mfa_code).await
     }
 
     /// get access token for API server
-    pub async fn get_access(&self, duration_s: Option<u32>) -> Result<Vec<u8>, Box<dyn Error>> {
+    pub async fn get_access(&self, duration_s: Option<u32>) -> anyhow::Result<Vec<u8>> {
         ops::account::get_access(self, duration_s).await
     }
 
@@ -195,7 +195,7 @@ impl<'a> OrdinaryApiClient<'a> {
         old_password: &str,
         mfa_code: &str,
         new_password: &str,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         ops::account::reset_password(self, old_password, mfa_code, new_password).await
     }
 
@@ -206,34 +206,31 @@ impl<'a> OrdinaryApiClient<'a> {
         app_domain: &str,
         account_name: &str,
         permissions: Vec<u8>,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> anyhow::Result<String> {
         ops::account::invite_account(self, app_domain, account_name, permissions).await
     }
 
     /// list accounts for the API server
     #[instrument(skip(self), err)]
-    pub async fn api_accounts_list(
-        &self,
-        proj_path: Option<&str>,
-    ) -> Result<String, Box<dyn Error>> {
+    pub async fn api_accounts_list(&self, proj_path: Option<&str>) -> anyhow::Result<String> {
         ops::account::accounts_list(self, proj_path).await
     }
 
     /// deploy app to a API server
     #[instrument(skip(self), err)]
-    pub async fn deploy(&self, proj_path: &str) -> Result<u16, Box<dyn Error>> {
+    pub async fn deploy(&self, proj_path: &str) -> anyhow::Result<u16> {
         ops::app::deploy(self, proj_path).await
     }
 
     /// patch app config on API server
     #[instrument(skip(self), err)]
-    pub async fn patch(&self, proj_path: &str) -> Result<u16, Box<dyn Error>> {
+    pub async fn patch(&self, proj_path: &str) -> anyhow::Result<u16> {
         ops::app::patch(self, proj_path).await
     }
 
     /// kill app on API server
     #[instrument(skip(self), err)]
-    pub async fn kill(&self, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn kill(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::app::kill(self, proj_path).await
     }
 
@@ -245,65 +242,61 @@ impl<'a> OrdinaryApiClient<'a> {
         query: &str,
         format: &str,
         limit: &Option<usize>,
-    ) -> Result<Value, Box<dyn Error>> {
+    ) -> anyhow::Result<Value> {
         ops::app::logs(self, proj_path, query, format, limit).await
     }
 
     /// list accounts for an app
     #[instrument(skip(self), err)]
-    pub async fn app_accounts_list(&self, proj_path: &str) -> Result<String, Box<dyn Error>> {
+    pub async fn app_accounts_list(&self, proj_path: &str) -> anyhow::Result<String> {
         ops::app::accounts_list(self, proj_path).await
     }
 
     /// list app items by their model index
     #[instrument(skip(self), err)]
-    pub async fn items_list(
-        &self,
-        proj_path: &str,
-        model_name: &str,
-    ) -> Result<String, Box<dyn Error>> {
+    pub async fn items_list(&self, proj_path: &str, model_name: &str) -> anyhow::Result<String> {
         ops::app::items_list(self, proj_path, model_name).await
     }
 
     /// write a single asset
     #[instrument(skip(self), err)]
-    pub async fn write(&self, proj_path: &str, asset_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn write(&self, proj_path: &str, asset_path: &str) -> anyhow::Result<()> {
         ops::assets::write(self, proj_path, asset_path).await
     }
 
     /// write all assets in assets `dir_path`
     #[instrument(skip(self), err)]
-    pub async fn write_all(&self, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn write_all(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::assets::write_all(self, proj_path).await
     }
 
     /// upload a single template
     #[instrument(skip(self), err)]
-    pub async fn upload(&self, proj_path: &str, template_name: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn upload(&self, proj_path: &str, template_name: &str) -> anyhow::Result<()> {
         ops::templates::upload(self, proj_path, template_name).await
     }
 
     /// upload all templates
     #[instrument(skip(self), err)]
-    pub async fn upload_all(&self, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn upload_all(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::templates::upload_all(self, proj_path).await
     }
 
     /// install single action
     #[instrument(skip(self), err)]
-    pub async fn install(&self, proj_path: &str, action_name: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn install(&self, proj_path: &str, action_name: &str) -> anyhow::Result<()> {
         ops::actions::install(self, proj_path, action_name).await
     }
 
     /// install all actions
     #[instrument(skip(self), err)]
-    pub async fn install_all(&self, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn install_all(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::actions::install_all(self, proj_path).await
     }
 
     /// update content
     #[instrument(skip(self), err)]
-    pub async fn update(&self, proj_path: &str) -> Result<(), Box<dyn Error>> {
+    pub async fn update(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::content::update(self, proj_path).await
     }
 
@@ -312,13 +305,13 @@ impl<'a> OrdinaryApiClient<'a> {
         token: &mut BytesMut,
         signing_key: Option<SigningKey>,
         duration_s: Option<u32>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let client_exp = u32::try_from(
             match SystemTime::now()
                 .checked_add(Duration::from_secs(u64::from(duration_s.unwrap_or(3))))
             {
                 Some(v) => v,
-                None => return Err("failed to add".into()),
+                None => bail!("failed to add"),
             }
             .duration_since(SystemTime::UNIX_EPOCH)?
             .as_secs(),
@@ -332,7 +325,7 @@ impl<'a> OrdinaryApiClient<'a> {
             let signing_key_bytes: [u8; 32] =
                 match std::fs::read(client_dir.join("signing_key"))?.try_into() {
                     Ok(v) => v,
-                    Err(_) => return Err("failed to convert".into()),
+                    Err(_) => bail!("failed to convert"),
                 };
 
             let signing_key: SigningKey = SigningKey::from_bytes(&signing_key_bytes);

@@ -4,6 +4,7 @@
 
 use std::{sync::Arc, time::SystemTime};
 
+use anyhow::bail;
 use blake2::digest::{FixedOutput, Mac};
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
@@ -16,7 +17,6 @@ use ordinary_config::{
     InviteConfig, InviteMode, MfaConfig, PasswordConfig, PasswordProtocol, RefreshTokenConfig,
     SignedTokenAlgorithm, SignedTokenConfig, TotpAlgorithm, TotpConfig,
 };
-use std::error::Error;
 use tracing::instrument;
 use uuid::Uuid;
 use x25519_dalek::{EphemeralSecret, PublicKey};
@@ -75,7 +75,7 @@ pub struct Auth {
     recovery_db: Arc<Database<'static>>,
 }
 
-type InviteClaimsValidator = fn(&str, &VectorReader<&[u8]>) -> Result<bool, Box<dyn Error>>;
+type InviteClaimsValidator = fn(&str, &VectorReader<&[u8]>) -> anyhow::Result<bool>;
 
 impl Auth {
     #[allow(clippy::too_many_lines)]
@@ -86,7 +86,7 @@ impl Auth {
         encryption_key: [u8; 32],
 
         env: Arc<Environment>,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         let account_db = Arc::new(Database::open(
             env.clone(),
             Some("user"),
@@ -306,12 +306,12 @@ impl Auth {
         payload: Bytes,
         existing_account: Option<&str>,
         invite_claims_validator: Option<InviteClaimsValidator>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - (1 + 32) {
-                return Err("invalid format".into());
+                bail!("invalid format");
             }
 
             let account = &payload[1..=account_len];
@@ -320,7 +320,7 @@ impl Auth {
             if let Some(existing_account) = existing_account
                 && existing_account != account_str
             {
-                return Err("account mismatch".into());
+                bail!("account mismatch");
             }
 
             tracing::info!(account = %account_str);
@@ -333,7 +333,7 @@ impl Auth {
                     let res = validator(account_str, &claims_vec)?;
 
                     if !res {
-                        return Err("failed to validate invite token claims".into());
+                        bail!("failed to validate invite token claims");
                     }
                 }
 
@@ -349,11 +349,11 @@ impl Auth {
 
                 if existing_account.is_none() {
                     if access.get::<[u8], [u8]>(&self.account_db, account).is_ok() {
-                        return Err("account has already been registered.".into());
+                        bail!("account has already been registered.");
                     }
 
                     if access.get::<[u8], [u8]>(&self.state_db, account).is_ok() {
-                        return Err("account has already been registered.".into());
+                        bail!("account has already been registered.");
                     }
                 }
 
@@ -383,7 +383,7 @@ impl Auth {
             return Ok(out);
         }
 
-        Err("invalid payload of len 0".into())
+        bail!("invalid payload of len 0")
     }
 
     #[allow(clippy::type_complexity, clippy::too_many_lines)]
@@ -393,14 +393,14 @@ impl Auth {
         &self,
         payload: Bytes,
         existing_account: Option<&str>,
-    ) -> Result<(Bytes, Vec<u8>, Option<Bytes>), Box<dyn Error>> {
+    ) -> anyhow::Result<(Bytes, Vec<u8>, Option<Bytes>)> {
         if let Some(account_len) = payload.first() {
             use chacha20poly1305::aead::KeyInit;
 
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - 2 {
-                return Err("invalid format".into());
+                bail!("invalid format");
             }
 
             let account = &payload[1..=account_len];
@@ -409,7 +409,7 @@ impl Auth {
             if let Some(existing_account) = existing_account
                 && existing_account != account_str
             {
-                return Err("account mismatch".into());
+                bail!("account mismatch");
             }
 
             tracing::info!(account = %account_str);
@@ -417,7 +417,7 @@ impl Auth {
             let public_key: [u8; 32] = payload[account_len + 1..account_len + 33].try_into()?;
 
             if public_key == ZEROED_KEY {
-                return Err("public key cannot be all 0s".into());
+                bail!("public key cannot be all 0s");
             }
 
             let client_finish = &payload[account_len + 33..];
@@ -438,7 +438,7 @@ impl Auth {
 
                 let (totp_mfa_secret, recovery_codes) = if existing_account.is_none() {
                     if access.get::<[u8], [u8]>(&self.account_db, account).is_ok() {
-                        return Err("account has already been registered".into());
+                        bail!("account has already been registered");
                     }
 
                     // len == 20
@@ -447,7 +447,7 @@ impl Auth {
                     let mut encrypted_totp_mfa_secret =
                         match cipher.encrypt(&totp_nonce, totp_mfa_secret.as_ref()) {
                             Ok(v) => v,
-                            Err(err) => return Err(err.to_string().into()),
+                            Err(err) => bail!("{err}"),
                         };
                     encrypted_totp_mfa_secret.extend_from_slice(&totp_nonce);
 
@@ -466,7 +466,7 @@ impl Auth {
                         .encrypt(&opaque_nonce, &serialized_opaque_and_invite_claims[0..128])
                     {
                         Ok(v) => v,
-                        Err(err) => return Err(err.to_string().into()),
+                        Err(err) => bail!("{err}"),
                     };
                     encrypted_opaque.extend_from_slice(&opaque_nonce);
 
@@ -508,7 +508,7 @@ impl Auth {
                         .encrypt(&opaque_nonce, &serialized_opaque_and_invite_claims[0..128])
                     {
                         Ok(v) => v,
-                        Err(err) => return Err(err.to_string().into()),
+                        Err(err) => bail!("{err}"),
                     };
                     encrypted_opaque.extend_from_slice(&opaque_nonce);
 
@@ -541,7 +541,7 @@ impl Auth {
                 let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
 
                 if !shared_secret.was_contributory() {
-                    return Err("non-contributory shared secret".into());
+                    bail!("non-contributory shared secret");
                 }
 
                 let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
@@ -551,7 +551,7 @@ impl Auth {
 
                 let mut encrypted_secret = match cipher.encrypt(&nonce, totp_mfa_secret.as_ref()) {
                     Ok(es) => es,
-                    Err(err) => return Err(err.to_string().into()),
+                    Err(err) => bail!("{err}"),
                 };
                 encrypted_secret.extend_from_slice(&nonce);
                 encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
@@ -566,17 +566,17 @@ impl Auth {
             };
         }
 
-        Err("invalid payload of len 0".into())
+        bail!("invalid payload of len 0")
     }
 
     /// (account, `client_start`)
     #[instrument(skip(self, payload), err)]
-    pub fn login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn login_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - 1 - 96 {
-                return Err("invalid format".into());
+                bail!("invalid format");
             }
 
             let account = &payload[1..=account_len];
@@ -598,13 +598,13 @@ impl Auth {
                 let nonce = XNonce::from_slice(&account_record[144..168]);
                 let serialized_opaque = match cipher.decrypt(nonce, &account_record[0..144]) {
                     Ok(v) => v,
-                    Err(err) => return Err(err.to_string().into()),
+                    Err(err) => bail!("{err}"),
                 };
 
                 let opaque =
                     match ServerSetup::<DefaultCipherSuite>::deserialize(&serialized_opaque) {
                         Ok(o) => o,
-                        Err(e) => return Err(e.to_string().into()),
+                        Err(e) => bail!("{e}"),
                     };
 
                 let (state, message) = crate::login::server_start(
@@ -624,7 +624,7 @@ impl Auth {
             return Ok(message);
         }
 
-        Err("invalid payload of size 0".into())
+        bail!("invalid payload of size 0")
     }
 
     /// (account, `client_finish`)
@@ -634,12 +634,12 @@ impl Auth {
         &self,
         payload: Bytes,
         check_mfa: bool,
-    ) -> Result<(Bytes, [u8; 32], Option<Bytes>), Box<dyn Error>> {
+    ) -> anyhow::Result<(Bytes, [u8; 32], Option<Bytes>)> {
         if let Some(account_len) = payload.first() {
             let account_len = *account_len as usize;
 
             if account_len > payload.len() - 2 {
-                return Err("invalid format".into());
+                bail!("invalid format");
             }
 
             let account = &payload[1..=account_len];
@@ -650,7 +650,7 @@ impl Auth {
             if payload_len != account_len + 1 + 32 + 16 + 24 + 64
                 && payload_len != account_len + 1 + 32 + 32 + 16 + 24 + 64
             {
-                return Err("invalid format".into());
+                bail!("invalid format");
             }
 
             let encrypted_mfa_code = &payload[account_len + 1..payload_len - 24 - 64];
@@ -672,7 +672,7 @@ impl Auth {
                 let nonce = XNonce::from_slice(&account_record[204..228]);
                 let mfa_secret = match cipher.decrypt(nonce, &account_record[168..204]) {
                     Ok(v) => v,
-                    Err(err) => return Err(err.to_string().into()),
+                    Err(err) => bail!("{err}"),
                 };
 
                 let mfa_hash = if check_mfa {
@@ -723,16 +723,16 @@ impl Auth {
             return Ok((encrypted_refresh_token, key, verifier));
         }
 
-        Err("invalid payload size 0".into())
+        bail!("invalid payload size 0")
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn reset_password_login_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn reset_password_login_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn reset_password_login_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn reset_password_login_finish(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
         let (_, key, verifier) = self.login_finish(payload.clone(), true)?;
@@ -768,7 +768,7 @@ impl Auth {
         let mut encrypted_password_reset_token =
             match cipher.encrypt(&nonce, password_reset_token.as_ref()) {
                 Ok(et) => et,
-                Err(err) => return Err(err.to_string().into()),
+                Err(err) => bail!("{err}"),
             };
 
         encrypted_password_reset_token.extend_from_slice(&nonce);
@@ -781,7 +781,7 @@ impl Auth {
         &self,
         payload: Bytes,
         token: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         let account_str = self.verify_password_reset_token(token)?;
         self.registration_start(payload, Some(account_str), None)
     }
@@ -791,7 +791,7 @@ impl Auth {
         &self,
         payload: Bytes,
         token: &[u8],
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let account_str = self.verify_password_reset_token(token)?;
         self.registration_finish(payload, Some(account_str))?;
 
@@ -799,17 +799,17 @@ impl Auth {
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn forgot_password_start(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn forgot_password_start(&self, mut payload: Bytes) -> anyhow::Result<Bytes> {
         let payload_len = payload.len();
         if payload_len < 33 {
-            return Err("invalid payload".into());
+            bail!("invalid payload");
         }
 
         let recovery_code = payload.split_off(payload_len - 32);
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
         if account_len > payload.len() - 1 {
-            return Err("invalid format".into());
+            bail!("invalid format");
         }
 
         let account = Bytes::copy_from_slice(&payload[1..=account_len]);
@@ -824,24 +824,24 @@ impl Auth {
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
-            return Err("invalid recovery code".into());
+            bail!("invalid recovery code");
         }
 
         self.registration_start(payload, Some(account_str), None)
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn forgot_password_finish(&self, mut payload: Bytes) -> Result<(), Box<dyn Error>> {
+    pub fn forgot_password_finish(&self, mut payload: Bytes) -> anyhow::Result<()> {
         let payload_len = payload.len();
         if payload_len < 12 {
-            return Err("invalid payload".into());
+            bail!("invalid payload");
         }
 
         let recovery_code = payload.split_off(payload_len - 11);
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
         if account_len > payload.len() - 1 {
-            return Err("invalid format".into());
+            bail!("invalid format");
         }
 
         let account = Bytes::copy_from_slice(&payload[1..=account_len]);
@@ -865,7 +865,7 @@ impl Auth {
                     &put::Flags::empty(),
                 )?;
             } else {
-                return Err("invalid recovery code".into());
+                bail!("invalid recovery code");
             }
         }
 
@@ -877,12 +877,12 @@ impl Auth {
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn reset_totp_mfa_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn reset_totp_mfa_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn reset_totp_mfa_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn reset_totp_mfa_finish(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
@@ -902,7 +902,7 @@ impl Auth {
 
             let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
                 Ok(v) => v,
-                Err(err) => return Err(err.to_string().into()),
+                Err(err) => bail!("{err}"),
             };
             encrypted_mfa_secret.extend_from_slice(&nonce);
 
@@ -927,7 +927,7 @@ impl Auth {
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
         let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
             Ok(es) => es,
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         };
 
         encrypted_mfa_secret.extend_from_slice(&nonce);
@@ -936,10 +936,10 @@ impl Auth {
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn lost_totp_mfa_start(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn lost_totp_mfa_start(&self, mut payload: Bytes) -> anyhow::Result<Bytes> {
         let payload_len = payload.len();
         if payload_len < 33 {
-            return Err("invalid payload".into());
+            bail!("invalid payload");
         }
 
         let recovery_code = payload.split_off(payload_len - 32);
@@ -958,19 +958,19 @@ impl Auth {
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
-            return Err("invalid recovery code".into());
+            bail!("invalid recovery code");
         }
 
         Ok(server_message)
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn lost_totp_mfa_finish(&self, mut payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn lost_totp_mfa_finish(&self, mut payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
         let payload_len = payload.len();
         if payload_len < 12 {
-            return Err("invalid payload".into());
+            bail!("invalid payload");
         }
 
         let recovery_code = payload.split_off(payload_len - 11);
@@ -1005,7 +1005,7 @@ impl Auth {
 
                 let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
                     Ok(v) => v,
-                    Err(err) => return Err(err.to_string().into()),
+                    Err(err) => bail!("{err}"),
                 };
                 encrypted_mfa_secret.extend_from_slice(&nonce);
 
@@ -1023,7 +1023,7 @@ impl Auth {
 
                 mfa_secret
             } else {
-                return Err("invalid recovery code".into());
+                bail!("invalid recovery code");
             }
         };
 
@@ -1033,7 +1033,7 @@ impl Auth {
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
         let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
             Ok(es) => es,
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         };
 
         encrypted_mfa_secret.extend_from_slice(&nonce);
@@ -1042,12 +1042,12 @@ impl Auth {
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn reset_recovery_codes_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn reset_recovery_codes_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
         let (_, key, _) = self.login_finish(payload.clone(), true)?;
@@ -1076,7 +1076,7 @@ impl Auth {
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
         let mut encrypted_recovery_codes = match cipher.encrypt(&nonce, recovery_codes.as_bytes()) {
             Ok(rc) => rc,
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         };
 
         encrypted_recovery_codes.extend_from_slice(&nonce);
@@ -1085,12 +1085,12 @@ impl Auth {
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn delete_account_start(&self, payload: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn delete_account_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
     #[instrument(skip(self, payload), err)]
-    pub fn delete_account_finish(&self, payload: Bytes) -> Result<(), Box<dyn Error>> {
+    pub fn delete_account_finish(&self, payload: Bytes) -> anyhow::Result<()> {
         self.login_finish(payload.clone(), true)?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
@@ -1110,7 +1110,7 @@ impl Auth {
 
     /// returns flexbuffer that is a vector of `account.claim_field.claim_field`...
     #[instrument(skip(self), err)]
-    pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
+    pub fn list_accounts(&self) -> anyhow::Result<Bytes> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
@@ -1165,7 +1165,7 @@ impl Auth {
     }
 
     #[instrument(skip(self, claims, account), err)]
-    pub fn set_claims(&self, account: &[u8], claims: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_claims(&self, account: &[u8], claims: &[u8]) -> anyhow::Result<()> {
         let str_account = std::str::from_utf8(account)?;
 
         let claims_root = flexbuffers::Reader::get_root(claims)?;
@@ -1220,7 +1220,7 @@ impl Auth {
         invite_config: &InviteConfig,
         account: &str,
         custom_claims: Option<&[u8]>,
-    ) -> Result<Result<Bytes, Box<dyn Error>>, Box<dyn Error>> {
+    ) -> anyhow::Result<anyhow::Result<Bytes>> {
         let mut invite_claims = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut dest = invite_claims.start_vector();
 
@@ -1284,25 +1284,25 @@ impl Auth {
         domain: &str,
         account: &str,
         custom_claims: Option<&[u8]>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         if let Some(invite_config) = &self.config.invite {
             let account = format!("{account}@{domain}");
 
             self.create_invite(invite_config, account.as_str(), custom_claims)?
         } else {
-            Err("no invite config".into())
+            bail!("no invite config")
         }
     }
 
     #[instrument(skip(self, access_token), err)]
-    pub fn invite_get(&self, access_token: Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn invite_get(&self, access_token: Bytes) -> anyhow::Result<Bytes> {
         if let Some(invite_config) = &self.config.invite {
             let (account, _) = self.verify_access_token(&access_token)?;
 
             // todo: handle custom claims
             self.create_invite(invite_config, account, None)?
         } else {
-            Err("no invite config".into())
+            bail!("no invite config")
         }
     }
 
@@ -1311,7 +1311,7 @@ impl Auth {
     pub fn invite_check<'a>(
         &self,
         invite_token: &'a [u8],
-    ) -> Result<(VectorReader<&'a [u8]>, &'a [u8]), Box<dyn Error>> {
+    ) -> anyhow::Result<(VectorReader<&'a [u8]>, &'a [u8])> {
         if let Some(invite_config) = &self.config.invite {
             let claims = crate::token::verify_hmac(invite_token, self.invite_token_key)?;
 
@@ -1336,7 +1336,7 @@ impl Auth {
                                 .get::<[u8], [u8]>(&self.invite_db, &token_uuid_bytes[..])
                                 .is_err()
                             {
-                                return Err("token id does not exist".into());
+                                bail!("token id does not exist");
                             }
 
                             access.del_key(&self.invite_db, &token_uuid_bytes[..])?;
@@ -1350,17 +1350,16 @@ impl Auth {
 
                 Ok((claims_vec, claims))
             } else {
-                Err(format!(
+                bail!(
                     "domain {claims_domain} does not match for invite {claims_uuid_str} from user {claims_account}"
                 )
-                .into())
             }
         } else {
-            Err("no invite config".into())
+            bail!("no invite config")
         }
     }
 
-    pub fn access_get(&self, refresh_token: &Bytes) -> Result<Bytes, Box<dyn Error>> {
+    pub fn access_get(&self, refresh_token: &Bytes) -> anyhow::Result<Bytes> {
         let span = tracing::info_span!("auth");
         let span = span.in_scope(|| tracing::info_span!("token"));
         let span = span.in_scope(|| tracing::info_span!("access"));
@@ -1417,7 +1416,7 @@ impl Auth {
     pub fn verify_access_token<'a>(
         &self,
         token: &'a [u8],
-    ) -> Result<(&'a str, VectorReader<&'a [u8]>), Box<dyn Error>> {
+    ) -> anyhow::Result<(&'a str, VectorReader<&'a [u8]>)> {
         let span = tracing::info_span!("auth");
         let span = span.in_scope(|| tracing::info_span!("token"));
         let span = span.in_scope(|| tracing::info_span!("access"));
@@ -1459,10 +1458,9 @@ impl Auth {
 
                 Ok((claims_account, claims_vec))
             } else {
-                Err(format!(
+                bail!(
                     "domain {claims_domain} does not match for user {claims_account} with token {claims_uuid_str}"
                 )
-                .into())
             }
         })
     }
@@ -1471,7 +1469,7 @@ impl Auth {
         &self,
         account: &[u8],
         verifier_claim: Option<&[u8]>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         let span = tracing::info_span!("auth");
         let span = span.in_scope(|| tracing::info_span!("token"));
         let span = span.in_scope(|| tracing::info_span!("refresh"));
@@ -1513,7 +1511,7 @@ impl Auth {
     fn verify_refresh_token<'a>(
         &self,
         token: &'a [u8],
-    ) -> Result<(&'a str, Option<[u8; 32]>), Box<dyn Error>> {
+    ) -> anyhow::Result<(&'a str, Option<[u8; 32]>)> {
         let span = tracing::info_span!("auth");
         let span = span.in_scope(|| tracing::info_span!("token"));
         let span = span.in_scope(|| tracing::info_span!("refresh"));
@@ -1567,10 +1565,7 @@ impl Auth {
     }
 
     #[instrument(skip(self, token) err)]
-    pub fn verify_password_reset_token<'a>(
-        &self,
-        token: &'a [u8],
-    ) -> Result<&'a str, Box<dyn Error>> {
+    pub fn verify_password_reset_token<'a>(&self, token: &'a [u8]) -> anyhow::Result<&'a str> {
         let claims: &'a [u8] = crate::token::extract_hmac_no_check(token)?;
 
         let claims_vec = match flexbuffers::Reader::get_root(
@@ -1607,10 +1602,9 @@ impl Auth {
 
             Ok(claims_account)
         } else {
-            Err(format!(
+            bail!(
                 "domain {claims_domain} does not match for user {claims_account} with token {claims_uuid_str}"
             )
-            .into())
         }
     }
 }

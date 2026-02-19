@@ -24,6 +24,7 @@ utoipa = ["dep:utoipa", "ordinary-types/utoipa"]
 [dependencies]
 ordinary-types.workspace = true
 
+anyhow.workspace = true
 serde.workspace = true
 utoipa = { workspace = true, optional = true }
 

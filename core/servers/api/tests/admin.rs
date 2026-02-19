@@ -11,7 +11,7 @@ use totp_rs::{Secret, TOTP};
 
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
-async fn server() -> Result<(SocketAddr, Vec<u8>), Box<dyn Error>> {
+async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     if tokio_rustls::rustls::crypto::ring::default_provider()
         .install_default()
         .is_err()

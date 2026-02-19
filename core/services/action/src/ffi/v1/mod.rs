@@ -7,12 +7,11 @@ use crate::Action;
 use ordinary_config::{ActionAccessModelOps, ActionFfiSerialization};
 use ordinary_utils::wasm::{read_mem, write_mem};
 
+use anyhow::bail;
 use bytes::{Bytes, BytesMut};
-use parking_lot::Mutex;
-use std::error::Error;
-use std::sync::Arc;
-
 use ordinary_storage::RefDepth;
+use parking_lot::Mutex;
+use std::sync::Arc;
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -29,11 +28,7 @@ pub enum TxCall {
 }
 
 #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
-pub fn call(
-    action: &Action,
-    args: &[u8],
-    actions: &Arc<Vec<Action>>,
-) -> Result<Bytes, Box<dyn Error>> {
+pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow::Result<Bytes> {
     let mut linker = Linker::new(&action.engine);
     add_to_linker(&mut linker, |s| s)?;
 
@@ -1299,7 +1294,7 @@ pub fn call(
         .call(&mut store, ())
         .is_err()
     {
-        return Err("wasm call failed".into());
+        bail!("wasm call failed");
     }
 
     let out = out.lock();

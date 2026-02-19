@@ -4,7 +4,6 @@
 
 use ordinary_api::server::OrdinaryApiServer;
 use qrcodegen::{QrCode, QrCodeEcc};
-use std::error::Error;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
@@ -17,7 +16,7 @@ pub fn run(
     data_dir: &str,
     storage_size: usize,
     mfa_stored: bool,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     tracing::debug!("initializing API server...");
 
     let environment_path = Path::new(&data_dir).join("environments").join(environment);
@@ -50,7 +49,7 @@ pub fn run(
                 println!("{mfa_url}");
             }
         }
-        Err(err) => tracing::error!(err),
+        Err(err) => tracing::error!(%err),
     }
 
     Ok(())

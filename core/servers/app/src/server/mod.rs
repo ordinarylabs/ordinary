@@ -70,6 +70,7 @@ use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::ring;
 
+use anyhow::bail;
 use brotli::enc::BrotliEncoderParams;
 use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
@@ -83,7 +84,6 @@ use ordinary_utils::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
     get_host, redirect_service, response_for_panic, rustls_server_config,
 };
-use std::error::Error;
 use std::fmt::Debug;
 use std::pin::pin;
 use time::UtcDateTime;
@@ -164,7 +164,7 @@ impl OrdinaryAppServer {
     pub async fn validate_cnames(
         config: &OrdinaryConfig,
         dns_client: &Arc<tokio::sync::Mutex<Client>>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let domain = &config.domain;
         let mut dns_client = dns_client.lock().await;
 
@@ -194,7 +194,7 @@ impl OrdinaryAppServer {
                     tracing::info!(%cname, "valid");
                 } else {
                     tracing::error!(%cname, "invalid");
-                    return Err("invalid CNAME".into());
+                    bail!("invalid CNAME");
                 }
             }
         }
@@ -219,7 +219,7 @@ impl OrdinaryAppServer {
         log_ips: bool,
         server_span: Option<Span>,
         app_span: Option<Span>,
-    ) -> Result<OrdinaryAppServer, Box<dyn Error>> {
+    ) -> anyhow::Result<OrdinaryAppServer> {
         let app_span = if let Some(app_span) = app_span {
             app_span
         } else {
@@ -403,7 +403,7 @@ impl OrdinaryAppServer {
                                 Err(err) => {
                                     tracing::warn!(
                                         name = template_config.name,
-                                        err = err,
+                                        %err,
                                         "template not stored",
                                     );
                                     None
@@ -1056,25 +1056,21 @@ impl OrdinaryAppServer {
         api_domain: &str,
         api_account: &str,
         custom_claims: Option<&[u8]>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         self.state
             .auth
             .api_invite_get(api_domain, api_account, custom_claims)
     }
 
-    pub fn list_accounts(&self) -> Result<Bytes, Box<dyn Error>> {
+    pub fn list_accounts(&self) -> anyhow::Result<Bytes> {
         self.state.auth.list_accounts()
     }
 
-    pub fn list_items(
-        &self,
-        model_idx: u8,
-        cursor: Option<&[u8]>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    pub fn list_items(&self, model_idx: u8, cursor: Option<&[u8]>) -> anyhow::Result<Bytes> {
         self.state.storage.model.list_model(model_idx, cursor)
     }
 
-    pub fn update_content(&self, objects: &Vec<ContentObject>) -> Result<(), Box<dyn Error>> {
+    pub fn update_content(&self, objects: &Vec<ContentObject>) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("content"));
 
@@ -1091,7 +1087,7 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
-    pub fn put_asset(&self, path: &str, content: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn put_asset(&self, path: &str, content: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("asset"));
 
@@ -1109,7 +1105,7 @@ impl OrdinaryAppServer {
                         .allowed_extensions
                         .contains(&ext_str.unwrap_or_default().to_owned())
                     {
-                        return Err("extension is not allowed".into());
+                        bail!("extension is not allowed");
                     }
 
                     match ext_str {
@@ -1178,7 +1174,7 @@ impl OrdinaryAppServer {
 
                 Ok(())
             } else {
-                Err("no assets configured for this project".into())
+                bail!("no assets configured for this project")
             }
         })
     }
@@ -1191,7 +1187,7 @@ impl OrdinaryAppServer {
         content: &[u8],
         compression: Option<&CompressionAlgorithm>,
         mime: &Mime,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let mut asset_builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut asset_builder_vec = asset_builder.start_vector();
 
@@ -1287,7 +1283,7 @@ impl OrdinaryAppServer {
         csp_style: Option<Vec<String>>,
         csp_script: Option<Vec<String>>,
         secure: bool,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> anyhow::Result<String> {
         let span = tracing::info_span!(
             "template",
             nm = tracing::field::Empty,
@@ -1303,12 +1299,12 @@ impl OrdinaryAppServer {
 
                 Ok(template.config.name.clone())
             } else {
-                Err(format!("no template with idx: {pos}").into())
+                bail!("no template with idx: {pos}")
             }
         })
     }
 
-    pub fn set_action(&self, pos: u8, bin: &[u8]) -> Result<String, Box<dyn Error>> {
+    pub fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
         let span = tracing::info_span!(
             "action",
             nm = tracing::field::Empty,
@@ -1324,7 +1320,7 @@ impl OrdinaryAppServer {
 
                 Ok(action.config.name.clone())
             } else {
-                Err(format!("no action with idx: {pos}").into())
+                bail!("no action with idx: {pos}")
             }
         })
     }
@@ -1383,7 +1379,7 @@ impl OrdinaryAppServer {
         default_rustls_config: Arc<ServerConfig>,
         signal_tx: &Sender<()>,
         close_rx: &Receiver<()>,
-    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+    ) -> anyhow::Result<()> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
             acme_span.in_scope(|| tracing::info!(evt = %"validation", "TLS-ALPN-01"));
             let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
@@ -1409,7 +1405,7 @@ impl OrdinaryAppServer {
         mode: SecurityMode<P>,
         configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
         signal: fn() -> F,
-    ) -> Result<(), Box<dyn Error>>
+    ) -> anyhow::Result<()>
     where
         P: AsRef<Path>,
         F: Future<Output = ()> + Send + 'static,
@@ -1450,21 +1446,22 @@ impl OrdinaryAppServer {
             tokio::spawn(async move {
                 span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
 
-                let handler =
-                    async move |uri: Uri, headers: HeaderMap| -> Result<Redirect, StatusCode> {
-                        // todo: handle localhost redirecting
-                        if let Some(host) = get_host(&headers, &uri)
-                            && (host == domain || cnames_clone.contains(&host))
-                            && let Some(path_and_query) = uri.path_and_query()
-                        {
-                            return Ok(Redirect::permanent(&format!(
-                                "https://{host}{}",
-                                path_and_query.as_str()
-                            )));
-                        }
+                let handler = async move |uri: Uri,
+                                          headers: HeaderMap|
+                            -> anyhow::Result<Redirect, StatusCode> {
+                    // todo: handle localhost redirecting
+                    if let Some(host) = get_host(&headers, &uri)
+                        && (host == domain || cnames_clone.contains(&host))
+                        && let Some(path_and_query) = uri.path_and_query()
+                    {
+                        return Ok(Redirect::permanent(&format!(
+                            "https://{host}{}",
+                            path_and_query.as_str()
+                        )));
+                    }
 
-                        Err(StatusCode::NOT_FOUND)
-                    };
+                    Err(StatusCode::NOT_FOUND)
+                };
 
                 let service = redirect_service(
                     span_clone,

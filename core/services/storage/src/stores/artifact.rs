@@ -2,13 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use bytes::Bytes;
 use ordinary_config::ArtifactLimits;
 use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
-use std::error::Error;
 use std::sync::Arc;
 use tracing::Level;
 use tracing::instrument;
@@ -36,7 +36,7 @@ impl ArtifactStore {
         limits: ArtifactLimits,
         env: &Arc<Environment>,
         log_size: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         let artifact_db = Arc::new(Database::open(
             env.clone(),
             Some("artifact"),
@@ -70,7 +70,7 @@ impl ArtifactStore {
     }
 
     #[instrument(skip(self, content, idx, kind), err)]
-    pub fn put(&self, idx: u8, kind: ArtifactKind, content: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn put(&self, idx: u8, kind: ArtifactKind, content: &[u8]) -> anyhow::Result<()> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
             ArtifactKind::Template => [1, idx],
@@ -80,13 +80,13 @@ impl ArtifactStore {
         let size = (key.len() + compressed.len()) as u64;
 
         if size > self.limits.max_artifact_size {
-            return Err("exceeds max artifact size".into());
+            bail!("exceeds max artifact size");
         }
 
         let mut store_size = self.store_size.lock();
 
         if *store_size + size > self.limits.max_store_size {
-            return Err("exceeds store size limit".into());
+            bail!("exceeds store size limit");
         }
 
         let mut overwrite_size = 0;
@@ -122,7 +122,7 @@ impl ArtifactStore {
     }
 
     #[instrument(skip(self), err(level = Level::WARN))]
-    pub fn get(&self, idx: u8, kind: ArtifactKind) -> Result<Bytes, Box<dyn Error>> {
+    pub fn get(&self, idx: u8, kind: ArtifactKind) -> anyhow::Result<Bytes> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
             ArtifactKind::Template => [1, idx],
@@ -139,7 +139,7 @@ impl ArtifactStore {
     }
 
     #[instrument(skip(self), err)]
-    pub fn delete(&self, idx: u8, kind: ArtifactKind) -> Result<(), Box<dyn Error>> {
+    pub fn delete(&self, idx: u8, kind: ArtifactKind) -> anyhow::Result<()> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
             ArtifactKind::Template => [1, idx],

@@ -816,7 +816,7 @@ struct {struct_name}<'a> {{"
 #[template(path = "{}")]
 struct {}Template<'a> {{{}}}
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {{
+fn main() -> anyhow::Result<()> {{
     let args = recv_in()?;
 
     {}
@@ -860,7 +860,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
 struct {}Template<'a> {{{}}}
 
 #[wasm_bindgen]
-pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
+pub fn render_{}(args: Option<Vec<u8>>) -> anyhow::Result<String, String> {{
     let root = match args {{
         Some(args) => args,
         None => {{

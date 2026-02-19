@@ -38,6 +38,7 @@ ed25519-dalek = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 
 # shared
+anyhow.workspace = true
 argon2.workspace = true
 blake2.workspace = true
 bytes.workspace = true

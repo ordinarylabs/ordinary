@@ -5,7 +5,6 @@
 use crate::client::{OrdinaryApiClient, compress_zstd, ops};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::OrdinaryConfig;
-use std::error::Error;
 use std::fs::read_to_string;
 use std::path::Path;
 
@@ -13,7 +12,7 @@ pub async fn upload(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
     template_name: &str,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
@@ -107,10 +106,7 @@ pub async fn upload(
     Ok(())
 }
 
-pub async fn upload_all(
-    api_client: &OrdinaryApiClient<'_>,
-    proj_path: &str,
-) -> Result<(), Box<dyn Error>> {
+pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 

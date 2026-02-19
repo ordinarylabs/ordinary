@@ -2,17 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::error::Error;
+use anyhow::bail;
 use wasi_common::WasiCtx;
 use wasmtime::{AsContext, AsContextMut, Caller, Extern};
 
-pub fn read_mem(
-    caller: &mut Caller<'_, WasiCtx>,
-    ptr: i32,
-    buf: &mut [u8],
-) -> Result<(), Box<dyn Error>> {
+pub fn read_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, buf: &mut [u8]) -> anyhow::Result<()> {
     let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
-        return Err("no mem".into());
+        bail!("no mem");
     };
 
     mem.read(caller.as_context_mut(), ptr as usize, buf)?;

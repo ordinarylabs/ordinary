@@ -24,6 +24,7 @@ ordinary-config.workspace = true
 ordinary-auth = { workspace = true, features = ["core"] }
 ordinary-utils.workspace = true
 
+anyhow.workspace = true
 wasi-common.workspace = true
 wasmtime.workspace = true
 bytes.workspace = true

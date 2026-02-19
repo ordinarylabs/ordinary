@@ -6,6 +6,7 @@ use crate::{
     Accessor, RefDepth, Transaction, add_field_to_doc_flexbuffer, build_schema_for_fields,
     field_to_bytes, get_term, push_field_from_bytes,
 };
+use anyhow::bail;
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::aead::{Aead, OsRng};
 use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305, XNonce};
@@ -17,7 +18,6 @@ use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
-use std::error::Error;
 use std::path::Path;
 use std::sync::Arc;
 use tantivy::collector::TopDocs;
@@ -70,7 +70,7 @@ impl ModelStore {
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
         log_size: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         let item_db = Arc::new(Database::open(
             env.clone(),
             Some("item"),
@@ -249,13 +249,13 @@ impl ModelStore {
         field: &Field,
         reader: &Reader<&[u8]>,
         item: &mut flexbuffers::VectorBuilder,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         if field.encrypted == Some(true) {
             if field.indexed == Some(true)
                 || field.queryable == Some(true)
                 || field.searchable == Some(true)
             {
-                return Err("cannot encrypt indexed/queryable/searchable fields".into());
+                bail!("cannot encrypt indexed/queryable/searchable fields");
             }
 
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -274,18 +274,18 @@ impl ModelStore {
                 Ok(mut v) => {
                     if v.len() as u64 > self.limits.max_field_size {
                         if field.compressed == Some(true) {
-                            return Err(format!(
+                            bail!(
                                 "i = {}, nm = {}, encrypted + compressed field exceeds size limits",
-                                field.idx, field.name
+                                field.idx,
+                                field.name
                             )
-                            .into());
                         }
 
-                        return Err(format!(
+                        bail!(
                             "i = {}, nm = {}, encrypted field exceeds size limits",
-                            field.idx, field.name
+                            field.idx,
+                            field.name
                         )
-                        .into());
                     }
 
                     v.extend_from_slice(&nonce);
@@ -300,11 +300,11 @@ impl ModelStore {
             let compressed = zstd::stream::encode_all(std::io::Cursor::new(bytes.as_ref()), 4)?;
 
             if compressed.len() as u64 > self.limits.max_field_size {
-                return Err(format!(
+                bail!(
                     "i = {}, nm = {}, compressed field exceeds size limits",
-                    field.idx, field.name
-                )
-                .into());
+                    field.idx,
+                    field.name
+                );
             }
 
             item.push(flexbuffers::Blob(compressed.as_slice()));
@@ -313,11 +313,11 @@ impl ModelStore {
             field.kind.copy_to(reader, item, Some(&mut size))?;
 
             if size as u64 > self.limits.max_field_size {
-                return Err(format!(
+                bail!(
                     "i = {}, nm = {}, field exceeds size limits",
-                    field.idx, field.name
-                )
-                .into());
+                    field.idx,
+                    field.name
+                );
             }
         }
 
@@ -331,7 +331,7 @@ impl ModelStore {
         model_idx: u8,
         payload: &[u8],
         txn: Option<WriteTransaction<'_>>,
-    ) -> Result<[u8; 16], Box<dyn Error>> {
+    ) -> anyhow::Result<[u8; 16]> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model.idx);
@@ -380,7 +380,7 @@ impl ModelStore {
 
                 *auto_int
             } else {
-                return Err("no auto int".into());
+                bail!("no auto int");
             };
 
             let mut item_key = BytesMut::new();
@@ -622,7 +622,7 @@ impl ModelStore {
                                     key.put(reader.as_blob().0);
                                 }
                                 _ => {
-                                    return Err(format!("cannot index on {:?}", field.kind).into());
+                                    bail!("cannot index on {:?}", field.kind);
                                 }
                             }
 
@@ -630,7 +630,7 @@ impl ModelStore {
                                 .get::<[u8], [u8]>(&self.index_db, key.as_ref())
                                 .is_ok()
                             {
-                                return Err("value has already been indexed".into());
+                                bail!("value has already been indexed");
                             }
 
                             access.put(
@@ -672,7 +672,7 @@ impl ModelStore {
                                 Kind::F32 => key.put_f32(reader.as_f32()),
                                 Kind::F64 => key.put_f64(reader.as_f64()),
                                 _ => {
-                                    return Err(format!("cannot query on {:?}", field.kind).into());
+                                    bail!("cannot query on {:?}", field.kind);
                                 }
                             }
 
@@ -726,7 +726,7 @@ impl ModelStore {
                 let item = builder.view();
 
                 if item.len() as u64 > self.limits.max_item_size {
-                    return Err("item size exceeds limits".into());
+                    bail!("item size exceeds limits");
                 }
 
                 access.put(&self.item_db, item_key.as_ref(), item, &put::Flags::empty())?;
@@ -762,7 +762,7 @@ impl ModelStore {
 
             Ok(uuid)
         } else {
-            Err("no model at that index".into())
+            bail!("no model at that index")
         }
     }
 
@@ -775,7 +775,7 @@ impl ModelStore {
         uuid: [u8; 16],
         payload: &[u8],
         txn: Option<WriteTransaction<'_>>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model.idx);
@@ -1141,7 +1141,7 @@ impl ModelStore {
                                     existing_key.put(existing_reader.as_blob().0);
                                 }
                                 _ => {
-                                    return Err(format!("cannot index on {:?}", field.kind).into());
+                                    bail!("cannot index on {:?}", field.kind);
                                 }
                             }
 
@@ -1150,7 +1150,7 @@ impl ModelStore {
                                     .get::<[u8], [u8]>(&self.index_db, key.as_ref())
                                     .is_ok()
                                 {
-                                    return Err("value has already been indexed".into());
+                                    bail!("value has already been indexed");
                                 }
 
                                 access.put(
@@ -1242,7 +1242,7 @@ impl ModelStore {
                                     existing_key.put_f64(existing_reader.as_f64());
                                 }
                                 _ => {
-                                    return Err(format!("cannot query on {:?}", field.kind).into());
+                                    bail!("cannot query on {:?}", field.kind);
                                 }
                             }
 
@@ -1330,7 +1330,7 @@ impl ModelStore {
                 let item = builder.view();
 
                 if item.len() as u64 > self.limits.max_item_size {
-                    return Err("item size exceeds limits".into());
+                    bail!("item size exceeds limits");
                 }
 
                 access.put(&self.item_db, item_key.as_ref(), item, &put::Flags::empty())?;
@@ -1362,7 +1362,7 @@ impl ModelStore {
         item_vec: &mut flexbuffers::VectorBuilder,
         ref_depth: &RefDepth,
         mut count: usize,
-    ) -> Result<usize, Box<dyn Error>> {
+    ) -> anyhow::Result<usize> {
         let item = match access {
             Accessor::Write(access) => access.get::<[u8], [u8]>(&self.item_db, item_key)?,
             Accessor::Const(access) => access.get::<[u8], [u8]>(&self.item_db, item_key)?,
@@ -1518,7 +1518,7 @@ impl ModelStore {
         index_val: &[u8],
         ref_depth: &RefDepth,
         txn: Option<WriteTransaction<'_>>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
@@ -1541,7 +1541,7 @@ impl ModelStore {
                                     v = %Uuid::from_bytes(uuid)
                                 );
                             } else {
-                                return Err("uuid is not 16 bytes".into());
+                                bail!("uuid is not 16 bytes");
                             }
                         }
                         _ => {
@@ -1549,13 +1549,13 @@ impl ModelStore {
                         }
                     }
                 } else {
-                    return Err(format!("no field for idx {field_idx} on model {model_idx}").into());
+                    bail!("no field for idx {field_idx} on model {model_idx}");
                 }
             } else if index_val.len() == 16 {
                 let uuid: [u8; 16] = index_val[0..16].try_into()?;
                 tracing::info!(f = 0, nm = %"uuid", v = %Uuid::from_bytes(uuid));
             } else {
-                return Err("uuid is not 16 bytes".into());
+                bail!("uuid is not 16 bytes");
             }
 
             let mut index_key = BytesMut::new();
@@ -1609,7 +1609,7 @@ impl ModelStore {
 
             Ok(Bytes::copy_from_slice(result_builder.view()))
         } else {
-            Err(format!("no model for idx {model_idx}").into())
+            bail!("no model for idx {model_idx}")
         }
     }
 
@@ -1621,7 +1621,7 @@ impl ModelStore {
         result: &mut flexbuffers::VectorBuilder,
         ref_depth: &RefDepth,
         mut count: usize,
-    ) -> Result<usize, Box<dyn Error>> {
+    ) -> anyhow::Result<usize> {
         let root = Reader::get_root(keys)?;
 
         for key in &root.as_vector() {
@@ -1657,7 +1657,7 @@ impl ModelStore {
         value: &[u8],
         ref_depth: &RefDepth,
         txn: Option<WriteTransaction<'_>>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
@@ -1670,7 +1670,7 @@ impl ModelStore {
                 3 => "gt",
                 4 => "lt",
                 5 => "begins_with",
-                _ => return Err(format!("invalid expression {expression}").into()),
+                _ => bail!("invalid expression {expression}"),
             };
 
             if let Some(idx) = (field_idx as usize).checked_sub(1) {
@@ -1678,7 +1678,7 @@ impl ModelStore {
                     match &field.kind {
                         Kind::Bool => {
                             if value.len() != 1 {
-                                return Err("invalid boolean".into());
+                                bail!("invalid boolean");
                             }
                             tracing::info!(f = field.idx, nm = %field.name, exp, v = value[0] == 1,);
                         }
@@ -1698,7 +1698,7 @@ impl ModelStore {
                                     v = %Uuid::from_bytes(uuid)
                                 );
                             } else {
-                                return Err("uuid value is not 16 bytes".into());
+                                bail!("uuid value is not 16 bytes");
                             }
                         }
                         Kind::Timestamp { unit } => match &unit {
@@ -1776,13 +1776,13 @@ impl ModelStore {
                         }
                     }
                 } else {
-                    return Err(format!("no field for idx {field_idx} on model {model_idx}").into());
+                    bail!("no field for idx {field_idx} on model {model_idx}");
                 }
             } else if value.len() == 16 {
                 let uuid: [u8; 16] = value[0..16].try_into()?;
                 tracing::info!(f = 0, nm = %"uuid", exp, v = %Uuid::from_bytes(uuid));
             } else {
-                return Err("uuid value is not 16 bytes".into());
+                bail!("uuid value is not 16 bytes");
             }
 
             let mut query_key = BytesMut::new();
@@ -2072,7 +2072,7 @@ impl ModelStore {
 
             Ok(Bytes::copy_from_slice(builder.view()))
         } else {
-            Err(format!("no model for idx {model_idx}").into())
+            bail!("no model for idx {model_idx}")
         }
     }
 
@@ -2089,7 +2089,7 @@ impl ModelStore {
         value: &[u8],
         ref_depth: &RefDepth,
         txn: Option<WriteTransaction<'_>>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
@@ -2107,7 +2107,7 @@ impl ModelStore {
                         match &field.kind {
                             Kind::Bool => {
                                 if value.len() != 1 {
-                                    return Err("invalid boolean".into());
+                                    bail!("invalid boolean");
                                 }
                                 tracing::info!(f = field.idx, nm = %field.name, v = value[0] == 1,);
                             }
@@ -2127,7 +2127,7 @@ impl ModelStore {
                                         v = %Uuid::from_bytes(uuid)
                                     );
                                 } else {
-                                    return Err("uuid value is not 16 bytes".into());
+                                    bail!("uuid value is not 16 bytes");
                                 }
                             }
                             Kind::Timestamp { unit } => match &unit {
@@ -2198,9 +2198,7 @@ impl ModelStore {
                         }
                         field_kind = field.kind.clone();
                     } else {
-                        return Err(
-                            format!("no field idx {field_idx} for model {model_idx}").into()
-                        );
+                        bail!("no field idx {field_idx} for model {model_idx}");
                     }
                 } else {
                     field_kind = Kind::Uuid;
@@ -2277,18 +2275,14 @@ impl ModelStore {
 
                 return Ok(Bytes::copy_from_slice(results_builder.view()));
             }
-            return Err(format!("no searchable index for idx {model_idx}").into());
+            bail!("no searchable index for idx {model_idx}");
         }
-        Err(format!("no model config for idx {model_idx}").into())
+        bail!("no model config for idx {model_idx}")
     }
 
     /// !! inefficient and only useful for admin purposes
     #[instrument(skip(self, model_idx, cursor), fields(i, nm), err)]
-    pub fn list_model(
-        &self,
-        model_idx: u8,
-        cursor: Option<&[u8]>,
-    ) -> Result<Bytes, Box<dyn Error>> {
+    pub fn list_model(&self, model_idx: u8, cursor: Option<&[u8]>) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model_config.idx);
@@ -2354,7 +2348,7 @@ impl ModelStore {
 
             Ok(Bytes::copy_from_slice(builder.view()))
         } else {
-            Err(format!("no model with idx {model_idx}").into())
+            bail!("no model with idx {model_idx}")
         }
     }
 
@@ -2366,7 +2360,7 @@ impl ModelStore {
         model_idx: u8,
         uuid: [u8; 16],
         txn: Option<WriteTransaction<'_>>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
             curr_span.record("i", model.idx);
@@ -2514,9 +2508,8 @@ impl ModelStore {
 
                             // many-to-one
                             } else if !reader.as_vector().is_empty() {
-                                return Err(
+                                bail!(
                                     "item cannot be deleted as children still hold back reference"
-                                        .into(),
                                 );
                             }
                         }
@@ -2550,7 +2543,7 @@ impl ModelStore {
                                     key.put(reader.as_blob().0);
                                 }
                                 _ => {
-                                    return Err(format!("cannot query on {:?}", field.kind).into());
+                                    bail!("cannot query on {:?}", field.kind);
                                 }
                             }
 

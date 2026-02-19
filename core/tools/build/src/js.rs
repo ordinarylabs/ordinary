@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::{error::Error, sync::Arc};
+use std::sync::Arc;
 
 use anyhow::Context;
 use swc::{
@@ -11,7 +11,7 @@ use swc::{
 use swc_common::{FileName, GLOBALS, Globals, SourceMap};
 use swc_ecma_minifier::option::SimpleMangleCache;
 
-pub fn minify(file_string: &str) -> Result<String, Box<dyn Error>> {
+pub fn minify(file_string: &str) -> anyhow::Result<String> {
     let cm = Arc::<SourceMap>::default();
 
     let c = swc::Compiler::new(cm.clone());
@@ -35,8 +35,8 @@ pub fn minify(file_string: &str) -> Result<String, Box<dyn Error>> {
     }) {
         Ok(v) => v,
         Err(err) => {
-            tracing::error!("{err}");
-            return Err(err.to_pretty_string().into());
+            tracing::error!(%err);
+            return Err(err.to_pretty_error());
         }
     };
 

@@ -2,14 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, KeyInit, OsRng},
 };
-
 use uuid::Uuid;
-
-use std::error::Error;
 
 pub enum KeyAlg {
     Ed25519Pair,
@@ -30,7 +28,7 @@ impl KeyAlg {
 pub fn generate_ed25519_pair(
     cipher: &XChaCha20Poly1305,
     rng: &mut OsRng,
-) -> Result<(Vec<u8>, [u8; 32], [u8; 32], Uuid), Box<dyn Error>> {
+) -> anyhow::Result<(Vec<u8>, [u8; 32], [u8; 32], Uuid)> {
     let signing_key = ed25519_dalek::SigningKey::generate(rng);
 
     let verifying_key = signing_key.verifying_key().to_bytes();
@@ -42,7 +40,7 @@ pub fn generate_ed25519_pair(
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
     let encrypted_signing_key = match cipher.encrypt(&nonce, &signing_key[..]) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     kid_key.extend_from_slice(&verifying_key[..]);
@@ -56,7 +54,7 @@ pub fn generate_ed25519_pair(
 pub fn decrypt_ed25519_pair(
     cipher: &XChaCha20Poly1305,
     payload: &[u8],
-) -> Result<(Uuid, [u8; 32], [u8; 32]), Box<dyn Error>> {
+) -> anyhow::Result<(Uuid, [u8; 32], [u8; 32])> {
     let kid: [u8; 16] = payload[0..16].try_into()?;
     let verifying_key: [u8; 32] = payload[16..48].try_into()?;
 
@@ -64,7 +62,7 @@ pub fn decrypt_ed25519_pair(
 
     let signing_key = match cipher.decrypt(nonce, &payload[72..]) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     let signing_key_fixed: [u8; 32] = signing_key[0..32].try_into()?;
@@ -78,7 +76,7 @@ pub fn decrypt_ed25519_pair(
 pub fn generate_256_bit_key(
     cipher: &XChaCha20Poly1305,
     rng: &mut OsRng,
-) -> Result<(Vec<u8>, [u8; 32], Uuid), Box<dyn Error>> {
+) -> anyhow::Result<(Vec<u8>, [u8; 32], Uuid)> {
     let hmac_key: [u8; 32] = XChaCha20Poly1305::generate_key(rng).into();
 
     let kid = Uuid::now_v7();
@@ -87,7 +85,7 @@ pub fn generate_256_bit_key(
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
     let encrypted_hmac_key = match cipher.encrypt(&nonce, &hmac_key[..]) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     kid_key.extend_from_slice(&nonce[..]);
@@ -99,14 +97,14 @@ pub fn generate_256_bit_key(
 pub fn decrypt_256_bit_key(
     cipher: &XChaCha20Poly1305,
     payload: &[u8],
-) -> Result<(Uuid, [u8; 32]), Box<dyn Error>> {
+) -> anyhow::Result<(Uuid, [u8; 32])> {
     let kid: [u8; 16] = payload[0..16].try_into()?;
 
     let nonce = XNonce::from_slice(&payload[16..40]);
 
     let key = match cipher.decrypt(nonce, &payload[40..]) {
         Ok(v) => v,
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => bail!("{err}"),
     };
 
     let key_fixed: [u8; 32] = key[0..32].try_into()?;
@@ -123,7 +121,7 @@ mod test {
     const ENCRYPTION_KEY: [u8; 32] = [0u8; 32];
 
     #[test]
-    fn ed25519() -> Result<(), Box<dyn Error>> {
+    fn ed25519() -> anyhow::Result<()> {
         let mut rng = OsRng;
         let cipher = XChaCha20Poly1305::new(&ENCRYPTION_KEY.into());
 
@@ -140,7 +138,7 @@ mod test {
     }
 
     #[test]
-    fn a_256_bit() -> Result<(), Box<dyn Error>> {
+    fn a_256_bit() -> anyhow::Result<()> {
         let mut rng = OsRng;
         let cipher = XChaCha20Poly1305::new(&ENCRYPTION_KEY.into());
 

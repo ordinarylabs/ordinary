@@ -11,7 +11,6 @@ mod ffi;
 use bytes::Bytes;
 use hashbrown::{HashMap, HashSet};
 use parking_lot::RwLock;
-use std::error::Error;
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -89,7 +88,7 @@ impl Action {
         model_map: &HashMap<String, ModelConfig>,
         content_map: &HashMap<String, ContentDefinition>,
         action_configs: &Option<Vec<ActionConfig>>,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
@@ -233,7 +232,7 @@ impl Action {
     }
 
     #[instrument(skip(self, src), err)]
-    pub fn set_wasm(&self, src: &[u8]) -> Result<(), Box<dyn Error>> {
+    pub fn set_wasm(&self, src: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("artifact"));
 
@@ -262,7 +261,7 @@ impl Action {
 
     #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
     #[instrument(skip(self, args, actions), err)]
-    pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> Result<Bytes, Box<dyn Error>> {
+    pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow::Result<Bytes> {
         match self.config.ffi.version {
             ActionFfiVersion::V1 => ffi::v1::call(self, args, actions),
         }

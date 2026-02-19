@@ -6,6 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::anyhow;
 use axum::BoxError;
 use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
@@ -14,7 +15,6 @@ use std::fmt::Formatter;
 use std::io::LineWriter;
 use std::path::Path;
 use std::{
-    error::Error,
     fmt::{Debug, Display},
     fs::File,
     io::{BufRead, BufReader, Write},
@@ -162,7 +162,7 @@ impl Manager {
 
         server_span: Option<Span>,
         log_size: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    ) -> anyhow::Result<Self> {
         let span = if let Some(span) = server_span {
             span.in_scope(|| tracing::info_span!("monitor"))
         } else {
@@ -240,7 +240,7 @@ impl Manager {
     }
 
     #[instrument(skip(self), err)]
-    pub fn add(&self, domain: String) -> Result<(), Box<dyn Error>> {
+    pub fn add(&self, domain: String) -> anyhow::Result<()> {
         let index_dir = self.dir.join("search").join(&domain);
         std::fs::create_dir_all(&index_dir)?;
 
@@ -269,7 +269,7 @@ impl Manager {
         query: &str,
         format: &QueryFormat,
         limit: &Option<usize>,
-    ) -> Result<Vec<Result<String, BoxError>>, Box<dyn Error>> {
+    ) -> anyhow::Result<Vec<anyhow::Result<String, BoxError>>> {
         if let Some(limit) = limit {
             tracing::info!(query, %format, limit);
         } else {
@@ -307,7 +307,7 @@ impl Manager {
             return Ok(json);
         }
 
-        Err("failed to search".into())
+        Err(anyhow!("failed to search"))
     }
 
     #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
@@ -317,7 +317,7 @@ impl Manager {
         query: &str,
         format: &QueryFormat,
         limit: &Option<usize>,
-    ) -> Result<usize, Box<dyn Error>> {
+    ) -> anyhow::Result<usize> {
         if let Some(limit) = limit {
             tracing::info!(query, %format, limit);
         } else {
@@ -339,7 +339,7 @@ impl Manager {
             return Ok(searcher.search(&*query, &tantivy::collector::Count)?);
         }
 
-        Err("failed to search".into())
+        Err(anyhow!("failed to search"))
     }
 
     #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
@@ -349,7 +349,7 @@ impl Manager {
         query: &str,
         format: &QueryFormat,
         limit: &Option<usize>,
-    ) -> Result<Vec<Result<String, BoxError>>, Box<dyn Error>> {
+    ) -> anyhow::Result<Vec<anyhow::Result<String, BoxError>>> {
         if let Some(limit) = limit {
             tracing::info!(query, %format, limit);
         } else {
@@ -390,7 +390,7 @@ impl Manager {
             }
         }
 
-        Err("failed to search".into())
+        Err(anyhow!("failed to search"))
     }
 
     #[instrument(
@@ -425,7 +425,7 @@ impl Manager {
         log_size: bool,
         system: &Arc<Mutex<sysinfo::System>>,
         pid: sysinfo::Pid,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let mut sys = system.lock();
 
         sys.refresh_all();
@@ -478,7 +478,7 @@ impl Manager {
 
         let mut log_files = std::fs::read_dir(dir.join("files"))?
             .map(|res| res.map(|e| e.path()))
-            .collect::<Result<Vec<_>, std::io::Error>>()?;
+            .collect::<anyhow::Result<Vec<_>, std::io::Error>>()?;
         log_files.sort();
 
         let format = format_description::parse(
@@ -745,7 +745,7 @@ impl Manager {
         file_lines: &mut i32,
         file_name: &str,
         tmp_path: &PathBuf,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> anyhow::Result<()> {
         let mut dest_name: String;
 
         // todo: offer option to upload to object store instead
@@ -786,7 +786,7 @@ impl Manager {
     }
 
     #[allow(clippy::similar_names)]
-    pub fn start(&self) -> Result<std::thread::JoinHandle<()>, Box<dyn Error>> {
+    pub fn start(&self) -> anyhow::Result<std::thread::JoinHandle<()>> {
         let sync_interval_s = self.sync_interval;
         let max_ttl_hours = u32::from(self.max_ttl_days * 24);
 

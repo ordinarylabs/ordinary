@@ -6,6 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::anyhow;
 use bytes::Bytes;
 use ordinary_config::{IntegrationConfig, IntegrationProtocol, Secret};
 use ordinary_storage::Storage;
@@ -13,7 +14,7 @@ use ordinary_types::{
     flexbuffer_reader_to_json, flexbuffer_reader_to_string, json_to_flexbuffer_vec,
 };
 use reqwest::blocking::Response;
-use std::{collections::BTreeMap, error::Error, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc};
 use tracing::instrument;
 
 // for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
@@ -29,7 +30,7 @@ impl Integration {
         config: IntegrationConfig,
         storage: Arc<Storage>,
         secrets: &BTreeMap<String, &Secret>,
-    ) -> Result<Integration, Box<dyn Error>> {
+    ) -> anyhow::Result<Integration> {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
@@ -64,7 +65,7 @@ impl Integration {
     }
 
     #[instrument(skip(self, payload), fields(i, nm), err)]
-    pub fn invoke(&self, payload: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+    pub fn invoke(&self, payload: &[u8]) -> anyhow::Result<Bytes> {
         tracing::Span::current().record("i", self.config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&self.config.name));
 
@@ -120,7 +121,7 @@ impl Integration {
         method: &String,
         headers: &Vec<(String, String)>,
         body: String,
-    ) -> Result<Response, Box<dyn Error>> {
+    ) -> anyhow::Result<Response> {
         tracing::Span::current().record("endpoint", &self.config.endpoint);
 
         let client = reqwest::blocking::Client::new();
@@ -181,7 +182,7 @@ impl Integration {
 
                 Ok(res)
             }
-            _ => Err("invalid method".into()),
+            _ => Err(anyhow!("invalid method")),
         }
     }
 }

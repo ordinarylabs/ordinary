@@ -22,6 +22,7 @@ default = []
 utoipa = ["dep:utoipa"]
 
 [dependencies]
+anyhow.workspace = true
 flexbuffers.workspace = true
 heck.workspace = true
 serde.workspace = true

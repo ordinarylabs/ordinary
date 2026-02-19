@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use chacha20poly1305::aead::{Aead, OsRng};
 use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305, XNonce};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
-use std::error::Error;
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -21,7 +21,7 @@ pub struct SecretsStore {
 }
 
 impl SecretsStore {
-    pub fn new(env: &Arc<Environment>, encryption_key: [u8; 32]) -> Result<Self, Box<dyn Error>> {
+    pub fn new(env: &Arc<Environment>, encryption_key: [u8; 32]) -> anyhow::Result<Self> {
         let secrets_db = Arc::new(Database::open(
             env.clone(),
             Some("secrets"),
@@ -37,7 +37,7 @@ impl SecretsStore {
 
     /// Stores a secret for the application.
     #[instrument(skip(self, name, value), err)]
-    pub fn store_secret(&self, name: &str, value: &str) -> Result<(), Box<dyn Error>> {
+    pub fn store_secret(&self, name: &str, value: &str) -> anyhow::Result<()> {
         tracing::info!(name);
 
         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -58,9 +58,7 @@ impl SecretsStore {
                         &put::Flags::empty(),
                     )?;
                 }
-                Err(err) => {
-                    return Err(err.to_string().into());
-                }
+                Err(err) => bail!("{err}"),
             }
         }
 
@@ -71,7 +69,7 @@ impl SecretsStore {
 
     /// Retrieves a secret for the application.
     #[instrument(skip(self, name), err)]
-    pub fn retrieve_secret(&self, name: &str) -> Result<String, Box<dyn Error>> {
+    pub fn retrieve_secret(&self, name: &str) -> anyhow::Result<String> {
         tracing::info!(name);
 
         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -88,7 +86,7 @@ impl SecretsStore {
             &result[..ciphertext_len],
         ) {
             Ok(plaintext) => Ok(String::from(std::str::from_utf8(&plaintext)?)),
-            Err(err) => Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         }
     }
 }

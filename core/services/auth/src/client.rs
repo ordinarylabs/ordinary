@@ -17,7 +17,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::ZEROED_KEY;
-use std::error::Error;
+use anyhow::bail;
 use std::fmt::Write;
 
 pub struct AuthClient {}
@@ -29,12 +29,12 @@ impl AuthClient {
         account: &[u8],
         password: &[u8],
         invite_token: Option<Bytes>,
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
         let account_len = account.len();
         if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            return Err("account is too long".into());
+            bail!("account is too long");
         }
 
         let mut buf = BytesMut::with_capacity(1 + account_len + 32);
@@ -57,13 +57,13 @@ impl AuthClient {
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-    ) -> Result<([u8; 32], Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<([u8; 32], Bytes)> {
         let client_finish =
             crate::registration::client_finish(password, client_state, server_message)?;
 
         let account_len = account.len();
         if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            return Err("account is too long".into());
+            bail!("account is too long");
         }
 
         let static_secret = StaticSecret::random_from_rng(OsRng);
@@ -86,19 +86,19 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<(TOTP, String), Box<dyn Error>> {
+    ) -> anyhow::Result<(TOTP, String)> {
         let static_secret = StaticSecret::from(private_key);
         let public_key_bytes: [u8; 32] = response[115..147].try_into()?;
 
         if public_key_bytes == ZEROED_KEY {
-            return Err("public key cannot be all 0s".into());
+            bail!("public key cannot be all 0s");
         }
 
         let public_key = PublicKey::from(public_key_bytes);
         let shared_secret = static_secret.diffie_hellman(&public_key);
 
         if !shared_secret.was_contributory() {
-            return Err("non-contributory shared secret".into());
+            bail!("non-contributory shared secret");
         }
 
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
@@ -109,7 +109,7 @@ impl AuthClient {
                 secret_and_codes[0..20].to_vec(),
                 std::str::from_utf8(&secret_and_codes[20..])?.to_string(),
             ),
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         };
 
         let totp = TOTP::new(
@@ -130,7 +130,7 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<(String, String), Box<dyn Error>> {
+    ) -> anyhow::Result<(String, String)> {
         let (totp, recovery_codes) =
             Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let mfa_code = totp.generate_current()?;
@@ -142,7 +142,7 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> Result<(String, String), Box<dyn Error>> {
+    ) -> anyhow::Result<(String, String)> {
         let (totp, recovery_codes) =
             Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
@@ -153,15 +153,12 @@ impl AuthClient {
 
     /// `account_len.account.client_start`
     /// (`client_state`, payload)
-    pub fn login_start_req(
-        account: &[u8],
-        password: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    pub fn login_start_req(account: &[u8], password: &[u8]) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (client_state, client_start) = crate::login::client_start(password)?;
 
         let account_len = account.len();
         if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            return Err("account is too long".into());
+            bail!("account is too long");
         }
 
         let mut buf = BytesMut::with_capacity(1 + account_len + client_start.len());
@@ -182,13 +179,13 @@ impl AuthClient {
         client_state: &[u8],
         server_message: &[u8],
         client_verifier: Option<&[u8]>,
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+    ) -> anyhow::Result<(Bytes, Vec<u8>)> {
         let (client_finish, session_key) =
             crate::login::client_finish(password, client_state, server_message)?;
 
         let account_len = account.len();
         if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            return Err("account is too long".into());
+            bail!("account is too long");
         }
 
         let mut buf = BytesMut::with_capacity(1 + account_len + 32 + 32 + 16 + 24 + 64);
@@ -200,11 +197,11 @@ impl AuthClient {
 
         let mut hasher = match Blake2bVar::new(32) {
             Ok(h) => h,
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         };
         hasher.update(&session_key[..]);
         if let Err(err) = hasher.finalize_variable(&mut key) {
-            return Err(err.to_string().into());
+            bail!("{err}");
         }
 
         let cipher = XChaCha20Poly1305::new(&key.into());
@@ -220,7 +217,7 @@ impl AuthClient {
         let mut encrypted_mfa_hash =
             match cipher.encrypt(&nonce, &mfa_hash_verifier_and_verifier_pub_key[..]) {
                 Ok(e) => e,
-                Err(err) => return Err(err.to_string().into()),
+                Err(err) => bail!("{err}"),
             };
         encrypted_mfa_hash.extend_from_slice(&nonce);
 
@@ -230,14 +227,14 @@ impl AuthClient {
         Ok((buf.into(), session_key))
     }
 
-    pub fn decrypt_token(response: &Bytes, session_key: &[u8]) -> Result<Bytes, Box<dyn Error>> {
+    pub fn decrypt_token(response: &Bytes, session_key: &[u8]) -> anyhow::Result<Bytes> {
         crate::login::decrypt_token(response, session_key)
     }
 
     pub fn reset_password_login_start_req(
         account: &[u8],
         password: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
@@ -248,7 +245,7 @@ impl AuthClient {
         client_state: &[u8],
         server_message: &[u8],
         client_verifier: Option<&[u8]>,
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+    ) -> anyhow::Result<(Bytes, Vec<u8>)> {
         Self::login_finish_req(
             account,
             password,
@@ -262,7 +259,7 @@ impl AuthClient {
     pub fn password_reset_registration_start_req(
         account: &[u8],
         password: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::registration_start_req(account, password, None)
     }
 
@@ -271,7 +268,7 @@ impl AuthClient {
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         let (_, req) =
             Self::registration_finish_req(account, password, client_state, server_message)?;
 
@@ -282,7 +279,7 @@ impl AuthClient {
         account: &[u8],
         new_password: &[u8],
         recovery_code: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (state, payload) = Self::registration_start_req(account, new_password, None)?;
 
         let mut payload: BytesMut = payload.into();
@@ -297,7 +294,7 @@ impl AuthClient {
         client_state: &[u8],
         server_message: &[u8],
         recovery_code: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         let (_, payload) =
             Self::registration_finish_req(account, new_password, client_state, server_message)?;
 
@@ -310,7 +307,7 @@ impl AuthClient {
     pub fn reset_totp_mfa_start_req(
         account: &[u8],
         password: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
@@ -320,7 +317,7 @@ impl AuthClient {
         mfa_hash: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+    ) -> anyhow::Result<(Bytes, Vec<u8>)> {
         Self::login_finish_req(
             account,
             password,
@@ -331,10 +328,7 @@ impl AuthClient {
         )
     }
 
-    pub fn decrypt_reset_totp_mfa(
-        response: &Bytes,
-        session_key: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    pub fn decrypt_reset_totp_mfa(response: &Bytes, session_key: &[u8]) -> anyhow::Result<Bytes> {
         crate::login::decrypt_token(response, session_key)
     }
 
@@ -343,7 +337,7 @@ impl AuthClient {
         session_key: &[u8],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> anyhow::Result<String> {
         let secret = Self::decrypt_reset_totp_mfa(response, session_key)?;
 
         let totp = TOTP::new(
@@ -366,7 +360,7 @@ impl AuthClient {
         session_key: &[u8],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> anyhow::Result<String> {
         let secret = Self::decrypt_reset_totp_mfa(response, session_key)?;
 
         let totp = TOTP::new(
@@ -389,7 +383,7 @@ impl AuthClient {
         account: &[u8],
         password: &[u8],
         recovery_code: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (state, payload) = Self::login_start_req(account, password)?;
 
         let mut payload: BytesMut = payload.into();
@@ -404,7 +398,7 @@ impl AuthClient {
         client_state: &[u8],
         server_message: &[u8],
         recovery_code: &[u8],
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+    ) -> anyhow::Result<(Bytes, Vec<u8>)> {
         let (payload, session_key) = Self::login_finish_req(
             account,
             password,
@@ -420,10 +414,7 @@ impl AuthClient {
         Ok((payload.into(), session_key))
     }
 
-    pub fn decrypt_lost_totp_mfa(
-        response: &Bytes,
-        session_key: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    pub fn decrypt_lost_totp_mfa(response: &Bytes, session_key: &[u8]) -> anyhow::Result<Bytes> {
         Self::decrypt_reset_totp_mfa(response, session_key)
     }
 
@@ -432,7 +423,7 @@ impl AuthClient {
         session_key: &[u8],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> anyhow::Result<String> {
         Self::decrypt_reset_totp_mfa_code(response, session_key, app_name, account)
     }
 
@@ -441,14 +432,14 @@ impl AuthClient {
         session_key: &[u8],
         app_name: String,
         account: String,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> anyhow::Result<String> {
         Self::decrypt_reset_totp_mfa_to_qr_svg(response, session_key, app_name, account)
     }
 
     pub fn reset_recovery_codes_start_req(
         account: &[u8],
         password: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
@@ -458,7 +449,7 @@ impl AuthClient {
         mfa_hash: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-    ) -> Result<(Bytes, Vec<u8>), Box<dyn Error>> {
+    ) -> anyhow::Result<(Bytes, Vec<u8>)> {
         Self::login_finish_req(
             account,
             password,
@@ -472,7 +463,7 @@ impl AuthClient {
     pub fn decrypt_reset_recovery_codes(
         response: &Bytes,
         session_key: &[u8],
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> anyhow::Result<String> {
         let codes = crate::login::decrypt_token(response, session_key)?;
         let codes_str = std::str::from_utf8(&codes)?.to_string();
 
@@ -488,7 +479,7 @@ impl AuthClient {
     pub fn delete_account_start_req(
         account: &[u8],
         password: &[u8],
-    ) -> Result<(Vec<u8>, Bytes), Box<dyn Error>> {
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
@@ -498,7 +489,7 @@ impl AuthClient {
         mfa_hash: &[u8],
         client_state: &[u8],
         server_message: &[u8],
-    ) -> Result<Bytes, Box<dyn Error>> {
+    ) -> anyhow::Result<Bytes> {
         let (req, _) = Self::login_finish_req(
             account,
             password,
@@ -512,7 +503,7 @@ impl AuthClient {
     }
 }
 
-fn to_svg_string(qr: &QrCode, border: u8) -> Result<String, Box<dyn Error>> {
+fn to_svg_string(qr: &QrCode, border: u8) -> anyhow::Result<String> {
     let border: i32 = border.into();
     let mut result = String::new();
 

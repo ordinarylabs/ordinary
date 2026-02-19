@@ -2,16 +2,16 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
 use bytes::Bytes;
 use sha2::{Digest, Sha256};
-use std::error::Error;
 
 /// generates 6 recovery codes and their Argon2 hashes
-pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
+pub fn generate_codes() -> anyhow::Result<(Bytes, String)> {
     // total len == 55
     let mut recovery_codes = String::with_capacity(55);
 
@@ -50,12 +50,12 @@ pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
 
         let recovery_code1_hash = match argon2.hash_password(code1.as_bytes(), &salt) {
             Ok(v) => v,
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         }
         .to_string();
         let recovery_hash_code1_hash = match argon2.hash_password(&hash_code1, &salt) {
             Ok(v) => v,
-            Err(err) => return Err(err.to_string().into()),
+            Err(err) => bail!("{err}"),
         }
         .to_string();
 
@@ -73,12 +73,12 @@ pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
 
             let recovery_code2_hash = match argon2.hash_password(code2.as_bytes(), &salt) {
                 Ok(v) => v,
-                Err(err) => return Err(err.to_string().into()),
+                Err(err) => bail!("{err}"),
             }
             .to_string();
             let recovery_hash_code2_hash = match argon2.hash_password(&hash_code2, &salt) {
                 Ok(v) => v,
-                Err(err) => return Err(err.to_string().into()),
+                Err(err) => bail!("{err}"),
             }
             .to_string();
 
@@ -99,10 +99,7 @@ pub fn generate_codes() -> Result<(Bytes, String), Box<dyn Error>> {
     ))
 }
 
-pub fn check_code(
-    hashed_recovery_code: &[u8],
-    stored_codes: &[u8],
-) -> Result<bool, Box<dyn Error>> {
+pub fn check_code(hashed_recovery_code: &[u8], stored_codes: &[u8]) -> anyhow::Result<bool> {
     let recovery_codes_root = flexbuffers::Reader::get_root(stored_codes)?;
 
     let argon2 = Argon2::default();
@@ -120,10 +117,7 @@ pub fn check_code(
     Ok(is_valid_recovery_code)
 }
 
-pub fn consume_code(
-    recovery_code: &[u8],
-    stored_codes: &[u8],
-) -> Result<(bool, Bytes), Box<dyn Error>> {
+pub fn consume_code(recovery_code: &[u8], stored_codes: &[u8]) -> anyhow::Result<(bool, Bytes)> {
     let recovery_codes_root = flexbuffers::Reader::get_root(stored_codes)?;
 
     let mut write_recovery_codes =

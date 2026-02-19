@@ -6,9 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::error::Error;
-use std::{io::Write, path::Path};
-
+use anyhow::bail;
 use heck::ToTitleCase;
 use ordinary_config::{
     ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, Content, ContentDefinition,
@@ -16,10 +14,11 @@ use ordinary_config::{
     TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, UuidVersion,
 };
 use ordinary_types::ContentObject;
+use std::{io::Write, path::Path};
 use tracing::instrument;
 
 #[instrument(err)]
-pub fn create_project(path: &String, domain: &String) -> Result<(), Box<dyn Error>> {
+pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
     let path = Path::new(path).join(domain);
 
     tracing::info!("creating project at {:?}", path);
@@ -94,7 +93,7 @@ pub fn add_action(
     _returns: (),
     transactional: &Option<bool>,
     _protected: (),
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -108,7 +107,7 @@ pub fn add_action(
         let language = match lang {
             "Rust" | "rs" => ordinary_config::ActionLang::Rust,
             "JavaScript" | "JS" | "js" => ordinary_config::ActionLang::JavaScript,
-            _ => return Err(format!("language {lang} not yet supported").into()),
+            _ => bail!("language {lang} not yet supported"),
         };
 
         let action_dir_path = proj_path.join("actions").join(name);
@@ -234,7 +233,7 @@ node_modules";
 }
 
 #[instrument(err)]
-pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> Result<(), Box<dyn Error>> {
+pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -336,7 +335,7 @@ pub fn add_integration(
     name: &str,
     endpoint: &str,
     protocol: &str,
-) -> Result<(), Box<dyn Error>> {
+) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -357,7 +356,7 @@ pub fn add_integration(
                     send_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,
                     recv_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,
                 },
-                _ => return Err("invalid protocol".into()),
+                _ => bail!("invalid protocol"),
             },
             endpoint: endpoint.to_string(),
             send: ordinary_types::Kind::Json,
@@ -380,7 +379,7 @@ pub fn add_integration(
 }
 
 #[instrument(err)]
-pub fn add_content_def(path: &str, name: &String) -> Result<(), Box<dyn Error>> {
+pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -424,7 +423,7 @@ pub fn add_content_def(path: &str, name: &String) -> Result<(), Box<dyn Error>> 
 }
 
 #[instrument(err)]
-pub fn add_content_obj(path: &str, object_json: &String) -> Result<(), Box<dyn Error>> {
+pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -451,7 +450,7 @@ pub fn add_content_obj(path: &str, object_json: &String) -> Result<(), Box<dyn E
 }
 
 #[instrument(err)]
-pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> Result<(), Box<dyn Error>> {
+pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
 
@@ -470,7 +469,7 @@ pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> Result<(), Box<d
                 Some(uuid) => match uuid {
                     "v4" => Some(UuidVersion::V4),
                     "v7" => Some(UuidVersion::V7),
-                    _ => return Err("invalid UUID version".into()),
+                    _ => bail!("invalid UUID version"),
                 },
                 None => None,
             },
