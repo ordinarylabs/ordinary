@@ -8,7 +8,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderValue, Uri};
 use axum::http::{Request, header};
 use axum::response::Redirect;
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 use hyper::HeaderMap;
 use hyper_util::rt::TokioIo;
 use ordinary_app::server::OrdinaryAppServer;
@@ -263,6 +263,7 @@ type Dbs = HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>;
 #[allow(clippy::struct_excessive_bools)]
 pub struct OrdinaryApiServerState {
     pub domain: String,
+    pub app_domains: Arc<Vec<String>>,
     pub secure: bool,
     pub secure_cookies: bool,
     pub log_headers: bool,
@@ -285,6 +286,8 @@ pub struct OrdinaryApiServerState {
     pub close_rx: Arc<RwLock<Option<Receiver<()>>>>,
 
     pub dns_client: Arc<tokio::sync::Mutex<Client>>,
+
+    pub privileged_domains: HashSet<String>,
 }
 
 #[derive(PartialEq, Clone)]
@@ -471,7 +474,8 @@ impl OrdinaryApiServer {
                     client_hash: ordinary_config::ClientPasswordHash::Sha256,
                     cookies_enabled: true,
                     invite: Some(InviteConfig {
-                        mode: InviteMode::Viral,
+                        // todo: make `InviteMode` configurable
+                        mode: InviteMode::Root,
                         lifetime: 60 * 60 * 24,
                         clean_interval: (30, 90),
                         claims: Some(api_invite_claims()),
@@ -511,6 +515,8 @@ impl OrdinaryApiServer {
         log_size: bool,
         api_domain: String,
         api_contacts: &[String],
+        privileged_domains: &Option<Vec<String>>,
+        app_domains: Vec<String>,
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
         log_index: bool,
@@ -548,6 +554,7 @@ impl OrdinaryApiServer {
         let state = start_span.in_scope(|| {
             Arc::new(OrdinaryApiServerState {
                 domain: api_domain.clone(),
+                app_domains: Arc::new(app_domains),
                 secure: !matches!(mode, SecurityMode::Insecure),
                 secure_cookies,
                 log_headers,
@@ -573,6 +580,14 @@ impl OrdinaryApiServer {
                 close_rx: Arc::new(RwLock::new(None)),
 
                 dns_client: Arc::new(tokio::sync::Mutex::new(client)),
+
+                privileged_domains: if let Some(pd) = privileged_domains
+                    && !pd.is_empty()
+                {
+                    pd.iter().cloned().collect::<HashSet<_>>()
+                } else {
+                    HashSet::new()
+                },
             })
         });
 
@@ -759,11 +774,11 @@ impl OrdinaryApiServer {
             .route("/v1/apps", get(ops::app::list))
             .route("/v1/logs", get(ops::logs::root))
             // admin ops
-            .route("/v1/accounts/invite", put(ops::accounts::invite))
+            .route("/v1/accounts/invite", get(ops::accounts::invite))
             .route("/v1/accounts", get(ops::accounts::list))
             .route("/v1/accounts/delete", put(ops::accounts::delete))
             // app account ops
-            .route("/v1/app/accounts/invite", put(ops::app::invite))
+            .route("/v1/app/accounts/invite", get(ops::app::invite))
             .route("/v1/app/accounts", get(ops::app::accounts_list))
             // app ops
             .route("/v1/app/deploy", post(ops::app::deploy))
@@ -1259,6 +1274,8 @@ impl OrdinaryApiServer {
                                                 let apps = apps.read();
 
                                                 if let Some(app) = apps.get(sni) {
+                                                    // todo: WrappedApp.live: Arc<RwLock<bool>>
+                                                    // todo: just handle the stream here
                                                     if let Err(err) = app.stream_tx.send((
                                                         start_handshake,
                                                         addr,

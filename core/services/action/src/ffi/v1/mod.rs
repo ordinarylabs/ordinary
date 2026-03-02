@@ -9,6 +9,7 @@ use ordinary_utils::wasm::{read_mem, write_mem};
 
 use anyhow::bail;
 use bytes::{Bytes, BytesMut};
+use ordinary_auth::{validate_account, validate_domain};
 use ordinary_storage::RefDepth;
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -40,6 +41,13 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
     Memory::new(&mut store, memory_ty)?;
 
     let trace_span = tracing::info_span!("trace");
+
+    let privileged_span =
+        if action.config.privileged == Some(true) && action.privileged_components.is_some() {
+            Some(tracing::info_span!("privileged"))
+        } else {
+            None
+        };
 
     let auth_span = if action.can_auth_set_token_fields {
         Some(tracing::info_span!("auth"))
@@ -148,6 +156,116 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
         },
     )?;
 
+    if action.config.privileged == Some(true)
+        && let Some(components) = &action.privileged_components
+    {
+        let privileged_auth = components.auth.clone();
+        let app_domains = components.app_domains.clone();
+
+        let privileged_span = privileged_span.expect("span not declared");
+
+        if privileged_auth.config.invite.is_some() {
+            linker.func_wrap(
+                "env",
+                "host_privileged_invite",
+                move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
+                    let mut payload = BytesMut::zeroed(len as usize);
+
+                    if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                        let src_claims: Bytes = match action.config.ffi.serialization {
+                            ActionFfiSerialization::FlexBufferVector => payload.into(),
+                        };
+
+                        let claims = if src_claims.is_empty() {
+                            None
+                        } else if let Ok(src_claims) =
+                            flexbuffers::Reader::get_root(src_claims.as_ref())
+                        {
+                            let src_claims = src_claims.as_vector();
+
+                            let mut builder =
+                                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                            let mut claims_builder = builder.start_vector();
+
+                            // gap for system claims
+                            let system_claims_gap = claims_builder.start_vector();
+                            system_claims_gap.end_vector();
+
+                            if let Some(invite_config) = &privileged_auth.config.invite
+                                && let Some(claims) = &invite_config.claims
+                            {
+                                for claim in claims {
+                                    let idx = claim.idx as usize - 1;
+
+                                    if claim.name == "account" {
+                                        let invited_account = src_claims.idx(idx).as_str();
+
+                                        let Ok(invited_account) = validate_account(invited_account)
+                                        else {
+                                            privileged_span.in_scope(|| {
+                                                tracing::error!("invalid account");
+                                            });
+                                            return 0;
+                                        };
+
+                                        claims_builder.push(invited_account.as_str());
+                                    } else if claim.name == "domain" {
+                                        let invited_domain = src_claims.idx(idx).as_str();
+
+                                        if !validate_domain(&app_domains, invited_domain) {
+                                            privileged_span.in_scope(|| {
+                                                tracing::error!("invalid domain");
+                                            });
+                                            return 0;
+                                        }
+
+                                        claims_builder.push(invited_domain);
+                                    } else if let Err(err) = claim.kind.copy_to(
+                                        &src_claims.idx(idx),
+                                        &mut claims_builder,
+                                        None,
+                                    ) {
+                                        privileged_span.in_scope(|| tracing::error!(%err));
+                                        return 0;
+                                    }
+                                }
+                            }
+
+                            claims_builder.end_vector();
+
+                            Some(Bytes::copy_from_slice(builder.view()))
+                        } else {
+                            None
+                        };
+
+                        privileged_span.in_scope(|| {
+                            match privileged_auth.api_invite_get(
+                                &privileged_auth.domain,
+                                "root",
+                                claims,
+                            ) {
+                                Ok(token) => {
+                                    let token = match action.config.ffi.serialization {
+                                        ActionFfiSerialization::FlexBufferVector => token,
+                                    };
+
+                                    if let Some(res) = write_mem(&mut caller, token.as_ref()) {
+                                        return res;
+                                    }
+                                }
+                                Err(err) => tracing::error!(%err),
+                            }
+
+                            0
+                        });
+                    }
+
+                    0
+                },
+            )?;
+        }
+    }
+
     if action.can_auth_set_token_fields {
         let auth = action.auth.clone();
         let auth_span = auth_span.expect("span not declared");
@@ -171,6 +289,8 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
                             let mut builder =
                                 flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                             let mut claims_builder = builder.start_vector();
+
+                            // gap for system claims
                             let system_claims_gap = claims_builder.start_vector();
                             system_claims_gap.end_vector();
 

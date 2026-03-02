@@ -105,8 +105,8 @@ pub fn add_action(
         let next_idx = actions.len();
 
         let language = match lang {
-            "Rust" | "rs" => ordinary_config::ActionLang::Rust,
-            "JavaScript" | "JS" | "js" => ordinary_config::ActionLang::JavaScript,
+            "Rust" | "rust" | "rs" => ordinary_config::ActionLang::Rust,
+            "JavaScript" | "javascript" | "JS" | "js" => ordinary_config::ActionLang::JavaScript,
             _ => bail!("language {lang} not yet supported"),
         };
 
@@ -217,6 +217,7 @@ node_modules";
             wasm_opt: None,
             timeout: None,
             cors: None,
+            privileged: None,
         });
 
         app_config.actions = Some(actions);

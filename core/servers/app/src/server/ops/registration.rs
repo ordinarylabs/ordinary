@@ -245,6 +245,8 @@ pub async fn form(
     })
 }
 
+const ZEROED_KEY: [u8; 32] = [0u8; 32];
+
 #[allow(clippy::too_many_lines)]
 pub async fn hash_only(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
@@ -265,7 +267,7 @@ pub async fn hash_only(
             let public_key: [u8; 32] =
                 match body[account_len + 1 + 32..account_len + 1 + 32 + 32].try_into() {
                     Ok(pk) => {
-                        if pk == [0u8; 32] {
+                        if pk == ZEROED_KEY {
                             tracing::error!("public key cannot be all 0s");
                             return StatusCode::BAD_REQUEST.into_response();
                         }

@@ -49,7 +49,7 @@ use axum::http::header::CONTENT_TYPE;
 use ordinary_storage::{ArtifactKind, CacheDependency, Storage};
 use tokio::net::TcpListener;
 
-use ordinary_action::{Action, Engine};
+use ordinary_action::{Action, Engine, PrivilegedComponents};
 use ordinary_config::{ActionTrigger, HttpMethod, OrdinaryConfig};
 use ordinary_template::Template;
 use ordinary_types::ContentObject;
@@ -219,6 +219,7 @@ impl OrdinaryAppServer {
         log_ips: bool,
         server_span: Option<Span>,
         app_span: Option<Span>,
+        privileged_components: Option<PrivilegedComponents>,
     ) -> anyhow::Result<OrdinaryAppServer> {
         let app_span = if let Some(app_span) = app_span {
             app_span
@@ -351,6 +352,7 @@ impl OrdinaryAppServer {
                             &model_map,
                             &content_map,
                             &config.actions,
+                            privileged_components.clone(),
                         )
                         .ok()
                     })
@@ -1055,7 +1057,7 @@ impl OrdinaryAppServer {
         &self,
         api_domain: &str,
         api_account: &str,
-        custom_claims: Option<&[u8]>,
+        custom_claims: Option<Bytes>,
     ) -> anyhow::Result<Bytes> {
         self.state
             .auth

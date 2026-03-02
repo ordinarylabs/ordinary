@@ -13,9 +13,13 @@ use crate::server::AUTHENTICATION;
 use flexbuffers::VectorReader;
 use std::sync::Arc;
 
+// todo: make this an action
 #[allow(clippy::unnecessary_wraps)]
 fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyhow::Result<bool> {
     let claims_account = claims.idx(1).as_str();
+
+    // todo: check that the invited_domain and invited_account are available
+    // todo: set a time-based lock on them if yes.
 
     if claims_account != account {
         return Ok(false);

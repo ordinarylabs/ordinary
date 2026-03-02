@@ -207,12 +207,27 @@ pub enum Commands {
         #[command(flatten)]
         api_init: ApiInit,
 
-        #[command(flatten)]
-        app_api: AppApi,
-
         /// contacts for the API domain cert provisioning
         #[arg(long)]
         api_contacts: Vec<String>,
+
+        /// domains that apps can subdomain off of.
+        ///
+        /// i.e. when `example.com` is passed, `my.example.com` is
+        /// considered a valid app domain.
+        #[arg(long)]
+        app_domains: Vec<String>,
+
+        #[command(flatten)]
+        app_api: AppApi,
+
+        /// list of applications that have access to API server
+        /// level commands (i.e. API server invite token generation)
+        ///
+        /// currently intended to enable API server admins to set up a
+        /// web-based registration portal.
+        #[arg(long)]
+        privileged_domains: Option<Vec<String>>,
 
         /// give each app its own port
         #[arg(long, default_value_t = false)]
@@ -297,13 +312,13 @@ pub struct ApiInit {
     #[arg(long, default_value_t = String::from("staging"))]
     pub environment: String,
 
-    /// domain name for API console
-    #[arg(long)]
-    pub api_domain: String,
-
     /// Storage size in bytes (rounded up to nearest OS page size).
     #[arg(long)]
     pub storage_size: usize,
+
+    /// domain name for API console
+    #[arg(long)]
+    pub api_domain: String,
 }
 
 fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -511,6 +526,8 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
             api_init,
             app_api,
             api_contacts,
+            app_domains,
+            privileged_domains,
             dedicated_ports,
             log_index,
             log_sync_interval_min,
@@ -538,6 +555,8 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 logs_dir,
                 &app_api.redacted_header_hash,
                 api_contacts,
+                privileged_domains,
+                app_domains,
                 *dedicated_ports,
                 *swagger,
             )

@@ -6,6 +6,7 @@ use crate::client::{OrdinaryApiClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Buf;
+use hashbrown::HashSet;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
@@ -29,7 +30,10 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
         .json()
         .await?;
 
-    app_config.check_config_against_limits(&api_limits)?;
+    let mut fake_privileges = HashSet::new();
+    fake_privileges.insert(app_config.domain.clone());
+
+    app_config.check_config_against_limits(&api_limits, &fake_privileges)?;
 
     let access_token = api_client.get_access(None).await?;
 
@@ -78,7 +82,10 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
         .json()
         .await?;
 
-    app_config.check_config_against_limits(&api_limits)?;
+    let mut fake_privileges = HashSet::new();
+    fake_privileges.insert(app_config.domain.clone());
+
+    app_config.check_config_against_limits(&api_limits, &fake_privileges)?;
 
     let access_token = api_client.get_access(None).await?;
 

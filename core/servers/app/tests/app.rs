@@ -108,7 +108,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     )?);
 
     let app = OrdinaryAppServer::new(
-        config, limits, auth, storage, false, false, false, false, None, None,
+        config, limits, auth, storage, false, false, false, false, None, None, None,
     )?;
 
     tokio::spawn(async move {

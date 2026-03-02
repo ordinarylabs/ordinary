@@ -48,6 +48,7 @@ flexbuffers.workspace = true
 x25519-dalek.workspace = true
 totp-rs = { workspace = true, features = ["otpauth"] }
 opaque-ke.workspace = true
+regex.workspace = true
 
 # client only
 qrcodegen = { workspace = true, optional = true }

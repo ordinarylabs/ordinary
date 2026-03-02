@@ -370,25 +370,22 @@ pub async fn invite_account(
 
     tracing::info!("inviting API account...");
 
-    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-    let mut builder_vec = builder.start_vector();
+    let mut params = vec![
+        ("d", app_domain.to_string()),
+        ("a", account_name.to_string()),
+    ];
 
-    builder_vec.push(account_name);
-    let mut permissions_vec = builder_vec.start_vector();
-
-    for perm in permissions {
-        permissions_vec.push(perm);
+    for permission in permissions
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<String>>()
+    {
+        params.push(("p", permission));
     }
-
-    permissions_vec.end_vector();
-    builder_vec.end_vector();
-
-    let params = [("d", app_domain)];
 
     let res = api_client
         .client
-        .put(format!("{}/v1/accounts/invite", api_client.addr))
-        .body(compress_zstd(builder.view())?)
+        .get(format!("{}/v1/accounts/invite", api_client.addr))
         .query(&params)
         .header("Content-Encoding", "zstd")
         .header(

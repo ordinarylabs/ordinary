@@ -3,27 +3,35 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum_extra::extract::Query;
 use hyper::HeaderMap;
 
 use crate::server::{ADMIN, ROOT};
+use ordinary_auth::{validate_account, validate_domain};
+
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
-pub struct Params {
+pub struct InviteParams {
+    /// domain name for the invited user
     d: String,
+    /// account name for the invited user
+    a: String,
+    /// permission set for the invited user
+    #[serde(default)]
+    p: Vec<u8>,
 }
 
 #[utoipa::path(
-        put,
+        get,
         path = "/accounts/invite",
         tags = [ADMIN, ROOT],
         params(Params),
-        request_body(content = [u8], content_type = "application/octet-stream"),
         responses(
             (status = 401, description = "unauthorized for operation"),
             (status = 200, description = "invite token as bytes", body = [u8]),
@@ -34,21 +42,31 @@ pub struct Params {
 )]
 pub async fn invite(
     State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
-    Query(Params { d }): Query<Params>,
+    Query(InviteParams { d, a, p }): Query<InviteParams>,
     headers: HeaderMap,
-    body: Bytes,
 ) -> impl IntoResponse {
-    let domain = d;
+    if !validate_domain(&state.app_domains, d.as_str()) {
+        tracing::error!("invalid domain");
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+
+    let invited_domain = d;
+
+    let Ok(invited_account) = validate_account(&a) else {
+        tracing::error!("invalid account");
+        return StatusCode::BAD_REQUEST.into_response();
+    };
 
     let span = tracing::info_span!("admin");
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
     span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        let inviter_account =
+            match crate::server::check_ordinary_auth(&state, &headers, 0, &invited_domain) {
+                Ok(account) => account,
+                Err(code) => return code.into_response(),
+            };
 
         tracing::info!("inviting");
 
@@ -56,43 +74,40 @@ pub async fn invite(
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         };
 
-        let Some(claims) = &invite_config.claims else {
+        if invite_config.claims.is_none() {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         };
 
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
 
-        let Ok(claims_reader) = flexbuffers::Reader::get_root(&body[..]) else {
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        };
-
-        let claims_vec = claims_reader.as_vector();
-
         // gap for system claims
         builder_vec.push(());
 
-        for claim in claims {
-            if claim.idx == 1 {
-                builder_vec.push(claims_vec.idx(0).as_str());
-            } else if claim.idx == 2 {
-                builder_vec.push(domain.as_str());
-            } else if claim.idx == 3
-                && let Err(err) = claim
-                    .kind
-                    .copy_to(&claims_vec.idx(1), &mut builder_vec, None)
-            {
-                tracing::error!(%err);
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-            }
+        builder_vec.push(invited_account.as_str());
+        builder_vec.push(invited_domain.as_str());
+
+        let mut perms_vec = builder_vec.start_vector();
+
+        for perm in &p {
+            perms_vec.push(*perm);
         }
+
+        perms_vec.end_vector();
 
         builder_vec.end_vector();
 
-        match state
-            .auth
-            .api_invite_get(&domain, &account, Some(builder.view()))
-        {
+        let inviter_domain = if inviter_account == "root" {
+            state.domain.clone()
+        } else {
+            invited_domain
+        };
+
+        match state.auth.api_invite_get(
+            &inviter_domain,
+            &inviter_account,
+            Some(Bytes::copy_from_slice(builder.view())),
+        ) {
             Ok(v) => (StatusCode::OK, v).into_response(),
             Err(err) => {
                 tracing::error!(%err);
@@ -100,6 +115,11 @@ pub async fn invite(
             }
         }
     })
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct Params {
+    d: String,
 }
 
 #[utoipa::path(

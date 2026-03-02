@@ -11,7 +11,8 @@ use bytes::Bytes;
 use ordinary_config::{IntegrationConfig, IntegrationProtocol, Secret};
 use ordinary_storage::Storage;
 use ordinary_types::{
-    flexbuffer_reader_to_json, flexbuffer_reader_to_string, json_to_flexbuffer_vec,
+    Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component,
+    flexbuffer_reader_to_string, json_to_flexbuffer_vec,
 };
 use reqwest::blocking::Response;
 use std::{collections::BTreeMap, sync::Arc};
@@ -78,23 +79,66 @@ impl Integration {
             } => {
                 let root = flexbuffers::Reader::get_root(payload)?;
 
-                let body = match send_encoding {
-                    ordinary_config::IntegrationProtocolHttpEncoding::Json => {
-                        flexbuffer_reader_to_json(&self.config.send, &root.as_vector().idx(0))?
-                            .to_string()
-                    }
-                    ordinary_config::IntegrationProtocolHttpEncoding::Text => {
-                        flexbuffer_reader_to_string(&self.config.send, &root.as_vector().idx(0))?
+                let body: Bytes = if method == "GET" {
+                    Bytes::new()
+                } else {
+                    match send_encoding {
+                        ordinary_config::IntegrationProtocolHttpEncoding::None => {
+                            Bytes::copy_from_slice(payload)
+                        }
+                        ordinary_config::IntegrationProtocolHttpEncoding::Json => {
+                            flexbuffer_reader_to_json(&self.config.send, &root.as_vector().idx(0))?
+                                .to_string()
+                                .into()
+                        }
+                        ordinary_config::IntegrationProtocolHttpEncoding::Text => {
+                            flexbuffer_reader_to_string(
+                                &self.config.send,
+                                &root.as_vector().idx(0),
+                            )?
+                            .into()
+                        }
                     }
                 };
 
-                let res = self.http(method, headers, body)?;
+                let mut endpoint = self.config.endpoint.clone();
+
+                if endpoint.contains("{send}") {
+                    endpoint = endpoint.replace(
+                        "{send}",
+                        &flexbuffer_reader_to_path_component(
+                            &self.config.send,
+                            &root.as_vector().idx(0),
+                        )?,
+                    );
+                }
+
+                if endpoint.contains("{send.")
+                    && let Kind::Object { name: _, fields } = &self.config.send
+                {
+                    let send_vec = root.as_vector().idx(0).as_vector();
+
+                    for field in fields {
+                        endpoint = endpoint.replace(
+                            &format!("{{send.{}}}", field.name),
+                            &flexbuffer_reader_to_path_component(
+                                &field.kind,
+                                &send_vec.idx(field.idx as usize),
+                            )?,
+                        );
+                    }
+                }
+
+                let res = Self::http(&endpoint, method, headers, body)?;
 
                 let mut builder =
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut builder_vec = builder.start_vector();
 
                 match recv_encoding {
+                    ordinary_config::IntegrationProtocolHttpEncoding::None => {
+                        builder_vec.push(flexbuffers::Blob(res.bytes()?.as_ref()));
+                    }
                     ordinary_config::IntegrationProtocolHttpEncoding::Json => {
                         json_to_flexbuffer_vec(&self.config.recv, &res.json()?, &mut builder_vec)?;
                     }
@@ -115,20 +159,18 @@ impl Integration {
         }
     }
 
-    #[instrument(skip(self, body, headers), fields(endpoint), err)]
+    #[instrument(skip(body, headers), err)]
     fn http(
-        &self,
+        endpoint: &String,
         method: &String,
         headers: &Vec<(String, String)>,
-        body: String,
+        body: Bytes,
     ) -> anyhow::Result<Response> {
-        tracing::Span::current().record("endpoint", &self.config.endpoint);
-
         let client = reqwest::blocking::Client::new();
 
         match method.as_str() {
             "GET" => {
-                let mut req = client.get(self.config.endpoint.clone());
+                let mut req = client.get(endpoint);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
@@ -139,7 +181,7 @@ impl Integration {
                 Ok(res)
             }
             "POST" => {
-                let mut req = client.post(self.config.endpoint.clone()).body(body);
+                let mut req = client.post(endpoint).body(body);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
@@ -150,7 +192,7 @@ impl Integration {
                 Ok(res)
             }
             "PUT" => {
-                let mut req = client.put(self.config.endpoint.clone()).body(body);
+                let mut req = client.put(endpoint).body(body);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
@@ -161,7 +203,7 @@ impl Integration {
                 Ok(res)
             }
             "PATCH" => {
-                let mut req = client.patch(self.config.endpoint.clone()).body(body);
+                let mut req = client.patch(endpoint).body(body);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
@@ -172,7 +214,7 @@ impl Integration {
                 Ok(res)
             }
             "DELETE" => {
-                let mut req = client.delete(self.config.endpoint.clone()).body(body);
+                let mut req = client.delete(endpoint).body(body);
 
                 for (key, val) in headers {
                     req = req.header(key, val);

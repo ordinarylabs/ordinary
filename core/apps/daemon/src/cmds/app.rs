@@ -178,6 +178,7 @@ pub async fn run(
         log_ips,
         None,
         None,
+        None,
     )?);
 
     let app_clone = app.clone();

@@ -65,6 +65,8 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 false,
                 "api.example.com".into(),
                 &["example@api.example.com".into()],
+                &None,
+                vec!["example.com".into()],
                 None,
                 false,
                 false,
@@ -119,7 +121,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     // !! `example.com` API account invite
 
     let invite_token = root_client
-        .invite_api_account("example.com", "admin", vec![0])
+        .invite_api_account("my.example.com", "admin", vec![0])
         .await?;
 
     // `example.com` API registration

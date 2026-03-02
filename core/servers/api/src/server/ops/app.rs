@@ -29,6 +29,7 @@ use crate::server::{APPLICATION, WrappedOrdinaryAppServer};
 use crate::server::{OrdinaryApiServerState, ProvisionMode};
 use anyhow::{anyhow, bail};
 use getrandom::SysRng;
+use ordinary_action::PrivilegedComponents;
 use ordinary_utils::shutdown_signal;
 use std::fs;
 use std::fs::File;
@@ -87,7 +88,9 @@ pub async fn deploy(
     };
 
     span.in_scope(|| {
-        if let Err(err) = config.check_config_against_limits(&state.config.limits) {
+        if let Err(err) =
+            config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
+        {
             tracing::error!(%err);
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -241,7 +244,9 @@ pub async fn patch(
     };
 
     span.in_scope(|| {
-        if let Err(err) = config.check_config_against_limits(&state.config.limits) {
+        if let Err(err) =
+            config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
+        {
             tracing::error!(%err);
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -346,7 +351,9 @@ pub async fn migrate(
     let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
 
     span.in_scope(|| {
-        if let Err(err) = config.check_config_against_limits(&state.config.limits) {
+        if let Err(err) =
+            config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
+        {
             tracing::error!(%err);
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -772,6 +779,15 @@ pub fn start(
         tracing::error!(%err, "failed to add domain to log manager");
     }
 
+    let privileged_components =
+        state
+            .privileged_domains
+            .contains(&config.domain)
+            .then_some(PrivilegedComponents {
+                auth: state.auth.clone(),
+                app_domains: state.app_domains.clone(),
+            });
+
     match OrdinaryAppServer::new(
         config.clone(),
         state.config.limits.clone(),
@@ -783,6 +799,7 @@ pub fn start(
         state.log_ips,
         Some(state.server_span.clone()),
         app_span.clone(),
+        privileged_components,
     ) {
         Ok(app) => {
             let app = Arc::new(app);

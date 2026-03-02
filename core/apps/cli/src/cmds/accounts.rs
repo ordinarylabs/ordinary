@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::{Permission, add_http};
+use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use clap::Subcommand;
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
@@ -144,12 +145,16 @@ fn switch_account(host: &str, account: &str) -> anyhow::Result<()> {
 pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
     tracing::debug!("getting current account");
 
-    let cli_path = home_dir()
+    let account_path = home_dir()
         .expect("failed to get home dir")
         .join(".ordinary")
-        .join("cli");
+        .join("cli")
+        .join("account");
 
-    let account_path = cli_path.join("account");
+    if !account_path.exists() {
+        bail!("not logged in")
+    }
+
     let pair = std::fs::read_to_string(account_path)?;
 
     let split_pair = pair.split('@').collect::<Vec<&str>>();

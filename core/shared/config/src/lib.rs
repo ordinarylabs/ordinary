@@ -8,6 +8,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use anyhow::bail;
+use hashbrown::HashSet;
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
@@ -577,6 +578,10 @@ pub struct MfaConfig {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum InviteMode {
+    /// only the root user can invite
+    Root,
+    /// only a site admin can invite
+    Admin,
     /// anyone who has been invited can invite anyone else
     Viral,
     // ?? anyone who has been invited has a limited set of invites they
@@ -1497,6 +1502,7 @@ pub struct ModelConfig {
 pub enum IntegrationProtocolHttpEncoding {
     Json,
     Text,
+    None,
 }
 
 /// The protocol for the integration.
@@ -1757,7 +1763,7 @@ pub struct ActionConfig {
     pub accepts: Kind,
     /// Output definition for the action.
     pub returns: Kind,
-    /// How this action is called (i.e side effect from DB/Auth,
+    /// How this action is called (i.e. side effect from DB/Auth,
     /// http API call, browser form submission, etc.)
     pub triggered_by: Vec<ActionTrigger>,
 
@@ -1775,6 +1781,14 @@ pub struct ActionConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub wasm_opt: Option<WasmOpt>,
+
+    /// Whether the action should have bindings for API server interaction.
+    ///
+    /// Can only be set on applications which have been explicitly
+    /// allow-listed by the API server administrator via their domain.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub privileged: Option<bool>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -1926,6 +1940,13 @@ pub struct HttpCsp {
     #[serde(default)]
     pub img_src: Option<String>,
 
+    /// defaults to unset.
+    ///
+    /// (`frame-src ` does not need to be included).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub frame_src: Option<String>,
+
     /// defaults to `true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -2027,6 +2048,16 @@ impl HttpCsp {
         if !img_src.is_empty() {
             out.push_str("img-src ");
             out.push_str(img_src.as_str());
+            out.push_str("; ");
+        }
+
+        let frame_src = self
+            .frame_src
+            .clone()
+            .unwrap_or(base.frame_src.clone().unwrap_or_default());
+        if !frame_src.is_empty() {
+            out.push_str("frame-src ");
+            out.push_str(frame_src.as_str());
             out.push_str("; ");
         }
 
@@ -2202,7 +2233,13 @@ pub struct OrdinaryConfig {
 
 impl OrdinaryConfig {
     #[allow(clippy::too_many_lines)]
-    pub fn check_config_against_limits(&self, limits: &OrdinaryApiLimits) -> anyhow::Result<()> {
+    pub fn check_config_against_limits(
+        &self,
+        limits: &OrdinaryApiLimits,
+        privileged_domains: &HashSet<String>,
+    ) -> anyhow::Result<()> {
+        let is_privileged = privileged_domains.contains(&self.domain);
+
         if let Some(default_timeout) = self.default_timeout
             && default_timeout > limits.max_default_timeout
         {
@@ -2354,6 +2391,10 @@ impl OrdinaryConfig {
             }
 
             for action in actions {
+                if action.privileged == Some(true) && !is_privileged {
+                    bail!("action {} is not under a privileged domain", action.name);
+                }
+
                 if let Some(timeout) = action.timeout
                     && timeout > limits.action.max_timeout
                 {

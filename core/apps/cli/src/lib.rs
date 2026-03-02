@@ -195,8 +195,8 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         .to_ascii_lowercase();
 
     let directives = [
-        ("ordinaryd", &log_level_str),            // studio
-        ("ordinary_modify", &log_level_str),      // studio
+        ("ordinaryd", &log_level_str),            // daemon
+        ("ordinary_modify", &log_level_str),      // modify
         ("ordinary_build", &log_level_str),       // utils
         ("ordinary_studio", &log_level_str),      // studio
         ("ordinary_utils", &log_level_str),       // utils

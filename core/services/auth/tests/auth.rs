@@ -114,9 +114,9 @@ fn integration() -> Result<(), Box<dyn Error>> {
         .checked_add(Duration::from_secs(5))
         .expect("time to work")
         .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+        .as_secs();
 
-    refresh_token.put_u32(exp);
+    refresh_token.put_u64(exp);
 
     let signature = signing_key.sign(&refresh_token[..]);
 
@@ -130,9 +130,9 @@ fn integration() -> Result<(), Box<dyn Error>> {
         .checked_add(Duration::from_secs(3))
         .expect("time to work")
         .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs() as u32;
+        .as_secs();
 
-    access_token.put_u32(exp);
+    access_token.put_u64(exp);
 
     let signature = signing_key.sign(&access_token[..]);
 

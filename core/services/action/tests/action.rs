@@ -87,6 +87,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         timeout: None,
         cors: None,
         wasm_opt: None,
+        privileged: None,
     };
 
     let _action = Action::new(
@@ -99,6 +100,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         &model_map,
         &content_map,
         &None,
+        None,
     )?;
 
     Ok(())

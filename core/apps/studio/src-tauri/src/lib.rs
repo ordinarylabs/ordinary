@@ -805,6 +805,8 @@ pub fn run() {
                 redacted_header_hash: "none".to_string(),
             },
             api_contacts: vec![],
+            app_domains: vec![],
+            privileged_domains: None,
             dedicated_ports: true,
             log_index: true,
             log_sync_interval_min: 15,

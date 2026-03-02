@@ -57,7 +57,7 @@ pub struct AccountMeta {
     pub name: String,
     pub project: String,
     pub permissions: Vec<u8>,
-    pub refresh_exp: u32,
+    pub refresh_exp: u64,
 }
 
 impl<'a> OrdinaryApiClient<'a> {
@@ -306,18 +306,16 @@ impl<'a> OrdinaryApiClient<'a> {
         signing_key: Option<SigningKey>,
         duration_s: Option<u32>,
     ) -> anyhow::Result<()> {
-        let client_exp = u32::try_from(
-            match SystemTime::now()
-                .checked_add(Duration::from_secs(u64::from(duration_s.unwrap_or(3))))
-            {
-                Some(v) => v,
-                None => bail!("failed to add"),
-            }
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs(),
-        )?;
+        let client_exp = match SystemTime::now()
+            .checked_add(Duration::from_secs(u64::from(duration_s.unwrap_or(3))))
+        {
+            Some(v) => v,
+            None => bail!("failed to add"),
+        }
+        .duration_since(SystemTime::UNIX_EPOCH)?
+        .as_secs();
 
-        token.put_u32(client_exp);
+        token.put_u64(client_exp);
 
         let mut signing_key = if let Some(sk) = signing_key {
             sk

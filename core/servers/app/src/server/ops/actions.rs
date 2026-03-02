@@ -208,8 +208,6 @@ pub async fn form(
                                             );
                                         }
                                     }
-
-                                    // todo: handle `accepts` lists
                                 }
 
                                 if redirect.contains("{returns}") {
@@ -249,8 +247,6 @@ pub async fn form(
                                         );
                                     }
                                 }
-
-                                // todo: handle `returns` lists
 
                                 return Ok(Redirect::to(&redirect));
                             }
@@ -355,50 +351,42 @@ fn check_auth_header(
     payload_vec: &mut VectorBuilder,
 ) -> Option<StatusCode> {
     if let Some(_check) = &action.config.protected {
-        if let Some(val) = headers.get("authorization") {
-            if let Ok(str_val) = val.to_str() {
-                if let Some(b64_token) = str_val.strip_prefix("Bearer ") {
-                    if let Ok(token) = b64.decode(b64_token) {
-                        match state.auth.verify_access_token(&token) {
-                            Ok((_account, claims_root)) => {
-                                let mut claims_vec = payload_vec.start_vector();
+        if let Some(val) = headers.get("authorization")
+            && let Ok(str_val) = val.to_str()
+            && let Some(b64_token) = str_val.strip_prefix("Bearer ")
+            && let Ok(token) = b64.decode(b64_token)
+        {
+            match state.auth.verify_access_token(&token) {
+                Ok((_account, claims_root)) => {
+                    let mut claims_vec = payload_vec.start_vector();
 
-                                let empty_system_claims = claims_vec.start_vector();
-                                empty_system_claims.end_vector();
+                    let empty_system_claims = claims_vec.start_vector();
+                    empty_system_claims.end_vector();
 
-                                for field in &state.auth.config.access_token.claims {
-                                    // todo: use the check to validate any claims
+                    for field in &state.auth.config.access_token.claims {
+                        // todo: use the check to validate any claims
 
-                                    if let Err(err) = field.kind.copy_to(
-                                        &claims_root.idx(field.idx as usize),
-                                        &mut claims_vec,
-                                        None,
-                                    ) {
-                                        tracing::error!(%err);
-                                        return Some(StatusCode::INTERNAL_SERVER_ERROR);
-                                    }
-                                }
-
-                                claims_vec.end_vector();
-                            }
-                            Err(err) => {
-                                tracing::error!("{err}");
-                                return Some(StatusCode::UNAUTHORIZED);
-                            }
+                        if let Err(err) = field.kind.copy_to(
+                            &claims_root.idx(field.idx as usize),
+                            &mut claims_vec,
+                            None,
+                        ) {
+                            tracing::error!(%err);
+                            return Some(StatusCode::INTERNAL_SERVER_ERROR);
                         }
-                    } else {
-                        return Some(StatusCode::UNAUTHORIZED);
                     }
-                } else {
+
+                    claims_vec.end_vector();
+                }
+                Err(err) => {
+                    tracing::error!("{err}");
                     return Some(StatusCode::UNAUTHORIZED);
                 }
-            } else {
-                return Some(StatusCode::UNAUTHORIZED);
             }
-        } else {
-            return Some(StatusCode::UNAUTHORIZED);
         }
-    }
 
-    None
+        Some(StatusCode::UNAUTHORIZED)
+    } else {
+        None
+    }
 }

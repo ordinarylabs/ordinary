@@ -34,15 +34,6 @@ impl Actions {
         project: &str,
         insecure: bool,
     ) -> anyhow::Result<()> {
-        let account = get_current_account(insecure)?;
-        let client = OrdinaryApiClient::new(
-            &account.host,
-            &account.name,
-            api_domain,
-            accept_invalid_certs,
-            crate::USER_AGENT,
-        )?;
-
         match self {
             Self::Add {
                 name,
@@ -52,6 +43,15 @@ impl Actions {
                 ordinary_modify::add_action(project, name, lang, (), (), (), transactional, ())?;
             }
             Self::Install { name } => {
+                let account = get_current_account(insecure)?;
+                let client = OrdinaryApiClient::new(
+                    &account.host,
+                    &account.name,
+                    api_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                )?;
+
                 if let Some(name) = name {
                     client.install(project, name).await?;
                 } else {

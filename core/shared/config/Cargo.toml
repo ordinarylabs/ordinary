@@ -25,6 +25,7 @@ utoipa = ["dep:utoipa", "ordinary-types/utoipa"]
 ordinary-types.workspace = true
 
 anyhow.workspace = true
+hashbrown.workspace = true
 serde.workspace = true
 utoipa = { workspace = true, optional = true }
 

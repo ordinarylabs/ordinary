@@ -26,6 +26,12 @@ use ordinary_types::{Field, Kind};
 pub use wasmtime::Engine;
 use wasmtime::Module;
 
+#[derive(Clone)]
+pub struct PrivilegedComponents {
+    pub auth: Arc<Auth>,
+    pub app_domains: Arc<Vec<String>>,
+}
+
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone)]
 pub struct Action {
@@ -59,6 +65,8 @@ pub struct Action {
     can_model_get: bool,
     can_model_query: bool,
     can_model_search: bool,
+
+    privileged_components: Option<PrivilegedComponents>,
 }
 
 impl Action {
@@ -72,7 +80,8 @@ impl Action {
             integrations,
             model_map,
             content_map,
-            action_configs
+            action_configs,
+            privileged_components,
         ),
         fields(i, nm),
         err
@@ -88,6 +97,7 @@ impl Action {
         model_map: &HashMap<String, ModelConfig>,
         content_map: &HashMap<String, ContentDefinition>,
         action_configs: &Option<Vec<ActionConfig>>,
+        privileged_components: Option<PrivilegedComponents>,
     ) -> anyhow::Result<Self> {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
@@ -228,6 +238,8 @@ impl Action {
             can_model_get,
             can_model_query,
             can_model_search,
+
+            privileged_components,
         })
     }
 

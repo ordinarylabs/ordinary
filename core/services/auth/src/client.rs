@@ -16,7 +16,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
-use crate::ZEROED_KEY;
+use crate::{ZEROED_KEY, validate_account};
 use anyhow::bail;
 use std::fmt::Write;
 
@@ -32,10 +32,11 @@ impl AuthClient {
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
+        let raw_account_str = std::str::from_utf8(account)?;
+
+        let account_str = validate_account(raw_account_str)?;
+        let account = account_str.as_bytes();
         let account_len = account.len();
-        if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            bail!("account is too long");
-        }
 
         let mut buf = BytesMut::with_capacity(1 + account_len + 32);
 
@@ -61,10 +62,11 @@ impl AuthClient {
         let client_finish =
             crate::registration::client_finish(password, client_state, server_message)?;
 
+        let raw_account_str = std::str::from_utf8(account)?;
+
+        let account_str = validate_account(raw_account_str)?;
+        let account = account_str.as_bytes();
         let account_len = account.len();
-        if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            bail!("account is too long");
-        }
 
         let static_secret = StaticSecret::random_from_rng(OsRng);
         let public_key = PublicKey::from(&static_secret);
@@ -147,7 +149,7 @@ impl AuthClient {
             Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
 
-        let svg = to_svg_string(&qr, 4)?;
+        let svg = to_svg_string(&qr)?;
         Ok((svg, recovery_codes))
     }
 
@@ -156,10 +158,11 @@ impl AuthClient {
     pub fn login_start_req(account: &[u8], password: &[u8]) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (client_state, client_start) = crate::login::client_start(password)?;
 
+        let raw_account_str = std::str::from_utf8(account)?;
+
+        let account_str = validate_account(raw_account_str)?;
+        let account = account_str.as_bytes();
         let account_len = account.len();
-        if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            bail!("account is too long");
-        }
 
         let mut buf = BytesMut::with_capacity(1 + account_len + client_start.len());
 
@@ -183,10 +186,11 @@ impl AuthClient {
         let (client_finish, session_key) =
             crate::login::client_finish(password, client_state, server_message)?;
 
+        let raw_account_str = std::str::from_utf8(account)?;
+
+        let account_str = validate_account(raw_account_str)?;
+        let account = account_str.as_bytes();
         let account_len = account.len();
-        if account_len > crate::MAX_ACCOUNT_LEN as usize {
-            bail!("account is too long");
-        }
 
         let mut buf = BytesMut::with_capacity(1 + account_len + 32 + 32 + 16 + 24 + 64);
 
@@ -374,7 +378,7 @@ impl AuthClient {
         )?;
 
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
-        let svg = to_svg_string(&qr, 4)?;
+        let svg = to_svg_string(&qr)?;
 
         Ok(svg)
     }
@@ -503,8 +507,8 @@ impl AuthClient {
     }
 }
 
-fn to_svg_string(qr: &QrCode, border: u8) -> anyhow::Result<String> {
-    let border: i32 = border.into();
+fn to_svg_string(qr: &QrCode) -> anyhow::Result<String> {
+    let border: i32 = 4;
     let mut result = String::new();
 
     if let Some(border) = border.checked_mul(2)
