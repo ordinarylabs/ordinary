@@ -786,6 +786,7 @@ pub fn start(
             .then_some(PrivilegedComponents {
                 auth: state.auth.clone(),
                 app_domains: state.app_domains.clone(),
+                apps_dir: state.apps_dir.clone(),
             });
 
     match OrdinaryAppServer::new(

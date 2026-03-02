@@ -14,7 +14,11 @@ sequenceDiagram
     participant A as Auth
     participant DB as LMDB
     C1 ->> AS: GET /accounts/invite
-    AS -->> AS: validate_access_token()
+    AS -->> AS: validate_domain()
+    AS -->> AS: check for existing domain
+    AS -->> AS: verify_access_token()
+    AS -->> AS: validate_account()
+    AS ->> A: account_exists()
     AS ->> A: api_invite_get()
     A -->> A: check against mode
     A -->> A: generate token UUID

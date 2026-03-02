@@ -1281,10 +1281,11 @@ impl Search {
     let mut model_search_has_been_def = false;
 
     if action_config.privileged == Some(true) {
-        ffi_block = format!("{ffi_block}\nfn host_privileged_invite(ptr: i32, len: i32) -> i64;");
+        ffi_block =
+            format!("{ffi_block}\nfn host_privileged_api_invite(ptr: i32, len: i32) -> i64;");
 
         let block = r"
-    pub fn privileged_invite(claims: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
+    pub fn privileged_api_invite(claims: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
         let mut req = claims.to_vec();
 
         let len = req.len();
@@ -1292,7 +1293,7 @@ impl Search {
 
         std::mem::forget(req);
 
-        let token = unsafe { host_privileged_invite(ptr as i32, len as i32) };
+        let token = unsafe { host_privileged_api_invite(ptr as i32, len as i32) };
 
         let token_ptr = (token >> 32) as i32;
         let token_len = token as i32;

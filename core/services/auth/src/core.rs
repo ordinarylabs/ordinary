@@ -1337,6 +1337,27 @@ impl Auth {
         Ok(invite_token)
     }
 
+    pub fn account_exists(&self, account: &str) -> anyhow::Result<bool> {
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        if access
+            .get::<[u8], [u8]>(&self.account_db, account.as_bytes())
+            .is_ok()
+        {
+            return Ok(true);
+        }
+
+        if access
+            .get::<[u8], [u8]>(&self.state_db, account.as_bytes())
+            .is_ok()
+        {
+            return Ok(true);
+        }
+
+        Ok(false)
+    }
+
     #[instrument(skip(self, inviter_domain, inviter_account), err)]
     pub fn api_invite_get(
         &self,

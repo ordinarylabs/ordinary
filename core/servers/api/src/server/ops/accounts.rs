@@ -45,28 +45,51 @@ pub async fn invite(
     Query(InviteParams { d, a, p }): Query<InviteParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    if !validate_domain(&state.app_domains, d.as_str()) {
-        tracing::error!("invalid domain");
-        return StatusCode::BAD_REQUEST.into_response();
-    }
-
-    let invited_domain = d;
-
-    let Ok(invited_account) = validate_account(&a) else {
-        tracing::error!("invalid account");
-        return StatusCode::BAD_REQUEST.into_response();
-    };
-
-    let span = tracing::info_span!("admin");
+    let span = tracing::info_span!("api");
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
     span.in_scope(|| {
+        if !validate_domain(&state.app_domains, d.as_str()) {
+            tracing::error!("invalid domain");
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+
+        let invited_domain = d;
+
+        let domain_exists = state
+            .apps_dir
+            .join(&invited_domain)
+            .join("ordinary.json")
+            .exists();
+        if domain_exists {
+            tracing::warn!(domain = %invited_domain, "exists");
+            return StatusCode::CONFLICT.into_response();
+        }
+
         let inviter_account =
             match crate::server::check_ordinary_auth(&state, &headers, 0, &invited_domain) {
                 Ok(account) => account,
                 Err(code) => return code.into_response(),
             };
+
+        let Ok(invited_account) = validate_account(&a) else {
+            tracing::error!("invalid account");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+
+        match state.auth.account_exists(&invited_account) {
+            Ok(exists) => {
+                if exists {
+                    tracing::warn!(account = %invited_account, "exists");
+                    return StatusCode::CONFLICT.into_response();
+                }
+            }
+            Err(err) => {
+                tracing::error!(%err);
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        }
 
         tracing::info!("inviting");
 

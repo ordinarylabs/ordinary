@@ -160,6 +160,7 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
         && let Some(components) = &action.privileged_components
     {
         let privileged_auth = components.auth.clone();
+        let apps_dir = components.apps_dir.clone();
         let app_domains = components.app_domains.clone();
 
         let privileged_span = privileged_span.expect("span not declared");
@@ -167,7 +168,7 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
         if privileged_auth.config.invite.is_some() {
             linker.func_wrap(
                 "env",
-                "host_privileged_invite",
+                "host_privileged_api_invite",
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     let mut payload = BytesMut::zeroed(len as usize);
 
@@ -208,6 +209,19 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
                                             return 0;
                                         };
 
+                                        match privileged_auth.account_exists(&invited_account) {
+                                            Ok(exists) => {
+                                                if exists {
+                                                    tracing::warn!(account = %invited_account, "exists");
+                                                    return 0;
+                                                }
+                                            }
+                                            Err(err) => {
+                                                tracing::error!(%err);
+                                                return 0;
+                                            }
+                                        }
+
                                         claims_builder.push(invited_account.as_str());
                                     } else if claim.name == "domain" {
                                         let invited_domain = src_claims.idx(idx).as_str();
@@ -216,6 +230,15 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
                                             privileged_span.in_scope(|| {
                                                 tracing::error!("invalid domain");
                                             });
+                                            return 0;
+                                        }
+
+                                        let domain_exists = apps_dir
+                                            .join(invited_domain)
+                                            .join("ordinary.json")
+                                            .exists();
+                                        if domain_exists {
+                                            tracing::warn!(domain = %invited_domain, "exists");
                                             return 0;
                                         }
 

@@ -11,6 +11,7 @@ mod ffi;
 use bytes::Bytes;
 use hashbrown::{HashMap, HashSet};
 use parking_lot::RwLock;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -30,6 +31,7 @@ use wasmtime::Module;
 pub struct PrivilegedComponents {
     pub auth: Arc<Auth>,
     pub app_domains: Arc<Vec<String>>,
+    pub apps_dir: PathBuf,
 }
 
 #[allow(clippy::struct_excessive_bools)]
