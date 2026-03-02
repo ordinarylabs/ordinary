@@ -66,7 +66,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 "api.example.com".into(),
                 &["example@api.example.com".into()],
                 &None,
-                vec!["example.com".into()],
+                &["example.com".into()],
                 None,
                 false,
                 false,

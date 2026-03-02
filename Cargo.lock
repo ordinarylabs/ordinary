@@ -6568,9 +6568,9 @@ dependencies = [
 
 [[package]]
 name = "rgp"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cfedc39d60c28a057a185535d2f56bf3c3f5e77ca60dbdde46d2c0fd76463bb8"
+checksum = "a30714eaf906e688f84681bd5c130885d077585ef56ec4616b2812920d15d719"
 dependencies = [
  "blake2",
  "chacha20 0.10.0",

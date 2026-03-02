@@ -361,7 +361,7 @@ impl Accounts {
 
         perms_str.pop();
 
-        let exp = UtcDateTime::from_unix_timestamp(i64::from(account.refresh_exp))?;
+        let exp = UtcDateTime::from_unix_timestamp(account.refresh_exp.cast_signed())?;
         let exp_fmt = exp.format(&GMT_FORMAT)?;
 
         Ok(format!(

@@ -516,7 +516,7 @@ impl OrdinaryApiServer {
         api_domain: String,
         api_contacts: &[String],
         privileged_domains: &Option<Vec<String>>,
-        app_domains: Vec<String>,
+        app_domains: &[String],
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
         log_index: bool,
@@ -554,7 +554,7 @@ impl OrdinaryApiServer {
         let state = start_span.in_scope(|| {
             Arc::new(OrdinaryApiServerState {
                 domain: api_domain.clone(),
-                app_domains: Arc::new(app_domains),
+                app_domains: Arc::new(app_domains.to_vec()),
                 secure: !matches!(mode, SecurityMode::Insecure),
                 secure_cookies,
                 log_headers,

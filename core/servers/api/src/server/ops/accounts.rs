@@ -76,7 +76,7 @@ pub async fn invite(
 
         if invite_config.claims.is_none() {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        };
+        }
 
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();

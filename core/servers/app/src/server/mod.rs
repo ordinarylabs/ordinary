@@ -206,7 +206,8 @@ impl OrdinaryAppServer {
     #[allow(
         clippy::too_many_arguments,
         clippy::too_many_lines,
-        clippy::fn_params_excessive_bools
+        clippy::fn_params_excessive_bools,
+        clippy::needless_pass_by_value
     )]
     pub fn new(
         mut config: OrdinaryConfig,

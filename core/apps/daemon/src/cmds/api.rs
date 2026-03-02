@@ -33,7 +33,7 @@ pub async fn run(
     redacted_header_hash: &str,
     api_contacts: &[String],
     privileged_domains: &Option<Vec<String>>,
-    app_domains: &Vec<String>,
+    app_domains: &[String],
     dedicated_ports: bool,
     swagger: bool,
 ) -> anyhow::Result<()> {
@@ -121,7 +121,7 @@ pub async fn run(
             api_domain.clone(),
             api_contacts,
             privileged_domains,
-            app_domains.clone(),
+            app_domains,
             redirect_listener,
             dedicated_ports,
             log_index,
