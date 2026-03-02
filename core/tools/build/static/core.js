@@ -195,11 +195,11 @@ async function trySigningToken(token) {
 
     if (!encoded) return token;
 
-    const exp = new ArrayBuffer(4);
+    const exp = new ArrayBuffer(8);
     const buf = new DataView(exp);
 
     // todo: make the client exp settable in config
-    buf.setUint32(0, Math.floor(Date.now() / 1000) + DEFAULT_CLIENT_EXP_S, false);
+    buf.setBigUint64(0, BigInt(Math.floor(Date.now() / 1000) + DEFAULT_CLIENT_EXP_S), false);
 
     const withExp = new Uint8Array([...token, ...new Uint8Array(exp)]);
     const decoded = base64decode(encoded);
@@ -232,7 +232,7 @@ async function refetchAccess(withCookies) {
     }
 
     const refresh_token = base64decode(encoded);
-    const exp = new DataView(refresh_token.buffer).getUint32(0, false);
+    const exp = new DataView(refresh_token.buffer).getBigUint64(0, false);
 
     if (exp < Math.round(new Date().getTime() / 1000)) {
         localStorage.removeItem(REFRESH_TOKEN);
@@ -282,7 +282,7 @@ export async function getAccess(withCookies) {
         access_token = await refetchAccess(withCookies);
     } else {
         access_token = base64decode(encoded);
-        const exp = new DataView(access_token.buffer).getUint32(0, false);
+        const exp = new DataView(access_token.buffer).getBigUint64(0, false);
 
         if (exp < Math.round(new Date().getTime() / 1000)) {
             access_token = await refetchAccess(withCookies);
