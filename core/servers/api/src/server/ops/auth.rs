@@ -6,6 +6,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
+use std::fs::create_dir_all;
 
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 
@@ -17,9 +18,6 @@ use std::sync::Arc;
 #[allow(clippy::unnecessary_wraps)]
 fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyhow::Result<bool> {
     let claims_account = claims.idx(1).as_str();
-
-    // todo: check that the invited_domain and invited_account are available
-    // todo: set a time-based lock on them if yes.
 
     if claims_account != account {
         return Ok(false);
@@ -64,13 +62,32 @@ pub async fn registration_start(
     let span = tracing::info_span!("auth");
 
     span.in_scope(|| {
-        match state
+        let body_clone = body.clone();
+
+        let Ok((claims_vec, claims)) = state
             .auth
-            .registration_start(body, None, Some(invite_claims_validator))
-        {
+            .check_invite_token_for_registration_start(body_clone.as_ref())
+        else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+
+        let invited_domain = claims_vec.idx(2).as_str();
+
+        let domain_exists = state.apps_dir.join(invited_domain).exists();
+        if domain_exists {
+            tracing::warn!(domain = %invited_domain, "exists");
+            return StatusCode::CONFLICT.into_response();
+        }
+
+        match state.auth.registration_start(
+            body,
+            None,
+            Some(invite_claims_validator),
+            Some((claims_vec, claims)),
+        ) {
             Ok(v) => (StatusCode::OK, v).into_response(),
-            Err(e) => {
-                tracing::error!("{e}");
+            Err(err) => {
+                tracing::error!(%err);
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
@@ -120,47 +137,58 @@ pub async fn registration_finish(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
 
-    span.in_scope(|| match state.auth.registration_finish(body, None) {
-        Ok((v, account_bytes, invite_claims)) => {
-            if let Some(invite_claims) = invite_claims {
-                let mut builder =
-                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut builder_vec = builder.start_vector();
+    span.in_scope(|| {
+        match state.auth.registration_finish(body, None) {
+            Ok((v, account_bytes, invite_claims)) => {
+                if let Some(invite_claims) = invite_claims {
+                    let mut builder =
+                        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                    let mut builder_vec = builder.start_vector();
 
-                let system_claims_gap = builder_vec.start_vector();
-                system_claims_gap.end_vector();
+                    let system_claims_gap = builder_vec.start_vector();
+                    system_claims_gap.end_vector();
 
-                if let Ok(invite_claims_root) = flexbuffers::Reader::get_root(&invite_claims[..]) {
-                    let invite_claims_vec = invite_claims_root.as_vector();
+                    if let Ok(invite_claims_root) =
+                        flexbuffers::Reader::get_root(&invite_claims[..])
+                    {
+                        let invite_claims_vec = invite_claims_root.as_vector();
 
-                    for claim in &state.auth.config.access_token.claims {
-                        if claim.idx == 1 {
-                            let asdf = invite_claims_vec.idx(2).as_str();
-                            builder_vec.push(asdf);
-                        } else if claim.idx == 2
-                            && let Err(err) = claim.kind.copy_to(
-                                &invite_claims_vec.idx(3),
-                                &mut builder_vec,
-                                None,
-                            )
-                        {
+                        for claim in &state.auth.config.access_token.claims {
+                            if claim.idx == 1 {
+                                let domain = invite_claims_vec.idx(2).as_str();
+                                let app_dir = state.apps_dir.join(domain);
+
+                                // reserves the app dir so that future registrations with that domain fail
+                                if let Err(err) = create_dir_all(app_dir) {
+                                    tracing::error!(%err);
+                                }
+
+                                builder_vec.push(domain);
+                            } else if claim.idx == 2
+                                && let Err(err) = claim.kind.copy_to(
+                                    &invite_claims_vec.idx(3),
+                                    &mut builder_vec,
+                                    None,
+                                )
+                            {
+                                tracing::error!(%err);
+                            }
+                        }
+
+                        builder_vec.end_vector();
+
+                        if let Err(err) = state.auth.set_claims(&account_bytes, builder.view()) {
                             tracing::error!(%err);
                         }
                     }
-
-                    builder_vec.end_vector();
-
-                    if let Err(err) = state.auth.set_claims(&account_bytes, builder.view()) {
-                        tracing::error!(%err);
-                    }
                 }
-            }
 
-            (StatusCode::OK, v)
-        }
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+                (StatusCode::OK, v)
+            }
+            Err(e) => {
+                tracing::error!("{e}");
+                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            }
         }
     })
 }

@@ -15,8 +15,8 @@ sequenceDiagram
     participant DB as LMDB
     C1 ->> AS: GET /accounts/invite
     AS -->> AS: validate_domain()
-    AS -->> AS: check for existing domain
     AS -->> AS: verify_access_token()
+    AS -->> AS: check for existing domain
     AS -->> AS: validate_account()
     AS ->> A: account_exists()
     AS ->> A: api_invite_get()
@@ -39,10 +39,12 @@ sequenceDiagram
     participant A as Auth
     participant DB as LMDB
     C2 ->> AS: PUT /accounts/registration/start
-    AS ->> A: registration_start()
-    A -->> A: check invite_token HMAC
+    AS ->> A: check invite_token HMAC
     A ->> DB: invite_db: delete token UUID (prevent replay)
-    A -->> A: validate invite claims
+    AS -->> AS: check for existing domain
+    AS ->> A: registration_start()
+    A -->> A: validate_account()
+    A -->> A: validate_invite_claims()
     A ->> DB: check for existing account with same name
     A -->> A: OPAQUE server registration start
     A -->> A: encrypt OPAQUE setup

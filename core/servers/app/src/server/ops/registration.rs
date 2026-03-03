@@ -27,13 +27,15 @@ pub async fn start(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.registration_start(body, None, None) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+    span.in_scope(
+        || match state.auth.registration_start(body, None, None, None) {
+            Ok(v) => (StatusCode::OK, v),
+            Err(e) => {
+                tracing::error!("{e}");
+                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+            }
+        },
+    )
 }
 
 pub async fn finish(
@@ -143,97 +145,100 @@ pub async fn form(
         }
 
         match AuthClient::registration_start_req(account, &password[..], invite_token) {
-            Ok((client_state, req)) => match state.auth.registration_start(req, None, None) {
-                Ok(server_message) => match AuthClient::registration_finish_req(
-                    account,
-                    &password[..],
-                    &client_state,
-                    &server_message[..],
-                ) {
-                    Ok((private_key, req)) => match state.auth.registration_finish(req, None) {
-                        Ok((res, account_bytes, _invite_claims)) => {
-                            if let Ok(account) = std::str::from_utf8(&account_bytes) {
-                                let mut builder = flexbuffers::Builder::new(
-                                    &flexbuffers::BuilderOptions::SHARE_NONE,
-                                );
-                                let mut vec_builder = builder.start_vector();
-                                vec_builder.push(account);
+            Ok((client_state, req)) => {
+                match state.auth.registration_start(req, None, None, None) {
+                    Ok(server_message) => match AuthClient::registration_finish_req(
+                        account,
+                        &password[..],
+                        &client_state,
+                        &server_message[..],
+                    ) {
+                        Ok((private_key, req)) => match state.auth.registration_finish(req, None) {
+                            Ok((res, account_bytes, _invite_claims)) => {
+                                if let Ok(account) = std::str::from_utf8(&account_bytes) {
+                                    let mut builder = flexbuffers::Builder::new(
+                                        &flexbuffers::BuilderOptions::SHARE_NONE,
+                                    );
+                                    let mut vec_builder = builder.start_vector();
+                                    vec_builder.push(account);
 
-                                // empty claims
-                                vec_builder.push(());
+                                    // empty claims
+                                    vec_builder.push(());
 
-                                vec_builder.end_vector();
+                                    vec_builder.end_vector();
 
-                                for action in &state.registration_actions {
-                                    if let Some(action) = state.actions.get(*action as usize) {
-                                        let span = tracing::info_span!("action");
+                                    for action in &state.registration_actions {
+                                        if let Some(action) = state.actions.get(*action as usize) {
+                                            let span = tracing::info_span!("action");
 
-                                        span.in_scope(|| {
-                                            if let Err(err) =
-                                                action.call(builder.view(), &state.actions)
-                                            {
-                                                tracing::error!(%err);
-                                            }
-                                        });
-                                    }
-                                }
-                            }
-
-                            match AuthClient::decrypt_totp_mfa_to_qr_svg(
-                                &res,
-                                private_key,
-                                state.config.domain.clone(),
-                                register_form.account,
-                            ) {
-                                Ok((qr_code, recovery_codes)) => {
-                                    if let Some(idx) = state.mfa_totp_template_idx
-                                        && let Some(template) = state.templates.get(idx as usize)
-                                    {
-                                        match std::str::from_utf8(&account_bytes) {
-                                            Ok(account) => {
-                                                match template.render(
-                                                    "/totp".into(),
-                                                    None,
-                                                    None,
-                                                    Some((
-                                                        qr_code.clone(),
-                                                        account.to_string(),
-                                                        recovery_codes,
-                                                    )),
-                                                    &None,
-                                                ) {
-                                                    Ok(res) => {
-                                                        return (
-                                                            StatusCode::OK,
-                                                            [(
-                                                                CONTENT_TYPE,
-                                                                template.config.mime.clone(),
-                                                            )],
-                                                            res,
-                                                        );
-                                                    }
-                                                    Err(err) => tracing::error!(%err),
+                                            span.in_scope(|| {
+                                                if let Err(err) =
+                                                    action.call(builder.view(), &state.actions)
+                                                {
+                                                    tracing::error!(%err);
                                                 }
-                                            }
-                                            Err(err) => tracing::error!(%err),
+                                            });
                                         }
                                     }
-
-                                    return (
-                                        StatusCode::OK,
-                                        [(CONTENT_TYPE, "text/html".to_string())],
-                                        Bytes::copy_from_slice(qr_code.as_bytes()),
-                                    );
                                 }
-                                Err(err) => tracing::error!(%err),
+
+                                match AuthClient::decrypt_totp_mfa_to_qr_svg(
+                                    &res,
+                                    private_key,
+                                    state.config.domain.clone(),
+                                    register_form.account,
+                                ) {
+                                    Ok((qr_code, recovery_codes)) => {
+                                        if let Some(idx) = state.mfa_totp_template_idx
+                                            && let Some(template) =
+                                                state.templates.get(idx as usize)
+                                        {
+                                            match std::str::from_utf8(&account_bytes) {
+                                                Ok(account) => {
+                                                    match template.render(
+                                                        "/totp".into(),
+                                                        None,
+                                                        None,
+                                                        Some((
+                                                            qr_code.clone(),
+                                                            account.to_string(),
+                                                            recovery_codes,
+                                                        )),
+                                                        &None,
+                                                    ) {
+                                                        Ok(res) => {
+                                                            return (
+                                                                StatusCode::OK,
+                                                                [(
+                                                                    CONTENT_TYPE,
+                                                                    template.config.mime.clone(),
+                                                                )],
+                                                                res,
+                                                            );
+                                                        }
+                                                        Err(err) => tracing::error!(%err),
+                                                    }
+                                                }
+                                                Err(err) => tracing::error!(%err),
+                                            }
+                                        }
+
+                                        return (
+                                            StatusCode::OK,
+                                            [(CONTENT_TYPE, "text/html".to_string())],
+                                            Bytes::copy_from_slice(qr_code.as_bytes()),
+                                        );
+                                    }
+                                    Err(err) => tracing::error!(%err),
+                                }
                             }
-                        }
+                            Err(err) => tracing::error!(%err),
+                        },
                         Err(err) => tracing::error!(%err),
                     },
                     Err(err) => tracing::error!(%err),
-                },
-                Err(err) => tracing::error!(%err),
-            },
+                }
+            }
             Err(err) => tracing::error!(%err),
         }
 
@@ -292,7 +297,10 @@ pub async fn hash_only(
             }
 
             match AuthClient::registration_start_req(account_bytes, password, invite_token) {
-                Ok((client_state, req)) => match state.auth.registration_start(req, None, None) {
+                Ok((client_state, req)) => match state
+                    .auth
+                    .registration_start(req, None, None, None)
+                {
                     Ok(server_message) => match AuthClient::registration_finish_req(
                         account_bytes,
                         password,

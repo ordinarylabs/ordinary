@@ -302,14 +302,45 @@ impl Auth {
     /// account length, client start
     const MIN_REGISTRATION_START_LEN: usize = 1 + 32;
 
+    /// returns domain string
+    pub fn check_invite_token_for_registration_start<'a>(
+        &self,
+        payload: &'a [u8],
+    ) -> anyhow::Result<(VectorReader<&'a [u8]>, &'a [u8])> {
+        if payload.len() < Self::MIN_REGISTRATION_START_LEN {
+            bail!("payload too small");
+        }
+
+        let account_len = payload[0] as usize;
+
+        if account_len > payload.len() - Self::MIN_REGISTRATION_START_LEN {
+            bail!("invalid format");
+        }
+
+        let invite_token = &payload[account_len + 1 + 32..];
+        let (claims_vec, claims) = self.invite_check(invite_token)?;
+
+        Ok((claims_vec, claims))
+    }
+
     /// (account, `client_start`)
     #[allow(clippy::type_complexity)]
-    #[instrument(skip(self, payload, existing_account, invite_claims_validator), err)]
+    #[instrument(
+        skip(
+            self,
+            payload,
+            existing_account,
+            invite_claims_validator,
+            checked_claims
+        ),
+        err
+    )]
     pub fn registration_start(
         &self,
         payload: Bytes,
         existing_account: Option<&str>,
         invite_claims_validator: Option<InviteClaimsValidator>,
+        checked_claims: Option<(VectorReader<&[u8]>, &[u8])>,
     ) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
@@ -338,8 +369,8 @@ impl Auth {
         tracing::info!(account = %account_str);
 
         let invite_claims = if self.config.invite.is_some() && existing_account.is_none() {
-            let invite_token = &payload[account_len + 1 + 32..];
-            let (claims_vec, claims) = self.invite_check(invite_token)?;
+            let (claims_vec, claims) =
+                checked_claims.unwrap_or(self.invite_check(&payload[account_len + 1 + 32..])?);
 
             if let Some(validator) = invite_claims_validator {
                 let res = validator(&account_str, &claims_vec)?;
@@ -832,7 +863,7 @@ impl Auth {
         token: &[u8],
     ) -> anyhow::Result<Bytes> {
         let account_str = self.verify_password_reset_token(token)?;
-        self.registration_start(payload, Some(account_str), None)
+        self.registration_start(payload, Some(account_str), None, None)
     }
 
     #[instrument(skip(self, payload), err)]
@@ -876,7 +907,7 @@ impl Auth {
             bail!("invalid recovery code");
         }
 
-        self.registration_start(payload, Some(account_str), None)
+        self.registration_start(payload, Some(account_str), None, None)
     }
 
     #[instrument(skip(self, payload), err)]
@@ -1418,6 +1449,7 @@ impl Auth {
                     InviteMode::Viral => (),
                 }
 
+                // todo: make this transaction the same as the registration_start calls
                 let txn = WriteTransaction::new(self.env.clone())?;
                 {
                     let mut access = txn.access();

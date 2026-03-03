@@ -34,6 +34,7 @@ pub struct InviteParams {
         params(Params),
         responses(
             (status = 401, description = "unauthorized for operation"),
+            (status = 409, description = "account or domain already registered"),
             (status = 200, description = "invite token as bytes", body = [u8]),
         ),
         security(
@@ -57,21 +58,17 @@ pub async fn invite(
 
         let invited_domain = d;
 
-        let domain_exists = state
-            .apps_dir
-            .join(&invited_domain)
-            .join("ordinary.json")
-            .exists();
-        if domain_exists {
-            tracing::warn!(domain = %invited_domain, "exists");
-            return StatusCode::CONFLICT.into_response();
-        }
-
         let inviter_account =
             match crate::server::check_ordinary_auth(&state, &headers, 0, &invited_domain) {
                 Ok(account) => account,
                 Err(code) => return code.into_response(),
             };
+
+        let domain_exists = state.apps_dir.join(&invited_domain).exists();
+        if domain_exists {
+            tracing::warn!(domain = %invited_domain, "exists");
+            return StatusCode::CONFLICT.into_response();
+        }
 
         let Ok(invited_account) = validate_account(&a) else {
             tracing::error!("invalid account");

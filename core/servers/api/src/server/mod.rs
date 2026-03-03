@@ -359,9 +359,10 @@ impl OrdinaryApiServer {
 
             let (state, reg_start_req) =
                 AuthClient::registration_start_req(b"root", &password, Some(invite_token))?;
-            let reg_start_res = api_server
-                .auth
-                .registration_start(reg_start_req, None, None)?;
+            let reg_start_res =
+                api_server
+                    .auth
+                    .registration_start(reg_start_req, None, None, None)?;
 
             let (private_key, reg_finish_req) =
                 AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;

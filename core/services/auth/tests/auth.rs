@@ -49,7 +49,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     // registration start
     let (state, req) = AuthClient::registration_start_req(b"account", b"password", None)?;
-    let res = auth.registration_start(req, None, None)?;
+    let res = auth.registration_start(req, None, None, None)?;
 
     // registration finish
     let (private_key, req) =
@@ -403,7 +403,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     // registration start
     let (state, req) =
         AuthClient::registration_start_req(b"account", b"password", Some(invite_code))?;
-    let res = auth.registration_start(req, None, None)?;
+    let res = auth.registration_start(req, None, None, None)?;
 
     // registration finish
     let (private_key, req) =

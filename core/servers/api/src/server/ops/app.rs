@@ -115,7 +115,7 @@ pub async fn deploy(
 
         let app_path = state.apps_dir.join(&config.domain);
 
-        if app_path.exists() {
+        if app_path.join("ordinary.json").exists() {
             tracing::error!("app has already been deployed");
             return (StatusCode::CONFLICT, Bytes::new());
         }

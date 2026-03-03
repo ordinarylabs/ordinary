@@ -235,7 +235,6 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
 
                                         let domain_exists = apps_dir
                                             .join(invited_domain)
-                                            .join("ordinary.json")
                                             .exists();
                                         if domain_exists {
                                             tracing::warn!(domain = %invited_domain, "exists");
