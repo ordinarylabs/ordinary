@@ -10,11 +10,11 @@ use std::fs::create_dir_all;
 
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 
-use crate::server::AUTHENTICATION;
+use crate::server::{AUTHENTICATION, get_bearer_token_as_bytes};
 use flexbuffers::VectorReader;
 use std::sync::Arc;
 
-// todo: make this an action
+// todo: make this a wasm ordinary action
 #[allow(clippy::unnecessary_wraps)]
 fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyhow::Result<bool> {
     let claims_account = claims.idx(1).as_str();
@@ -27,7 +27,7 @@ fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyho
 }
 
 #[utoipa::path(
-    put,
+    post,
     path = "/accounts/registration/start",
     tag = AUTHENTICATION,
     description = "
@@ -54,24 +54,27 @@ response body:
             ",
         ),
     ),
+    security(
+        ("invite" = []),
+    ),
 )]
 pub async fn registration_start(
     State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
 
     span.in_scope(|| {
-        let body_clone = body.clone();
-
-        let Ok((claims_vec, claims)) = state
-            .auth
-            .check_invite_token_for_registration_start(body_clone.as_ref())
-        else {
-            return StatusCode::BAD_REQUEST.into_response();
+        let Ok(invite_token) = get_bearer_token_as_bytes(&headers) else {
+            return StatusCode::UNAUTHORIZED.into_response();
         };
 
-        let invited_domain = claims_vec.idx(2).as_str();
+        let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
+
+        let invited_domain = checked_claims.0.idx(2).as_str();
 
         let domain_exists = state.apps_dir.join(invited_domain).exists();
         if domain_exists {
@@ -83,7 +86,7 @@ pub async fn registration_start(
             body,
             None,
             Some(invite_claims_validator),
-            Some((claims_vec, claims)),
+            Some(checked_claims),
         ) {
             Ok(v) => (StatusCode::OK, v).into_response(),
             Err(err) => {
@@ -95,7 +98,7 @@ pub async fn registration_start(
 }
 
 #[utoipa::path(
-    put,
+    post,
     path = "/accounts/registration/finish",
     tag = AUTHENTICATION,
     description = "
@@ -194,7 +197,7 @@ pub async fn registration_finish(
 }
 
 #[utoipa::path(
-    put,
+    post,
     path = "/accounts/login/start",
     tag = AUTHENTICATION,
     description = "
@@ -237,7 +240,7 @@ pub async fn login_start(
 }
 
 #[utoipa::path(
-    put,
+    post,
     path = "/accounts/login/finish",
     tag = AUTHENTICATION,
     description = "
@@ -294,15 +297,37 @@ pub async fn login_finish(
     })
 }
 
+#[utoipa::path(
+    get,
+    path = "/accounts/access",
+    tag = AUTHENTICATION,
+    description = "get an `access_token` with a `refresh_token`",
+    responses(
+        (status = 500, description = "access token generation error"),
+        (status = 401, description = "invalid refresh token"),
+        (
+            status = 200,
+            body = [u8],
+            description = "valid access token",
+        ),
+    ),
+    security(
+        ("refresh" = []),
+    ),
+)]
 pub async fn access_get(
     State(state): State<Arc<super::super::OrdinaryApiServerState>>,
-    body: Bytes,
+    headers: HeaderMap,
 ) -> impl IntoResponse {
-    match state.auth.access_get(&body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    let Ok(refresh_token) = get_bearer_token_as_bytes(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+
+    match state.auth.access_get(&refresh_token.into()) {
+        Ok(v) => (StatusCode::OK, v).into_response(),
+        Err(err) => {
+            tracing::error!(%err);
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
 }

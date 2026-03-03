@@ -183,8 +183,8 @@ pub async fn list(
 }
 
 #[utoipa::path(
-    put,
-    path = "/accounts/delete",
+    delete,
+    path = "/accounts",
     tags = [ADMIN, ROOT],
     params(Params),
     request_body(content = [u8], content_type = "application/octet-stream"),

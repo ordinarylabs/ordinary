@@ -32,7 +32,7 @@ use tokio_rustls::StartHandshake;
 use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -62,7 +62,6 @@ use std::fs;
 use crate::{api_account_claims, api_invite_claims};
 use anyhow::bail;
 use axum::middleware::Next;
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use getrandom::SysRng;
 use hickory_client::client::Client;
 use hickory_client::proto::runtime::TokioRuntimeProvider;
@@ -75,7 +74,8 @@ use ordinary_config::{
 use ordinary_utils::middleware::modify_etag_for_encoding;
 use ordinary_utils::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
-    get_host, redirect_service, response_for_panic, rustls_server_config, shutdown_signal,
+    get_bearer_token_as_bytes, get_host, redirect_service, response_for_panic,
+    rustls_server_config, shutdown_signal,
 };
 use time::UtcDateTime;
 use tokio::sync::watch;
@@ -134,6 +134,16 @@ impl Modify for Security {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
         if let Some(components) = openapi.components.as_mut() {
             components.add_security_scheme(
+                "invite",
+                SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+            );
+
+            components.add_security_scheme(
+                "refresh",
+                SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+            );
+
+            components.add_security_scheme(
                 "access",
                 SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
             );
@@ -150,6 +160,7 @@ impl Modify for Security {
     ops::auth::registration_finish,
     ops::auth::login_start,
     ops::auth::login_finish,
+    ops::auth::access_get,
     ops::logs::root,
     ops::logs::app,
     ops::app::deploy,
@@ -170,12 +181,8 @@ pub(crate) fn check_ordinary_auth(
     permission: u8,
     domain: &str,
 ) -> Result<String, StatusCode> {
-    if let Some(auth_header) = headers.get("authorization")
-        && let Ok(str_val) = auth_header.to_str()
-        && let Some(b64_token) = str_val.strip_prefix("Bearer ")
-        && let Ok(token) = b64.decode(b64_token)
-    {
-        match state.auth.verify_access_token(&token) {
+    if let Ok(token) = get_bearer_token_as_bytes(headers) {
+        match state.auth.verify_access_token(token.as_ref()) {
             Ok((account, claims)) => {
                 let span = tracing::info_span!("permission", account);
 
@@ -357,12 +364,15 @@ impl OrdinaryApiServer {
 
             let invite_token = api_server.auth.api_invite_get(domain, "root", None)?;
 
-            let (state, reg_start_req) =
-                AuthClient::registration_start_req(b"root", &password, Some(invite_token))?;
-            let reg_start_res =
-                api_server
-                    .auth
-                    .registration_start(reg_start_req, None, None, None)?;
+            let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password)?;
+
+            let checked_claims = api_server.auth.invite_check(&invite_token)?;
+            let reg_start_res = api_server.auth.registration_start(
+                reg_start_req,
+                None,
+                None,
+                Some(checked_claims),
+            )?;
 
             let (private_key, reg_finish_req) =
                 AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
@@ -699,15 +709,15 @@ impl OrdinaryApiServer {
             // auth ops
             .route(
                 "/v1/accounts/registration/start",
-                put(ops::auth::registration_start),
+                post(ops::auth::registration_start),
             )
             .route(
                 "/v1/accounts/registration/finish",
-                put(ops::auth::registration_finish),
+                post(ops::auth::registration_finish),
             )
-            .route("/v1/accounts/login/start", put(ops::auth::login_start))
-            .route("/v1/accounts/login/finish", put(ops::auth::login_finish))
-            .route("/v1/accounts/access/get", put(ops::auth::access_get))
+            .route("/v1/accounts/login/start", post(ops::auth::login_start))
+            .route("/v1/accounts/login/finish", post(ops::auth::login_finish))
+            .route("/v1/accounts/access", get(ops::auth::access_get))
             .route("/v1/accounts/logout", put(ops::auth::logout))
             // reset password
             .route(
@@ -777,7 +787,7 @@ impl OrdinaryApiServer {
             // admin ops
             .route("/v1/accounts/invite", get(ops::accounts::invite))
             .route("/v1/accounts", get(ops::accounts::list))
-            .route("/v1/accounts/delete", put(ops::accounts::delete))
+            .route("/v1/accounts", delete(ops::accounts::delete))
             // app account ops
             .route("/v1/app/accounts/invite", get(ops::app::invite))
             .route("/v1/app/accounts", get(ops::app::accounts_list))

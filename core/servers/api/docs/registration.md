@@ -38,7 +38,7 @@ sequenceDiagram
     participant AS as API Server
     participant A as Auth
     participant DB as LMDB
-    C2 ->> AS: PUT /accounts/registration/start
+    C2 ->> AS: POST /accounts/registration/start
     AS ->> A: check invite_token HMAC
     A ->> DB: invite_db: delete token UUID (prevent replay)
     AS -->> AS: check for existing domain
@@ -51,7 +51,7 @@ sequenceDiagram
     A ->> DB: state_db: put encrypted OPAQUE setup/invite_claims
     A -->> AS: OPAQUE server start
     AS -->> C2: OPAQUE server start
-    C2 ->> AS: PUT /accounts/registration/finish
+    C2 ->> AS: POST /accounts/registration/finish
     AS ->> A: registration_finish()
     A ->> DB: check for existing account with same name
     A -->> A: create and encrypt OPAQUE password file

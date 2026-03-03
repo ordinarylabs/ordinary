@@ -17,6 +17,7 @@ use tower_http::trace::TraceLayer;
 use tracing::Span;
 use uuid::Uuid;
 
+use anyhow::anyhow;
 use axum::Router;
 use axum::handler::Handler;
 use axum::response::Response;
@@ -150,6 +151,18 @@ impl Debug for HeadersDebug<'_> {
         }
 
         f.write_char('}')
+    }
+}
+
+pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> anyhow::Result<Vec<u8>> {
+    if let Some(auth_header) = headers.get("authorization")
+        && let Ok(str_val) = auth_header.to_str()
+        && let Some(b64_token) = str_val.strip_prefix("Bearer ")
+        && let Ok(token) = b64.decode(b64_token)
+    {
+        Ok(token)
+    } else {
+        Err(anyhow!("failed to get token as bytes"))
     }
 }
 

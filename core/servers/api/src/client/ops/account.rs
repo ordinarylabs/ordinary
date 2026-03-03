@@ -20,32 +20,28 @@ use totp_rs::TOTP;
 pub async fn register(
     api_client: &OrdinaryApiClient<'_>,
     password: &str,
-    invite_code: &&str,
+    invite_token: &str,
 ) -> anyhow::Result<(TOTP, String)> {
     let (password, domain) = api_client.get_password_hash_and_domain(password);
 
-    let decoded_invite_token = Bytes::copy_from_slice(&b64.decode(invite_code)?[..]);
-
-    let (state, registration_start_req) = AuthClient::registration_start_req(
-        api_client.account.as_bytes(),
-        &password,
-        Some(decoded_invite_token),
-    )?;
+    let (state, registration_start_req) =
+        AuthClient::registration_start_req(api_client.account.as_bytes(), &password)?;
 
     tracing::info!("registration starting...");
     let res = api_client
         .client
-        .put(format!(
+        .post(format!(
             "{}/v1/accounts/registration/start",
             api_client.addr
         ))
         .body(compress_zstd(&registration_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("Authorization", format!("Bearer {invite_token}"))
         .send()
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'registration' request");
+        bail!("failed 'registration' request. status: {}", res.status());
     }
 
     let registration_start_res = res.bytes().await?;
@@ -60,7 +56,7 @@ pub async fn register(
     tracing::info!("finishing registration...");
     let res = api_client
         .client
-        .put(format!(
+        .post(format!(
             "{}/v1/accounts/registration/finish",
             api_client.addr
         ))
@@ -104,7 +100,7 @@ pub async fn login(
     tracing::info!("login starting...");
     let res = api_client
         .client
-        .put(format!("{}/v1/accounts/login/start", api_client.addr))
+        .post(format!("{}/v1/accounts/login/start", api_client.addr))
         .body(compress_zstd(&login_start_req[..])?)
         .header("Content-Encoding", "zstd")
         .send()
@@ -128,7 +124,7 @@ pub async fn login(
     tracing::info!("finishing login...");
     let res = api_client
         .client
-        .put(format!("{}/v1/accounts/login/finish", api_client.addr))
+        .post(format!("{}/v1/accounts/login/finish", api_client.addr))
         .body(compress_zstd(&login_finish_req[..])?)
         .header("Content-Encoding", "zstd")
         .send()
@@ -204,18 +200,18 @@ pub async fn get_access(
 
         OrdinaryApiClient::sign_token(&client_dir, &mut refresh_token, None, None)?;
 
-        let req = AuthClient::access_get_req(&refresh_token);
-
         let res = api_client
             .client
-            .put(format!("{}/v1/accounts/access/get", api_client.addr))
-            .body(compress_zstd(&req[..])?)
-            .header("Content-Encoding", "zstd")
+            .get(format!("{}/v1/accounts/access", api_client.addr))
+            .header(
+                "Authorization",
+                format!("Bearer {}", b64.encode(&refresh_token)),
+            )
             .send()
             .await?;
 
         if !res.status().is_success() {
-            bail!("failed 'access' request");
+            bail!("failed 'access' request. status: {}", res.status());
         }
 
         let access_token = res.bytes().await?;

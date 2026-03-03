@@ -58,13 +58,15 @@ export async function register(
     const start_req = registration_start_req(
         account,
         password_hash,
-        invite_token ? base64decode(invite_token) : invite_token,
     );
 
     const start_res = await fetch('/accounts/registration/start', {
         method: 'PUT',
         body: start_req.request,
-        headers: await getHeaders({cookies: false}),
+        headers: {
+            ...await getHeaders({cookies: false}),
+            ...(invite_token ? {'authorization': invite_token} : {}),
+        },
     });
     const server_message = await start_res.bytes();
 

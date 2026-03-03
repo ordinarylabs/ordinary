@@ -302,27 +302,6 @@ impl Auth {
     /// account length, client start
     const MIN_REGISTRATION_START_LEN: usize = 1 + 32;
 
-    /// returns domain string
-    pub fn check_invite_token_for_registration_start<'a>(
-        &self,
-        payload: &'a [u8],
-    ) -> anyhow::Result<(VectorReader<&'a [u8]>, &'a [u8])> {
-        if payload.len() < Self::MIN_REGISTRATION_START_LEN {
-            bail!("payload too small");
-        }
-
-        let account_len = payload[0] as usize;
-
-        if account_len > payload.len() - Self::MIN_REGISTRATION_START_LEN {
-            bail!("invalid format");
-        }
-
-        let invite_token = &payload[account_len + 1 + 32..];
-        let (claims_vec, claims) = self.invite_check(invite_token)?;
-
-        Ok((claims_vec, claims))
-    }
-
     /// (account, `client_start`)
     #[allow(clippy::type_complexity)]
     #[instrument(
@@ -350,7 +329,7 @@ impl Auth {
 
         let account_len = payload[0] as usize;
 
-        if account_len > payload.len() - Self::MIN_REGISTRATION_START_LEN {
+        if account_len != payload.len() - Self::MIN_REGISTRATION_START_LEN {
             bail!("invalid format");
         }
 
@@ -369,8 +348,9 @@ impl Auth {
         tracing::info!(account = %account_str);
 
         let invite_claims = if self.config.invite.is_some() && existing_account.is_none() {
-            let (claims_vec, claims) =
-                checked_claims.unwrap_or(self.invite_check(&payload[account_len + 1 + 32..])?);
+            let Some((claims_vec, claims)) = checked_claims else {
+                bail!("no checked claims")
+            };
 
             if let Some(validator) = invite_claims_validator {
                 let res = validator(&account_str, &claims_vec)?;
@@ -1484,6 +1464,7 @@ impl Auth {
         let span = span.in_scope(|| tracing::info_span!("get"));
 
         span.in_scope(|| {
+            // todo: bubble this error up in a way that the caller can send a 401
             let (account, client_verifying_key) = self.verify_refresh_token(&refresh_token[..])?;
 
             let mut claims_builder =

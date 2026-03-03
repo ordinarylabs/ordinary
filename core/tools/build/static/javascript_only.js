@@ -47,7 +47,7 @@ export async function register(
     account,
     password,
     domain,
-    invite_token,
+    invite_token = null,
 ) {
     const schema = await getSchema();
     if (schema.auth.invite && !invite_token) throw new Error('invite token must be included');
@@ -72,13 +72,15 @@ export async function register(
         ...encoded_account,
         ...password_hash,
         ...pubKeyBytes,
-        ...(invite_token ? base64decode(invite_token) : []),
     ]);
 
     const res = await fetch('/accounts/register', {
         method: 'PUT',
         body,
-        headers: await getHeaders(),
+        headers: {
+            ...await getHeaders(),
+            ...(invite_token ? {'authorization': invite_token} : {}),
+        },
     });
 
     const res_bytes = await res.bytes();

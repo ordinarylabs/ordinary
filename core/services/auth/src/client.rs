@@ -28,7 +28,6 @@ impl AuthClient {
     pub fn registration_start_req(
         account: &[u8],
         password: &[u8],
-        invite_token: Option<Bytes>,
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
@@ -43,10 +42,6 @@ impl AuthClient {
         buf.put_u8(u8::try_from(account_len)?);
         buf.put(account);
         buf.put(&client_start[..]);
-
-        if let Some(token) = invite_token {
-            buf.put(token);
-        }
 
         Ok((client_state, buf.into()))
     }
@@ -264,7 +259,7 @@ impl AuthClient {
         account: &[u8],
         password: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
-        Self::registration_start_req(account, password, None)
+        Self::registration_start_req(account, password)
     }
 
     pub fn password_reset_registration_finish_req(
@@ -284,7 +279,7 @@ impl AuthClient {
         new_password: &[u8],
         recovery_code: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
-        let (state, payload) = Self::registration_start_req(account, new_password, None)?;
+        let (state, payload) = Self::registration_start_req(account, new_password)?;
 
         let mut payload: BytesMut = payload.into();
         payload.extend_from_slice(recovery_code);
@@ -472,12 +467,6 @@ impl AuthClient {
         let codes_str = std::str::from_utf8(&codes)?.to_string();
 
         Ok(codes_str)
-    }
-
-    /// `refresh_token`
-    #[must_use]
-    pub fn access_get_req(refresh_token: &[u8]) -> Bytes {
-        Bytes::copy_from_slice(refresh_token)
     }
 
     pub fn delete_account_start_req(

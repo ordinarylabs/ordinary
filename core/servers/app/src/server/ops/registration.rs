@@ -15,27 +15,51 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, BytesMut};
+use hyper::HeaderMap;
 use ordinary_auth::AuthClient;
 use ordinary_config::ClientPasswordHash;
+use ordinary_utils::get_bearer_token_as_bytes;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 pub async fn start(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(
-        || match state.auth.registration_start(body, None, None, None) {
-            Ok(v) => (StatusCode::OK, v),
-            Err(e) => {
-                tracing::error!("{e}");
-                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    span.in_scope(|| {
+        let invite_token: Vec<u8>;
+
+        let checked_claims = if state.auth.config.invite.is_some() {
+            let Ok(token) = get_bearer_token_as_bytes(&headers) else {
+                return StatusCode::UNAUTHORIZED.into_response();
+            };
+
+            invite_token = token;
+
+            let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
+                return StatusCode::UNAUTHORIZED.into_response();
+            };
+
+            Some(checked_claims)
+        } else {
+            None
+        };
+
+        match state
+            .auth
+            .registration_start(body, None, None, checked_claims)
+        {
+            Ok(v) => (StatusCode::OK, v).into_response(),
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
-        },
-    )
+        }
+    })
 }
 
 pub async fn finish(
@@ -102,7 +126,8 @@ pub async fn form(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 [(CONTENT_TYPE, "text/plain".to_string())],
                 Bytes::copy_from_slice(b"encoded account cannot be more than 255 bytes!"),
-            );
+            )
+                .into_response();
         }
 
         let password = register_form.password.as_bytes();
@@ -124,14 +149,20 @@ pub async fn form(
             }
         }
 
-        let mut invite_token = None;
+        let invite_token: Vec<u8>;
 
-        if state.auth.config.invite.is_some()
+        let checked_claims = if state.auth.config.invite.is_some()
             && let Some(token) = register_form.invite_token
         {
             match b64.decode(token) {
-                Ok(decoded) => {
-                    invite_token = Some(Bytes::copy_from_slice(&decoded[..]));
+                Ok(token) => {
+                    invite_token = token;
+
+                    let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    };
+
+                    Some(checked_claims)
                 }
                 Err(err) => {
                     tracing::error!(%err);
@@ -139,14 +170,20 @@ pub async fn form(
                         StatusCode::INTERNAL_SERVER_ERROR,
                         [(CONTENT_TYPE, "text/plain".to_string())],
                         Bytes::copy_from_slice(b"error!"),
-                    );
+                    )
+                        .into_response();
                 }
             }
-        }
+        } else {
+            None
+        };
 
-        match AuthClient::registration_start_req(account, &password[..], invite_token) {
+        match AuthClient::registration_start_req(account, &password[..]) {
             Ok((client_state, req)) => {
-                match state.auth.registration_start(req, None, None, None) {
+                match state
+                    .auth
+                    .registration_start(req, None, None, checked_claims)
+                {
                     Ok(server_message) => match AuthClient::registration_finish_req(
                         account,
                         &password[..],
@@ -214,7 +251,8 @@ pub async fn form(
                                                                     template.config.mime.clone(),
                                                                 )],
                                                                 res,
-                                                            );
+                                                            )
+                                                                .into_response();
                                                         }
                                                         Err(err) => tracing::error!(%err),
                                                     }
@@ -227,7 +265,8 @@ pub async fn form(
                                             StatusCode::OK,
                                             [(CONTENT_TYPE, "text/html".to_string())],
                                             Bytes::copy_from_slice(qr_code.as_bytes()),
-                                        );
+                                        )
+                                            .into_response();
                                     }
                                     Err(err) => tracing::error!(%err),
                                 }
@@ -247,6 +286,7 @@ pub async fn form(
             [(CONTENT_TYPE, "text/plain".to_string())],
             Bytes::copy_from_slice(b"error!"),
         )
+            .into_response()
     })
 }
 
@@ -255,11 +295,30 @@ const ZEROED_KEY: [u8; 32] = [0u8; 32];
 #[allow(clippy::too_many_lines)]
 pub async fn hash_only(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"js");
 
     span.in_scope(|| {
+        let invite_token: Vec<u8>;
+
+        let checked_claims = if state.auth.config.invite.is_some() {
+            let Ok(token) = get_bearer_token_as_bytes(&headers) else {
+                return StatusCode::UNAUTHORIZED.into_response();
+            };
+
+            invite_token = token;
+
+            let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
+                return StatusCode::UNAUTHORIZED.into_response();
+            };
+
+            Some(checked_claims)
+        } else {
+            None
+        };
+
         if let Some(account_len) = body.first() {
             let account_len = *account_len as usize;
 
@@ -285,121 +344,115 @@ pub async fn hash_only(
                     }
                 };
 
-            let mut invite_token = None;
+            match AuthClient::registration_start_req(account_bytes, password) {
+                Ok((client_state, req)) => {
+                    match state
+                        .auth
+                        .registration_start(req, None, None, checked_claims)
+                    {
+                        Ok(server_message) => match AuthClient::registration_finish_req(
+                            account_bytes,
+                            password,
+                            &client_state,
+                            &server_message[..],
+                        ) {
+                            Ok((private_key, req)) => {
+                                match state.auth.registration_finish(req, None) {
+                                    Ok((res, account_bytes, _invite_claims)) => {
+                                        if let Ok(account) = std::str::from_utf8(&account_bytes) {
+                                            let mut builder = flexbuffers::Builder::new(
+                                                &flexbuffers::BuilderOptions::SHARE_NONE,
+                                            );
+                                            let mut vec_builder = builder.start_vector();
+                                            vec_builder.push(account);
 
-            if state.auth.config.invite.is_some() {
-                if body.len() < account_len + 1 + 32 + 32 + 1 {
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                }
+                                            // empty claims
+                                            vec_builder.push(());
 
-                let token = &body[account_len + 1 + 32 + 32..];
-                invite_token = Some(Bytes::copy_from_slice(token));
-            }
+                                            vec_builder.end_vector();
 
-            match AuthClient::registration_start_req(account_bytes, password, invite_token) {
-                Ok((client_state, req)) => match state
-                    .auth
-                    .registration_start(req, None, None, None)
-                {
-                    Ok(server_message) => match AuthClient::registration_finish_req(
-                        account_bytes,
-                        password,
-                        &client_state,
-                        &server_message[..],
-                    ) {
-                        Ok((private_key, req)) => {
-                            match state.auth.registration_finish(req, None) {
-                                Ok((res, account_bytes, _invite_claims)) => {
-                                    if let Ok(account) = std::str::from_utf8(&account_bytes) {
-                                        let mut builder = flexbuffers::Builder::new(
-                                            &flexbuffers::BuilderOptions::SHARE_NONE,
-                                        );
-                                        let mut vec_builder = builder.start_vector();
-                                        vec_builder.push(account);
+                                            for action in &state.registration_actions {
+                                                if let Some(action) =
+                                                    state.actions.get(*action as usize)
+                                                {
+                                                    let span = tracing::info_span!("action");
 
-                                        // empty claims
-                                        vec_builder.push(());
-
-                                        vec_builder.end_vector();
-
-                                        for action in &state.registration_actions {
-                                            if let Some(action) =
-                                                state.actions.get(*action as usize)
-                                            {
-                                                let span = tracing::info_span!("action");
-
-                                                span.in_scope(|| {
-                                                    if let Err(err) =
-                                                        action.call(builder.view(), &state.actions)
-                                                    {
-                                                        tracing::error!(%err);
-                                                    }
-                                                });
-                                            }
-                                        }
-
-                                        match AuthClient::decrypt_totp_mfa_to_qr_svg(
-                                            &res,
-                                            private_key,
-                                            state.config.domain.clone(),
-                                            account.into(),
-                                        ) {
-                                            Ok((qr_code, recovery_codes)) => {
-                                                use aes_gcm::aead::KeyInit;
-
-                                                let public_key = PublicKey::from(public_key);
-                                                let ephemeral_secret =
-                                                    EphemeralSecret::random_from_rng(OsRng);
-                                                let ephemeral_public_key =
-                                                    PublicKey::from(&ephemeral_secret);
-
-                                                let shared_secret =
-                                                    ephemeral_secret.diffie_hellman(&public_key);
-                                                if !shared_secret.was_contributory() {
-                                                    tracing::error!(
-                                                        "non-contributory shared secret"
-                                                    );
-                                                    return StatusCode::BAD_REQUEST.into_response();
+                                                    span.in_scope(|| {
+                                                        if let Err(err) = action
+                                                            .call(builder.view(), &state.actions)
+                                                        {
+                                                            tracing::error!(%err);
+                                                        }
+                                                    });
                                                 }
+                                            }
 
-                                                let key = Key::<Aes256Gcm>::from_slice(
-                                                    shared_secret.as_bytes(),
-                                                );
+                                            match AuthClient::decrypt_totp_mfa_to_qr_svg(
+                                                &res,
+                                                private_key,
+                                                state.config.domain.clone(),
+                                                account.into(),
+                                            ) {
+                                                Ok((qr_code, recovery_codes)) => {
+                                                    use aes_gcm::aead::KeyInit;
 
-                                                let cipher = Aes256Gcm::new(key);
-                                                let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
+                                                    let public_key = PublicKey::from(public_key);
+                                                    let ephemeral_secret =
+                                                        EphemeralSecret::random_from_rng(OsRng);
+                                                    let ephemeral_public_key =
+                                                        PublicKey::from(&ephemeral_secret);
 
-                                                let ciphertext = match cipher.encrypt(
-                                                    &nonce,
-                                                    format!("{recovery_codes}__{qr_code}").as_ref(),
-                                                ) {
-                                                    Ok(v) => v,
-                                                    Err(err) => {
-                                                        tracing::error!(%err);
-                                                        return StatusCode::INTERNAL_SERVER_ERROR
+                                                    let shared_secret = ephemeral_secret
+                                                        .diffie_hellman(&public_key);
+                                                    if !shared_secret.was_contributory() {
+                                                        tracing::error!(
+                                                            "non-contributory shared secret"
+                                                        );
+                                                        return StatusCode::BAD_REQUEST
                                                             .into_response();
                                                     }
-                                                };
 
-                                                let mut res = BytesMut::new();
+                                                    let key = Key::<Aes256Gcm>::from_slice(
+                                                        shared_secret.as_bytes(),
+                                                    );
 
-                                                res.put(&ephemeral_public_key.as_bytes()[..]);
-                                                res.put(&nonce[..]);
-                                                res.put(&ciphertext[..]);
+                                                    let cipher = Aes256Gcm::new(key);
+                                                    let nonce =
+                                                        Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
 
-                                                return (StatusCode::OK, res).into_response();
+                                                    let ciphertext = match cipher.encrypt(
+                                                        &nonce,
+                                                        format!("{recovery_codes}__{qr_code}")
+                                                            .as_ref(),
+                                                    ) {
+                                                        Ok(v) => v,
+                                                        Err(err) => {
+                                                            tracing::error!(%err);
+                                                            return StatusCode::INTERNAL_SERVER_ERROR
+                                                            .into_response();
+                                                        }
+                                                    };
+
+                                                    let mut res = BytesMut::new();
+
+                                                    res.put(&ephemeral_public_key.as_bytes()[..]);
+                                                    res.put(&nonce[..]);
+                                                    res.put(&ciphertext[..]);
+
+                                                    return (StatusCode::OK, res).into_response();
+                                                }
+                                                Err(err) => tracing::error!(%err),
                                             }
-                                            Err(err) => tracing::error!(%err),
                                         }
                                     }
+                                    Err(err) => tracing::error!(%err),
                                 }
-                                Err(err) => tracing::error!(%err),
                             }
-                        }
+                            Err(err) => tracing::error!(%err),
+                        },
                         Err(err) => tracing::error!(%err),
-                    },
-                    Err(err) => tracing::error!(%err),
-                },
+                    }
+                }
                 Err(err) => tracing::error!(%err),
             }
         }

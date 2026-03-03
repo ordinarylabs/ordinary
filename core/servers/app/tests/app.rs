@@ -133,7 +133,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // !! register (wasm)
 
-    let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password", None)?;
+    let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password")?;
 
     let reg_start_res = client
         .put(format!("http://{addr}/accounts/registration/start"))
@@ -215,10 +215,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // !! get access (without cookies)
 
-    let access_get_req = AuthClient::access_get_req(&refresh_token);
     let _access_token = client
         .put(format!("http://{addr}/accounts/access/get"))
-        .body(access_get_req)
+        .body(refresh_token)
         .send()
         .await?
         .bytes()
