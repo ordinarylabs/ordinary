@@ -37,7 +37,6 @@ request body:
 - 1.....`body[0]`: account name length
 - <=255.`body[1..=body[0]]`: account name
 - 32....`body[body[0] + 1..=body[0] + 32]`: client registration start for [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/)
-- n.....`body[body[0] + 1 + 32..]: invite token bytes
 ",
     request_body(
         content = [u8],

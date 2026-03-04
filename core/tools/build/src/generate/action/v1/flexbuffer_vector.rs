@@ -133,6 +133,7 @@ fn flex_to_struct_fill(
     model_map: &BTreeMap<String, ModelConfig>,
     include_refs: bool,
     is_read: bool,
+    idx_chain: &[u8],
 ) -> anyhow::Result<String> {
     fields.sort_by(|a, b| a.idx.cmp(&b.idx));
 
@@ -157,6 +158,7 @@ fn flex_to_struct_fill(
                     model_map,
                     false,
                     is_read,
+                    idx_chain,
                 )?;
 
                 // todo: handle lists with many
@@ -166,6 +168,9 @@ fn flex_to_struct_fill(
             let (_, nested_struct) = field.kind.to_stringified_type(&name.to_pascal_case());
 
             if let Some((nested_name, nested_fields)) = nested_struct {
+                let mut idx_chain = idx_chain.to_vec();
+                idx_chain.push(field.idx);
+
                 let filled_struct = flex_to_struct_fill(
                     arg,
                     &format!(
@@ -177,18 +182,26 @@ fn flex_to_struct_fill(
                     model_map,
                     false,
                     is_read,
+                    &idx_chain,
                 )?;
 
                 // todo: handle lists
                 struct_fill = format!("{}  {}: {},\n", struct_fill, field.name, filled_struct);
             } else {
+                let mut idx_chain_str = String::new();
+
+                for idx in idx_chain {
+                    idx_chain_str = format!("{idx_chain_str}.as_vector().idx({idx})");
+                }
+
                 // todo: handle lists
                 if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
                     struct_fill = format!(
-                        "{}  {}: {}.as_vector().idx({}){}.into(),\n",
+                        "{}  {}: {}{}.as_vector().idx({}){}.into(),\n",
                         struct_fill,
                         field.name,
                         if arg { "args" } else { "claims" },
+                        idx_chain_str,
                         field.idx,
                         accessor
                     );
@@ -197,10 +210,11 @@ fn flex_to_struct_fill(
                         Kind::List { kind } => {
                             if let Some(accessor) = kind.to_flexbuffer_accessor() {
                                 struct_fill = format!(
-                                    "{}  {}: {}.as_vector().idx({}).as_vector().iter().map(|v| v{}.into()).collect::<Vec<{}>>(),\n",
+                                    "{}  {}: {}{}.as_vector().idx({}).as_vector().iter().map(|v| v{}.into()).collect::<Vec<{}>>(),\n",
                                     struct_fill,
                                     field.name,
                                     if arg { "args" } else { "claims" },
+                                    idx_chain_str,
                                     field.idx,
                                     accessor,
                                     kind.to_stringified_type("").0,
@@ -755,6 +769,7 @@ declare namespace Ordinary {
             model_map,
             false,
             false,
+            &[],
         )?;
     }
 
@@ -792,6 +807,7 @@ declare namespace Ordinary {
                     model_map,
                     false,
                     false,
+                    &[],
                 )?;
 
                 (struct_name, fill)
@@ -874,6 +890,7 @@ declare namespace Ordinary {
                     model_map,
                     false,
                     false,
+                    &[],
                 )?;
 
                 (struct_name, fill)
@@ -1284,7 +1301,7 @@ impl Search {
         ffi_block =
             format!("{ffi_block}\nfn host_privileged_api_invite(ptr: i32, len: i32) -> i64;");
 
-        let block = r"
+        let block = r#"
     pub fn privileged_api_invite(claims: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
         let mut req = claims.to_vec();
 
@@ -1295,15 +1312,25 @@ impl Search {
 
         let token = unsafe { host_privileged_api_invite(ptr as i32, len as i32) };
 
+        trace(4, &format!("token: {:?}", token));
+
+        if token == 0 {
+            return Err("failed to invite".into());
+        }
+
         let token_ptr = (token >> 32) as i32;
         let token_len = token as i32;
+
+        trace(4, &format!("ptr: {:?}, len: {:?}", token_ptr, token_len));
 
         let token =
             unsafe { core::slice::from_raw_parts(token_ptr as *mut u8, token_len as usize) };
 
+        trace(4, &format!("token slice: {:?}", token));
+
         Ok(token.to_vec())
     }
-    "
+    "#
         .to_string();
 
         block_defs.push(block);
@@ -1862,6 +1889,7 @@ pub fn get_{}_model(field_idx: u8, value: Get) -> Result<{}, Box<dyn Error>> {{
                                         model_map,
                                         true,
                                         true,
+                                        &[],
                                     )?,
                                 );
 
@@ -2035,6 +2063,7 @@ pub fn query_{}_model(field_idx: u8, expression: Expression, value: Query) -> Re
                                         model_map,
                                         true,
                                         true,
+                                        &[],
                                     )?,
                                     output_model_struct_name.clone(),
                                 );
@@ -2237,6 +2266,7 @@ pub fn search_{}_model(field_idx: u8, value: Search) -> Result<Vec<{}>, Box<dyn 
                                         model_map,
                                         true,
                                         true,
+                                        &[],
                                     )?,
                                     output_model_struct_name.clone(),
                                 );
@@ -2485,6 +2515,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                             model_map,
                             false,
                             false,
+                            &[],
                         )?,
                         content_def.name.to_pascal_case(),
                         // split
@@ -2498,6 +2529,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                             model_map,
                             false,
                             false,
+                            &[],
                         )?,
                         // split
                         content_def.name,
@@ -2510,6 +2542,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                             model_map,
                             false,
                             false,
+                            &[],
                         )?,
                         content_def.name.to_pascal_case()
                     );
@@ -2691,6 +2724,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                             model_map,
                             false,
                             false,
+                            &[],
                         )?;
 
                         (struct_name, fill)

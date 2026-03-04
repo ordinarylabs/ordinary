@@ -68,6 +68,8 @@ pub enum Accounts {
     Invite {
         /// name of the account to be invited & registered
         account: String,
+        /// domain for the invited application
+        domain: String,
         /// which permissions to include in their set
         permissions: Vec<Permission>,
     },
@@ -116,7 +118,7 @@ pub enum Password {
     },
 }
 
-fn switch_account(host: &str, account: &str) -> anyhow::Result<()> {
+fn switch_account(host: &str, domain: &str, account: &str) -> anyhow::Result<()> {
     tracing::debug!("switching accounts");
 
     let cli_path = home_dir()
@@ -137,7 +139,7 @@ fn switch_account(host: &str, account: &str) -> anyhow::Result<()> {
     };
 
     let account_path = cli_path.join("account");
-    std::fs::write(account_path, format!("{account}@{host}"))?;
+    std::fs::write(account_path, format!("{account}@{domain}@{host}"))?;
 
     Ok(())
 }
@@ -158,7 +160,8 @@ pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
     let pair = std::fs::read_to_string(account_path)?;
 
     let split_pair = pair.split('@').collect::<Vec<&str>>();
-    let mut account_meta = OrdinaryApiClient::get_account(split_pair[1], split_pair[0])?;
+    let mut account_meta =
+        OrdinaryApiClient::get_account(split_pair[2], split_pair[1], split_pair[0])?;
 
     account_meta.host = add_http(&account_meta.host, insecure);
     Ok(account_meta)
@@ -248,7 +251,7 @@ impl Accounts {
                 let mfa = mfa.to_owned().unwrap_or_default();
 
                 client.login(&password, &mfa).await?;
-                switch_account(host, account)?;
+                switch_account(host, api_domain.unwrap_or(host), account)?;
             }
             Self::Logout => {
                 println!("todo: logout");
@@ -304,6 +307,7 @@ impl Accounts {
             },
             Self::Invite {
                 account: their_account,
+                domain,
                 permissions,
             } => {
                 let AccountMeta {
@@ -320,9 +324,13 @@ impl Accounts {
                     crate::USER_AGENT,
                 )?;
 
-                client
+                if !project.is_empty() && &project != domain {
+                    bail!("projects do not match");
+                }
+
+                let invite_token = client
                     .invite_api_account(
-                        &project,
+                        domain,
                         their_account,
                         permissions
                             .iter()
@@ -330,47 +338,66 @@ impl Accounts {
                             .collect::<Vec<u8>>(),
                     )
                     .await?;
+
+                println!("INVITE TOKEN: {invite_token}");
             }
             Self::Current => {
                 let account = get_current_account(insecure)?;
 
-                let readable = Self::account_meta_to_readable(account)?;
-                println!("{readable}");
+                Self::account_meta_to_readable(vec![account])?;
             }
             Self::List => {
-                for account in OrdinaryApiClient::list_accounts()? {
-                    let readable = Self::account_meta_to_readable(account)?;
-                    println!("{readable}");
-                }
+                Self::account_meta_to_readable(OrdinaryApiClient::list_accounts()?)?;
             }
             Self::Switch { host, account } => {
-                switch_account(host, account)?;
+                switch_account(host, api_domain.unwrap_or(host), account)?;
             }
         }
 
         Ok(())
     }
 
-    fn account_meta_to_readable(account: AccountMeta) -> anyhow::Result<String> {
-        let mut perms_str = String::new();
+    fn account_meta_to_readable(accounts: Vec<AccountMeta>) -> anyhow::Result<()> {
+        use comfy_table::Table;
 
-        for permission in account.permissions {
-            perms_str.push_str(Permission::from_u8(permission).as_str());
-            perms_str.push(' ');
+        let mut table = Table::new();
+
+        table.set_header(vec![
+            "API account",
+            "API domain",
+            "Host",
+            "App domain",
+            "App permissions",
+            "Token expiration",
+            "Token ID",
+        ]);
+
+        for account in accounts {
+            let mut perms_str = String::new();
+
+            for permission in account.permissions {
+                perms_str.push_str(Permission::from_u8(permission).as_str());
+                perms_str.push(' ');
+            }
+
+            perms_str.pop();
+
+            let exp = UtcDateTime::from_unix_timestamp(account.refresh_exp.cast_signed())?;
+            let exp_fmt = exp.format(&GMT_FORMAT)?;
+
+            table.add_row(vec![
+                account.name,
+                account.domain,
+                account.host,
+                account.project,
+                perms_str,
+                exp_fmt,
+                account.id,
+            ]);
         }
 
-        perms_str.pop();
+        println!("{table}");
 
-        let exp = UtcDateTime::from_unix_timestamp(account.refresh_exp.cast_signed())?;
-        let exp_fmt = exp.format(&GMT_FORMAT)?;
-
-        Ok(format!(
-            "{} {} {} {} {}",
-            account.host,
-            account.name,
-            account.project,
-            perms_str,
-            exp_fmt.as_str()
-        ))
+        Ok(())
     }
 }

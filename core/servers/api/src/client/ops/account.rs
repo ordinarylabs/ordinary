@@ -144,6 +144,7 @@ pub async fn login(
     let client_dir = get_client_dir(domain, api_client.account);
     std::fs::create_dir_all(&client_dir)?;
 
+    std::fs::write(client_dir.join("host"), strip_http(api_client.addr))?;
     std::fs::write(client_dir.join("refresh_token"), refresh_token)?;
     std::fs::write(client_dir.join("signing_key"), signing_key.as_bytes())?;
 

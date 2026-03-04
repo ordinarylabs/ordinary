@@ -1369,7 +1369,7 @@ impl Auth {
         Ok(false)
     }
 
-    #[instrument(skip(self, inviter_domain, inviter_account), err)]
+    #[instrument(skip(self, inviter_domain, inviter_account, custom_claims), err)]
     pub fn api_invite_get(
         &self,
         inviter_domain: &str,

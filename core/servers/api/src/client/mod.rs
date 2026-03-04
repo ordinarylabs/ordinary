@@ -9,7 +9,7 @@ use bytes::{BufMut, BytesMut};
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
 use serde_json::Value;
 use std::env::home_dir;
-use std::fs::DirEntry;
+use std::fs::{DirEntry, read_to_string};
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -19,6 +19,7 @@ use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
+use uuid::Uuid;
 
 /// client for interaction with Ordinary API Server
 pub struct OrdinaryApiClient<'a> {
@@ -53,7 +54,9 @@ fn get_client_dir(domain: &str, account: &str) -> PathBuf {
 }
 
 pub struct AccountMeta {
+    pub id: String,
     pub host: String,
+    pub domain: String,
     pub name: String,
     pub project: String,
     pub permissions: Vec<u8>,
@@ -119,15 +122,16 @@ impl<'a> OrdinaryApiClient<'a> {
             let path = entry?.path();
 
             if path.is_dir()
-                && let Some(host) = &path.strip_prefix(&clients)?.to_str()
+                && let Some(domain) = &path.strip_prefix(&clients)?.to_str()
             {
                 for entry in std::fs::read_dir(&path)? {
                     let path = entry?.path();
 
                     if path.is_dir()
-                        && let Some(account) = &path.strip_prefix(clients.join(host))?.to_str()
+                        && let Some(account) = path.strip_prefix(clients.join(domain))?.to_str()
                     {
-                        out.push(Self::get_account(host, account)?);
+                        let host = read_to_string(clients.join(domain).join(account).join("host"))?;
+                        out.push(Self::get_account(&host, domain, account)?);
                     }
                 }
             }
@@ -136,20 +140,29 @@ impl<'a> OrdinaryApiClient<'a> {
         Ok(out)
     }
 
-    pub fn get_account(host: &str, account: &str) -> anyhow::Result<AccountMeta> {
-        let path = get_client_dir(host, account);
+    pub fn get_account(host: &str, domain: &str, account: &str) -> anyhow::Result<AccountMeta> {
+        tracing::debug!("getting account");
+
+        let path = get_client_dir(domain, account);
+        tracing::debug!(path = %path.display());
 
         let refresh_token = std::fs::read(path.join("refresh_token"))?;
         let access_token = std::fs::read(path.join("access_token"))?;
 
+        tracing::debug!("extracting claims");
         let claims = extract_hmac_no_check(&access_token)?;
 
         let claims_vec = match flexbuffers::Reader::get_root(
-            &claims[..claims.len().checked_sub(4 + 64).unwrap_or(claims.len())],
+            &claims[..claims.len().checked_sub(8 + 64).unwrap_or(claims.len())],
         ) {
             Ok(v) => v.as_vector(),
             Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
         };
+
+        let system_claims = claims_vec.idx(0).as_vector();
+        let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
+
+        let token_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
 
         let project = claims_vec.idx(1).as_str();
         let permissions = claims_vec
@@ -160,7 +173,9 @@ impl<'a> OrdinaryApiClient<'a> {
             .collect::<Vec<u8>>();
 
         Ok(AccountMeta {
+            id: token_uuid_str,
             host: (*host).to_owned(),
+            domain: (*domain).to_owned(),
             name: (*account).to_owned(),
             project: project.to_owned(),
             permissions,
@@ -175,7 +190,7 @@ impl<'a> OrdinaryApiClient<'a> {
         password: &str,
         invite_code: &str,
     ) -> anyhow::Result<(TOTP, String)> {
-        ops::account::register(self, password, &invite_code).await
+        ops::account::register(self, password, invite_code).await
     }
 
     /// log in to API server

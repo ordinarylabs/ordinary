@@ -260,7 +260,7 @@ impl OrdinaryAppServer {
 
                 for (i, config) in integration_configs.iter().enumerate() {
                     if i != config.idx as usize {
-                        tracing::error!("gap in action indexes");
+                        tracing::error!("gap in or duplicate integration indexes");
                     }
 
                     if let Ok(integration) =
@@ -322,7 +322,7 @@ impl OrdinaryAppServer {
                     .enumerate()
                     .filter_map(|(i, action_config)| {
                         if i != action_config.idx as usize {
-                            tracing::error!("gap in action indexes");
+                            tracing::error!("gap in or duplicate action indexes");
                         }
 
                         let artifact_span = tracing::info_span!("artifact");
@@ -392,7 +392,7 @@ impl OrdinaryAppServer {
                     .enumerate()
                     .filter_map(|(i, template_config)| {
                         if i != template_config.idx as usize {
-                            tracing::error!("gap in template indexes");
+                            tracing::error!("gap in or duplicate template indexes");
                         }
 
                         let artifact_span = tracing::info_span!("artifact");

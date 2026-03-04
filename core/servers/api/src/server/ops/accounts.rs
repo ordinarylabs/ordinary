@@ -51,7 +51,9 @@ pub async fn invite(
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
     span.in_scope(|| {
-        if !validate_domain(&state.app_domains, d.as_str()) {
+        if !validate_domain(&state.app_domains, d.as_str())
+            && !state.privileged_domains.contains(&d)
+        {
             tracing::error!("invalid domain");
             return StatusCode::BAD_REQUEST.into_response();
         }

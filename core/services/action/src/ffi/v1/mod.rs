@@ -196,15 +196,13 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
                                 && let Some(claims) = &invite_config.claims
                             {
                                 for claim in claims {
-                                    let idx = claim.idx as usize - 1;
-
                                     if claim.name == "account" {
-                                        let invited_account = src_claims.idx(idx).as_str();
+                                        let invited_account = src_claims.idx(claim.idx as usize).as_str();
 
                                         let Ok(invited_account) = validate_account(invited_account)
                                         else {
                                             privileged_span.in_scope(|| {
-                                                tracing::error!("invalid account");
+                                                tracing::error!(account = %invited_account, "invalid");
                                             });
                                             return 0;
                                         };
@@ -224,11 +222,11 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
 
                                         claims_builder.push(invited_account.as_str());
                                     } else if claim.name == "domain" {
-                                        let invited_domain = src_claims.idx(idx).as_str();
+                                        let invited_domain = src_claims.idx(claim.idx as usize).as_str();
 
                                         if !validate_domain(&app_domains, invited_domain) {
                                             privileged_span.in_scope(|| {
-                                                tracing::error!("invalid domain");
+                                                tracing::error!(domain = %invited_domain, "invalid");
                                             });
                                             return 0;
                                         }
@@ -243,7 +241,7 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
 
                                         claims_builder.push(invited_domain);
                                     } else if let Err(err) = claim.kind.copy_to(
-                                        &src_claims.idx(idx),
+                                        &src_claims.idx(claim.idx as usize),
                                         &mut claims_builder,
                                         None,
                                     ) {
@@ -260,7 +258,7 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
                             None
                         };
 
-                        privileged_span.in_scope(|| {
+                        return privileged_span.in_scope(|| {
                             match privileged_auth.api_invite_get(
                                 &privileged_auth.domain,
                                 "root",

@@ -25,11 +25,10 @@ anyhow.workspace = true
 bytes.workspace = true
 flexbuffers.workspace = true
 ordinary-types.workspace = true
-reqwest = { workspace = true, features = [
-    "blocking",
-] }
+ureq = { workspace = true, features = ["json"] }
 serde_json.workspace = true
 tracing.workspace = true
+http.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

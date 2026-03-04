@@ -14,10 +14,9 @@ use ordinary_types::{
     Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component,
     flexbuffer_reader_to_string, json_to_flexbuffer_vec,
 };
-use reqwest::blocking::Response;
 use std::{collections::BTreeMap, sync::Arc};
 use tracing::instrument;
-
+use ureq::Body;
 // for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
 
 #[derive(Clone)]
@@ -129,7 +128,7 @@ impl Integration {
                     }
                 }
 
-                let res = Self::http(&endpoint, method, headers, body)?;
+                let mut res = Self::http(&endpoint, method, headers, body)?;
 
                 let mut builder =
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
@@ -137,13 +136,17 @@ impl Integration {
 
                 match recv_encoding {
                     ordinary_config::IntegrationProtocolHttpEncoding::None => {
-                        builder_vec.push(flexbuffers::Blob(res.bytes()?.as_ref()));
+                        builder_vec.push(flexbuffers::Blob(res.body_mut().read_to_vec()?.as_ref()));
                     }
                     ordinary_config::IntegrationProtocolHttpEncoding::Json => {
-                        json_to_flexbuffer_vec(&self.config.recv, &res.json()?, &mut builder_vec)?;
+                        json_to_flexbuffer_vec(
+                            &self.config.recv,
+                            &res.body_mut().read_json::<serde_json::Value>()?,
+                            &mut builder_vec,
+                        )?;
                     }
                     ordinary_config::IntegrationProtocolHttpEncoding::Text => {
-                        builder_vec.push(res.text()?.as_str());
+                        builder_vec.push(res.body_mut().read_to_string()?.as_str());
                     }
                 }
 
@@ -165,62 +168,62 @@ impl Integration {
         method: &String,
         headers: &Vec<(String, String)>,
         body: Bytes,
-    ) -> anyhow::Result<Response> {
-        let client = reqwest::blocking::Client::new();
+    ) -> anyhow::Result<http::Response<Body>> {
+        // todo: switch back to reqwest when actions are async
 
         match method.as_str() {
             "GET" => {
-                let mut req = client.get(endpoint);
+                let mut req = ureq::get(endpoint);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
                 }
 
-                let res = req.send()?;
+                let res = req.call()?;
 
                 Ok(res)
             }
             "POST" => {
-                let mut req = client.post(endpoint).body(body);
+                let mut req = ureq::post(endpoint);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
                 }
 
-                let res = req.send()?;
+                let res = req.send(body.as_ref())?;
 
                 Ok(res)
             }
             "PUT" => {
-                let mut req = client.put(endpoint).body(body);
+                let mut req = ureq::put(endpoint);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
                 }
 
-                let res = req.send()?;
+                let res = req.send(body.as_ref())?;
 
                 Ok(res)
             }
             "PATCH" => {
-                let mut req = client.patch(endpoint).body(body);
+                let mut req = ureq::patch(endpoint);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
                 }
 
-                let res = req.send()?;
+                let res = req.send(body.as_ref())?;
 
                 Ok(res)
             }
             "DELETE" => {
-                let mut req = client.delete(endpoint).body(body);
+                let mut req = ureq::delete(endpoint);
 
                 for (key, val) in headers {
                     req = req.header(key, val);
                 }
 
-                let res = req.send()?;
+                let res = req.call()?;
 
                 Ok(res)
             }
