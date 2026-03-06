@@ -251,7 +251,7 @@ pub async fn reset_password(
     tracing::info!("reset login starting...");
     let login_start_res = api_client
         .client
-        .put(format!(
+        .post(format!(
             "{}/v1/accounts/password/reset/login/start",
             api_client.addr
         ))
@@ -277,7 +277,7 @@ pub async fn reset_password(
     tracing::info!("finishing reset login...");
     let login_finish_res = api_client
         .client
-        .put(format!(
+        .post(format!(
             "{}/v1/accounts/password/reset/login/finish",
             api_client.addr
         ))
@@ -306,7 +306,7 @@ pub async fn reset_password(
     tracing::info!("reset re-registration starting...");
     let registration_start_res = api_client
         .client
-        .put(format!(
+        .post(format!(
             "{}/v1/accounts/password/reset/registration/start",
             api_client.addr
         ))
@@ -331,7 +331,7 @@ pub async fn reset_password(
     tracing::info!("finishing reset re-registration...");
     api_client
         .client
-        .put(format!(
+        .post(format!(
             "{}/v1/accounts/password/reset/registration/finish",
             api_client.addr
         ))

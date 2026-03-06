@@ -25,11 +25,13 @@ use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::ring;
 use tracing::Span;
 
-use crate::server::{APPLICATION, WrappedOrdinaryAppServer};
+use crate::server::ops::{LogParams, search_logs};
+use crate::server::{ADMIN, APPLICATION, ROOT, WrappedOrdinaryAppServer};
 use crate::server::{OrdinaryApiServerState, ProvisionMode};
 use anyhow::{anyhow, bail};
 use getrandom::SysRng;
 use ordinary_action::PrivilegedComponents;
+use ordinary_monitor::LogLine;
 use ordinary_utils::shutdown_signal;
 use std::fs;
 use std::fs::File;
@@ -38,6 +40,39 @@ use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use utoipa::IntoParams;
+
+#[utoipa::path(
+    get,
+    path = "/app/logs",
+    tags = [ROOT, ADMIN],
+    params(LogParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "logs for an application (jsonl)", body = [LogLine]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn logs(
+    State(state): State<Arc<OrdinaryApiServerState>>,
+    Query(query): Query<LogParams>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("app", domain = %query.d);
+    let span = span.in_scope(|| tracing::info_span!("logs"));
+
+    span.in_scope(move || {
+        match crate::server::check_ordinary_auth(&state, &headers, 1, query.d.as_str()) {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        let monitor_span = tracing::info_span!("monitor");
+
+        monitor_span.in_scope(|| search_logs(&state, &query))
+    })
+}
 
 #[utoipa::path(
     post,

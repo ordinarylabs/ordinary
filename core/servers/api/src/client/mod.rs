@@ -270,7 +270,7 @@ impl<'a> OrdinaryApiClient<'a> {
     /// list app items by their model index
     #[instrument(skip(self), err)]
     pub async fn items_list(&self, proj_path: &str, model_name: &str) -> anyhow::Result<String> {
-        ops::app::items_list(self, proj_path, model_name).await
+        ops::models::items_list(self, proj_path, model_name).await
     }
 
     /// write a single asset

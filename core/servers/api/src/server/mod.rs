@@ -175,8 +175,8 @@ impl Modify for Security {
     ops::accounts::recovery_reset_codes_finish,
     ops::accounts::account_delete_start,
     ops::accounts::account_delete_finish,
-    ops::logs::root,
-    ops::logs::app,
+    ops::root::logs,
+    ops::app::logs,
     ops::app::deploy,
     ops::app::patch,
     ops::app::kill,
@@ -800,7 +800,7 @@ impl OrdinaryApiServer {
             )
             // root ops
             .route("/v1/apps", get(ops::app::list))
-            .route("/v1/logs", get(ops::logs::root))
+            .route("/v1/logs", get(ops::root::logs))
             // admin ops
             .route("/v1/accounts/invite", get(ops::accounts::invite))
             .route("/v1/accounts", get(ops::accounts::list))
@@ -815,7 +815,7 @@ impl OrdinaryApiServer {
             .route("/v1/app/bridge", put(ops::app::bridge))
             .route("/v1/app/kill", put(ops::app::kill))
             .route("/v1/app/erase", put(ops::app::erase))
-            .route("/v1/app/logs", get(ops::logs::app))
+            .route("/v1/app/logs", get(ops::app::logs))
             // template ops
             .route("/v1/templates", put(ops::templates::upload))
             // content ops
