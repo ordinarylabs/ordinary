@@ -91,6 +91,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         content: None,
         actions: None,
         wasm_opt: None,
+        variables: None,
     };
 
     let _template = Template::new(

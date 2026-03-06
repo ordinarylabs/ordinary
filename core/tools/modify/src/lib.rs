@@ -48,7 +48,6 @@ pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
         port: None,
         redirect_port: None,
         logging: None,
-        // todo: set this on last arm of path
         globals: None,
         secrets: None,
 
@@ -315,6 +314,7 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
             minify: None,
             wasm_opt: None,
             timeout: None,
+            variables: None,
         });
 
         app_config.templates = Some(templates);

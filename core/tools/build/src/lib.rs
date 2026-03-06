@@ -313,6 +313,15 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                 let mut template_string = fs::read_to_string(&path)?;
                 template_string = template_string.replace("{{ version }}", &config.version);
 
+                if let Some(vars) = &template_config.variables {
+                    for var in vars {
+                        let env_var = std::env::var(var)?;
+
+                        template_string =
+                            template_string.replace(&format!("{{{{ {var} }}}}"), &env_var);
+                    }
+                }
+
                 let (template_final, csp_hashes) = if template_config.minify == Some(true) {
                     if template_config.mime == "text/html"
                         || template_config.mime == "text/html; charset=utf-8"

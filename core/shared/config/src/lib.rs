@@ -1272,6 +1272,13 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub wasm_opt: Option<WasmOpt>,
+
+    /// List of build time environment variables.
+    ///
+    /// format in template: `{{ YOUR_VAR }}`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub variables: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -2178,7 +2185,7 @@ pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub globals: Option<Vec<Global>>,
-    /// Secrets that can be used by integrations.
+    /// Secrets that can be used by actions or integrations.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub secrets: Option<Vec<Secret>>,

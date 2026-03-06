@@ -217,6 +217,7 @@ fn flex_to_struct_fill(
                                     idx_chain_str,
                                     field.idx,
                                     accessor,
+                                    // todo: handle lists of structs
                                     kind.to_stringified_type("").0,
                                 );
                             } else {
