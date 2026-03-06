@@ -156,11 +156,25 @@ impl Modify for Security {
     ops::accounts::invite,
     ops::accounts::list,
     ops::accounts::delete,
-    ops::auth::registration_start,
-    ops::auth::registration_finish,
-    ops::auth::login_start,
-    ops::auth::login_finish,
-    ops::auth::access_get,
+    ops::accounts::registration_start,
+    ops::accounts::registration_finish,
+    ops::accounts::login_start,
+    ops::accounts::login_finish,
+    ops::accounts::access_get,
+    ops::accounts::password_reset_login_start,
+    ops::accounts::password_reset_login_finish,
+    ops::accounts::password_reset_registration_start,
+    ops::accounts::password_reset_registration_finish,
+    ops::accounts::password_forgot_start,
+    ops::accounts::password_forgot_finish,
+    ops::accounts::mfa_reset_totp_start,
+    ops::accounts::mfa_reset_totp_finish,
+    ops::accounts::mfa_lost_totp_start,
+    ops::accounts::mfa_lost_totp_finish,
+    ops::accounts::recovery_reset_codes_start,
+    ops::accounts::recovery_reset_codes_finish,
+    ops::accounts::account_delete_start,
+    ops::accounts::account_delete_finish,
     ops::logs::root,
     ops::logs::app,
     ops::app::deploy,
@@ -709,77 +723,80 @@ impl OrdinaryApiServer {
             // auth ops
             .route(
                 "/v1/accounts/registration/start",
-                post(ops::auth::registration_start),
+                post(ops::accounts::registration_start),
             )
             .route(
                 "/v1/accounts/registration/finish",
-                post(ops::auth::registration_finish),
+                post(ops::accounts::registration_finish),
             )
-            .route("/v1/accounts/login/start", post(ops::auth::login_start))
-            .route("/v1/accounts/login/finish", post(ops::auth::login_finish))
-            .route("/v1/accounts/access", get(ops::auth::access_get))
-            .route("/v1/accounts/logout", put(ops::auth::logout))
+            .route("/v1/accounts/login/start", post(ops::accounts::login_start))
+            .route(
+                "/v1/accounts/login/finish",
+                post(ops::accounts::login_finish),
+            )
+            .route("/v1/accounts/access", get(ops::accounts::access_get))
+            .route("/v1/accounts/logout", put(ops::accounts::logout))
             // reset password
             .route(
                 "/v1/accounts/password/reset/login/start",
-                put(ops::auth::password_reset_login_start),
+                post(ops::accounts::password_reset_login_start),
             )
             .route(
                 "/v1/accounts/password/reset/login/finish",
-                put(ops::auth::password_reset_login_finish),
+                post(ops::accounts::password_reset_login_finish),
             )
             .route(
                 "/v1/accounts/password/reset/registration/start",
-                put(ops::auth::password_reset_registration_start),
+                post(ops::accounts::password_reset_registration_start),
             )
             .route(
                 "/v1/accounts/password/reset/registration/finish",
-                put(ops::auth::password_reset_registration_finish),
+                post(ops::accounts::password_reset_registration_finish),
             )
             // forgot password
             .route(
                 "/v1/accounts/password/forgot/start",
-                put(ops::auth::password_forgot_start),
+                post(ops::accounts::password_forgot_start),
             )
             .route(
                 "/v1/accounts/password/forgot/finish",
-                put(ops::auth::password_forgot_finish),
+                post(ops::accounts::password_forgot_finish),
             )
             // reset totp mfa
             .route(
                 "/v1/accounts/mfa/totp/reset/start",
-                put(ops::auth::mfa_reset_totp_start),
+                post(ops::accounts::mfa_reset_totp_start),
             )
             .route(
                 "/v1/accounts/mfa/totp/reset/finish",
-                put(ops::auth::mfa_reset_totp_finish),
+                post(ops::accounts::mfa_reset_totp_finish),
             )
             // lost totp mfa
             .route(
                 "/v1/accounts/mfa/totp/lost/start",
-                put(ops::auth::mfa_lost_totp_start),
+                post(ops::accounts::mfa_lost_totp_start),
             )
             .route(
                 "/v1/accounts/mfa/totp/lost/finish",
-                put(ops::auth::mfa_lost_totp_finish),
+                post(ops::accounts::mfa_lost_totp_finish),
             )
             // delete account
             .route(
                 "/v1/accounts/delete/start",
-                put(ops::auth::account_delete_start),
+                post(ops::accounts::account_delete_start),
             )
             .route(
                 "/v1/accounts/delete/finish",
-                put(ops::auth::account_delete_finish),
+                post(ops::accounts::account_delete_finish),
             )
             // reset recovery codes
             .route(
                 "/v1/accounts/recovery-codes/reset/start",
-                put(ops::auth::recovery_reset_codes_start),
+                post(ops::accounts::recovery_reset_codes_start),
             )
             .route(
                 "/v1/accounts/recovery-codes/reset/finish",
-                put(ops::auth::recovery_reset_codes_finish),
+                post(ops::accounts::recovery_reset_codes_finish),
             )
             // root ops
             .route("/v1/apps", get(ops::app::list))
@@ -1444,9 +1461,9 @@ impl OrdinaryApiServer {
                     },
                     Err(err) => {
                         if let Some(path_str) = config_path.to_str() {
-                            tracing::error!(%err, path = path_str, "failed to read config file");
+                            tracing::warn!(%err, path = path_str, "failed to read config file");
                         } else {
-                            tracing::error!(%err, "failed to read config file");
+                            tracing::warn!(%err, "failed to read config file");
                         }
                     }
                 }
