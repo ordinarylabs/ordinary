@@ -84,6 +84,8 @@ page_size.workspace = true
 futures-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+x25519-dalek.workspace = true
+chacha20poly1305.workspace = true
 
 # client
 reqwest = { workspace = true, optional = true }

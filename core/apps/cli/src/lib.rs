@@ -17,6 +17,7 @@ use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use crate::cmds::secrets::Secrets;
 pub use cmds::{
     accounts::Accounts, actions::Actions, app::App, assets::Assets, content::Content,
     integrations::Integrations, models::Models, templates::Templates,
@@ -122,6 +123,11 @@ pub enum Commands {
     App {
         #[command(subcommand)]
         app: App,
+    },
+    /// manage secrets in your Ordinary application
+    Secrets {
+        #[command(subcommand)]
+        secrets: Secrets,
     },
     // /// list the API accounts
     // ListAdminAccounts {
@@ -321,6 +327,16 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 cli.insecure,
             )
             .await?;
+        }
+        Commands::Secrets { secrets } => {
+            secrets
+                .handle(
+                    api_domain,
+                    cli.danger_accept_invalid_certs,
+                    project,
+                    cli.insecure,
+                )
+                .await?;
         }
     }
 

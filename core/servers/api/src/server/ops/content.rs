@@ -26,7 +26,7 @@ pub struct Params {
     params(Params),
     responses(
         (status = 401, description = "unauthorized for operation"),
-        (status = 200, description = "update an content for an application"),
+        (status = 200, description = "update content for an application"),
     ),
     security(
         ("access" = []),

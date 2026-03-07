@@ -4,7 +4,7 @@
 
 use axum::Json;
 use ordinary_app::server::{OrdinaryAppServer, SecurityMode};
-use ordinary_auth::Auth;
+use ordinary_auth::{Auth, OsRng};
 use ordinary_config::{OrdinaryConfig, RuntimeMode};
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
@@ -40,6 +40,7 @@ use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use utoipa::IntoParams;
+use x25519_dalek::{PublicKey, StaticSecret};
 
 #[utoipa::path(
     get,
@@ -201,11 +202,15 @@ pub async fn deploy(
 
                 let cnames = app.config.cnames.clone();
 
+                let static_secret = StaticSecret::random_from_rng(OsRng);
+                let public_key = PublicKey::from(&static_secret);
+
                 let app = Arc::new(WrappedOrdinaryAppServer {
                     port,
                     app,
                     kill_tx,
                     stream_tx,
+                    secrets_public_keypair: (static_secret, public_key),
                 });
 
                 if let Some(cnames) = cnames {
@@ -343,11 +348,15 @@ pub async fn patch(
 
                     let cnames = app.config.cnames.clone();
 
+                    let static_secret = StaticSecret::random_from_rng(OsRng);
+                    let public_key = PublicKey::from(&static_secret);
+
                     let app = Arc::new(WrappedOrdinaryAppServer {
                         port,
                         app,
                         kill_tx,
                         stream_tx,
+                        secrets_public_keypair: (static_secret, public_key),
                     });
 
                     if let Some(cnames) = cnames {

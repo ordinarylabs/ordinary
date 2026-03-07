@@ -315,6 +315,12 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::content::update(self, proj_path).await
     }
 
+    /// store secret
+    #[instrument(skip(self), err)]
+    pub async fn store(&self, proj_path: &str, name: &str, secret: &[u8]) -> anyhow::Result<()> {
+        ops::secrets::store(self, proj_path, name, secret).await
+    }
+
     fn sign_token(
         client_dir: &Path,
         token: &mut BytesMut,

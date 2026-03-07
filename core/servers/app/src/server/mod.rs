@@ -1090,6 +1090,15 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
+    pub fn put_secret(&self, name: &str, secret: &[u8]) -> anyhow::Result<()> {
+        let storage_span = tracing::info_span!("storage");
+        let span = storage_span.in_scope(|| tracing::info_span!("secrets"));
+
+        span.in_scope(|| self.state.storage.secrets.put(name, secret))?;
+
+        Ok(())
+    }
+
     pub fn put_asset(&self, path: &str, content: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("asset"));

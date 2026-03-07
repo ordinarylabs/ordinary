@@ -55,7 +55,7 @@ use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
-use ordinary_auth::{Auth, AuthClient};
+use ordinary_auth::{Auth, AuthClient, OsRng};
 
 use std::fs;
 
@@ -89,6 +89,7 @@ use tower_http::timeout::TimeoutLayer;
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use utoipa_swagger_ui::{Config, SwaggerUi};
+use x25519_dalek::{PublicKey, StaticSecret};
 
 pub const ROOT: &str = "root";
 pub const ADMIN: &str = "admin";
@@ -181,6 +182,7 @@ impl Modify for Security {
     ops::app::patch,
     ops::app::kill,
     ops::templates::upload,
+    ops::secrets::store,
     ops::content::update,
     ops::assets::write,
     ops::models::items_list,
@@ -277,6 +279,7 @@ pub struct WrappedOrdinaryAppServer {
     app: Arc<OrdinaryAppServer>,
     kill_tx: tokio::sync::broadcast::Sender<()>,
     stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
+    secrets_public_keypair: (StaticSecret, PublicKey),
 }
 
 type Dbs = HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>;
@@ -820,6 +823,9 @@ impl OrdinaryApiServer {
             .route("/v1/templates", put(ops::templates::upload))
             // content ops
             .route("/v1/content", put(ops::content::update))
+            // secret ops
+            .route("/v1/secrets/public-key", get(ops::secrets::public_key))
+            .route("/v1/secrets", put(ops::secrets::store))
             // assets ops
             .route("/v1/assets", put(ops::assets::write))
             // action ops
@@ -1423,11 +1429,15 @@ impl OrdinaryApiServer {
                                         Ok((port, app, kill_tx, stream_tx)) => {
                                             let cnames = app.config.cnames.clone();
 
+                                            let static_secret = StaticSecret::random_from_rng(OsRng);
+                                            let public_key = PublicKey::from(&static_secret);
+
                                             let app = Arc::new(WrappedOrdinaryAppServer {
                                                 port,
                                                 app,
                                                 kill_tx,
                                                 stream_tx,
+                                                secrets_public_keypair: (static_secret, public_key),
                                             });
 
                                             if let Some(cnames) = cnames {

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use anyhow::bail;
+use bytes::Bytes;
 use chacha20poly1305::aead::{Aead, OsRng};
 use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305, XNonce};
 use saferlmdb::{
@@ -37,7 +38,7 @@ impl SecretsStore {
 
     /// Stores a secret for the application.
     #[instrument(skip(self, name, value), err)]
-    pub fn store_secret(&self, name: &str, value: &str) -> anyhow::Result<()> {
+    pub fn put(&self, name: &str, value: &[u8]) -> anyhow::Result<()> {
         tracing::info!(name);
 
         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -48,7 +49,7 @@ impl SecretsStore {
         {
             let mut access = txn.access();
 
-            match cipher.encrypt(&nonce, value.as_bytes()) {
+            match cipher.encrypt(&nonce, value) {
                 Ok(mut encrypted) => {
                     encrypted.extend_from_slice(&nonce);
                     access.put(
@@ -69,7 +70,7 @@ impl SecretsStore {
 
     /// Retrieves a secret for the application.
     #[instrument(skip(self, name), err)]
-    pub fn retrieve_secret(&self, name: &str) -> anyhow::Result<String> {
+    pub fn get(&self, name: &str) -> anyhow::Result<Bytes> {
         tracing::info!(name);
 
         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -85,7 +86,7 @@ impl SecretsStore {
             XNonce::from_slice(&result[ciphertext_len..]),
             &result[..ciphertext_len],
         ) {
-            Ok(plaintext) => Ok(String::from(std::str::from_utf8(&plaintext)?)),
+            Ok(plaintext) => Ok(Bytes::copy_from_slice(plaintext.as_ref())),
             Err(err) => bail!("{err}"),
         }
     }

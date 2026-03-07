@@ -5079,6 +5079,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "bytesize",
+ "chacha20poly1305",
  "ed25519-dalek",
  "fexbluffers",
  "futures-util",
@@ -5115,6 +5116,7 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
+ "x25519-dalek",
  "zstd",
 ]
 

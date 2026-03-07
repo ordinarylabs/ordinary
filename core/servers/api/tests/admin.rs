@@ -146,8 +146,6 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     api_client.deploy(project).await?;
 
-    // todo: more tests
-
     // !! reset password
 
     api_client
@@ -157,6 +155,14 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     // !! log in with new password
 
     api_client.login("api_password1", &mfa_code).await?;
+
+    // !! store a secret
+
+    api_client
+        .store(project, "TEST_SECRET", &[1, 2, 3, 4])
+        .await?;
+
+    // todo: more tests
 
     Ok(())
 }

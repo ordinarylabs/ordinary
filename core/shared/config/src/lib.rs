@@ -1366,7 +1366,7 @@ pub enum SecretSource {
     /// `Env` secrets are also useful when you're running a standalone
     /// application and do not need a more complicated secrets management
     /// paradigm.
-    Env(String),
+    Env,
     /// Name of a stored secret.
     ///
     /// `Stored` secrets are application scoped, and can be set
@@ -1374,7 +1374,7 @@ pub enum SecretSource {
     ///
     /// `Stored` secrets live in their own database and are only
     /// accessible to components with permissions.
-    Stored(String),
+    Stored,
     // `Manager` mode allows you to select an external secrets
     // manager, by setting a `Stored` secret with the external `Manager`'s
     // token/password.

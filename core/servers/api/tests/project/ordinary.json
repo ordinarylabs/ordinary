@@ -2,5 +2,12 @@
   "domain": "my.example.com",
   "contacts": [],
   "version": "0.1.0",
-  "storage_size": 2000000
+  "storage_size": 2000000,
+  "secrets": [
+    {
+      "name": "TEST_SECRET",
+      "source": "Stored",
+      "visibility": "Integrations"
+    }
+  ]
 }

@@ -36,16 +36,18 @@ impl Integration {
 
         let mut usable_config = config.clone();
 
+        // todo: make it possible to update secrets without a restart
         if let Some(secret_names) = &config.secrets {
             for secret_name in secret_names {
                 if let Some(secret) = secrets.get(secret_name) {
                     match secret.visibility {
                         ordinary_config::SecretVisibility::Integrations => {
                             let val = match &secret.source {
-                                ordinary_config::SecretSource::Env(name) => std::env::var(name)?,
-                                ordinary_config::SecretSource::Stored(name) => {
-                                    storage.secrets.retrieve_secret(name)?
-                                }
+                                ordinary_config::SecretSource::Env => std::env::var(&secret.name)?,
+                                ordinary_config::SecretSource::Stored => std::str::from_utf8(
+                                    storage.secrets.get(&secret.name)?.as_ref(),
+                                )?
+                                .to_string(),
                             };
 
                             // ?? probably the silliest way to go about this

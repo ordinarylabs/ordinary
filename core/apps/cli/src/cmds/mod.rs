@@ -9,4 +9,5 @@ pub mod assets;
 pub mod content;
 pub mod integrations;
 pub mod models;
+pub mod secrets;
 pub mod templates;

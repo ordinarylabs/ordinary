@@ -19,6 +19,7 @@ pub mod assets;
 pub mod content;
 pub mod models;
 pub mod root;
+pub mod secrets;
 pub mod templates;
 
 #[derive(Deserialize, IntoParams)]
