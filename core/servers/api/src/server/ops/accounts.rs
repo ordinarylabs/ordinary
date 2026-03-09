@@ -10,7 +10,7 @@ use axum_extra::extract::Query;
 use hyper::HeaderMap;
 use std::fs::create_dir_all;
 
-use crate::server::{ADMIN, AUTHENTICATION, ROOT};
+use crate::server::{ADMIN, AUTHENTICATION, OrdinaryApiServerState, ROOT};
 use ordinary_auth::{validate_account, validate_domain};
 
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -58,7 +58,7 @@ pub struct InviteParams {
         ),
 )]
 pub async fn invite(
-    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(InviteParams { d, a, p }): Query<InviteParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
@@ -187,7 +187,7 @@ response body:
     ),
 )]
 pub async fn registration_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -263,7 +263,7 @@ response body:
     ),
 )]
 pub async fn registration_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -353,7 +353,7 @@ response body:
     ),
 )]
 pub async fn login_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -411,7 +411,7 @@ response body:
     ),
 )]
 pub async fn login_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -444,7 +444,7 @@ pub async fn login_finish(
     ),
 )]
 pub async fn access_get(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let Ok(refresh_token) = get_bearer_token_as_bytes(&headers) else {
@@ -461,7 +461,7 @@ pub async fn access_get(
 }
 
 pub async fn logout(
-    State(_state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(_state): State<Arc<OrdinaryApiServerState>>,
     _body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -486,7 +486,7 @@ pub async fn logout(
         ),
 )]
 pub async fn password_reset_login_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -514,7 +514,7 @@ pub async fn password_reset_login_start(
         ),
 )]
 pub async fn password_reset_login_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -542,7 +542,7 @@ pub async fn password_reset_login_finish(
         ),
 )]
 pub async fn password_reset_registration_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -587,7 +587,7 @@ pub async fn password_reset_registration_start(
         ),
 )]
 pub async fn password_reset_registration_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -632,7 +632,7 @@ pub async fn password_reset_registration_finish(
         ),
 )]
 pub async fn password_forgot_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -660,7 +660,7 @@ pub async fn password_forgot_start(
         ),
 )]
 pub async fn password_forgot_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -688,7 +688,7 @@ pub async fn password_forgot_finish(
         ),
 )]
 pub async fn mfa_reset_totp_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -716,7 +716,7 @@ pub async fn mfa_reset_totp_start(
         ),
 )]
 pub async fn mfa_reset_totp_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -744,7 +744,7 @@ pub async fn mfa_reset_totp_finish(
         ),
 )]
 pub async fn mfa_lost_totp_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -772,7 +772,7 @@ pub async fn mfa_lost_totp_start(
         ),
 )]
 pub async fn mfa_lost_totp_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -800,7 +800,7 @@ pub async fn mfa_lost_totp_finish(
         ),
 )]
 pub async fn recovery_reset_codes_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -828,7 +828,7 @@ pub async fn recovery_reset_codes_start(
         ),
 )]
 pub async fn recovery_reset_codes_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -856,7 +856,7 @@ pub async fn recovery_reset_codes_finish(
         ),
 )]
 pub async fn account_delete_start(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -884,7 +884,7 @@ pub async fn account_delete_start(
         ),
 )]
 pub async fn account_delete_finish(
-    State(state): State<Arc<super::super::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
@@ -918,7 +918,7 @@ pub struct Params {
         ),
 )]
 pub async fn list(
-    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
@@ -958,7 +958,7 @@ pub async fn list(
     ),
 )]
 pub async fn delete(
-    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
+    State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,

@@ -13,6 +13,7 @@ use ordinary_auth::{AuthClient, OsRng};
 use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::fs::read_to_string;
 use std::path::Path;
 use totp_rs::TOTP;
@@ -351,11 +352,274 @@ pub async fn reset_password(
     Ok(())
 }
 
-// todo: /accounts/password/forgot/
-// todo: /accounts/mfa/totp/reset/
-// todo: /accounts/mfa/totp/lost/
+pub async fn forgot_password(
+    api_client: &OrdinaryApiClient<'_>,
+    password: &str,
+    recovery_code: &str,
+) -> anyhow::Result<()> {
+    let (password, _) = api_client.get_password_hash_and_domain(password);
+
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code.as_bytes());
+    let hashed_recovery_code = hasher.finalize().to_vec();
+
+    let (state, forgot_password_start_req) = AuthClient::forgot_password_start_req(
+        api_client.account.as_bytes(),
+        &password,
+        &hashed_recovery_code,
+    )?;
+
+    tracing::info!("forgot password starting...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/password/forgot/start",
+            api_client.addr
+        ))
+        .body(compress_zstd(&forgot_password_start_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'forgot password' request. status: {}", res.status());
+    }
+
+    let forgot_password_start_res = res.bytes().await?;
+
+    let forgot_password_finish_req = AuthClient::forgot_password_finish_req(
+        api_client.account.as_bytes(),
+        &password,
+        &state,
+        &forgot_password_start_res,
+        recovery_code.as_bytes(),
+    )?;
+
+    tracing::info!("finishing forgot password...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/password/forgot/finish",
+            api_client.addr
+        ))
+        .body(compress_zstd(&forgot_password_finish_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'forgot password' request");
+    }
+
+    tracing::info!("forgot password finished.");
+
+    Ok(())
+}
+
+pub async fn mfa_totp_reset(
+    api_client: &OrdinaryApiClient<'_>,
+    password: &str,
+    mfa_code: &str,
+) -> anyhow::Result<TOTP> {
+    let (password, _) = api_client.get_password_hash_and_domain(password);
+    let (mfa_code, domain) = api_client.get_password_hash_and_domain(mfa_code);
+
+    let (state, totp_mfa_reset_start_req) =
+        AuthClient::reset_totp_mfa_start_req(api_client.account.as_bytes(), &password)?;
+
+    tracing::info!("MFA TOTP reset starting...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/mfa/totp/reset/start",
+            api_client.addr
+        ))
+        .body(compress_zstd(&totp_mfa_reset_start_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'MFA TOTP reset' request");
+    }
+
+    let mfa_totp_reset_start_res = res.bytes().await?;
+
+    let (mfa_totp_reset_finish_req, session_key) = AuthClient::reset_totp_mfa_finish_req(
+        api_client.account.as_bytes(),
+        &password,
+        &mfa_code,
+        &state,
+        &mfa_totp_reset_start_res,
+    )?;
+
+    tracing::info!("finishing MFA TOTP reset...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/mfa/totp/reset/finish",
+            api_client.addr
+        ))
+        .body(compress_zstd(&mfa_totp_reset_finish_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'MFA TOTP reset' request");
+    }
+
+    let mfa_totp_reset_finish_res = res.bytes().await?;
+
+    tracing::info!("MFA TOTP reset finished.");
+
+    let totp = AuthClient::decrypt_reset_totp_mfa(
+        &mfa_totp_reset_finish_res,
+        &session_key,
+        domain.into(),
+        api_client.account.into(),
+    )?;
+
+    Ok(totp)
+}
+
+pub async fn mfa_totp_lost(
+    api_client: &OrdinaryApiClient<'_>,
+    password: &str,
+    recovery_code: &str,
+) -> anyhow::Result<TOTP> {
+    let (password, domain) = api_client.get_password_hash_and_domain(password);
+
+    let mut hasher = Sha256::new();
+    hasher.update(recovery_code.as_bytes());
+    let hashed_recovery_code = hasher.finalize().to_vec();
+
+    let (state, totp_mfa_lost_start_req) = AuthClient::lost_totp_mfa_start_req(
+        api_client.account.as_bytes(),
+        &password,
+        &hashed_recovery_code,
+    )?;
+
+    tracing::info!("MFA TOTP lost starting...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/mfa/totp/lost/start",
+            api_client.addr
+        ))
+        .body(compress_zstd(&totp_mfa_lost_start_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'MFA TOTP lost start' request");
+    }
+
+    let mfa_totp_lost_start_res = res.bytes().await?;
+
+    let (mfa_totp_lost_finish_req, session_key) = AuthClient::lost_totp_mfa_finish_req(
+        api_client.account.as_bytes(),
+        &password,
+        &state,
+        &mfa_totp_lost_start_res,
+        recovery_code.as_bytes(),
+    )?;
+
+    tracing::info!("finishing MFA TOTP lost...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/mfa/totp/lost/finish",
+            api_client.addr
+        ))
+        .body(compress_zstd(&mfa_totp_lost_finish_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'MFA TOTP lost finish' request");
+    }
+
+    let mfa_totp_reset_finish_res = res.bytes().await?;
+
+    tracing::info!("MFA TOTP reset finished.");
+
+    let totp = AuthClient::decrypt_lost_totp_mfa(
+        &mfa_totp_reset_finish_res,
+        &session_key,
+        domain.into(),
+        api_client.account.into(),
+    )?;
+
+    Ok(totp)
+}
+
+pub async fn recovery_codes_reset(
+    api_client: &OrdinaryApiClient<'_>,
+    password: &str,
+    mfa_code: &str,
+) -> anyhow::Result<String> {
+    let (password, _) = api_client.get_password_hash_and_domain(password);
+    let (mfa_code, _) = api_client.get_password_hash_and_domain(mfa_code);
+
+    let (state, totp_mfa_lost_start_req) =
+        AuthClient::reset_recovery_codes_start_req(api_client.account.as_bytes(), &password)?;
+
+    tracing::info!("recovery codes reset starting...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/recovery-codes/reset/start",
+            api_client.addr
+        ))
+        .body(compress_zstd(&totp_mfa_lost_start_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'recovery codes reset' request");
+    }
+
+    let mfa_totp_lost_start_res = res.bytes().await?;
+
+    let (mfa_totp_lost_finish_req, session_key) = AuthClient::reset_recovery_codes_finish_req(
+        api_client.account.as_bytes(),
+        &password,
+        &mfa_code,
+        &state,
+        &mfa_totp_lost_start_res,
+    )?;
+
+    tracing::info!("finishing recovery codes reset...");
+    let res = api_client
+        .client
+        .post(format!(
+            "{}/v1/accounts/recovery-codes/reset/finish",
+            api_client.addr
+        ))
+        .body(compress_zstd(&mfa_totp_lost_finish_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'recovery codes reset' request");
+    }
+
+    let mfa_totp_reset_finish_res = res.bytes().await?;
+
+    tracing::info!("recovery codes reset finished.");
+
+    let recovery_codes =
+        AuthClient::decrypt_reset_recovery_codes(&mfa_totp_reset_finish_res, &session_key)?;
+
+    Ok(recovery_codes)
+}
+
 // todo: /accounts/delete/
-// todo: /accounts/recovery-codes/reset/
 
 pub async fn invite_account(
     api_client: &OrdinaryApiClient<'_>,

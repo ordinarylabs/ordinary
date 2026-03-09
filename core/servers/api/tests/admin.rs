@@ -129,7 +129,20 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     let api_client =
         OrdinaryApiClient::new(&addr, "admin", Some("api.example.com"), false, USER_AGENT)?;
 
-    let (totp, _recovery_codes_str) = api_client.register("api_password", &invite_token).await?;
+    let (totp, recovery_codes_str) = api_client.register("api_password", &invite_token).await?;
+
+    let mut recovery_code1 = String::new();
+    let mut recovery_code2 = String::new();
+
+    for (i, c) in recovery_codes_str.chars().enumerate() {
+        if i < 11 {
+            recovery_code1 = format!("{recovery_code1}{c}");
+        } else if i < 22 {
+            recovery_code2 = format!("{recovery_code2}{c}");
+        } else {
+            break;
+        }
+    }
 
     // `example.com` API login
 
@@ -148,13 +161,85 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! reset password
 
+    let mfa_code = totp.generate_current()?;
+
     api_client
         .reset_password("api_password", &mfa_code, "api_password1")
         .await?;
 
     // !! log in with new password
 
+    let mfa_code = totp.generate_current()?;
+
     api_client.login("api_password1", &mfa_code).await?;
+
+    // !! forgot password
+
+    api_client
+        .forgot_password("api_password2", &recovery_code1)
+        .await?;
+
+    // !! log in with new password
+
+    let mfa_code = totp.generate_current()?;
+
+    api_client.login("api_password2", &mfa_code).await?;
+
+    // !! MFA TOTP reset
+
+    let mfa_code = totp.generate_current()?;
+
+    let totp = api_client
+        .mfa_totp_reset("api_password2", &mfa_code)
+        .await?;
+
+    // !! log in with new MFA TOTP
+
+    let mfa_code = totp.generate_current()?;
+
+    api_client.login("api_password2", &mfa_code).await?;
+
+    // !! MFA TOTP lost
+
+    let totp = api_client
+        .mfa_totp_lost("api_password2", &recovery_code2)
+        .await?;
+
+    // !! log in with new MFA TOTP
+
+    let mfa_code = totp.generate_current()?;
+
+    api_client.login("api_password2", &mfa_code).await?;
+
+    // !! recovery codes reset
+
+    let mfa_code = totp.generate_current()?;
+
+    let recovery_codes_str = api_client
+        .recovery_codes_reset("api_password2", &mfa_code)
+        .await?;
+
+    let mut recovery_code3 = String::new();
+
+    for (i, c) in recovery_codes_str.chars().enumerate() {
+        if i < 11 {
+            recovery_code3 = format!("{recovery_code3}{c}");
+        } else {
+            break;
+        }
+    }
+
+    // !! forgot password
+
+    api_client
+        .forgot_password("api_password3", &recovery_code3)
+        .await?;
+
+    // !! log in with new password
+
+    let mfa_code = totp.generate_current()?;
+
+    api_client.login("api_password3", &mfa_code).await?;
 
     // !! store a secret
 

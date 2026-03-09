@@ -327,17 +327,13 @@ impl AuthClient {
         )
     }
 
-    pub fn decrypt_reset_totp_mfa(response: &Bytes, session_key: &[u8]) -> anyhow::Result<Bytes> {
-        crate::login::decrypt_token(response, session_key)
-    }
-
-    pub fn decrypt_reset_totp_mfa_code(
+    pub fn decrypt_reset_totp_mfa(
         response: &Bytes,
         session_key: &[u8],
         app_name: String,
         account: String,
-    ) -> anyhow::Result<String> {
-        let secret = Self::decrypt_reset_totp_mfa(response, session_key)?;
+    ) -> anyhow::Result<TOTP> {
+        let secret = crate::login::decrypt_token(response, session_key)?;
 
         let totp = TOTP::new(
             Algorithm::SHA1,
@@ -348,6 +344,17 @@ impl AuthClient {
             Some(app_name),
             account,
         )?;
+
+        Ok(totp)
+    }
+
+    pub fn decrypt_reset_totp_mfa_code(
+        response: &Bytes,
+        session_key: &[u8],
+        app_name: String,
+        account: String,
+    ) -> anyhow::Result<String> {
+        let totp = Self::decrypt_reset_totp_mfa(response, session_key, app_name, account)?;
 
         let mfa_code = totp.generate_current()?;
 
@@ -360,17 +367,7 @@ impl AuthClient {
         app_name: String,
         account: String,
     ) -> anyhow::Result<String> {
-        let secret = Self::decrypt_reset_totp_mfa(response, session_key)?;
-
-        let totp = TOTP::new(
-            Algorithm::SHA1,
-            6,
-            1,
-            30,
-            Secret::Raw(secret.to_vec()).to_bytes()?,
-            Some(app_name),
-            account,
-        )?;
+        let totp = Self::decrypt_reset_totp_mfa(response, session_key, app_name, account)?;
 
         let qr: QrCode = QrCode::encode_text(&totp.get_url(), qrcodegen::QrCodeEcc::Medium)?;
         let svg = to_svg_string(&qr)?;
@@ -413,8 +410,13 @@ impl AuthClient {
         Ok((payload.into(), session_key))
     }
 
-    pub fn decrypt_lost_totp_mfa(response: &Bytes, session_key: &[u8]) -> anyhow::Result<Bytes> {
-        Self::decrypt_reset_totp_mfa(response, session_key)
+    pub fn decrypt_lost_totp_mfa(
+        response: &Bytes,
+        session_key: &[u8],
+        app_name: String,
+        account: String,
+    ) -> anyhow::Result<TOTP> {
+        Self::decrypt_reset_totp_mfa(response, session_key, app_name, account)
     }
 
     pub fn decrypt_lost_totp_mfa_code(

@@ -183,6 +183,7 @@ impl Modify for Security {
     ops::app::kill,
     ops::templates::upload,
     ops::secrets::store,
+    ops::secrets::public_key,
     ops::content::update,
     ops::assets::write,
     ops::models::items_list,

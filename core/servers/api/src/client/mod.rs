@@ -204,7 +204,8 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::account::get_access(self, duration_s).await
     }
 
-    #[instrument(skip(self), err)]
+    /// reset API account password
+    #[instrument(skip(self, old_password, mfa_code, new_password), err)]
     pub async fn reset_password(
         &self,
         old_password: &str,
@@ -212,6 +213,39 @@ impl<'a> OrdinaryApiClient<'a> {
         new_password: &str,
     ) -> anyhow::Result<()> {
         ops::account::reset_password(self, old_password, mfa_code, new_password).await
+    }
+
+    /// recover forgotten API account password
+    #[instrument(skip(self, new_password, recovery_code), err)]
+    pub async fn forgot_password(
+        &self,
+        new_password: &str,
+        recovery_code: &str,
+    ) -> anyhow::Result<()> {
+        // todo: forgot password should include MFA code?
+        ops::account::forgot_password(self, new_password, recovery_code).await
+    }
+
+    /// reset MFA TOTP secret for API account
+    #[instrument(skip(self, password, mfa_code), err)]
+    pub async fn mfa_totp_reset(&self, password: &str, mfa_code: &str) -> anyhow::Result<TOTP> {
+        ops::account::mfa_totp_reset(self, password, mfa_code).await
+    }
+
+    /// recover lost MFA TOTP secret for API account
+    #[instrument(skip(self, password, recovery_code), err)]
+    pub async fn mfa_totp_lost(&self, password: &str, recovery_code: &str) -> anyhow::Result<TOTP> {
+        ops::account::mfa_totp_lost(self, password, recovery_code).await
+    }
+
+    /// reset API account recovery codes
+    #[instrument(skip(self, password, mfa_code), err)]
+    pub async fn recovery_codes_reset(
+        &self,
+        password: &str,
+        mfa_code: &str,
+    ) -> anyhow::Result<String> {
+        ops::account::recovery_codes_reset(self, password, mfa_code).await
     }
 
     /// invite API account
