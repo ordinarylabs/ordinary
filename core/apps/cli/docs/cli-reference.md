@@ -35,6 +35,12 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary accounts access get`↴](#ordinary-accounts-access-get)
 * [`ordinary accounts password`↴](#ordinary-accounts-password)
 * [`ordinary accounts password reset`↴](#ordinary-accounts-password-reset)
+* [`ordinary accounts password forgot`↴](#ordinary-accounts-password-forgot)
+* [`ordinary accounts mfa`↴](#ordinary-accounts-mfa)
+* [`ordinary accounts mfa reset`↴](#ordinary-accounts-mfa-reset)
+* [`ordinary accounts mfa lost`↴](#ordinary-accounts-mfa-lost)
+* [`ordinary accounts recovery-codes`↴](#ordinary-accounts-recovery-codes)
+* [`ordinary accounts recovery-codes reset`↴](#ordinary-accounts-recovery-codes-reset)
 * [`ordinary accounts invite`↴](#ordinary-accounts-invite)
 * [`ordinary accounts current`↴](#ordinary-accounts-current)
 * [`ordinary accounts list`↴](#ordinary-accounts-list)
@@ -48,6 +54,8 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app logs`↴](#ordinary-app-logs)
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
+* [`ordinary secrets`↴](#ordinary-secrets)
+* [`ordinary secrets store`↴](#ordinary-secrets-store)
 
 ## `ordinary`
 
@@ -67,6 +75,7 @@ Ordinary CLI
 * `integrations` — manage integrations in your Ordinary project
 * `accounts` — manage accounts connected to `ordinaryd`
 * `app` — manage applications running on `ordinaryd`
+* `secrets` — manage secrets in your Ordinary application
 
 ###### **Options:**
 
@@ -391,6 +400,8 @@ manage accounts connected to `ordinaryd`
 * `logout` — log out of a logged in account
 * `access` — access management subcommands
 * `password` — password management
+* `mfa` — MFA management
+* `recovery-codes` — recovery code management
 * `invite` — invite another user to a project
 * `current` — display info for current account
 * `list` — list all logged in accounts
@@ -475,6 +486,7 @@ password management
 ###### **Subcommands:**
 
 * `reset` — reset your password
+* `forgot` — recover your password
 
 
 
@@ -492,15 +504,93 @@ reset your password
 
 
 
+## `ordinary accounts password forgot`
+
+recover your password
+
+**Usage:** `ordinary accounts password forgot [OPTIONS]`
+
+###### **Options:**
+
+* `--new-password <NEW_PASSWORD>` — new password to be set
+* `--recovery-code <RECOVERY_CODE>` — 11 character recovery code
+
+
+
+## `ordinary accounts mfa`
+
+MFA management
+
+**Usage:** `ordinary accounts mfa <COMMAND>`
+
+###### **Subcommands:**
+
+* `reset` — reset MFA TOTP secret
+* `lost` — recovery MFA TOTP secret
+
+
+
+## `ordinary accounts mfa reset`
+
+reset MFA TOTP secret
+
+**Usage:** `ordinary accounts mfa reset [OPTIONS]`
+
+###### **Options:**
+
+* `--password <PASSWORD>` — account password
+* `--mfa <MFA>` — 6 digit TOTP MFA code
+
+
+
+## `ordinary accounts mfa lost`
+
+recovery MFA TOTP secret
+
+**Usage:** `ordinary accounts mfa lost [OPTIONS]`
+
+###### **Options:**
+
+* `--password <PASSWORD>` — account password
+* `--recovery-code <RECOVERY_CODE>` — 11 character recovery code
+
+
+
+## `ordinary accounts recovery-codes`
+
+recovery code management
+
+**Usage:** `ordinary accounts recovery-codes <COMMAND>`
+
+###### **Subcommands:**
+
+* `reset` — reset recovery codes
+
+
+
+## `ordinary accounts recovery-codes reset`
+
+reset recovery codes
+
+**Usage:** `ordinary accounts recovery-codes reset [OPTIONS]`
+
+###### **Options:**
+
+* `--password <PASSWORD>` — account password
+* `--mfa <MFA>` — 6 digit TOTP MFA code
+
+
+
 ## `ordinary accounts invite`
 
 invite another user to a project
 
-**Usage:** `ordinary accounts invite <ACCOUNT> [PERMISSIONS]...`
+**Usage:** `ordinary accounts invite <ACCOUNT> <DOMAIN> [PERMISSIONS]...`
 
 ###### **Arguments:**
 
 * `<ACCOUNT>` — name of the account to be invited & registered
+* `<DOMAIN>` — domain for the invited application
 * `<PERMISSIONS>` — which permissions to include in their set
 
   Possible values: `admin`, `read`, `write`, `update`, `upload`, `install`, `deploy`, `bridge`, `kill`, `erase`
@@ -652,6 +742,33 @@ list application accounts
 * `--json` — for applications that need to consume stdio or pipe to `jq`
 
   Default value: `false`
+
+
+
+## `ordinary secrets`
+
+manage secrets in your Ordinary application
+
+**Usage:** `ordinary secrets <COMMAND>`
+
+###### **Subcommands:**
+
+* `store` — store an application secret
+
+
+
+## `ordinary secrets store`
+
+store an application secret
+
+Note: currently requires a restart via `patch` after being stored.
+
+**Usage:** `ordinary secrets store <NAME> <SECRET>`
+
+###### **Arguments:**
+
+* `<NAME>` — secret name
+* `<SECRET>` — secret value
 
 
 

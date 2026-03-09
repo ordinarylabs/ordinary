@@ -64,6 +64,16 @@ pub enum Accounts {
         #[command(subcommand)]
         password: Password,
     },
+    /// MFA management
+    Mfa {
+        #[command(subcommand)]
+        mfa: Mfa,
+    },
+    /// recovery code management
+    RecoveryCodes {
+        #[command(subcommand)]
+        recovery_codes: RecoveryCodes,
+    },
     /// invite another user to a project
     Invite {
         /// name of the account to be invited & registered
@@ -111,6 +121,56 @@ pub enum Password {
         /// new password to be set
         #[arg(long)]
         new_password: Option<String>,
+
+        /// 6 digit TOTP MFA code
+        #[arg(long)]
+        mfa: Option<String>,
+    },
+    /// recover your password
+    Forgot {
+        /// new password to be set
+        #[arg(long)]
+        new_password: Option<String>,
+
+        /// 11 character recovery code
+        #[arg(long)]
+        recovery_code: Option<String>,
+    },
+}
+
+/// MFA management subcommands
+#[derive(Subcommand, Debug)]
+pub enum Mfa {
+    /// reset MFA TOTP secret
+    Reset {
+        /// account password
+        #[arg(long)]
+        password: Option<String>,
+
+        /// 6 digit TOTP MFA code
+        #[arg(long)]
+        mfa: Option<String>,
+    },
+    /// recovery MFA TOTP secret
+    Lost {
+        /// account password
+        #[arg(long)]
+        password: Option<String>,
+
+        /// 11 character recovery code
+        #[arg(long)]
+        recovery_code: Option<String>,
+    },
+}
+
+/// recovery code management subcommands
+#[derive(Subcommand, Debug)]
+pub enum RecoveryCodes {
+    /// reset recovery codes
+    Reset {
+        /// account password
+        #[arg(long)]
+        password: Option<String>,
 
         /// 6 digit TOTP MFA code
         #[arg(long)]
@@ -196,39 +256,8 @@ impl Accounts {
 
                 let (totp, recovery_codes_str) = client.register(&password, &invite).await?;
 
-                let mfa_url = totp.get_url();
-                let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
-
-                let border: i32 = 4;
-                for y in -border..qr.size() + border {
-                    for x in -border..qr.size() + border {
-                        let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
-                        print!("{c}{c}");
-                    }
-                    println!();
-                }
-                println!("{mfa_url}");
-
-                let mut recovery_code = String::new();
-                let mut recovery_codes: Vec<String> = vec![];
-
-                for (i, c) in recovery_codes_str.chars().enumerate() {
-                    if i > 0 && i % 11 == 0 {
-                        recovery_codes.push(recovery_code.clone());
-                        recovery_code = c.to_string();
-                    } else if i == recovery_codes_str.len() - 1 {
-                        recovery_code.push(c);
-                        recovery_codes.push(recovery_code.clone());
-                    } else {
-                        recovery_code.push(c);
-                    }
-                }
-
-                println!("recovery codes:");
-
-                for code in recovery_codes {
-                    println!("- {code}");
-                }
+                Self::print_mfa(&totp.get_url())?;
+                Self::print_recovery_codes(&recovery_codes_str);
 
                 println!("\nlog in: `ordinary login --help`");
             }
@@ -276,35 +305,124 @@ impl Accounts {
                     println!("{b64_token}");
                 }
             },
-            Self::Password { password } => match password {
-                Password::Reset {
-                    password,
-                    new_password,
-                    mfa,
-                } => {
-                    let AccountMeta {
-                        host,
-                        name: account,
-                        ..
-                    } = get_current_account(insecure)?;
-                    let client = OrdinaryApiClient::new(
-                        &host,
-                        &account,
-                        api_domain,
-                        accept_invalid_certs,
-                        crate::USER_AGENT,
-                    )?;
+            Self::Password { password } => {
+                let AccountMeta {
+                    host,
+                    name: account,
+                    ..
+                } = get_current_account(insecure)?;
+                let client = OrdinaryApiClient::new(
+                    &host,
+                    &account,
+                    api_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                )?;
 
-                    // todo: pull from elsewhere if None
-                    let password = password.to_owned().unwrap_or_default();
-                    let new_password = new_password.to_owned().unwrap_or_default();
-                    let mfa = mfa.to_owned().unwrap_or_default();
+                match password {
+                    Password::Reset {
+                        password,
+                        new_password,
+                        mfa,
+                    } => {
+                        // todo: pull from elsewhere if None
+                        let password = password.to_owned().unwrap_or_default();
+                        let new_password = new_password.to_owned().unwrap_or_default();
+                        let mfa = mfa.to_owned().unwrap_or_default();
 
-                    client
-                        .reset_password(&password, &mfa, &new_password)
-                        .await?;
+                        client
+                            .reset_password(&password, &mfa, &new_password)
+                            .await?;
+                    }
+                    Password::Forgot {
+                        new_password,
+                        recovery_code,
+                    } => {
+                        let AccountMeta {
+                            host,
+                            name: account,
+                            ..
+                        } = get_current_account(insecure)?;
+                        let client = OrdinaryApiClient::new(
+                            &host,
+                            &account,
+                            api_domain,
+                            accept_invalid_certs,
+                            crate::USER_AGENT,
+                        )?;
+
+                        // todo: pull from elsewhere if None
+                        let new_password = new_password.to_owned().unwrap_or_default();
+                        let recovery_code = recovery_code.to_owned().unwrap_or_default();
+
+                        client
+                            .forgot_password(&new_password, &recovery_code)
+                            .await?;
+                    }
                 }
-            },
+            }
+            Self::Mfa { mfa } => {
+                let AccountMeta {
+                    host,
+                    name: account,
+                    ..
+                } = get_current_account(insecure)?;
+                let client = OrdinaryApiClient::new(
+                    &host,
+                    &account,
+                    api_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                )?;
+
+                match mfa {
+                    Mfa::Reset { password, mfa } => {
+                        let password = password.to_owned().unwrap_or_default();
+                        let mfa = mfa.to_owned().unwrap_or_default();
+
+                        let totp = client.mfa_totp_reset(&password, &mfa).await?;
+
+                        Self::print_mfa(&totp.get_url())?;
+                    }
+                    Mfa::Lost {
+                        password,
+                        recovery_code,
+                    } => {
+                        let password = password.to_owned().unwrap_or_default();
+                        let recovery_code = recovery_code.to_owned().unwrap_or_default();
+
+                        let totp = client.mfa_totp_reset(&password, &recovery_code).await?;
+
+                        Self::print_mfa(&totp.get_url())?;
+                    }
+                }
+            }
+            Self::RecoveryCodes { recovery_codes } => {
+                let AccountMeta {
+                    host,
+                    name: account,
+                    ..
+                } = get_current_account(insecure)?;
+                let client = OrdinaryApiClient::new(
+                    &host,
+                    &account,
+                    api_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                )?;
+
+                match recovery_codes {
+                    RecoveryCodes::Reset { password, mfa } => {
+                        let password = password.to_owned().unwrap_or_default();
+                        let mfa = mfa.to_owned().unwrap_or_default();
+
+                        let recovery_codes_str =
+                            client.recovery_codes_reset(&password, &mfa).await?;
+
+                        Self::print_recovery_codes(&recovery_codes_str);
+                    }
+                }
+            }
             Self::Invite {
                 account: their_account,
                 domain,
@@ -354,6 +472,44 @@ impl Accounts {
             }
         }
 
+        Ok(())
+    }
+
+    fn print_recovery_codes(recovery_codes_str: &str) {
+        let mut recovery_code = String::new();
+        let mut recovery_codes: Vec<String> = vec![];
+
+        for (i, c) in recovery_codes_str.chars().enumerate() {
+            if i > 0 && i % 11 == 0 {
+                recovery_codes.push(recovery_code.clone());
+                recovery_code = c.to_string();
+            } else if i == recovery_codes_str.len() - 1 {
+                recovery_code.push(c);
+                recovery_codes.push(recovery_code.clone());
+            } else {
+                recovery_code.push(c);
+            }
+        }
+
+        println!("recovery codes:");
+
+        for code in recovery_codes {
+            println!("- {code}");
+        }
+    }
+
+    fn print_mfa(mfa_url: &str) -> anyhow::Result<()> {
+        let qr: QrCode = QrCode::encode_text(mfa_url, QrCodeEcc::Medium)?;
+
+        let border: i32 = 4;
+        for y in -border..qr.size() + border {
+            for x in -border..qr.size() + border {
+                let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
+                print!("{c}{c}");
+            }
+            println!();
+        }
+        println!("{mfa_url}");
         Ok(())
     }
 
