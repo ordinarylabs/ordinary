@@ -6,7 +6,7 @@ use ordinary_api::client::OrdinaryApiClient;
 pub enum Secrets {
     /// store an application secret
     ///
-    /// Note: currently requires a restart via `patch`
+    /// Note: currently requires a restart via `ordinary app restart`
     /// after being stored.
     Store {
         /// secret name
