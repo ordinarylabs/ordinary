@@ -11,8 +11,8 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-ordinary-types = { version = "0.6.0-pre.4" }
-ordinary-auth = { version = "0.6.0-pre.4", default-features = false, features = ["client"] }
+ordinary-types = { version = "0.6.0-pre.5" }
+ordinary-auth = { version = "0.6.0-pre.5", default-features = false, features = ["client"] }
 
 wasm-bindgen = "0.2.108"
 serde = { version = "1.0.228", features = ["derive"] }

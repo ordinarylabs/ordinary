@@ -42,7 +42,10 @@ pub async fn register(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'registration' request. status: {}", res.status());
+        bail!(
+            "failed 'registration start' request. status: {}",
+            res.status()
+        );
     }
 
     let registration_start_res = res.bytes().await?;
@@ -67,7 +70,10 @@ pub async fn register(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'registration' request");
+        bail!(
+            "failed 'registration finish' request. status: {}",
+            res.status()
+        );
     }
 
     let registration_finish_res = res.bytes().await?;
@@ -108,7 +114,7 @@ pub async fn login(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'login' request");
+        bail!("failed 'login start' request. status: {}", res.status());
     }
 
     let login_start_res = res.bytes().await?;
@@ -132,7 +138,7 @@ pub async fn login(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'login' request");
+        bail!("failed 'login finish' request. status: {}", res.status());
     }
 
     let login_finish_res = res.bytes().await?;
@@ -382,7 +388,10 @@ pub async fn forgot_password(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'forgot password' request. status: {}", res.status());
+        bail!(
+            "failed 'forgot password start' request. status: {}",
+            res.status()
+        );
     }
 
     let forgot_password_start_res = res.bytes().await?;
@@ -408,7 +417,10 @@ pub async fn forgot_password(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'forgot password' request");
+        bail!(
+            "failed 'forgot password finish' request. status: {}",
+            res.status()
+        );
     }
 
     tracing::info!("forgot password finished.");
@@ -440,7 +452,10 @@ pub async fn mfa_totp_reset(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'MFA TOTP reset' request");
+        bail!(
+            "failed 'MFA TOTP reset start' request. status: {}",
+            res.status()
+        );
     }
 
     let mfa_totp_reset_start_res = res.bytes().await?;
@@ -466,7 +481,10 @@ pub async fn mfa_totp_reset(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'MFA TOTP reset' request");
+        bail!(
+            "failed 'MFA TOTP reset finish' request. status: {}",
+            res.status()
+        );
     }
 
     let mfa_totp_reset_finish_res = res.bytes().await?;
@@ -513,7 +531,10 @@ pub async fn mfa_totp_lost(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'MFA TOTP lost start' request");
+        bail!(
+            "failed 'MFA TOTP lost start' request. status: {}",
+            res.status()
+        );
     }
 
     let mfa_totp_lost_start_res = res.bytes().await?;
@@ -539,7 +560,10 @@ pub async fn mfa_totp_lost(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'MFA TOTP lost finish' request");
+        bail!(
+            "failed 'MFA TOTP lost finish' request. status: {}",
+            res.status()
+        );
     }
 
     let mfa_totp_reset_finish_res = res.bytes().await?;
@@ -580,7 +604,10 @@ pub async fn recovery_codes_reset(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'recovery codes reset' request");
+        bail!(
+            "failed 'recovery codes reset start' request. status: {}",
+            res.status()
+        );
     }
 
     let mfa_totp_lost_start_res = res.bytes().await?;
@@ -606,7 +633,10 @@ pub async fn recovery_codes_reset(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'recovery codes reset' request");
+        bail!(
+            "failed 'recovery codes reset finish' status: {}",
+            res.status()
+        );
     }
 
     let mfa_totp_reset_finish_res = res.bytes().await?;
@@ -657,7 +687,7 @@ pub async fn invite_account(
         .await?;
 
     if !res.status().is_success() {
-        bail!("failed 'invite' request");
+        bail!("failed 'invite' request. status: {}", res.status());
     }
 
     let invite_token = res.bytes().await?;

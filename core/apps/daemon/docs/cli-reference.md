@@ -63,15 +63,15 @@ Ordinary Server
 
 initialize the environment for an Ordinary API server
 
-**Usage:** `ordinaryd init [OPTIONS] --api-domain <API_DOMAIN> --storage-size <STORAGE_SIZE>`
+**Usage:** `ordinaryd init [OPTIONS] --storage-size <STORAGE_SIZE> --api-domain <API_DOMAIN>`
 
 ###### **Options:**
 
 * `--environment <ENVIRONMENT>` — environment (e.g production, development, staging)
 
   Default value: `staging`
-* `--api-domain <API_DOMAIN>` — domain name for API console
 * `--storage-size <STORAGE_SIZE>` — Storage size in bytes (rounded up to nearest OS page size)
+* `--api-domain <API_DOMAIN>` — domain name for API console
 * `--password <PASSWORD>` — instance user password
 
   Default value: `password`
@@ -85,15 +85,19 @@ initialize the environment for an Ordinary API server
 
 start the Ordinary API server
 
-**Usage:** `ordinaryd api [OPTIONS] --api-domain <API_DOMAIN> --storage-size <STORAGE_SIZE>`
+**Usage:** `ordinaryd api [OPTIONS] --storage-size <STORAGE_SIZE> --api-domain <API_DOMAIN>`
 
 ###### **Options:**
 
 * `--environment <ENVIRONMENT>` — environment (e.g production, development, staging)
 
   Default value: `staging`
-* `--api-domain <API_DOMAIN>` — domain name for API console
 * `--storage-size <STORAGE_SIZE>` — Storage size in bytes (rounded up to nearest OS page size)
+* `--api-domain <API_DOMAIN>` — domain name for API console
+* `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
+* `--app-domains <APP_DOMAINS>` — domains that apps can subdomain off of.
+
+   i.e. when `example.com` is passed, `my.example.com` is considered a valid app domain.
 * `--provision <PROVISION>` — what mode TLS certs should be provisioned in
 
   Default value: `localhost`
@@ -117,7 +121,9 @@ start the Ordinary API server
 * `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
 
   Default value: `none`
-* `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
+* `--privileged-domains <PRIVILEGED_DOMAINS>` — list of applications that have access to API server level commands (i.e. API server invite token generation)
+
+   currently intended to enable API server admins to set up a web-based registration portal.
 * `--dedicated-ports` — give each app its own port
 
   Default value: `false`

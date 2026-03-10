@@ -7,8 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 # Ordinary API Server
 
 [![crates.io](https://img.shields.io/crates/v/ordinary-api.svg)](https://crates.io/crates/ordinary-api)
-[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.6.0-pre.4)](https://docs.rs/ordinary-api/0.6.0-pre.4)
-[![dependency status](https://deps.rs/crate/ordinary-api/0.6.0-pre.4/status.svg)](https://deps.rs/crate/ordinary-api/0.6.0-pre.4)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.6.0-pre.5)](https://docs.rs/ordinary-api/0.6.0-pre.5)
+[![dependency status](https://deps.rs/crate/ordinary-api/0.6.0-pre.5/status.svg)](https://deps.rs/crate/ordinary-api/0.6.0-pre.5)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 API server/client for Ordinary.
