@@ -59,7 +59,7 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
     if deploy_res.len() == 2 {
         let port = u16::from_be_bytes([deploy_res[0], deploy_res[1]]);
 
-        tracing::info!("app deployed; running on port :{}.", port);
+        tracing::info!("app deployed.");
         Ok(port)
     } else {
         bail!("response is not a port number. status: {deploy_status}")
@@ -90,7 +90,7 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
     let access_token = api_client.get_access(None).await?;
 
     tracing::info!("patching app...");
-    let patch_res = api_client
+    let res = api_client
         .client
         .patch(format!("{}/v1/app/patch", api_client.addr))
         .body(compress_zstd(config_json.as_bytes())?)
@@ -102,17 +102,18 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
         )
         .header("Content-Type", "application/json")
         .send()
-        .await?
-        .bytes()
         .await?;
+
+    let patch_status = res.status();
+    let patch_res = res.bytes().await?;
 
     if patch_res.len() == 2 {
         let port = u16::from_be_bytes([patch_res[0], patch_res[1]]);
 
-        tracing::info!("app patched; running on port :{}.", port);
+        tracing::info!("app patched.");
         Ok(port)
     } else {
-        bail!("response is not a port number")
+        bail!("response is not a port number. status {patch_status}")
     }
 }
 
@@ -127,7 +128,7 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
     tracing::info!("killing app...");
     api_client
         .client
-        .put(format!("{}/v1/app/kill/{}", api_client.addr, config.domain))
+        .put(format!("{}/v1/app/kill", api_client.addr))
         .query(&[("d", config.domain)])
         .header("Content-Encoding", "zstd")
         .header(
@@ -142,6 +143,40 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
     tracing::info!("app killed.");
 
     Ok(())
+}
+
+pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
+    let path = Path::new(proj_path).join("ordinary.json");
+    let config_json = read_to_string(path)?;
+
+    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+
+    let access_token = api_client.get_access(None).await?;
+
+    tracing::info!("restarting app...");
+    let res = api_client
+        .client
+        .post(format!("{}/v1/app/restart", api_client.addr))
+        .query(&[("d", config.domain)])
+        .header("Content-Encoding", "zstd")
+        .header(
+            "Authorization",
+            format!("Bearer {}", b64.encode(access_token)),
+        )
+        .send()
+        .await?;
+
+    let restart_status = res.status();
+    let restart_res = res.bytes().await?;
+
+    if restart_res.len() == 2 {
+        let port = u16::from_be_bytes([restart_res[0], restart_res[1]]);
+
+        tracing::info!("app patched.");
+        Ok(port)
+    } else {
+        bail!("response is not a port number. status: {restart_status}")
+    }
 }
 
 #[allow(clippy::missing_panics_doc, clippy::ref_option)]

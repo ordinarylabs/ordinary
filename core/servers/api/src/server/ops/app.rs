@@ -370,6 +370,12 @@ pub async fn patch(
                     drop(apps);
                     drop(dbs);
 
+                    if port > 0 {
+                        tracing::info!(port, "patched");
+                    } else {
+                        tracing::info!("patched");
+                    }
+
                     return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
                 }
                 Err(err) => tracing::error!(%err, "start failed"),
@@ -522,6 +528,127 @@ pub async fn kill(
         }
 
         StatusCode::OK.into_response()
+    })
+}
+
+#[utoipa::path(
+    post,
+    path = "/app/restart",
+    tag = APPLICATION,
+    responses(
+        (status = 500, description = "internal error"),
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "patch application success, return port as BE bytes", body = [u8]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn restart(
+    State(state): State<Arc<OrdinaryApiServerState>>,
+    Query(Params { d }): Query<Params>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let domain = d;
+
+    let span = tracing::info_span!("app", %domain);
+    let span = span.in_scope(|| tracing::info_span!("restart"));
+
+    let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+
+    span.in_scope(|| {
+        match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        let mut apps = state.apps.write();
+        let dbs = state.dbs.lock();
+
+        if let Some((_env, auth, storage)) = dbs.get(&domain)
+            && let Some(wrapped_app) = apps.get(&domain)
+        {
+            match start(
+                &state,
+                &wrapped_app.app.config,
+                auth.clone(),
+                storage.clone(),
+                match state
+                    .provision_mode
+                    .as_ref()
+                    .unwrap_or(&ProvisionMode::Localhost)
+                {
+                    ProvisionMode::Localhost => ordinary_app::server::ProvisionMode::Localhost,
+                    ProvisionMode::Staging => ordinary_app::server::ProvisionMode::Staging,
+                    ProvisionMode::Production => ordinary_app::server::ProvisionMode::Production,
+                },
+                state.apps_dir.join(&domain).join("certs"),
+                shared_rt,
+                Some(state.server_span.clone()),
+            ) {
+                Ok((port, app, kill_tx, stream_tx)) => {
+                    if let Err(err) = wrapped_app.kill_tx.send(()) {
+                        tracing::error!(%err, "kill failed");
+                    } else {
+                        tracing::info!(
+                            wrapped_app.port,
+                            version = &wrapped_app.app.config.version,
+                            "killed"
+                        );
+                    }
+
+                    let config_path = state.apps_dir.join(&domain).join("ordinary.json");
+
+                    let mut config_file =
+                        File::create(config_path).expect("failed to create config file");
+                    config_file
+                        .write_all(
+                            serde_json::to_string_pretty(&*app.config)
+                                .expect("failed to serialize config")
+                                .as_bytes(),
+                        )
+                        .expect("failed to write config");
+
+                    let cnames = app.config.cnames.clone();
+
+                    let static_secret = StaticSecret::random_from_rng(OsRng);
+                    let public_key = PublicKey::from(&static_secret);
+
+                    let app = Arc::new(WrappedOrdinaryAppServer {
+                        port,
+                        app,
+                        kill_tx,
+                        stream_tx,
+                        secrets_public_keypair: (static_secret, public_key),
+                    });
+
+                    if let Some(cnames) = cnames {
+                        for cname in cnames {
+                            apps.insert(cname, app.clone());
+                        }
+                    }
+
+                    apps.insert(domain, app);
+
+                    drop(apps);
+                    drop(dbs);
+
+                    if port > 0 {
+                        tracing::info!(port, "restarted");
+                    } else {
+                        tracing::info!("restarted");
+                    }
+
+                    return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()))
+                        .into_response();
+                }
+                Err(err) => tracing::error!(%err, "restart failed"),
+            }
+        }
+
+        StatusCode::NOT_FOUND.into_response()
     })
 }
 

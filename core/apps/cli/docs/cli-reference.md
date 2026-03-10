@@ -50,6 +50,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app patch`↴](#ordinary-app-patch)
 * [`ordinary app migrate`↴](#ordinary-app-migrate)
 * [`ordinary app kill`↴](#ordinary-app-kill)
+* [`ordinary app restart`↴](#ordinary-app-restart)
 * [`ordinary app download`↴](#ordinary-app-download)
 * [`ordinary app logs`↴](#ordinary-app-logs)
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
@@ -641,6 +642,7 @@ manage applications running on `ordinaryd`
 * `patch` — push a configuration level change
 * `migrate` — push a configuration change which will modify the shape of your data stores
 * `kill` — kill a running instance of the application
+* `restart` — restart a running instance of the application
 * `download` — download an application as static files
 * `logs` — query application logs
 * `accounts` — manage application accounts
@@ -678,6 +680,14 @@ push a configuration change which will modify the shape of your data stores
 kill a running instance of the application
 
 **Usage:** `ordinary app kill`
+
+
+
+## `ordinary app restart`
+
+restart a running instance of the application
+
+**Usage:** `ordinary app restart`
 
 
 

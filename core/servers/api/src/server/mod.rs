@@ -181,6 +181,7 @@ impl Modify for Security {
     ops::app::deploy,
     ops::app::patch,
     ops::app::kill,
+    ops::app::restart,
     ops::templates::upload,
     ops::secrets::store,
     ops::secrets::public_key,
@@ -818,6 +819,7 @@ impl OrdinaryApiServer {
             .route("/v1/app/migrate", put(ops::app::migrate))
             .route("/v1/app/bridge", put(ops::app::bridge))
             .route("/v1/app/kill", put(ops::app::kill))
+            .route("/v1/app/restart", post(ops::app::restart))
             .route("/v1/app/erase", put(ops::app::erase))
             .route("/v1/app/logs", get(ops::app::logs))
             // template ops

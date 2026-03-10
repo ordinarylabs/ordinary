@@ -62,6 +62,8 @@ pub enum App {
     // },
     /// kill a running instance of the application
     Kill,
+    /// restart a running instance of the application
+    Restart,
     // /// fully erase all content of the application from the host
     // Erase,
     /// download an application as static files
@@ -141,6 +143,10 @@ impl App {
             // }
             Self::Kill => {
                 client.kill(project).await?;
+            }
+            Self::Restart => {
+                let port = client.restart(project).await?;
+                tracing::info!("running on port: {port}");
             }
             // Self::Erase => {
             //     tracing::info!("todo: erase {project}");

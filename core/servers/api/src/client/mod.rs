@@ -283,6 +283,12 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::app::kill(self, proj_path).await
     }
 
+    /// restart app on API server
+    #[instrument(skip(self), err)]
+    pub async fn restart(&self, proj_path: &str) -> anyhow::Result<u16> {
+        ops::app::restart(self, proj_path).await
+    }
+
     /// query an app's logs
     #[instrument(skip(self), err)]
     pub async fn app_logs(

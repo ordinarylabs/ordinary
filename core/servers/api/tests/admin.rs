@@ -159,6 +159,18 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     api_client.deploy(project).await?;
 
+    // !! patch
+
+    api_client.patch(project).await?;
+
+    // !! kill
+
+    api_client.kill(project).await?;
+
+    // !! restart
+
+    api_client.restart(project).await?;
+
     // !! reset password
 
     let mfa_code = totp.generate_current()?;
