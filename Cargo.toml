@@ -157,7 +157,7 @@ reqwest = { version = "0.13.2", default-features = false, features = [
     "rustls-no-provider",
     "query"
 ] }
-rgp = { version = "0.5.1", default-features = false }
+rgp = { version = "0.5.2", default-features = false }
 rayon = "1.11.0"
 ref-cast = "1.0.25"
 regex = "1.12.3"
