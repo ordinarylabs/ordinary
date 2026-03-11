@@ -8,13 +8,13 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Bytes, BytesMut};
 use ed25519_dalek::SigningKey;
+use fs_err::read_to_string;
 use ordinary_auth::token::check_exp;
 use ordinary_auth::{AuthClient, OsRng};
 use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::fs::read_to_string;
 use std::path::Path;
 use totp_rs::TOTP;
 
@@ -149,16 +149,16 @@ pub async fn login(
     tracing::info!("writing refresh token to ./.ordinary/clients...");
 
     let client_dir = get_client_dir(domain, api_client.account);
-    std::fs::create_dir_all(&client_dir)?;
+    fs_err::create_dir_all(&client_dir)?;
 
-    std::fs::write(client_dir.join("host"), strip_http(api_client.addr))?;
-    std::fs::write(client_dir.join("refresh_token"), refresh_token)?;
-    std::fs::write(client_dir.join("signing_key"), signing_key.as_bytes())?;
+    fs_err::write(client_dir.join("host"), strip_http(api_client.addr))?;
+    fs_err::write(client_dir.join("refresh_token"), refresh_token)?;
+    fs_err::write(client_dir.join("signing_key"), signing_key.as_bytes())?;
 
     let access_token_path = client_dir.join("access_token");
 
-    if std::fs::read(&access_token_path).is_ok() {
-        std::fs::remove_file(access_token_path)?;
+    if fs_err::read(&access_token_path).is_ok() {
+        fs_err::remove_file(access_token_path)?;
     }
 
     api_client.get_access(None).await?;
@@ -181,7 +181,7 @@ pub async fn get_access(
 
     let client_dir = get_client_dir(domain, api_client.account);
 
-    let access_token = std::fs::read(client_dir.join("access_token"));
+    let access_token = fs_err::read(client_dir.join("access_token"));
 
     let need_new_token = if let Ok(access_token) = &access_token {
         if access_token.len() < 4 {
@@ -200,7 +200,7 @@ pub async fn get_access(
 
     let mut access_token: BytesMut = if need_new_token {
         let mut refresh_token: BytesMut =
-            Bytes::copy_from_slice(&std::fs::read(client_dir.join("refresh_token"))?[..]).into();
+            Bytes::copy_from_slice(&fs_err::read(client_dir.join("refresh_token"))?[..]).into();
 
         if !check_exp(&refresh_token[..])? {
             bail!("expired refresh token. login again");
@@ -225,7 +225,7 @@ pub async fn get_access(
         let access_token = res.bytes().await?;
 
         tracing::info!("writing access token to ./.ordinary/clients...");
-        std::fs::write(client_dir.join("access_token"), &access_token)?;
+        fs_err::write(client_dir.join("access_token"), &access_token)?;
 
         tracing::info!("access granted.");
         access_token

@@ -4,7 +4,6 @@
 
 use ordinary_api::server::OrdinaryApiServer;
 use qrcodegen::{QrCode, QrCodeEcc};
-use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
@@ -25,16 +24,17 @@ pub fn run(
         environment,
         api_domain,
         password,
-        Path::new(data_dir),
+        &environment_path,
         storage_size,
         Arc::new(None),
     ) {
         Ok((mfa_url, secret)) => {
             if mfa_stored {
-                let mut mfa_secret_file = File::create(environment_path.join("mfa_secret"))?;
+                let mut mfa_secret_file =
+                    fs_err::File::create(environment_path.join("mfa_secret"))?;
                 mfa_secret_file.write_all(&secret)?;
 
-                let mut mfa_url_file = File::create(environment_path.join("mfa_url"))?;
+                let mut mfa_url_file = fs_err::File::create(environment_path.join("mfa_url"))?;
                 mfa_url_file.write_all(mfa_url.as_bytes())?;
             } else {
                 let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;

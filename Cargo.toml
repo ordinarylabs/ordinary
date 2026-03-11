@@ -163,6 +163,7 @@ ref-cast = "1.0.25"
 regex = "1.12.3"
 comfy-table = "7.2.2"
 ureq = "3.2.0"
+fs-err = "3.3.0"
 
 [profile.dev]
 incremental = true

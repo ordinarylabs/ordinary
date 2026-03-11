@@ -53,6 +53,7 @@ qrcodegen.workspace = true
 time.workspace = true
 base64.workspace = true
 comfy-table.workspace = true
+fs-err = { workspace = true }
 
 [lints.clippy]
 unwrap_used = "deny"

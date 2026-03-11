@@ -91,8 +91,8 @@ pub enum Accounts {
     List,
     /// switch to a different logged in account
     Switch {
-        /// location where `orindaryd` is running
-        host: String,
+        /// API domain where `orindaryd` is running
+        domain: String,
         /// name of the account you'd like to switch to
         account: String,
     },
@@ -187,7 +187,7 @@ fn switch_account(host: &str, domain: &str, account: &str) -> anyhow::Result<()>
         .join("cli");
 
     if !cli_path.exists() {
-        std::fs::create_dir_all(&cli_path)?;
+        fs_err::create_dir_all(&cli_path)?;
     }
 
     let host = if let Some(stripped) = host.strip_prefix("https://") {
@@ -198,8 +198,16 @@ fn switch_account(host: &str, domain: &str, account: &str) -> anyhow::Result<()>
         host
     };
 
+    let domain = if let Some(stripped) = domain.strip_prefix("https://") {
+        stripped
+    } else if let Some(stripped) = domain.strip_prefix("http://") {
+        stripped
+    } else {
+        domain
+    };
+
     let account_path = cli_path.join("account");
-    std::fs::write(account_path, format!("{account}@{domain}@{host}"))?;
+    fs_err::write(account_path, format!("{account}@{domain}@{host}"))?;
 
     Ok(())
 }
@@ -217,7 +225,7 @@ pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
         bail!("not logged in")
     }
 
-    let pair = std::fs::read_to_string(account_path)?;
+    let pair = fs_err::read_to_string(account_path)?;
 
     let split_pair = pair.split('@').collect::<Vec<&str>>();
     let mut account_meta =
@@ -460,15 +468,21 @@ impl Accounts {
                 println!("INVITE TOKEN: {invite_token}");
             }
             Self::Current => {
-                let account = get_current_account(insecure)?;
+                let curr = get_current_account(insecure)?;
+                let accounts = OrdinaryApiClient::list_accounts()?
+                    .iter()
+                    .filter(|&account| account.name == curr.name && account.domain == curr.domain)
+                    .cloned()
+                    .collect::<Vec<AccountMeta>>();
 
-                Self::account_meta_to_readable(vec![account])?;
+                Self::account_meta_to_readable(accounts)?;
             }
             Self::List => {
                 Self::account_meta_to_readable(OrdinaryApiClient::list_accounts()?)?;
             }
-            Self::Switch { host, account } => {
-                switch_account(host, api_domain.unwrap_or(host), account)?;
+            Self::Switch { domain, account } => {
+                let host = OrdinaryApiClient::get_host(domain, account)?;
+                switch_account(&host, api_domain.unwrap_or(&host), account)?;
             }
         }
 
@@ -544,7 +558,7 @@ impl Accounts {
             table.add_row(vec![
                 account.name,
                 account.domain,
-                account.host,
+                format!("http(s)://{}", account.host),
                 account.project,
                 perms_str,
                 exp_fmt,

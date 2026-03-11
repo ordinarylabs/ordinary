@@ -9,7 +9,7 @@ use bytes::{BufMut, BytesMut};
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
 use serde_json::Value;
 use std::env::home_dir;
-use std::fs::{DirEntry, read_to_string};
+use std::fs::DirEntry;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -53,6 +53,7 @@ fn get_client_dir(domain: &str, account: &str) -> PathBuf {
         .join(account)
 }
 
+#[derive(Clone)]
 pub struct AccountMeta {
     pub id: String,
     pub host: String,
@@ -110,6 +111,18 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     #[allow(clippy::missing_panics_doc)]
+    pub fn get_host(domain: &str, account: &str) -> anyhow::Result<String> {
+        let clients = home_dir()
+            .expect("failed to get home dir")
+            .join(".ordinary")
+            .join("clients");
+
+        let host = fs_err::read_to_string(clients.join(domain).join(account).join("host"))?;
+
+        Ok(host)
+    }
+
+    #[allow(clippy::missing_panics_doc)]
     pub fn list_accounts() -> anyhow::Result<Vec<AccountMeta>> {
         let clients = home_dir()
             .expect("failed to get home dir")
@@ -118,19 +131,21 @@ impl<'a> OrdinaryApiClient<'a> {
 
         let mut out = vec![];
 
-        for entry in std::fs::read_dir(&clients)? {
+        for entry in fs_err::read_dir(&clients)? {
             let path = entry?.path();
 
             if path.is_dir()
                 && let Some(domain) = &path.strip_prefix(&clients)?.to_str()
             {
-                for entry in std::fs::read_dir(&path)? {
+                for entry in fs_err::read_dir(&path)? {
                     let path = entry?.path();
 
                     if path.is_dir()
                         && let Some(account) = path.strip_prefix(clients.join(domain))?.to_str()
                     {
-                        let host = read_to_string(clients.join(domain).join(account).join("host"))?;
+                        let host = fs_err::read_to_string(
+                            clients.join(domain).join(account).join("host"),
+                        )?;
                         out.push(Self::get_account(&host, domain, account)?);
                     }
                 }
@@ -146,8 +161,8 @@ impl<'a> OrdinaryApiClient<'a> {
         let path = get_client_dir(domain, account);
         tracing::debug!(path = %path.display());
 
-        let refresh_token = std::fs::read(path.join("refresh_token"))?;
-        let access_token = std::fs::read(path.join("access_token"))?;
+        let refresh_token = fs_err::read(path.join("refresh_token"))?;
+        let access_token = fs_err::read(path.join("access_token"))?;
 
         tracing::debug!("extracting claims");
         let claims = extract_hmac_no_check(&access_token)?;
@@ -356,7 +371,7 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     /// store secret
-    #[instrument(skip(self), err)]
+    #[instrument(skip(self, secret), err)]
     pub async fn store(&self, proj_path: &str, name: &str, secret: &[u8]) -> anyhow::Result<()> {
         ops::secrets::store(self, proj_path, name, secret).await
     }

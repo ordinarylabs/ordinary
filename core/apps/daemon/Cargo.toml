@@ -57,6 +57,7 @@ bytesize.workspace = true
 rand_chacha.workspace = true
 getrandom.workspace = true
 page_size.workspace = true
+fs-err = { workspace = true }
 
 [lints.clippy]
 unwrap_used = "deny"

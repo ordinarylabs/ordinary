@@ -41,7 +41,7 @@ pub async fn run(
 
     let environment_path = Path::new(&data_dir).join("environments").join(environment);
 
-    std::fs::create_dir_all(&environment_path)?;
+    fs_err::create_dir_all(&environment_path)?;
 
     let server_span = tracing::info_span!("server", env = %environment, pid = std::process::id());
 
@@ -59,7 +59,7 @@ pub async fn run(
     let api_server = OrdinaryApiServer::new(
         environment,
         &api_domain,
-        Path::new(&data_dir),
+        &environment_path,
         storage_size,
         log_manager.clone(),
     )?;

@@ -21,7 +21,6 @@ use parking_lot::RwLock;
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
-use std::fs::File;
 use std::io::Write;
 use std::process;
 use tokio::net::TcpListener;
@@ -344,7 +343,7 @@ impl OrdinaryApiServer {
         env_name: &str,
         domain: &str,
         password: &str,
-        base_dir_path: impl AsRef<Path>,
+        env_path: impl AsRef<Path>,
         storage_size: usize,
         log_manager: Arc<Option<Manager>>,
     ) -> anyhow::Result<(String, Vec<u8>)> {
@@ -359,17 +358,16 @@ impl OrdinaryApiServer {
             };
             let config_file = serde_json::to_string_pretty(&config)?;
 
-            let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
-            let data_path = environment_dir_path.join("data");
+            let data_path = env_path.as_ref().join("data");
 
             if data_path.exists() {
                 bail!("environment already initialized");
             }
 
-            fs::write(environment_dir_path.join("ordinaryd.json"), config_file)?;
+            fs::write(env_path.as_ref().join("ordinaryd.json"), config_file)?;
 
             let api_server =
-                OrdinaryApiServer::new(env_name, domain, base_dir_path, storage_size, log_manager)?;
+                OrdinaryApiServer::new(env_name, domain, env_path, storage_size, log_manager)?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -411,7 +409,7 @@ impl OrdinaryApiServer {
     pub fn new(
         env_name: &str,
         domain: &str,
-        base_dir_path: impl AsRef<Path>,
+        env_path: impl AsRef<Path>,
         storage_size: usize,
         log_manager: Arc<Option<Manager>>,
     ) -> anyhow::Result<OrdinaryApiServer> {
@@ -420,15 +418,13 @@ impl OrdinaryApiServer {
         let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
 
         span.in_scope(|| {
-            let environment_dir_path = base_dir_path.as_ref().join("environments").join(env_name);
-
-            let config: OrdinaryApiConfig = serde_json::from_str(&fs::read_to_string(
-                environment_dir_path.join("ordinaryd.json"),
+            let config: OrdinaryApiConfig = serde_json::from_str(&fs_err::read_to_string(
+                env_path.as_ref().join("ordinaryd.json"),
             )?)?;
 
-            let data_path = environment_dir_path.join("data");
+            let data_path = env_path.as_ref().join("data");
 
-            fs::create_dir_all(&data_path)?;
+            fs_err::create_dir_all(&data_path)?;
 
             let ps = page_size::get();
 
@@ -453,13 +449,13 @@ impl OrdinaryApiServer {
                 )?
             });
 
-            let keys_dir = environment_dir_path.join("keys");
-            fs::create_dir_all(&keys_dir)?;
+            let keys_dir = env_path.as_ref().join("keys");
+            fs_err::create_dir_all(&keys_dir)?;
 
             let auth_key_path = keys_dir.join("auth");
 
             let auth_key: [u8; 32] = if auth_key_path.exists() && auth_key_path.is_file() {
-                let auth_key = fs::read(&auth_key_path)?;
+                let auth_key = fs_err::read(&auth_key_path)?;
                 let auth_key: [u8; 32] = auth_key[..].try_into()?;
                 auth_key
             } else {
@@ -468,7 +464,7 @@ impl OrdinaryApiServer {
 
                 rng.fill_bytes(&mut auth_key[..]);
 
-                let mut auth_key_file = File::create(auth_key_path)?;
+                let mut auth_key_file = fs_err::File::create(auth_key_path)?;
                 auth_key_file.write_all(&auth_key)?;
 
                 auth_key
@@ -515,8 +511,8 @@ impl OrdinaryApiServer {
                 env.clone(),
             )?);
 
-            let apps_dir = environment_dir_path.join("apps");
-            fs::create_dir_all(&apps_dir)?;
+            let apps_dir = env_path.as_ref().join("apps");
+            fs_err::create_dir_all(&apps_dir)?;
 
             Ok(OrdinaryApiServer {
                 config,
