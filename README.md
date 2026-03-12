@@ -140,11 +140,17 @@ docker build -t ordinaryd .
 docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd
 ```
 
-## 'AI' Contributions
+## 'AI' Usage
 
 The authors of this project do not use 'AI', "agents", LLMs, or generative models
 of any kind, and are not interested in contributions produced by anything other than
 real, human, people.
+
+## Security
+
+THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
+
+Refer to the [Security Policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
 
 ## License
 
