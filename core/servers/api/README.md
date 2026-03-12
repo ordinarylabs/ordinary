@@ -22,3 +22,5 @@ Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>
 ## Security
 
 THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
+
+Refer to the [Security Policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
