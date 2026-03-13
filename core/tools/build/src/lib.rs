@@ -6,14 +6,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use fs_err::{DirEntry, File, create_dir_all};
 use std::env::home_dir;
 use std::ffi::OsStr;
 use std::fmt::{Display, Formatter};
 use std::{
     collections::BTreeMap,
     env::{current_dir, set_current_dir},
-    fs,
-    fs::{DirEntry, File, create_dir_all},
     io::Write,
     path::Path,
     process::Command,
@@ -100,7 +99,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     set_current_dir(path)?;
     let project_dir = current_dir()?;
 
-    let config_str = fs::read_to_string("./ordinary.json")?;
+    let config_str = fs_err::read_to_string("./ordinary.json")?;
     let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
     let gen_dir_path = project_dir.join(".ordinary/gen");
@@ -164,7 +163,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                     return Ok(());
                 }
 
-                let curr_content = fs::read(&path).unwrap_or_else(|_| Vec::new());
+                let curr_content = fs_err::read(&path).unwrap_or_else(|_| Vec::new());
 
                 if let Ok(child_path) = path.strip_prefix(input_action_dir) {
                     if let Some(parent) = child_path.parent()
@@ -175,7 +174,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
 
                     let cache_path = cache_dir.join(child_path);
 
-                    let cached_content = fs::read(&cache_path).unwrap_or_else(|_| Vec::new());
+                    let cached_content = fs_err::read(&cache_path).unwrap_or_else(|_| Vec::new());
 
                     if curr_content != cached_content
                         && let Ok(mut content_file) = File::create(&cache_path)
@@ -277,7 +276,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                         }
                     }
 
-                    let action_bytes = fs::read(action_path)?;
+                    let action_bytes = fs_err::read(action_path)?;
 
                     tracing::info!(
                         name = action_config.name,
@@ -310,7 +309,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
             if let Some(template_path) = &template_config.path {
                 let path = project_dir.join(template_path);
 
-                let mut template_string = fs::read_to_string(&path)?;
+                let mut template_string = fs_err::read_to_string(&path)?;
                 template_string = template_string.replace("{{ version }}", &config.version);
 
                 if let Some(vars) = &template_config.variables {
@@ -450,7 +449,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
 
                 let file_path = templates_dir_path.join(file_name);
 
-                if !no_cache && file_path.exists() && fs::read(&file_path)? == template_final {
+                if !no_cache && file_path.exists() && fs_err::read(&file_path)? == template_final {
                     tracing::info!(
                         name = template_config.name,
                         "template has not changed; skipping."
@@ -524,7 +523,7 @@ extensions = ["js", "json"]
                         }
                     }
 
-                    let template_bytes = fs::read(template_wasm_path)?;
+                    let template_bytes = fs_err::read(template_wasm_path)?;
 
                     if template_config.minify == Some(true) {
                         tracing::info!(
@@ -643,8 +642,8 @@ extensions = ["js", "json"]
                 let wasm_path = Path::new("wasm").join("client_bg.wasm");
                 let wasm_opt_path = Path::new("wasm").join("client_bg_opt.wasm");
 
-                let wasm = fs::read(wasm_path)?;
-                let wasm_opt = fs::read(wasm_opt_path)?;
+                let wasm = fs_err::read(wasm_path)?;
+                let wasm_opt = fs_err::read(wasm_opt_path)?;
 
                 tracing::info!(
                     path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
@@ -665,7 +664,7 @@ extensions = ["js", "json"]
             }
         } else {
             let wasm_path = Path::new("wasm").join("client_bg.wasm");
-            let wasm = fs::read(wasm_path)?;
+            let wasm = fs_err::read(wasm_path)?;
 
             tracing::info!(
                 path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
@@ -690,7 +689,7 @@ extensions = ["js", "json"]
             .join("wasm");
         let wasm_client_path = wasm_path.join("client.js");
 
-        let client_js = fs::read_to_string(&wasm_client_path)?;
+        let client_js = fs_err::read_to_string(&wasm_client_path)?;
 
         if client_js.contains(&js::minify(APPEND_WASM_JS)?) {
             tracing::info!(
@@ -791,7 +790,7 @@ extensions = ["js", "json"]
             let rel_path = path2.strip_prefix(dir_path)?;
 
             if path.extension() == Some(OsStr::new("css")) {
-                let file_str = fs::read_to_string(path)?;
+                let file_str = fs_err::read_to_string(path)?;
                 let file_str_len = file_str.len();
 
                 if let Ok(minified) = css::minify(&file_str) {
@@ -815,7 +814,7 @@ extensions = ["js", "json"]
                     }
                 }
             } else if path.extension() == Some(OsStr::new("js")) {
-                let file_str = fs::read_to_string(path)?;
+                let file_str = fs_err::read_to_string(path)?;
                 let file_str_len = file_str.len();
 
                 if let Ok(minified) = js::minify(&file_str) {
@@ -869,7 +868,7 @@ fn save_inline_hashes(
         walk_document(document.children.clone(), &mut csp_values);
 
         if let Ok(script_src_json) = serde_json::to_string(&csp_values.script_src_inline_hashes)
-            && let Err(err) = fs::write(
+            && let Err(err) = fs_err::write(
                 new_dir_path.join("script-src.json"),
                 script_src_json.as_bytes(),
             )
@@ -878,7 +877,7 @@ fn save_inline_hashes(
         }
 
         if let Ok(style_src_json) = serde_json::to_string(&csp_values.style_src_inline_hashes)
-            && let Err(err) = fs::write(
+            && let Err(err) = fs_err::write(
                 new_dir_path.join("style-src.json"),
                 style_src_json.as_bytes(),
             )
@@ -893,7 +892,7 @@ fn save_inline_hashes(
 #[allow(clippy::type_complexity)]
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry) -> anyhow::Result<()>) -> anyhow::Result<()> {
     if dir.is_dir() {
-        for entry in fs::read_dir(dir)? {
+        for entry in fs_err::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {

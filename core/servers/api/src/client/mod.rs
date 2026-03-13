@@ -6,10 +6,10 @@ mod ops;
 
 use anyhow::bail;
 use bytes::{BufMut, BytesMut};
+use fs_err::DirEntry;
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
 use serde_json::Value;
 use std::env::home_dir;
-use std::fs::DirEntry;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -397,7 +397,7 @@ impl<'a> OrdinaryApiClient<'a> {
             sk
         } else {
             let signing_key_bytes: [u8; 32] =
-                match std::fs::read(client_dir.join("signing_key"))?.try_into() {
+                match fs_err::read(client_dir.join("signing_key"))?.try_into() {
                     Ok(v) => v,
                     Err(_) => bail!("failed to convert"),
                 };
@@ -416,7 +416,7 @@ impl<'a> OrdinaryApiClient<'a> {
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
     if dir.is_dir() {
-        for entry in std::fs::read_dir(dir)? {
+        for entry in fs_err::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {

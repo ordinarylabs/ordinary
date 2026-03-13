@@ -7,9 +7,9 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use chacha20poly1305::aead::Aead;
 use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305};
+use fs_err::read_to_string;
 use ordinary_auth::OsRng;
 use ordinary_config::{OrdinaryConfig, SecretSource};
-use std::fs::read_to_string;
 use std::path::Path;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 

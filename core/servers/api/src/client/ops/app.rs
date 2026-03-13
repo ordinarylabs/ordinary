@@ -6,11 +6,11 @@ use crate::client::{OrdinaryApiClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Buf;
+use fs_err::read_to_string;
 use hashbrown::HashSet;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
-use std::fs::read_to_string;
 use std::io::BufRead;
 use std::path::Path;
 

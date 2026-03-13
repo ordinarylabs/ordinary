@@ -4,10 +4,10 @@
 
 use crate::client::{OrdinaryApiClient, compress_zstd, traverse};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use fs_err::read_to_string;
 use ordinary_config::OrdinaryConfig;
 use parking_lot::Mutex;
 use std::ffi::OsStr;
-use std::fs::read_to_string;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -38,9 +38,9 @@ pub async fn write(
                 .join("gen")
                 .join("assets")
                 .join(asset_path);
-            std::fs::read(path)?
+            fs_err::read(path)?
         } else {
-            std::fs::read(&path)?
+            fs_err::read(&path)?
         };
 
         let access_token = api_client.get_access(None).await?;
@@ -139,7 +139,7 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
 
             tracing::info!("writing {} to {}...", path, config.domain);
 
-            let content = std::fs::read(&file_path)?;
+            let content = fs_err::read(&file_path)?;
 
             let no_compress = if let Some(ext) = file_path.extension()
                 && let Some(ext) = ext.to_str()
@@ -265,12 +265,13 @@ pub async fn write_frontend(
                 .replace("{{ version }}", &config.version)
                 .as_bytes()
                 .to_vec();
-        let client_wasm = std::fs::read(
-            Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
-        )
-        .or_else(|_| {
-            std::fs::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"))
-        })?;
+        let client_wasm =
+            fs_err::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"))
+                .or_else(|_| {
+                    fs_err::read(
+                        Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
+                    )
+                })?;
 
         tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
         api_client

@@ -13,13 +13,13 @@ async fn main() -> anyhow::Result<()> {
         use clap::{CommandFactory, ValueEnum};
 
         let markdown: String = clap_markdown::help_markdown::<ordinary::Cli>();
-        std::fs::write(
+        fs_err::write(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/cli-reference.md"),
             markdown,
         )?;
 
         let outdir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated");
-        std::fs::create_dir_all(&outdir)?;
+        fs_err::create_dir_all(&outdir)?;
 
         let cmd = ordinary::Cli::command();
         clap_mangen::generate_to(cmd, &outdir)?;

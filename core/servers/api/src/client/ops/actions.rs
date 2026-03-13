@@ -4,8 +4,8 @@
 
 use crate::client::{OrdinaryApiClient, compress_zstd, ops};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use fs_err::read_to_string;
 use ordinary_config::OrdinaryConfig;
-use std::fs::read_to_string;
 use std::path::Path;
 
 pub async fn install(
@@ -41,7 +41,7 @@ pub async fn install(
 
             tracing::info!("{:?}, {}", bin_path, bin_path.exists());
 
-            let action_bytes = std::fs::read(bin_path)?;
+            let action_bytes = fs_err::read(bin_path)?;
 
             tracing::info!(
                 "installing action '{}' to {} with idx {}...",
@@ -103,7 +103,7 @@ pub async fn install_all(
                 .join(&action.dir_path)
                 .join("target/wasm32-wasip1/release/action.wasm");
 
-            let action_bytes = std::fs::read(bin_path)?;
+            let action_bytes = fs_err::read(bin_path)?;
 
             // todo: use tracing fields instead of interpolating everything
             tracing::info!(

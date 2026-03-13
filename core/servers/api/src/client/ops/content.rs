@@ -4,8 +4,8 @@
 
 use crate::client::{OrdinaryApiClient, compress_zstd};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use fs_err::read_to_string;
 use ordinary_config::OrdinaryConfig;
-use std::fs::read_to_string;
 use std::path::Path;
 
 pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {

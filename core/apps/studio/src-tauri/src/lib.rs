@@ -7,17 +7,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use fs_err::DirEntry;
 use ordinary_config::OrdinaryConfig;
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
+use std::env;
 use std::env::home_dir;
 use std::fmt::Write;
-use std::fs::DirEntry;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
-use std::{env, fs};
 use totp_rs::{Algorithm, Secret, TOTP};
 
 pub(crate) static USER_AGENT: &str =
@@ -168,7 +168,7 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 fn list_servers() -> Vec<String> {
     let mut domains = vec![];
 
-    if let Ok(entries) = fs::read_dir("./.ordinary/clients") {
+    if let Ok(entries) = fs_err::read_dir("./.ordinary/clients") {
         for entry in entries.flatten() {
             if let Some(name) = entry.path().components().next_back() {
                 domains.push(name.as_os_str().to_str().expect("to be string").to_string());
@@ -256,7 +256,7 @@ async fn login(
         } else {
             Err(())
         };
-    } else if let Ok(secret) = fs::read("./.ordinary/environments/console/mfa_secret")
+    } else if let Ok(secret) = fs_err::read("./.ordinary/environments/console/mfa_secret")
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
     {
         loop {
@@ -686,7 +686,7 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
 #[tauri::command]
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
-    if let Ok(ordinary_json) = fs::read_to_string(path) {
+    if let Ok(ordinary_json) = fs_err::read_to_string(path) {
         match serde_json::from_str::<OrdinaryConfig>(&ordinary_json) {
             Ok(config) => {
                 if let Ok(config_json) = serde_json::to_string(&config) {
@@ -727,7 +727,7 @@ fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
 #[tauri::command]
 fn get_file_as_string(proj_path: &str, file_path: &str) -> String {
     let full_path = Path::new(proj_path).join(file_path);
-    if let Ok(file) = fs::read_to_string(full_path) {
+    if let Ok(file) = fs_err::read_to_string(full_path) {
         return file;
     }
 
@@ -737,7 +737,7 @@ fn get_file_as_string(proj_path: &str, file_path: &str) -> String {
 #[tauri::command]
 fn write_string_to_file(proj_path: &str, file_path: &str, value: &str) {
     let full_path = Path::new(proj_path).join(file_path);
-    if let Err(err) = fs::write(full_path, value) {
+    if let Err(err) = fs_err::write(full_path, value) {
         tracing::error!("{err}");
     }
 }
@@ -745,7 +745,7 @@ fn write_string_to_file(proj_path: &str, file_path: &str, value: &str) {
 #[tauri::command]
 fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     let full_path = Path::new(proj_path).join(file_path);
-    if let Ok(file) = fs::read(full_path) {
+    if let Ok(file) = fs_err::read(full_path) {
         return b64.encode(file);
     }
 
@@ -912,7 +912,7 @@ pub fn run() {
 
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
     if dir.is_dir() {
-        for entry in fs::read_dir(dir)? {
+        for entry in fs_err::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {

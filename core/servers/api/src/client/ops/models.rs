@@ -5,9 +5,9 @@
 use crate::client::OrdinaryApiClient;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use fs_err::read_to_string;
 use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
-use std::fs::read_to_string;
 use std::path::Path;
 
 pub async fn items_list(

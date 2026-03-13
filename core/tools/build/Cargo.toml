@@ -40,6 +40,7 @@ swc_html_ast.workspace = true
 wasm-bindgen-cli.workspace = true
 lightningcss.workspace = true
 anyhow.workspace = true
+fs-err = { workspace = true }
 
 [lints.clippy]
 unwrap_used = "deny"

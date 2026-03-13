@@ -22,7 +22,7 @@ pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
     let path = Path::new(path).join(domain);
 
     tracing::info!("creating project at {:?}", path);
-    std::fs::create_dir_all(&path)?;
+    fs_err::create_dir_all(&path)?;
 
     let app_config = OrdinaryConfig {
         domain: domain.clone(),
@@ -67,7 +67,7 @@ pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
 
     let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-    let mut file = std::fs::File::create(path.join("ordinary.json"))?;
+    let mut file = fs_err::File::create(path.join("ordinary.json"))?;
     file.write_all(ordinary_json.as_bytes())?;
 
     if let Some(path) = path.to_str() {
@@ -94,7 +94,7 @@ pub fn add_action(
     _protected: (),
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
 
     let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
@@ -110,7 +110,7 @@ pub fn add_action(
         };
 
         let action_dir_path = proj_path.join("actions").join(name);
-        std::fs::create_dir_all(&action_dir_path)?;
+        fs_err::create_dir_all(&action_dir_path)?;
 
         match language {
             ordinary_config::ActionLang::Rust => {
@@ -148,16 +148,15 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 "#;
 
-                let mut gitignore_file = std::fs::File::create(action_dir_path.join(".gitignore"))?;
+                let mut gitignore_file = fs_err::File::create(action_dir_path.join(".gitignore"))?;
                 gitignore_file.write_all(gitignore.as_bytes())?;
 
-                let mut cargo_toml_file =
-                    std::fs::File::create(action_dir_path.join("Cargo.toml"))?;
+                let mut cargo_toml_file = fs_err::File::create(action_dir_path.join("Cargo.toml"))?;
                 cargo_toml_file.write_all(cargo_toml.as_bytes())?;
 
-                std::fs::create_dir_all(action_dir_path.join("src"))?;
+                fs_err::create_dir_all(action_dir_path.join("src"))?;
                 let mut main_rs_file =
-                    std::fs::File::create(action_dir_path.join("src").join("main.rs"))?;
+                    fs_err::File::create(action_dir_path.join("src").join("main.rs"))?;
                 main_rs_file.write_all(main_rs.as_bytes())?;
             }
             ordinary_config::ActionLang::JavaScript => {
@@ -186,14 +185,14 @@ node_modules";
     console.log("Hello, Ordinary!");                
 }"#;
 
-                let mut gitignore_file = std::fs::File::create(action_dir_path.join(".gitignore"))?;
+                let mut gitignore_file = fs_err::File::create(action_dir_path.join(".gitignore"))?;
                 gitignore_file.write_all(gitignore.as_bytes())?;
 
                 let mut package_json_file =
-                    std::fs::File::create(action_dir_path.join("package.json"))?;
+                    fs_err::File::create(action_dir_path.join("package.json"))?;
                 package_json_file.write_all(package_json.as_bytes())?;
 
-                let mut main_js_file = std::fs::File::create(action_dir_path.join("main.js"))?;
+                let mut main_js_file = fs_err::File::create(action_dir_path.join("main.js"))?;
                 main_js_file.write_all(main_js.as_bytes())?;
             }
         }
@@ -223,7 +222,7 @@ node_modules";
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
         tracing::error!("cannot support more than 255 actions for a single project.");
@@ -235,7 +234,7 @@ node_modules";
 #[instrument(err)]
 pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
 
     let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
@@ -256,11 +255,11 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
             _ => "",
         };
 
-        std::fs::create_dir_all(proj_path.join("templates"))?;
+        fs_err::create_dir_all(proj_path.join("templates"))?;
 
         let file_name = format!("{name}.{file_ext}");
 
-        let mut file = std::fs::File::create(proj_path.join("templates").join(&file_name))?;
+        let mut file = fs_err::File::create(proj_path.join("templates").join(&file_name))?;
         // todo: have a default file for each extension/mime type
 
         match mime {
@@ -321,7 +320,7 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
         tracing::error!("cannot support more than 255 templates for a single project.");
@@ -338,7 +337,7 @@ pub fn add_integration(
     protocol: &str,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
 
     let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
@@ -370,7 +369,7 @@ pub fn add_integration(
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
         tracing::error!("cannot support more than 255 integrations for a single project.");
@@ -382,7 +381,7 @@ pub fn add_integration(
 #[instrument(err)]
 pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
 
     let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
@@ -392,7 +391,7 @@ pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
         file_path = d.file_path;
         d.definitions
     } else {
-        let mut file = std::fs::File::create(proj_path.join("content.json"))?;
+        let mut file = fs_err::File::create(proj_path.join("content.json"))?;
         file.write_all(b"[]")?;
 
         vec![]
@@ -414,7 +413,7 @@ pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
         tracing::error!("cannot support more than 255 content definitions for a single project.");
@@ -426,12 +425,12 @@ pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
 #[instrument(err)]
 pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
 
     let app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
     if let Some(content) = app_config.content {
-        let content_json = std::fs::read_to_string(proj_path.join(&content.file_path))?;
+        let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
 
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
@@ -443,7 +442,7 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
 
         let new_objects = serde_json::to_string_pretty(&content_objects)?;
 
-        let mut file = std::fs::File::create(proj_path.join(&content.file_path))?;
+        let mut file = fs_err::File::create(proj_path.join(&content.file_path))?;
         file.write_all(new_objects.as_bytes())?;
     }
 
@@ -453,7 +452,7 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
 #[instrument(err)]
 pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = std::fs::read_to_string(proj_path.join("ordinary.json"))?;
+    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
 
     let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
 
@@ -480,7 +479,7 @@ pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<(
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-        let mut file = std::fs::File::create(proj_path.join("ordinary.json"))?;
+        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
         tracing::error!("cannot support more than 255 models for a single project.");

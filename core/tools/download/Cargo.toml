@@ -25,6 +25,7 @@ serde_json.workspace = true
 reqwest = { workspace = true }
 ordinary-types.workspace = true
 tracing.workspace = true
+fs-err = { workspace = true }
 
 [lints.clippy]
 unwrap_used = "deny"

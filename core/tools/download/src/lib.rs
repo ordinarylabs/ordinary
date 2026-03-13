@@ -7,11 +7,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use anyhow::bail;
+use fs_err::{File, read_to_string};
 use ordinary_config::{OrdinaryConfig, TemplateRefFieldBind};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    fs::{File, read_to_string},
     io::Write,
     path::{Path, PathBuf},
 };
