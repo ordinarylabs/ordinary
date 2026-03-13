@@ -12,6 +12,7 @@ mod permission;
 use clap::{Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
+use dotenv;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
@@ -76,6 +77,8 @@ pub enum Commands {
         domain: String,
     },
     /// build your Ordinary project
+    ///
+    /// Note: will load environment variables from `.env`
     Build {
         /// build project without checking the cache
         #[arg(short, long, default_value_t = false)]
@@ -260,7 +263,10 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
 
     match &cli.commands {
         Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
-        Commands::Build { ignore_cache } => ordinary_build::build(project, *ignore_cache)?,
+        Commands::Build { ignore_cache } => {
+            dotenv::dotenv()?;
+            ordinary_build::build(project, *ignore_cache)?;
+        }
         Commands::Templates { templates } => {
             templates
                 .handle(
