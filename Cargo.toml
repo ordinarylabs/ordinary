@@ -73,7 +73,7 @@ tokio = { version = "1.50.0", features = [
     "signal"
 ] }
 tracing = { version = "0.1.44", features = ["valuable"] }
-tracing-subscriber = { version = "0.3.22", features = ["env-filter", "parking_lot", "json", "valuable", "time"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "parking_lot", "json", "valuable", "time"] }
 tracing-appender = "0.2.4"
 ed25519-dalek = { version = "2.2.0", features = ["rand_core"] }
 qrcodegen = "1.8.0"
@@ -97,11 +97,11 @@ tower-http = { version = "0.6.8", features = [
 ] }
 wasi-common = "42.0.1"
 wasmtime = "42.0.1"
-clap = { version = "4.5.60", features = ["derive"] }
+clap = { version = "4.6.0", features = ["derive"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
-clap_complete = { version = "4.5.66", features = ["unstable-dynamic"] }
-clap_mangen = "0.2.31"
+clap_complete = { version = "4.6.0", features = ["unstable-dynamic"] }
+clap_mangen = "0.2.33"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 zstd = "0.13.3"
 x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }

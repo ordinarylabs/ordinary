@@ -482,7 +482,7 @@ impl Accounts {
             }
             Self::Switch { domain, account } => {
                 let host = OrdinaryApiClient::get_host(domain, account)?;
-                switch_account(&host, api_domain.unwrap_or(&host), account)?;
+                switch_account(&host, domain, account)?;
             }
         }
 
