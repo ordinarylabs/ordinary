@@ -1313,8 +1313,6 @@ impl Search {
 
         let token = unsafe { host_privileged_api_invite(ptr as i32, len as i32) };
 
-        trace(4, &format!("token: {:?}", token));
-
         if token == 0 {
             return Err("failed to invite".into());
         }
@@ -1322,12 +1320,8 @@ impl Search {
         let token_ptr = (token >> 32) as i32;
         let token_len = token as i32;
 
-        trace(4, &format!("ptr: {:?}, len: {:?}", token_ptr, token_len));
-
         let token =
             unsafe { core::slice::from_raw_parts(token_ptr as *mut u8, token_len as usize) };
-
-        trace(4, &format!("token slice: {:?}", token));
 
         Ok(token.to_vec())
     }
