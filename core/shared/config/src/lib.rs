@@ -2239,13 +2239,19 @@ pub struct OrdinaryConfig {
 }
 
 impl OrdinaryConfig {
+    /// Check that all the configuration properties are within API specified
+    /// limits.
+    ///
+    /// Note: privileged domains are not subject to limitations checks.
     #[allow(clippy::too_many_lines)]
     pub fn check_config_against_limits(
         &self,
         limits: &OrdinaryApiLimits,
         privileged_domains: &HashSet<String>,
     ) -> anyhow::Result<()> {
-        let is_privileged = privileged_domains.contains(&self.domain);
+        if privileged_domains.contains(&self.domain) {
+            return Ok(());
+        }
 
         if let Some(default_timeout) = self.default_timeout
             && default_timeout > limits.max_default_timeout
@@ -2398,7 +2404,7 @@ impl OrdinaryConfig {
             }
 
             for action in actions {
-                if action.privileged == Some(true) && !is_privileged {
+                if action.privileged == Some(true) {
                     bail!("action {} is not under a privileged domain", action.name);
                 }
 

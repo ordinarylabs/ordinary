@@ -146,14 +146,14 @@ The authors of this project do not use 'AI', "agents", LLMs, or generative model
 of any kind, and are not interested in contributions produced by anything other than
 real, human, people.
 
-## Security
-
-THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
-
-Refer to the [Security Policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
-
 ## License
 
 Copyright 2026 Ordinary Labs, LLC
 
 Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>
+
+## Security
+
+THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
+
+Refer to the [Security Policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).

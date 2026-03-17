@@ -169,6 +169,9 @@ dotenv = "0.15.0"
 [profile.dev]
 incremental = true
 
+[profile.test]
+incremental = true
+
 [profile.release]
 codegen-units = 1
 lto = "fat"

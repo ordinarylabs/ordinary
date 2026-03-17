@@ -40,7 +40,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
         "test",
         "api.example.com",
         "root_password",
-        ".ordinary",
+        &environment_dir,
         storage_size,
         Arc::new(None),
     )?;
@@ -48,7 +48,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     let api_server = OrdinaryApiServer::new(
         "test",
         "api.example.com",
-        ".ordinary",
+        &environment_dir,
         storage_size,
         Arc::new(None),
     )?;
