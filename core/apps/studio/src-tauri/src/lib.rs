@@ -770,9 +770,9 @@ pub fn run() {
         commands: Commands::Init {
             api_init: ApiInit {
                 environment: "studio".to_string(),
-                api_domain: "studio.ordinary.local".to_string(),
                 storage_size: 10_000_000,
             },
+            api_domain: "studio.ordinary.local".to_string(),
             password: "password".to_string(),
             mfa_stored: true,
             api_contacts: vec![],
@@ -794,7 +794,6 @@ pub fn run() {
         commands: Commands::Api {
             api_init: ApiInit {
                 environment: "studio".to_string(),
-                api_domain: "studio.ordiary.local".to_string(),
                 storage_size: 10_000_000,
             },
             app_api: AppApi {

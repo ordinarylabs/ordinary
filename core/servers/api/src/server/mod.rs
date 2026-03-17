@@ -102,8 +102,8 @@ pub const AUTHENTICATION: &str = "authentication";
         description = "
 ## ordinary-api
 
-[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.6.0-pre.5)](https://docs.rs/ordinary-api/0.6.0-pre.5)
-[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.6.0-pre.5)](https://deps.rs/crate/ordinary-api/0.6.0-pre.5)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.6.0-pre.6)](https://docs.rs/ordinary-api/0.6.0-pre.6)
+[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.6.0-pre.6)](https://deps.rs/crate/ordinary-api/0.6.0-pre.6)
 
 ### Access Token
 
