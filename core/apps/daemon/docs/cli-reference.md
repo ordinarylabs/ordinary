@@ -78,6 +78,9 @@ initialize the environment for an Ordinary API server
 * `--mfa-stored` — store the MFA key locally instead of copying a QR code
 
   Default value: `false`
+* `--privileged-domains <PRIVILEGED_DOMAINS>` — list of applications that have access to API server level commands (i.e. API server invite token generation)
+
+   currently intended to enable API server admins to set up a web-based registration portal.
 
 
 
@@ -121,9 +124,6 @@ start the Ordinary API server
 * `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
 
   Default value: `none`
-* `--privileged-domains <PRIVILEGED_DOMAINS>` — list of applications that have access to API server level commands (i.e. API server invite token generation)
-
-   currently intended to enable API server admins to set up a web-based registration portal.
 * `--dedicated-ports` — give each app its own port
 
   Default value: `false`

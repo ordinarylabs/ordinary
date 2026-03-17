@@ -43,6 +43,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
         &environment_dir,
         storage_size,
         Arc::new(None),
+        &None,
     )?;
 
     let api_server = OrdinaryApiServer::new(
@@ -65,7 +66,6 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 false,
                 "api.example.com".into(),
                 &["example@api.example.com".into()],
-                &None,
                 &["example.com".into()],
                 None,
                 false,

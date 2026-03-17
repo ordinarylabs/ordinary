@@ -201,6 +201,14 @@ pub enum Commands {
         /// store the MFA key locally instead of copying a QR code
         #[arg(long, default_value_t = false)]
         mfa_stored: bool,
+
+        /// list of applications that have access to API server
+        /// level commands (i.e. API server invite token generation)
+        ///
+        /// currently intended to enable API server admins to set up a
+        /// web-based registration portal.
+        #[arg(long)]
+        privileged_domains: Option<Vec<String>>,
     },
     /// start the Ordinary API server
     Api {
@@ -220,14 +228,6 @@ pub enum Commands {
 
         #[command(flatten)]
         app_api: AppApi,
-
-        /// list of applications that have access to API server
-        /// level commands (i.e. API server invite token generation)
-        ///
-        /// currently intended to enable API server admins to set up a
-        /// web-based registration portal.
-        #[arg(long)]
-        privileged_domains: Option<Vec<String>>,
 
         /// give each app its own port
         #[arg(long, default_value_t = false)]
@@ -512,6 +512,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
             api_init,
             password,
             mfa_stored,
+            privileged_domains,
         } => {
             cmds::init::run(
                 &api_init.environment,
@@ -520,6 +521,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 &cli.data_dir,
                 api_init.storage_size,
                 *mfa_stored,
+                privileged_domains,
             )?;
         }
         Commands::Api {
@@ -527,7 +529,6 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
             app_api,
             api_contacts,
             app_domains,
-            privileged_domains,
             dedicated_ports,
             log_index,
             log_sync_interval_min,
@@ -555,7 +556,6 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 logs_dir,
                 &app_api.redacted_header_hash,
                 api_contacts,
-                privileged_domains,
                 app_domains,
                 *dedicated_ports,
                 *swagger,

@@ -15,6 +15,7 @@ pub fn run(
     data_dir: &str,
     storage_size: usize,
     mfa_stored: bool,
+    privileged_domains: &Option<Vec<String>>,
 ) -> anyhow::Result<()> {
     tracing::debug!("initializing API server...");
 
@@ -27,6 +28,7 @@ pub fn run(
         &environment_path,
         storage_size,
         Arc::new(None),
+        privileged_domains,
     ) {
         Ok((mfa_url, secret)) => {
             if mfa_stored {

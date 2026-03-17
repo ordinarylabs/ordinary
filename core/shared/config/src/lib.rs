@@ -310,6 +310,8 @@ impl Default for TemplateLimits {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct OrdinaryApiLimits {
+    pub privileged_domains: Vec<String>,
+
     /// Max default timeout for all HTTP requests.
     ///
     /// Default: 10
@@ -326,6 +328,8 @@ pub struct OrdinaryApiLimits {
 impl Default for OrdinaryApiLimits {
     fn default() -> Self {
         Self {
+            privileged_domains: vec![],
+
             max_default_timeout: 10,
 
             action: ActionLimits::default(),

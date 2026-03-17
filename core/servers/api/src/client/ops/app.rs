@@ -30,10 +30,12 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
         .json()
         .await?;
 
-    let mut fake_privileges = HashSet::new();
-    fake_privileges.insert(app_config.domain.clone());
-
-    app_config.check_config_against_limits(&api_limits, &fake_privileges)?;
+    let privileged_domains = api_limits
+        .privileged_domains
+        .iter()
+        .cloned()
+        .collect::<HashSet<_>>();
+    app_config.check_config_against_limits(&api_limits, &privileged_domains)?;
 
     let access_token = api_client.get_access(None).await?;
 
@@ -82,10 +84,12 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
         .json()
         .await?;
 
-    let mut fake_privileges = HashSet::new();
-    fake_privileges.insert(app_config.domain.clone());
-
-    app_config.check_config_against_limits(&api_limits, &fake_privileges)?;
+    let privileged_domains = api_limits
+        .privileged_domains
+        .iter()
+        .cloned()
+        .collect::<HashSet<_>>();
+    app_config.check_config_against_limits(&api_limits, &privileged_domains)?;
 
     let access_token = api_client.get_access(None).await?;
 

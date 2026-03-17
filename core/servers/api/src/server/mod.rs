@@ -346,15 +346,21 @@ impl OrdinaryApiServer {
         env_path: impl AsRef<Path>,
         storage_size: usize,
         log_manager: Arc<Option<Manager>>,
+        privileged_domains: &Option<Vec<String>>,
     ) -> anyhow::Result<(String, Vec<u8>)> {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
+
+        let mut limits = OrdinaryApiLimits::default();
+        if let Some(pd) = privileged_domains {
+            pd.clone_into(&mut limits.privileged_domains);
+        }
 
         span.in_scope(|| {
             let config = OrdinaryApiConfig {
                 // todo: pass in as a flag
                 public_dns_ip: [8, 8, 8, 8],
                 env_name: env_name.to_string(),
-                limits: OrdinaryApiLimits::default(),
+                limits,
             };
             let config_file = serde_json::to_string_pretty(&config)?;
 
@@ -541,7 +547,6 @@ impl OrdinaryApiServer {
         log_size: bool,
         api_domain: String,
         api_contacts: &[String],
-        privileged_domains: &Option<Vec<String>>,
         app_domains: &[String],
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
@@ -607,13 +612,13 @@ impl OrdinaryApiServer {
 
                 dns_client: Arc::new(tokio::sync::Mutex::new(client)),
 
-                privileged_domains: if let Some(pd) = privileged_domains
-                    && !pd.is_empty()
-                {
-                    pd.iter().cloned().collect::<HashSet<_>>()
-                } else {
-                    HashSet::new()
-                },
+                privileged_domains: self
+                    .config
+                    .limits
+                    .privileged_domains
+                    .iter()
+                    .cloned()
+                    .collect::<HashSet<_>>(),
             })
         });
 
