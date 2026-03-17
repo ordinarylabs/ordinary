@@ -12,7 +12,6 @@ mod permission;
 use clap::{Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
-use dotenv;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;

@@ -8,13 +8,11 @@ use ordinary_config::RedactedHashAlg;
 use ordinary_utils::shutdown_signal;
 use std::net::Ipv6Addr;
 use std::path::Path;
-use std::sync::Arc;
 use tokio::net::TcpListener;
 
 #[allow(clippy::fn_params_excessive_bools, clippy::too_many_arguments)]
 pub async fn run(
     environment: &str,
-    api_domain: String,
     data_dir: &str,
     storage_size: usize,
     log_size: bool,
@@ -31,8 +29,6 @@ pub async fn run(
     log_max_ttl_days: u16,
     logs_dir: &Path,
     redacted_header_hash: &str,
-    api_contacts: &[String],
-    app_domains: &[String],
     dedicated_ports: bool,
     swagger: bool,
 ) -> anyhow::Result<()> {
@@ -44,23 +40,19 @@ pub async fn run(
 
     let server_span = tracing::info_span!("server", env = %environment, pid = std::process::id());
 
-    let log_manager = Arc::new(Some(ordinary_monitor::Manager::new(
-        logs_dir.into(),
-        api_domain.clone(),
-        (log_sync_interval_min, log_sync_interval_max),
-        log_max_ttl_days,
-        Some(server_span.clone()),
-        log_size,
-    )?));
-
     tracing::debug!("constructing API server...");
 
     let api_server = OrdinaryApiServer::new(
         environment,
-        &api_domain,
         &environment_path,
         storage_size,
-        log_manager.clone(),
+        log_index,
+        log_sync_interval_min,
+        log_sync_interval_max,
+        log_max_ttl_days,
+        logs_dir,
+        log_size,
+        &server_span,
     )?;
     let cert_dir_path = environment_path.join("certs");
 
@@ -79,13 +71,6 @@ pub async fn run(
 
         Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
     };
-
-    if log_index
-        && let Some(log_manager) = &*log_manager
-        && let Err(err) = log_manager.start()
-    {
-        tracing::error!(%err);
-    }
 
     tracing::debug!("starting API server...");
 
@@ -117,9 +102,6 @@ pub async fn run(
             log_headers,
             log_ips,
             log_size,
-            api_domain.clone(),
-            api_contacts,
-            app_domains,
             redirect_listener,
             dedicated_ports,
             log_index,

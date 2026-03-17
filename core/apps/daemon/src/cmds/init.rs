@@ -6,8 +6,8 @@ use ordinary_api::server::OrdinaryApiServer;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::io::Write;
 use std::path::Path;
-use std::sync::Arc;
 
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     environment: &str,
     api_domain: &str,
@@ -15,6 +15,8 @@ pub fn run(
     data_dir: &str,
     storage_size: usize,
     mfa_stored: bool,
+    api_contacts: &[String],
+    app_domains: &[String],
     privileged_domains: &Option<Vec<String>>,
 ) -> anyhow::Result<()> {
     tracing::debug!("initializing API server...");
@@ -27,7 +29,8 @@ pub fn run(
         password,
         &environment_path,
         storage_size,
-        Arc::new(None),
+        api_contacts,
+        app_domains,
         privileged_domains,
     ) {
         Ok((mfa_url, secret)) => {

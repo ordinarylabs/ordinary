@@ -25,7 +25,7 @@ Ordinary Server
 
 * `--data-dir <DATA_DIR>` — specify the data directory
 
-  Default value: `/Users/seanwatters/.ordinary`
+  Default value: `~/.ordinary`
 * `--stdio-logs` — logs events to stdio
 
   Default value: `false`
@@ -57,8 +57,6 @@ Ordinary Server
 
   Default value: `false`
 
-
-
 ## `ordinaryd init`
 
 initialize the environment for an Ordinary API server
@@ -78,17 +76,20 @@ initialize the environment for an Ordinary API server
 * `--mfa-stored` — store the MFA key locally instead of copying a QR code
 
   Default value: `false`
-* `--privileged-domains <PRIVILEGED_DOMAINS>` — list of applications that have access to API server level commands (i.e. API server invite token generation)
+* `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
+* `--app-domains <APP_DOMAINS>` — domains that apps can subdomain off of.
 
-   currently intended to enable API server admins to set up a web-based registration portal.
+  i.e. when `example.com` is passed, `my.example.com` is considered a valid app domain.
+* `--privileged-domains <PRIVILEGED_DOMAINS>` — list of applications that have access to API server level commands (i.e.
+  API server invite token generation)
 
-
+  currently intended to enable API server admins to set up a web-based registration portal.
 
 ## `ordinaryd api`
 
 start the Ordinary API server
 
-**Usage:** `ordinaryd api [OPTIONS] --storage-size <STORAGE_SIZE> --api-domain <API_DOMAIN>`
+**Usage:** `ordinaryd api [OPTIONS] --storage-size <STORAGE_SIZE>`
 
 ###### **Options:**
 
@@ -96,11 +97,6 @@ start the Ordinary API server
 
   Default value: `staging`
 * `--storage-size <STORAGE_SIZE>` — Storage size in bytes (rounded up to nearest OS page size)
-* `--api-domain <API_DOMAIN>` — domain name for API console
-* `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
-* `--app-domains <APP_DOMAINS>` — domains that apps can subdomain off of.
-
-   i.e. when `example.com` is passed, `my.example.com` is considered a valid app domain.
 * `--provision <PROVISION>` — what mode TLS certs should be provisioned in
 
   Default value: `localhost`
@@ -143,8 +139,6 @@ start the Ordinary API server
 
   Default value: `false`
 
-
-
 ## `ordinaryd app`
 
 start an Ordinary Application server
@@ -179,11 +173,9 @@ start an Ordinary Application server
 * `--project-dir <PROJECT_DIR>` — for running a standalone project. (project must already be built)
 * `--domain-override <DOMAIN_OVERRIDE>` — use a different domain than what's in the `ordinary.json`
 
-
-
 <hr/>
 
 <small><i>
-    This document was generated automatically by
-    <a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
+This document was generated automatically by
+<a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
 </i></small>

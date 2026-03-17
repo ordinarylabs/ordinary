@@ -338,14 +338,15 @@ pub struct OrdinaryApiServer {
 
 #[cfg(feature = "server")]
 impl OrdinaryApiServer {
-    #[allow(clippy::similar_names)]
+    #[allow(clippy::similar_names, clippy::too_many_arguments)]
     pub fn init(
         env_name: &str,
         domain: &str,
         password: &str,
         env_path: impl AsRef<Path>,
         storage_size: usize,
-        log_manager: Arc<Option<Manager>>,
+        api_contacts: &[String],
+        app_domains: &[String],
         privileged_domains: &Option<Vec<String>>,
     ) -> anyhow::Result<(String, Vec<u8>)> {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
@@ -354,9 +355,12 @@ impl OrdinaryApiServer {
         if let Some(pd) = privileged_domains {
             pd.clone_into(&mut limits.privileged_domains);
         }
+        limits.app_domains = app_domains.to_vec();
 
         span.in_scope(|| {
             let config = OrdinaryApiConfig {
+                domain: domain.into(),
+                contacts: api_contacts.to_vec(),
                 // todo: pass in as a flag
                 public_dns_ip: [8, 8, 8, 8],
                 env_name: env_name.to_string(),
@@ -372,8 +376,18 @@ impl OrdinaryApiServer {
 
             fs::write(env_path.as_ref().join("ordinaryd.json"), config_file)?;
 
-            let api_server =
-                OrdinaryApiServer::new(env_name, domain, env_path, storage_size, log_manager)?;
+            let api_server = OrdinaryApiServer::new(
+                env_name,
+                env_path,
+                storage_size,
+                false,
+                0,
+                0,
+                0,
+                Path::new(""),
+                false,
+                &span,
+            )?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -412,12 +426,18 @@ impl OrdinaryApiServer {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         env_name: &str,
-        domain: &str,
         env_path: impl AsRef<Path>,
         storage_size: usize,
-        log_manager: Arc<Option<Manager>>,
+        log_index: bool,
+        log_sync_interval_min: u64,
+        log_sync_interval_max: u64,
+        log_max_ttl_days: u16,
+        logs_dir: &Path,
+        log_size: bool,
+        server_span: &Span,
     ) -> anyhow::Result<OrdinaryApiServer> {
         use ordinary_config::{HmacTokenConfig, SignedTokenConfig};
 
@@ -477,7 +497,7 @@ impl OrdinaryApiServer {
             };
 
             let auth = Arc::new(Auth::new(
-                domain.into(),
+                config.domain.clone(),
                 Some(AuthConfig {
                     password: PasswordConfig {
                         protocol: ordinary_config::PasswordProtocol::Opaque,
@@ -520,6 +540,15 @@ impl OrdinaryApiServer {
             let apps_dir = env_path.as_ref().join("apps");
             fs_err::create_dir_all(&apps_dir)?;
 
+            let log_manager = Arc::new(log_index.then_some(Manager::new(
+                logs_dir.into(),
+                config.domain.clone(),
+                (log_sync_interval_min, log_sync_interval_max),
+                log_max_ttl_days,
+                Some(server_span.clone()),
+                log_size,
+            )?));
+
             Ok(OrdinaryApiServer {
                 config,
                 auth,
@@ -545,9 +574,6 @@ impl OrdinaryApiServer {
         log_headers: bool,
         log_ips: bool,
         log_size: bool,
-        api_domain: String,
-        api_contacts: &[String],
-        app_domains: &[String],
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
         log_index: bool,
@@ -565,7 +591,7 @@ impl OrdinaryApiServer {
             "start",
             env = &self.config.env_name,
             pid = process::id(),
-            domain = api_domain
+            domain = %self.config.domain
         );
 
         let address = SocketAddr::from((self.config.public_dns_ip, 53));
@@ -578,14 +604,14 @@ impl OrdinaryApiServer {
         let server_span_clone2 = server_span.clone();
         let server_span_clone3 = server_span.clone();
 
-        let api_domain_clone = api_domain.clone();
+        let api_domain_clone = self.config.domain.clone();
 
         let limits = serde_json::to_string(&self.config.limits)?;
 
         let state = start_span.in_scope(|| {
             Arc::new(OrdinaryApiServerState {
-                domain: api_domain.clone(),
-                app_domains: Arc::new(app_domains.to_vec()),
+                domain: self.config.domain.clone(),
+                app_domains: Arc::new(self.config.limits.app_domains.clone()),
                 secure: !matches!(mode, SecurityMode::Insecure),
                 secure_cookies,
                 log_headers,
@@ -957,7 +983,7 @@ impl OrdinaryApiServer {
         }
 
         if let Some(listener) = redirect_listener {
-            let api_domain = api_domain.clone();
+            let api_domain = self.config.domain.clone();
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
@@ -1167,14 +1193,16 @@ impl OrdinaryApiServer {
                         }
                     }
                     ProvisionMode::Staging | ProvisionMode::Production => {
-                        let contacts = api_contacts
+                        let contacts = self
+                            .config
+                            .contacts
                             .iter()
                             .map(|c| format!("mailto:{c}"))
                             .collect::<Vec<String>>();
 
                         let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                        let acme_state = AcmeConfig::new([&api_domain])
+                        let acme_state = AcmeConfig::new([&self.config.domain])
                             .contact(contacts)
                             .cache_option(Some(DirCache::new(cache_path)))
                             .directory_lets_encrypt(provision == ProvisionMode::Production)
@@ -1192,7 +1220,7 @@ impl OrdinaryApiServer {
 
                         let default_rustls_config = Arc::new(default_rustls_config);
 
-                        let api_domain_clone = api_domain.clone();
+                        let api_domain_clone = self.config.domain.clone();
                         let span_clone = span.clone();
 
                         let provision_str = match provision {
@@ -1221,7 +1249,7 @@ impl OrdinaryApiServer {
                             );
                         });
 
-                        let api_domain = Arc::new(api_domain);
+                        let api_domain = Arc::new(self.config.domain.clone());
 
                         loop {
                             let span = span.clone();

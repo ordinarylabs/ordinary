@@ -24,6 +24,8 @@ fn default_env_name() -> String {
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct OrdinaryApiConfig {
+    pub domain: String,
+    pub contacts: Vec<String>,
     #[serde(default = "default_public_dns_ip")]
     pub public_dns_ip: [u8; 4],
     #[serde(default = "default_env_name")]
@@ -310,6 +312,7 @@ impl Default for TemplateLimits {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct OrdinaryApiLimits {
+    pub app_domains: Vec<String>,
     pub privileged_domains: Vec<String>,
 
     /// Max default timeout for all HTTP requests.
@@ -328,6 +331,7 @@ pub struct OrdinaryApiLimits {
 impl Default for OrdinaryApiLimits {
     fn default() -> Self {
         Self {
+            app_domains: vec![],
             privileged_domains: vec![],
 
             max_default_timeout: 10,

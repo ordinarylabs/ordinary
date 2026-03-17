@@ -194,6 +194,10 @@ pub enum Commands {
         #[command(flatten)]
         api_init: ApiInit,
 
+        /// domain name for API console
+        #[arg(long)]
+        api_domain: String,
+
         /// instance user password
         #[arg(long, default_value_t = String::from("password"))]
         password: String,
@@ -201,6 +205,17 @@ pub enum Commands {
         /// store the MFA key locally instead of copying a QR code
         #[arg(long, default_value_t = false)]
         mfa_stored: bool,
+
+        /// contacts for the API domain cert provisioning
+        #[arg(long)]
+        api_contacts: Vec<String>,
+
+        /// domains that apps can subdomain off of.
+        ///
+        /// i.e. when `example.com` is passed, `my.example.com` is
+        /// considered a valid app domain.
+        #[arg(long)]
+        app_domains: Vec<String>,
 
         /// list of applications that have access to API server
         /// level commands (i.e. API server invite token generation)
@@ -214,17 +229,6 @@ pub enum Commands {
     Api {
         #[command(flatten)]
         api_init: ApiInit,
-
-        /// contacts for the API domain cert provisioning
-        #[arg(long)]
-        api_contacts: Vec<String>,
-
-        /// domains that apps can subdomain off of.
-        ///
-        /// i.e. when `example.com` is passed, `my.example.com` is
-        /// considered a valid app domain.
-        #[arg(long)]
-        app_domains: Vec<String>,
 
         #[command(flatten)]
         app_api: AppApi,
@@ -315,10 +319,6 @@ pub struct ApiInit {
     /// Storage size in bytes (rounded up to nearest OS page size).
     #[arg(long)]
     pub storage_size: usize,
-
-    /// domain name for API console
-    #[arg(long)]
-    pub api_domain: String,
 }
 
 fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -510,25 +510,28 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
         }
         Commands::Init {
             api_init,
+            api_domain,
             password,
             mfa_stored,
+            api_contacts,
+            app_domains,
             privileged_domains,
         } => {
             cmds::init::run(
                 &api_init.environment,
-                &api_init.api_domain,
+                api_domain,
                 password,
                 &cli.data_dir,
                 api_init.storage_size,
                 *mfa_stored,
+                api_contacts,
+                app_domains,
                 privileged_domains,
             )?;
         }
         Commands::Api {
             api_init,
             app_api,
-            api_contacts,
-            app_domains,
             dedicated_ports,
             log_index,
             log_sync_interval_min,
@@ -538,7 +541,6 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
         } => {
             cmds::api::run(
                 &api_init.environment,
-                api_init.api_domain.clone(),
                 &cli.data_dir,
                 api_init.storage_size,
                 cli.log_size,
@@ -555,8 +557,6 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 *log_max_ttl_days,
                 logs_dir,
                 &app_api.redacted_header_hash,
-                api_contacts,
-                app_domains,
                 *dedicated_ports,
                 *swagger,
             )

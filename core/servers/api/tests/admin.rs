@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::{error::Error, net::SocketAddr, path::Path, sync::Arc};
+use std::{error::Error, net::SocketAddr, path::Path};
 
 use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};
 use ordinary_utils::shutdown_signal;
@@ -42,16 +42,22 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
         "root_password",
         &environment_dir,
         storage_size,
-        Arc::new(None),
+        &["example@api.example.com".into()],
+        &["example.com".into()],
         &None,
     )?;
 
     let api_server = OrdinaryApiServer::new(
         "test",
-        "api.example.com",
         &environment_dir,
         storage_size,
-        Arc::new(None),
+        false,
+        0,
+        0,
+        0,
+        Path::new(""),
+        false,
+        &tracing::info_span!("server"),
     )?;
 
     tokio::spawn(async move {
@@ -64,9 +70,6 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 false,
                 false,
                 false,
-                "api.example.com".into(),
-                &["example@api.example.com".into()],
-                &["example.com".into()],
                 None,
                 false,
                 false,
