@@ -115,6 +115,8 @@ create a new Ordinary project
 
 build your Ordinary project
 
+Note: will load environment variables from `.env`
+
 **Usage:** `ordinary build [OPTIONS]`
 
 ###### **Options:**
@@ -621,11 +623,11 @@ list all logged in accounts
 
 switch to a different logged in account
 
-**Usage:** `ordinary accounts switch <HOST> <ACCOUNT>`
+**Usage:** `ordinary accounts switch <DOMAIN> <ACCOUNT>`
 
 ###### **Arguments:**
 
-* `<HOST>` — location where `orindaryd` is running
+* `<DOMAIN>` — API domain where `orindaryd` is running
 * `<ACCOUNT>` — name of the account you'd like to switch to
 
 
@@ -771,7 +773,7 @@ manage secrets in your Ordinary application
 
 store an application secret
 
-Note: currently requires a restart via `patch` after being stored.
+Note: currently requires a restart via `ordinary app restart` after being stored.
 
 **Usage:** `ordinary secrets store <NAME> <SECRET>`
 
