@@ -36,7 +36,7 @@ ordinary-download.workspace = true
 ordinary-modify.workspace = true
 ordinary-api = { path = "../../../servers/api", default-features = false, features = [
     "client",
-], version = "0.6.0-pre.6" }
+], version = "0.6.0-pre.7" }
 ordinary-build.workspace = true
 
 tokio.workspace = true
