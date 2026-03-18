@@ -88,6 +88,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         cors: None,
         wasm_opt: None,
         privileged: None,
+        variables: None,
     };
 
     let _action = Action::new(

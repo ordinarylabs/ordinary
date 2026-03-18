@@ -216,6 +216,7 @@ node_modules";
             timeout: None,
             cors: None,
             privileged: None,
+            variables: None,
         });
 
         app_config.actions = Some(actions);

@@ -2823,7 +2823,15 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
 
     ffi_block = format!("{ffi_block}\n}}");
 
-    let const_dec = format!(r#"pub const DOMAIN: &'static str = "{domain}";"#);
+    let mut const_dec = format!("pub const DOMAIN: &'static str = \"{domain}\";");
+
+    if let Some(vars) = &action_config.variables {
+        for var in vars {
+            let env_var = std::env::var(var)?;
+
+            const_dec = format!("{const_dec}\npub const {var}: &'static str = \"{env_var}\";");
+        }
+    }
 
     let mut generated_file = format!("{ffi_block}\n{BINDINGS}\n{const_dec}\n\n");
 

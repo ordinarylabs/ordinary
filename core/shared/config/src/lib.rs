@@ -1804,6 +1804,13 @@ pub struct ActionConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub privileged: Option<bool>,
+
+    /// List of build time environment variables.
+    ///
+    /// format in template: `{{ YOUR_VAR }}`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub variables: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
