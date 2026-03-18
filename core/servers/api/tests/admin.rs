@@ -45,6 +45,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
         &["example@api.example.com".into()],
         &["example.com".into()],
         &None,
+        &environment_dir.join("logs"),
     )?;
 
     let api_server = OrdinaryApiServer::new(
@@ -55,7 +56,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
         0,
         0,
         0,
-        Path::new(""),
+        &environment_dir.join("logs"),
         false,
         &tracing::info_span!("server"),
     )?;

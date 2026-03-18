@@ -18,6 +18,7 @@ pub fn run(
     api_contacts: &[String],
     app_domains: &[String],
     privileged_domains: &Option<Vec<String>>,
+    logs_dir: &Path,
 ) -> anyhow::Result<()> {
     tracing::debug!("initializing API server...");
 
@@ -32,6 +33,7 @@ pub fn run(
         api_contacts,
         app_domains,
         privileged_domains,
+        logs_dir,
     ) {
         Ok((mfa_url, secret)) => {
             if mfa_stored {

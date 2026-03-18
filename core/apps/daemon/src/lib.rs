@@ -207,14 +207,14 @@ pub enum Commands {
         mfa_stored: bool,
 
         /// contacts for the API domain cert provisioning
-        #[arg(long)]
+        #[arg(long, value_delimiter = ',', num_args = 1..)]
         api_contacts: Vec<String>,
 
         /// domains that apps can subdomain off of.
         ///
         /// i.e. when `example.com` is passed, `my.example.com` is
         /// considered a valid app domain.
-        #[arg(long)]
+        #[arg(long, value_delimiter = ',', num_args = 1..)]
         app_domains: Vec<String>,
 
         /// list of applications that have access to API server
@@ -222,7 +222,7 @@ pub enum Commands {
         ///
         /// currently intended to enable API server admins to set up a
         /// web-based registration portal.
-        #[arg(long)]
+        #[arg(long, value_delimiter = ',', num_args = 0..)]
         privileged_domains: Option<Vec<String>>,
     },
     /// start the Ordinary API server
@@ -527,6 +527,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 api_contacts,
                 app_domains,
                 privileged_domains,
+                logs_dir,
             )?;
         }
         Commands::Api {

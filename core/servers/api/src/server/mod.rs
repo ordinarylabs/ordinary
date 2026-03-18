@@ -348,6 +348,7 @@ impl OrdinaryApiServer {
         api_contacts: &[String],
         app_domains: &[String],
         privileged_domains: &Option<Vec<String>>,
+        logs_dir: &Path,
     ) -> anyhow::Result<(String, Vec<u8>)> {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
 
@@ -384,7 +385,7 @@ impl OrdinaryApiServer {
                 0,
                 0,
                 0,
-                Path::new(""),
+                logs_dir.into(),
                 false,
                 &span,
             )?;
