@@ -385,7 +385,7 @@ impl OrdinaryApiServer {
                 0,
                 0,
                 0,
-                logs_dir.into(),
+                logs_dir,
                 false,
                 &span,
             )?;
