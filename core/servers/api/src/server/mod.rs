@@ -609,6 +609,10 @@ impl OrdinaryApiServer {
 
         let limits = serde_json::to_string(&self.config.limits)?;
 
+        if let Some(log_manager) = &*self.log_manager {
+            log_manager.start()?;
+        }
+
         let state = start_span.in_scope(|| {
             Arc::new(OrdinaryApiServerState {
                 domain: self.config.domain.clone(),
