@@ -79,6 +79,7 @@ const JS_ONLY_JS: &str = include_str!(concat!(
 const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
+#[instrument(err)]
 pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     let wasm_opt_path = home_dir()
         .expect("home dir doesn't exist")
@@ -99,10 +100,10 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     set_current_dir(path)?;
     let project_dir = current_dir()?;
 
-    let config_str = fs_err::read_to_string("./ordinary.json")?;
+    let config_str = fs_err::read_to_string("ordinary.json")?;
     let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
-    let gen_dir_path = project_dir.join(".ordinary/gen");
+    let gen_dir_path = project_dir.join(".ordinary").join("gen");
 
     let client_dir_path = gen_dir_path.join("client");
     let server_dir_path = gen_dir_path.join("server");
@@ -908,6 +909,7 @@ pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry) -> anyhow::Result<()>) -> any
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use sha2::{Digest, Sha256};
 use swc_html_parser::error::Error;
+use tracing::instrument;
 
 struct CspValues {
     script_src_inline_hashes: Vec<String>,

@@ -12,6 +12,7 @@ mod permission;
 use clap::{Parser, Subcommand};
 use clap_verbosity_flag::Verbosity;
 use clio::ClioPath;
+use std::path::Path;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
@@ -263,7 +264,10 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
     match &cli.commands {
         Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
         Commands::Build { ignore_cache } => {
-            dotenv::dotenv()?;
+            if Path::new(project).join(".env").exists() {
+                dotenv::dotenv()?;
+            }
+
             ordinary_build::build(project, *ignore_cache)?;
         }
         Commands::Templates { templates } => {
