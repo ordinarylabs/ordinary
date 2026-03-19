@@ -54,7 +54,9 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
     let res = api_client
         .client
         .post(format!("{}/v1/app/deploy", api_client.addr))
-        .body(compress_zstd(config_json.as_bytes())?)
+        .body(compress_zstd(
+            serde_json::to_string(&app_config)?.as_bytes(),
+        )?)
         .header("x-correlation-id", correlation_id)
         .header("Content-Encoding", "zstd")
         .header(
@@ -117,7 +119,9 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
     let res = api_client
         .client
         .patch(format!("{}/v1/app/patch", api_client.addr))
-        .body(compress_zstd(config_json.as_bytes())?)
+        .body(compress_zstd(
+            serde_json::to_string(&app_config)?.as_bytes(),
+        )?)
         .header("x-correlation-id", correlation_id)
         .header("Content-Encoding", "zstd")
         .header(
