@@ -20,7 +20,17 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
-    let app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
+    let mut app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
+
+    if app_config.contacts.is_empty() {
+        let contacts = std::env::var("CONTACTS")?
+            .split(',')
+            .map(ToString::to_string)
+            .collect::<Vec<String>>();
+
+        app_config.contacts = contacts;
+    }
+
     let api_limits: OrdinaryApiLimits = api_client
         .client
         .get(format!("{}/.ordinary/limits", api_client.addr))
@@ -74,7 +84,17 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
     let path = Path::new(proj_path).join("ordinary.json");
     let config_json = read_to_string(path)?;
 
-    let app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
+    let mut app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
+
+    if app_config.contacts.is_empty() {
+        let contacts = std::env::var("CONTACTS")?
+            .split(',')
+            .map(ToString::to_string)
+            .collect::<Vec<String>>();
+
+        app_config.contacts = contacts;
+    }
+
     let api_limits: OrdinaryApiLimits = api_client
         .client
         .get(format!("{}/.ordinary/limits", api_client.addr))

@@ -329,6 +329,10 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 .await?;
         }
         Commands::App { app } => {
+            if Path::new(project).join(".env").exists() {
+                dotenv::dotenv()?;
+            }
+
             app.handle(
                 api_domain,
                 cli.danger_accept_invalid_certs,
