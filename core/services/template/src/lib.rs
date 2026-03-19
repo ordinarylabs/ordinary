@@ -697,14 +697,6 @@ impl Template {
                 .put(self.idx, ArtifactKind::Template, builder.view())
         })?;
 
-        let span = storage_span.in_scope(|| info_span!("cache"));
-
-        span.in_scope(|| {
-            self.storage
-                .cache
-                .artifact_evict(CacheRead::Template, self.idx)
-        })?;
-
         let mut lock = self.module.write();
         let module = Module::new(&self.engine, src)?;
 
@@ -719,6 +711,14 @@ impl Template {
             *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
             drop(lock);
         }
+
+        let span = storage_span.in_scope(|| info_span!("cache"));
+
+        span.in_scope(|| {
+            self.storage
+                .cache
+                .artifact_evict(CacheRead::Template, self.idx)
+        })?;
 
         Ok(())
     }

@@ -256,6 +256,12 @@ impl Action {
                 .put(self.idx, ArtifactKind::Action, src)
         })?;
 
+        let mut lock = self.module.write();
+        let module = Module::new(&self.engine, src)?;
+
+        *lock = Some(module);
+        drop(lock);
+
         let span = storage_span.in_scope(|| tracing::info_span!("cache"));
 
         span.in_scope(|| {
@@ -263,12 +269,6 @@ impl Action {
                 .cache
                 .artifact_evict(CacheRead::Action, self.idx)
         })?;
-
-        let mut lock = self.module.write();
-        let module = Module::new(&self.engine, src)?;
-
-        *lock = Some(module);
-        drop(lock);
 
         Ok(())
     }

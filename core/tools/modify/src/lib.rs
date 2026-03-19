@@ -281,7 +281,7 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{{{ domain }}}} | {}</title>
+    <title>{} | {{{{ domain }}}}</title>
 </head>
 
 <body>
