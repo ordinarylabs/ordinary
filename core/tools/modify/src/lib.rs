@@ -280,13 +280,24 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{{{ domain }}}} | {}</title>
 </head>
 
 <body>
-    <header><a href="/">{{{{ domain }}}}</a></header>
-    <h1>{}</h1>
+    <header>
+        <a href="/">{{{{ domain }}}}</a>
+    </header>
+    <main>
+        <h1>{}</h1>
+    </main>
+    <hr>
+    <footer>
+        © 2026 author | powered by&nbsp;<a href="https://codeberg.org/ordinarylabs/Ordinary">ordinary</a>
+    </footer>
 </body>
 "#,
+                    name,
                     name.to_title_case()
                 );
                 file.write_all(default_html.as_bytes())?;
