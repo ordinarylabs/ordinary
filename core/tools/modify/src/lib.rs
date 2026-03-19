@@ -21,6 +21,11 @@ use tracing::instrument;
 pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
     let path = Path::new(path).join(domain);
 
+    let gitignore = r".ordinary
+.env
+/target
+";
+
     tracing::info!("creating project at {:?}", path);
     fs_err::create_dir_all(&path)?;
 
@@ -69,6 +74,9 @@ pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
 
     let mut file = fs_err::File::create(path.join("ordinary.json"))?;
     file.write_all(ordinary_json.as_bytes())?;
+
+    let mut file = fs_err::File::create(path.join(".gitignore"))?;
+    file.write_all(gitignore.as_bytes())?;
 
     if let Some(path) = path.to_str() {
         add_template(path, "index", "/", "text/html")?;
