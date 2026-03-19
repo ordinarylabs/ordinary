@@ -267,7 +267,7 @@ impl Accounts {
                 Self::print_mfa(&totp.get_url())?;
                 Self::print_recovery_codes(&recovery_codes_str);
 
-                println!("\nlog in: `ordinary login --help`");
+                println!("\nlog in: `ordinary accounts login --help`");
             }
             Self::Login {
                 host,
