@@ -756,13 +756,21 @@ impl OrdinaryAppServer {
             router = router
                 .route("/assets/{*path}", get(ops::assets::get))
                 .fallback(
-                    |State(state): State<Arc<OrdinaryAppServerState>>| async move {
+                    |State(state): State<Arc<OrdinaryAppServerState>>,
+                     uri: Uri,
+                     headers: HeaderMap| async move {
                         if let Some(idx) = state.error_template_idx
                             && let Some(err_template) = &state.templates.get(idx as usize)
                         {
                             // todo: base this on accept header
 
+                            let Some(host) = get_host(&headers, &uri) else {
+                                tracing::error!("no host");
+                                return StatusCode::BAD_REQUEST.into_response();
+                            };
+
                             match err_template.render(
+                                host.as_str(),
                                 "/404".into(),
                                 None,
                                 Some(("Not found".into(), 404)),

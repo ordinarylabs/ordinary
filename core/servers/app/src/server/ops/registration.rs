@@ -10,15 +10,15 @@ use aes_gcm::{
 };
 use axum::body::Bytes;
 use axum::extract::{Form, State};
-use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
+use axum::http::{StatusCode, Uri};
 use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, BytesMut};
 use hyper::HeaderMap;
 use ordinary_auth::AuthClient;
 use ordinary_config::ClientPasswordHash;
-use ordinary_utils::get_bearer_token_as_bytes;
+use ordinary_utils::{get_bearer_token_as_bytes, get_host};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use x25519_dalek::{EphemeralSecret, PublicKey};
@@ -113,12 +113,19 @@ pub struct RegisterForm {
 #[allow(clippy::too_many_lines)]
 /// for <noscript> users
 pub async fn form(
+    uri: Uri,
+    headers: HeaderMap,
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"noscript");
 
     span.in_scope(|| {
+        let Some(host) = get_host(&headers, &uri) else {
+            tracing::error!("no host");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+
         let account = register_form.account.as_bytes();
 
         if account.len() > 255 {
@@ -233,6 +240,7 @@ pub async fn form(
                                             match std::str::from_utf8(&account_bytes) {
                                                 Ok(account) => {
                                                     match template.render(
+                                                        host.as_str(),
                                                         "/totp".into(),
                                                         None,
                                                         None,

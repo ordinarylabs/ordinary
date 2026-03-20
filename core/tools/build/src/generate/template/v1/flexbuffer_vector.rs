@@ -689,8 +689,6 @@ struct {}<'a> {{",
         filled_structs.push(str_struct_fill);
     }
 
-    let mut is_error_template = false;
-
     if let Some(error_config) = error_config
         && error_config.template == template_config.name
     {
@@ -707,8 +705,6 @@ struct {struct_name}<'a> {{"
             );
         }
         idx_set.insert(special_param_idx);
-
-        is_error_template = true;
 
         let mut ref_instantiations = String::new();
 
@@ -733,11 +729,8 @@ struct {struct_name}<'a> {{"
 
         top_level_fields.push(("error".into(), format!("{struct_name}<'a>")));
 
-        // ?? error always comes first if it exists
         special_param_idx += 1;
     }
-
-    let mut is_totp_template = false;
 
     if let Some(auth_config) = auth_config
         && let Some(totp_template) = &auth_config.mfa.totp.template
@@ -756,8 +749,6 @@ struct {struct_name}<'a> {{"
             );
         }
         idx_set.insert(special_param_idx);
-
-        is_totp_template = true;
 
         let mut ref_instantiations = String::new();
 
@@ -786,6 +777,8 @@ struct {struct_name}<'a> {{"
         ));
 
         top_level_fields.push(("totp".into(), format!("{struct_name}<'a>")));
+
+        special_param_idx += 1;
     }
 
     let mut str_structs = String::new();
@@ -799,9 +792,20 @@ struct {struct_name}<'a> {{"
         str_filled_structs = format!("  {str_filled_structs}{str_filled_struct}\n");
     }
 
-    // todo: domain and version should be in here
-    let mut top_level_interior = "\n    domain: &'a str,\n  version: &'a str,".to_string();
-    let mut guts = format!("    domain: \"{domain}\",\n   version: \"{version}\",");
+    if idx_set.contains(&special_param_idx) {
+        tracing::warn!(
+            "duplicate index '{}'. will cause errors at runtime",
+            special_param_idx
+        );
+    }
+    idx_set.insert(special_param_idx);
+
+    let host_access = format!("root.as_vector().idx({special_param_idx}).as_str()");
+
+    let mut top_level_interior =
+        "\n    domain: &'a str,\n  version: &'a str,\n  host: &'a str,".to_string();
+    let mut guts =
+        format!("    domain: \"{domain}\",\n   version: \"{version}\",\n   host: {host_access},");
 
     for (field_name, struct_name) in top_level_fields {
         top_level_interior = format!("{top_level_interior}  {field_name}: {struct_name},\n");
@@ -818,8 +822,7 @@ struct {}Template<'a> {{{}}}
 
 fn main() -> Result<(), Box<dyn Error>> {{
     let args = recv_in()?;
-
-    {}
+    let root = flexbuffers::Reader::get_root(args.unwrap_or(EMPTY))?;
 
     {}
 
@@ -837,16 +840,6 @@ fn main() -> Result<(), Box<dyn Error>> {{
         file_name,
         &template_config.name.to_pascal_case(),
         &top_level_interior,
-        // ?? use crate features instead?
-        if template_config.models.is_some()
-            || template_config.content.is_some()
-            || is_error_template
-            || is_totp_template
-        {
-            "let root = flexbuffers::Reader::get_root(args.unwrap_or(EMPTY))?;"
-        } else {
-            ""
-        },
         &str_filled_structs,
         &template_config.name.to_pascal_case(),
         &guts,

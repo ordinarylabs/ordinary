@@ -726,6 +726,7 @@ impl Template {
     #[instrument(skip(self, path, params, error, totp, claims), err)]
     pub fn render(
         &self,
+        host: &str,
         path: String,
         params: Option<String>,
         // message and code
@@ -734,7 +735,7 @@ impl Template {
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
     ) -> anyhow::Result<Bytes> {
-        let args = self.query(path, params, error, totp, claims)?;
+        let args = self.query(host, path, params, error, totp, claims)?;
 
         match self.config.ffi.version {
             TemplateFfiVersion::V1 => ffi::v1::call(self, &args),
@@ -746,6 +747,7 @@ impl Template {
     #[instrument(skip(self, path, params, error, totp, claims), err)]
     pub fn query(
         &self,
+        host: &str,
         path: String,
         params: Option<String>,
         // message and code
@@ -961,6 +963,7 @@ impl Template {
             totp_builder.end_vector();
         }
 
+        vec_builder.push(host);
         vec_builder.end_vector();
 
         Ok(Bytes::copy_from_slice(builder.view()))

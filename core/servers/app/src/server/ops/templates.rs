@@ -19,8 +19,8 @@ use hyper::HeaderMap;
 use ordinary_config::CompressionAlgorithm;
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::Template;
-use ordinary_utils::GMT_FORMAT;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
+use ordinary_utils::{GMT_FORMAT, get_host};
 use std::io::Write;
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime, UtcDateTime};
@@ -73,7 +73,15 @@ pub async fn get(
     );
 
     span.in_scope(|| {
-        let params = req.uri().query().map(ToString::to_string);
+        let uri = req.uri();
+        let headers = req.headers();
+
+        let Some(host) = get_host(headers, uri) else {
+            tracing::error!("no host");
+            return Ok(StatusCode::BAD_REQUEST.into_response());
+        };
+
+        let params = uri.query().map(ToString::to_string);
 
         let token: Vec<u8>;
         let mut claims = None;
@@ -228,8 +236,14 @@ pub async fn get(
                     }
                 }
 
-                match template.render(req.uri().path().into(), params.clone(), None, None, &claims)
-                {
+                match template.render(
+                    host.as_str(),
+                    req.uri().path().into(),
+                    params.clone(),
+                    None,
+                    None,
+                    &claims,
+                ) {
                     Ok(mut res) => {
                         let mut etag = cache_span.in_scope(|| {
                             if let Some(config) = &template.config.cache
@@ -377,6 +391,7 @@ pub async fn get(
             && let Some(err_template) = state.templates.get(idx as usize)
         {
             match err_template.render(
+                host.as_str(),
                 "/error".into(),
                 params,
                 Some(("no template for this route".into(), 404)),
@@ -416,6 +431,14 @@ pub async fn query(
     );
 
     span.in_scope(|| {
+        let uri = req.uri();
+        let headers = req.headers();
+
+        let Some(host) = get_host(headers, uri) else {
+            tracing::error!("no host");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+
         let token: Vec<u8>;
         let mut claims = None;
 
@@ -448,7 +471,7 @@ pub async fn query(
 
             let params = req.uri().query().map(ToString::to_string);
 
-            match template.query(path, params, None, None, &claims) {
+            match template.query(host.as_str(), path, params, None, None, &claims) {
                 Ok(res) => {
                     let mut header_map = HeaderMap::with_capacity(11);
 
