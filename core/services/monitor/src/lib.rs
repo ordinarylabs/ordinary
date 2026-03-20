@@ -31,7 +31,7 @@ use tantivy::{
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
 use time::format_description;
-use tracing::{Span, instrument};
+use tracing::{Span, info_span, instrument};
 use utoipa::ToSchema;
 
 struct CpuTimeDisplay(u64);
@@ -494,11 +494,12 @@ impl Manager {
 
         let di = domain_indexes.read();
 
-        let mut offset_map: BTreeMap<&String, BTreeMap<&PathBuf, Vec<usize>>> = BTreeMap::default();
+        let mut offset_map: BTreeMap<&String, (BTreeMap<&PathBuf, Vec<usize>>, Span)> =
+            BTreeMap::default();
         let mut file_handles = BTreeMap::default();
 
         for (domain, _) in di.iter() {
-            offset_map.insert(domain, BTreeMap::default());
+            offset_map.insert(domain, (BTreeMap::default(), info_span!("system", %domain)));
         }
 
         let mut root_writer: IndexWriter = root_index.0.writer(15_000_000)?;
@@ -507,6 +508,8 @@ impl Manager {
         let mut last_log_line = lock.1;
 
         let mut lines_added = 0;
+
+        let root_span = info_span!("system", domain = %"root");
 
         for log_file in &log_files {
             if log_file < file_cursor {
@@ -567,7 +570,7 @@ impl Manager {
                 if let Some(spans) = log.spans {
                     for span in spans {
                         let domain = match span.name.as_str() {
-                            "app" | "acme" => span.domain,
+                            "app" | "acme" | "system" => span.domain,
                             "redirect" => {
                                 // todo: check a lookup to see if host is a CNAME to another domain
                                 span.host
@@ -578,7 +581,7 @@ impl Manager {
 
                         if let Some(domain) = domain
                             && &domain != api_domain
-                            && let Some(offsets) = offset_map.get_mut(&domain)
+                            && let Some((offsets, _)) = offset_map.get_mut(&domain)
                         {
                             if let Some(lines) = offsets.get_mut(log_file) {
                                 lines.push(i + i_offset);
@@ -593,113 +596,149 @@ impl Manager {
                 }
 
                 if !accounted_for {
-                    tmp_file.write_all(line.as_bytes())?;
-                    tmp_file.write_all(b"\n")?;
+                    root_span.in_scope(|| -> anyhow::Result<()> {
+                        tmp_file.write_all(line.as_bytes())?;
+                        tmp_file.write_all(b"\n")?;
 
-                    root_writer.add_document(TantivyDocument::parse_json(schema, &line)?)?;
-                    lines_added += 1;
-                    file_lines += 1;
+                        match TantivyDocument::parse_json(schema, &line) {
+                            Ok(json) => {
+                                root_writer.add_document(json)?;
+
+                                lines_added += 1;
+                                file_lines += 1;
+                            }
+                            Err(err) => {
+                                tracing::error!(%err, %line);
+                            }
+                        }
+
+                        Ok(())
+                    })?;
                 }
 
                 last_log_line = i + i_offset;
             }
 
-            tmp_file.flush()?;
+            root_span.in_scope(|| -> anyhow::Result<()> {
+                tmp_file.flush()?;
 
-            Self::archive(dir, log_size, "root", &mut file_lines, file_name, &tmp_path)?;
+                Self::archive(dir, log_size, "root", &mut file_lines, file_name, &tmp_path)?;
 
-            last_log_file.clone_from(log_file);
+                last_log_file.clone_from(log_file);
+
+                Ok(())
+            })?;
         }
 
-        let del_query = root_index.2.parse_query(&del_query_str)?;
+        root_span.in_scope(|| -> anyhow::Result<()> {
+            let del_query = root_index.2.parse_query(&del_query_str)?;
 
-        let searcher = root_index.1.searcher();
-        let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
-        root_writer.delete_query(del_query)?;
+            let searcher = root_index.1.searcher();
+            let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
+            root_writer.delete_query(del_query)?;
 
-        root_writer.commit()?;
+            root_writer.commit()?;
 
-        root_writer.garbage_collect_files();
-        root_writer.wait_merging_threads()?;
+            root_writer.garbage_collect_files();
+            root_writer.wait_merging_threads()?;
 
-        let searcher = root_index.1.searcher();
-        let total = searcher.num_docs();
+            let searcher = root_index.1.searcher();
+            let total = searcher.num_docs();
 
-        tracing::info!(
-            domain = %"root",
-            added = lines_added,
-            removed = removed_lines,
-            total,
-            "indexed"
-        );
+            tracing::info!(
+                added = lines_added,
+                removed = removed_lines,
+                total,
+                "indexed"
+            );
 
-        for (domain, offsets) in offset_map {
+            Ok(())
+        })?;
+
+        for (domain, (offsets, span)) in offset_map {
             if let Some((index, reader, query_parser)) = di.get(domain) {
-                let mut lines_added = 0;
-                let mut writer: IndexWriter = index.writer(15_000_000)?;
+                span.in_scope(|| -> anyhow::Result<()> {
+                    let mut lines_added = 0;
+                    let mut writer: IndexWriter = index.writer(15_000_000)?;
 
-                for (path, line_ns) in offsets {
-                    let mut file_lines = 0;
+                    for (path, line_ns) in offsets {
+                        let mut file_lines = 0;
 
-                    let file_name = path
-                        .file_name()
-                        .expect("log file to have name")
-                        .to_str()
-                        .expect("log file name to str");
+                        let file_name = path
+                            .file_name()
+                            .expect("log file to have name")
+                            .to_str()
+                            .expect("log file name to str");
 
-                    let tmp_path = dir.join("archive").join(domain).join(file_name);
-                    let tmp_file = File::create(&tmp_path)?;
-                    let mut tmp_file = LineWriter::new(tmp_file);
+                        let tmp_path = dir.join("archive").join(domain).join(file_name);
+                        let tmp_file = File::create(&tmp_path)?;
+                        let mut tmp_file = LineWriter::new(tmp_file);
 
-                    if let Some(file) = file_handles.get(path) {
-                        let reader = BufReader::new(file);
-                        let mut lines = reader.lines();
+                        if let Some(file) = file_handles.get(path) {
+                            let reader = BufReader::new(file);
+                            let mut lines = reader.lines();
 
-                        let mut pos = 0;
+                            let mut pos = 0;
 
-                        for n in line_ns {
-                            let next = n - pos;
-                            pos = n + 1;
+                            for n in line_ns {
+                                let next = n - pos;
+                                pos = n + 1;
 
-                            if let Some(line) = lines.nth(next)
-                                && let Ok(line) = line
-                            {
-                                tmp_file.write_all(line.as_bytes())?;
-                                tmp_file.write_all(b"\n")?;
+                                if let Some(line) = lines.nth(next)
+                                    && let Ok(line) = line
+                                {
+                                    tmp_file.write_all(line.as_bytes())?;
+                                    tmp_file.write_all(b"\n")?;
 
-                                writer.add_document(TantivyDocument::parse_json(schema, &line)?)?;
+                                    match TantivyDocument::parse_json(schema, &line) {
+                                        Ok(json) => {
+                                            writer.add_document(json)?;
 
-                                lines_added += 1;
-                                file_lines += 1;
+                                            lines_added += 1;
+                                            file_lines += 1;
+                                        }
+                                        Err(err) => {
+                                            tracing::error!(%err, %line);
+                                        }
+                                    }
+                                }
                             }
                         }
+
+                        tmp_file.flush()?;
+
+                        Self::archive(
+                            dir,
+                            log_size,
+                            domain,
+                            &mut file_lines,
+                            file_name,
+                            &tmp_path,
+                        )?;
                     }
 
-                    tmp_file.flush()?;
+                    let del_query = query_parser.parse_query(&del_query_str)?;
+                    let searcher = reader.searcher();
+                    let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
+                    writer.delete_query(del_query)?;
 
-                    Self::archive(dir, log_size, domain, &mut file_lines, file_name, &tmp_path)?;
-                }
+                    writer.commit()?;
 
-                let del_query = query_parser.parse_query(&del_query_str)?;
-                let searcher = reader.searcher();
-                let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
-                writer.delete_query(del_query)?;
+                    writer.garbage_collect_files();
+                    writer.wait_merging_threads()?;
 
-                writer.commit()?;
+                    let searcher = reader.searcher();
+                    let total = searcher.num_docs();
 
-                writer.garbage_collect_files();
-                writer.wait_merging_threads()?;
+                    tracing::info!(
+                        added = lines_added,
+                        removed = removed_lines,
+                        total,
+                        "indexed"
+                    );
 
-                let searcher = reader.searcher();
-                let total = searcher.num_docs();
-
-                tracing::info!(
-                    %domain,
-                    added = lines_added,
-                    removed = removed_lines,
-                    total,
-                    "indexed"
-                );
+                    Ok(())
+                })?;
             }
         }
 
@@ -738,6 +777,7 @@ impl Manager {
         Ok(())
     }
 
+    #[instrument(skip(dir, log_size, domain, file_lines, file_name, tmp_path,), err)]
     fn archive(
         dir: &Path,
         log_size: bool,
@@ -778,9 +818,9 @@ impl Manager {
         let compressed = archive_file.metadata()?.len();
 
         if log_size {
-            tracing::info!(%domain, file = %dest_name, lines = file_lines, size.source = %bytesize::ByteSize(size).display().si_short(), size.compressed = %bytesize::ByteSize(compressed).display().si_short(), "archived");
+            tracing::info!(file = %dest_name, lines = file_lines, size.source = %bytesize::ByteSize(size).display().si_short(), size.compressed = %bytesize::ByteSize(compressed).display().si_short(), "archived");
         } else {
-            tracing::info!(%domain, file = %dest_name, lines = file_lines, "archived");
+            tracing::info!(file = %dest_name, lines = file_lines, "archived");
         }
         Ok(())
     }
