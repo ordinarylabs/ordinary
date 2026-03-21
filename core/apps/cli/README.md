@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary CLI
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.7)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.7)](https://docs.rs/ordinary/0.6.0-pre.7)
-[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.7/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.7)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.8)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.8)](https://docs.rs/ordinary/0.6.0-pre.8)
+[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.8/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.8)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Command line tools for Ordinary.
@@ -22,8 +22,8 @@ The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
 rustup target add wasm32-wasip1 wasm32-unknown-unknown
 
 ## ordinary executables
-cargo install ordinary@0.6.0-pre.7
-cargo install ordinaryd@0.6.0-pre.7
+cargo install ordinary@0.6.0-pre.8
+cargo install ordinaryd@0.6.0-pre.8
 ```
 
 Optionally [install](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/scripts/install/binaryen) Binaryen

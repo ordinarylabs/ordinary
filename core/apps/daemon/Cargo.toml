@@ -27,7 +27,7 @@ docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
 [dependencies]
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "server",
-], version = "0.6.0-pre.7" }
+], version = "0.6.0-pre.8" }
 ordinary-utils.workspace = true
 ordinary-app.workspace = true
 ordinary-config.workspace = true

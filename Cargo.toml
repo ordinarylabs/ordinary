@@ -15,7 +15,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.6.0-pre.7"
+version = "0.6.0-pre.8"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -26,25 +26,25 @@ rust-version = "1.94.0"
 
 [workspace.dependencies]
 # internal
-ordinary-types = { path = "core/shared/types", version = "0.6.0-pre.7" }
-ordinary-config = { path = "core/shared/config", version = "0.6.0-pre.7" }
+ordinary-types = { path = "core/shared/types", version = "0.6.0-pre.8" }
+ordinary-config = { path = "core/shared/config", version = "0.6.0-pre.8" }
 
-ordinary-app = { path = "core/servers/app", version = "0.6.0-pre.7" }
-ordinary-api = { path = "core/servers/api", version = "0.6.0-pre.7" }
+ordinary-app = { path = "core/servers/app", version = "0.6.0-pre.8" }
+ordinary-api = { path = "core/servers/api", version = "0.6.0-pre.8" }
 
-ordinary-auth = { path = "core/services/auth", version = "0.6.0-pre.7", default-features = false }
-ordinary-storage = { path = "core/services/storage", version = "0.6.0-pre.7" }
-ordinary-action = { path = "core/services/action", version = "0.6.0-pre.7" }
-ordinary-template = { path = "core/services/template", version = "0.6.0-pre.7" }
-ordinary-integration = { path = "core/services/integration", version = "0.6.0-pre.7" }
-ordinary-monitor = { path = "core/services/monitor", version = "0.6.0-pre.7" }
+ordinary-auth = { path = "core/services/auth", version = "0.6.0-pre.8", default-features = false }
+ordinary-storage = { path = "core/services/storage", version = "0.6.0-pre.8" }
+ordinary-action = { path = "core/services/action", version = "0.6.0-pre.8" }
+ordinary-template = { path = "core/services/template", version = "0.6.0-pre.8" }
+ordinary-integration = { path = "core/services/integration", version = "0.6.0-pre.8" }
+ordinary-monitor = { path = "core/services/monitor", version = "0.6.0-pre.8" }
 
-ordinary-build = { path = "core/tools/build", version = "0.6.0-pre.7" }
-ordinary-download = { path = "core/tools/download", version = "0.6.0-pre.7" }
-ordinary-modify = { path = "core/tools/modify", version = "0.6.0-pre.7" }
-ordinary-utils = { path = "core/shared/utils", version = "0.6.0-pre.7" }
+ordinary-build = { path = "core/tools/build", version = "0.6.0-pre.8" }
+ordinary-download = { path = "core/tools/download", version = "0.6.0-pre.8" }
+ordinary-modify = { path = "core/tools/modify", version = "0.6.0-pre.8" }
+ordinary-utils = { path = "core/shared/utils", version = "0.6.0-pre.8" }
 
-ordinaryd = { path = "core/apps/daemon", version = "0.6.0-pre.7" }
+ordinaryd = { path = "core/apps/daemon", version = "0.6.0-pre.8" }
 
 # external
 base64 = "0.22.1"
