@@ -95,8 +95,8 @@ tower-http = { version = "0.6.8", features = [
     "timeout",
     "cors"
 ] }
-wasi-common = "42.0.1"
-wasmtime = "42.0.1"
+wasi-common = "43.0.0"
+wasmtime = "43.0.0"
 clap = { version = "4.6.0", features = ["derive"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
@@ -162,7 +162,7 @@ rayon = "1.11.0"
 ref-cast = "1.0.25"
 regex = "1.12.3"
 comfy-table = "7.2.2"
-ureq = "3.2.0"
+ureq = "3.3.0"
 fs-err = "3.3.0"
 dotenv = "0.15.0"
 
