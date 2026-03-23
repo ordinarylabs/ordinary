@@ -108,15 +108,18 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     let client_dir_path = gen_dir_path.join("client");
     let server_dir_path = gen_dir_path.join("server");
     let templates_dir_path = gen_dir_path.join("templates");
-    let fragments_dir_path = templates_dir_path.join("fragments");
     let hashes_dir_path = gen_dir_path.join("hashes");
-
-    copy_dir_all("fragments", fragments_dir_path)?;
 
     create_dir_all(&client_dir_path)?;
     create_dir_all(&server_dir_path)?;
     create_dir_all(&templates_dir_path)?;
     create_dir_all(&hashes_dir_path)?;
+
+    let fragments_dir_path = templates_dir_path.join("fragments");
+
+    if Path::new("fragments").exists() {
+        copy_dir_all("fragments", fragments_dir_path)?;
+    }
 
     let mut content_def_map = BTreeMap::new();
 
