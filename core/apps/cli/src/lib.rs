@@ -18,11 +18,13 @@ use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use crate::cmds::accounts::get_current_account;
 use crate::cmds::secrets::Secrets;
 pub use cmds::{
     accounts::Accounts, actions::Actions, app::App, assets::Assets, content::Content,
     integrations::Integrations, models::Models, templates::Templates,
 };
+use ordinary_api::client::OrdinaryApiClient;
 pub use permission::Permission;
 
 pub(crate) static USER_AGENT: &str =
@@ -84,6 +86,9 @@ pub enum Commands {
         #[arg(short, long, default_value_t = false)]
         ignore_cache: bool,
     },
+    /// combines `build`, `content update`, `assets write`,
+    /// `templates upload`, `actions install`
+    Publish,
 
     /// manage templates in your Ordinary project
     Templates {
@@ -269,6 +274,27 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
             }
 
             ordinary_build::build(project, *ignore_cache)?;
+        }
+        Commands::Publish => {
+            if Path::new(project).join(".env").exists() {
+                dotenv::dotenv()?;
+            }
+
+            ordinary_build::build(project, true)?;
+
+            let account = get_current_account(cli.insecure)?;
+            let client = OrdinaryApiClient::new(
+                &account.host,
+                &account.name,
+                api_domain,
+                cli.danger_accept_invalid_certs,
+                USER_AGENT,
+            )?;
+
+            client.update(project).await?;
+            client.write_all(project).await?;
+            client.upload_all(project).await?;
+            client.install_all(project).await?;
         }
         Commands::Templates { templates } => {
             templates

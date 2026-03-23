@@ -7,6 +7,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary`↴](#ordinary)
 * [`ordinary new`↴](#ordinary-new)
 * [`ordinary build`↴](#ordinary-build)
+* [`ordinary publish`↴](#ordinary-publish)
 * [`ordinary templates`↴](#ordinary-templates)
 * [`ordinary templates add`↴](#ordinary-templates-add)
 * [`ordinary templates upload`↴](#ordinary-templates-upload)
@@ -68,6 +69,7 @@ Ordinary CLI
 
 * `new` — create a new Ordinary project
 * `build` — build your Ordinary project
+* `publish` — combines `build`, `content update`, `assets write`, `templates upload`, `actions install`
 * `templates` — manage templates in your Ordinary project
 * `content` — manage content in your Ordinary project
 * `assets` — manage assets in your Ordinary project
@@ -124,6 +126,14 @@ Note: will load environment variables from `.env`
 * `-i`, `--ignore-cache` — build project without checking the cache
 
   Default value: `false`
+
+
+
+## `ordinary publish`
+
+combines `build`, `content update`, `assets write`, `templates upload`, `actions install`
+
+**Usage:** `ordinary publish`
 
 
 
