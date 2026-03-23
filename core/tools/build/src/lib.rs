@@ -108,7 +108,10 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     let client_dir_path = gen_dir_path.join("client");
     let server_dir_path = gen_dir_path.join("server");
     let templates_dir_path = gen_dir_path.join("templates");
+    let fragments_dir_path = templates_dir_path.join("fragments");
     let hashes_dir_path = gen_dir_path.join("hashes");
+
+    copy_dir_all("fragments", fragments_dir_path)?;
 
     create_dir_all(&client_dir_path)?;
     create_dir_all(&server_dir_path)?;
@@ -991,4 +994,19 @@ fn walk_document(children: Vec<Child>, hashes: &mut CspValues) {
             }
         }
     }
+}
+
+fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> anyhow::Result<()> {
+    create_dir_all(&dst)?;
+    for entry in fs_err::read_dir(src.as_ref())? {
+        let entry = entry?;
+
+        if entry.file_type()?.is_dir() {
+            copy_dir_all(entry.path(), dst.as_ref().join(entry.file_name()))?;
+        } else {
+            fs_err::copy(entry.path(), dst.as_ref().join(entry.file_name()))?;
+        }
+    }
+
+    Ok(())
 }
