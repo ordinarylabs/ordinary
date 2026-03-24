@@ -202,6 +202,22 @@ impl Default for ModelLimits {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct SecretsLimits {
+    pub max_count: u8,
+    pub max_size: u64,
+}
+
+impl Default for SecretsLimits {
+    fn default() -> Self {
+        Self {
+            max_count: 225,
+            max_size: 2_000,
+        }
+    }
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct StorageLimits {
     /// Maximum total storage for all apps and api.
     ///
@@ -221,6 +237,7 @@ pub struct StorageLimits {
     pub cache: CacheLimits,
     pub content: ContentLimits,
     pub model: ModelLimits,
+    pub secrets: SecretsLimits,
 }
 
 impl Default for StorageLimits {
@@ -234,6 +251,7 @@ impl Default for StorageLimits {
             cache: CacheLimits::default(),
             content: ContentLimits::default(),
             model: ModelLimits::default(),
+            secrets: SecretsLimits::default(),
         }
     }
 }
@@ -2500,6 +2518,16 @@ impl OrdinaryConfig {
                     }
                 }
             }
+        }
+
+        if let Some(secrets) = &self.secrets
+            && secrets.len() > limits.storage.secrets.max_count as usize
+        {
+            bail!(
+                "secrets len {} exceeds max count limit {}",
+                secrets.len(),
+                limits.storage.secrets.max_count
+            );
         }
 
         Ok(())

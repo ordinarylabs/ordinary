@@ -11,6 +11,7 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit},
 };
+use ordinary_config::{Secret, SecretSource};
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::IntoParams;
@@ -108,7 +109,15 @@ pub async fn store(
 
     span.in_scope(|| {
         if body.len() < MIN_BODY_LEN {
+            tracing::error!(secret = %n, "too small");
             return StatusCode::BAD_REQUEST.into_response();
+        }
+
+        if let Ok(max_size) = usize::try_from(state.config.limits.storage.secrets.max_size)
+            && body.len() > max_size + MIN_BODY_LEN - 1
+        {
+            tracing::error!(secret = %n, "too big");
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         }
 
         let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
@@ -133,6 +142,29 @@ pub async fn store(
         let apps = state.apps.read();
 
         if let Some(wrapped_app) = apps.get(&domain) {
+            if wrapped_app.app.config.secrets.is_none() {
+                tracing::error!("no secrets configured for app");
+                return StatusCode::NOT_FOUND.into_response();
+            }
+
+            let mut doesnt_exist = true;
+
+            if let Some(secrets) = &wrapped_app.app.config.secrets {
+                for secret in secrets {
+                    if let SecretSource::Stored = secret.source
+                        && secret.name == n
+                    {
+                        doesnt_exist = false;
+                        break;
+                    }
+                }
+            }
+
+            if doesnt_exist {
+                tracing::error!(secret = %n, "not found");
+                return StatusCode::NOT_FOUND.into_response();
+            }
+
             let public_key = PublicKey::from(client_public_key);
             let shared_secret = wrapped_app
                 .secrets_public_keypair
