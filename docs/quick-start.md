@@ -22,7 +22,7 @@ ordinary doctor --fix wasm,wasm-opt -vvv
 ## Create an App
 
 ```sh
-ordinary new . your.example.com
+ordinary new your.example.com -vvv
 cd your.example.com
 ```
 

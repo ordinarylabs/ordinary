@@ -293,7 +293,7 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
     </main>
     <hr>
     <footer>
-        © 2026 author | powered by&nbsp;<a href="https://codeberg.org/ordinarylabs/Ordinary">ordinary</a>
+        © 2026 Your Name | powered by&nbsp;<a href="https://codeberg.org/ordinarylabs/Ordinary">Ordinary</a>
     </footer>
 </body>
 "#,

@@ -106,12 +106,17 @@ Ordinary CLI
 
 create a new Ordinary project
 
-**Usage:** `ordinary new <PATH> <DOMAIN>`
+**Usage:** `ordinary new [OPTIONS] <DOMAIN>`
 
 ###### **Arguments:**
 
-* `<PATH>` — project path
 * `<DOMAIN>` — project domain
+
+###### **Options:**
+
+* `--path <PATH>` — project path
+
+  Default value: `.`
 
 
 

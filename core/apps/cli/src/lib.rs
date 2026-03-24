@@ -74,10 +74,11 @@ pub struct Cli {
 pub enum Commands {
     /// create a new Ordinary project
     New {
-        /// project path
-        path: String,
         /// project domain
         domain: String,
+        /// project path
+        #[arg(long, default_value = ".")]
+        path: String,
     },
     /// build your Ordinary project
     ///

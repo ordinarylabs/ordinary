@@ -81,6 +81,8 @@ const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(err)]
 pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
+    tracing::info!("building...");
+
     let wasm_opt_path = home_dir()
         .expect("home dir doesn't exist")
         .join(".ordinary")

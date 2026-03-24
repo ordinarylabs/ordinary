@@ -31,7 +31,7 @@ ordinary doctor --fix wasm,wasm-opt
 Create and build new project `example.com`.
 
 ```sh
-ordinary new . example.com 
+ordinary new example.com 
 ordinary build -p example.com
 ```
 
