@@ -143,7 +143,7 @@ start the Ordinary API server
 
 start an Ordinary Application server
 
-**Usage:** `ordinaryd app [OPTIONS] --project-dir <PROJECT_DIR>`
+**Usage:** `ordinaryd app [OPTIONS]`
 
 ###### **Options:**
 
@@ -170,7 +170,9 @@ start an Ordinary Application server
 * `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
 
   Default value: `none`
-* `--project-dir <PROJECT_DIR>` — for running a standalone project. (project must already be built)
+* `-p`, `--project <PROJECT>` — for running a standalone project. (project must already be built)
+
+  Default value: `.`
 * `--domain-override <DOMAIN_OVERRIDE>` — use a different domain than what's in the `ordinary.json`
 
 <hr/>

@@ -15,22 +15,22 @@ Includes:
 ## Install
 
 ```sh
-rustup target add wasm32-wasip1 wasm32-unknown-unknown
-
 cargo install ordinary@0.6.0-pre.8
 cargo install ordinaryd@0.6.0-pre.8
+
+oridnary doctor --fix wasm,wasm-opt
 ```
 
 ## Build
 
 ```sh
-ordinary build ./examples/static -vv
+ordinary build -p ./examples/static -vv
 ```
 
 ## Start
 
 ```sh
-ordinaryd app --project-dir ./examples/static --port 8080 --insecure
+ordinaryd app -p ./examples/static --port 8080 --insecure
 ```
 
 View at <http://localhost:8080>.

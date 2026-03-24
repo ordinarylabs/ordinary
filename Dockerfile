@@ -19,4 +19,4 @@ COPY --from=builder /ordinaryd/target/release/ordinaryd /usr/local/bin/ordinaryd
 
 EXPOSE 80
 
-CMD ["/usr/local/bin/ordinaryd", "app", "--project-dir", "project", "--port", "80", "--insecure", "--insecure-cookies", "--stdio-logs", "--log-level", "debug", "--log-ips", "--log-headers", "--log-size"]
+CMD ["/usr/local/bin/ordinaryd", "app", "--project", "project", "--port", "80", "--insecure", "--insecure-cookies", "--stdio-logs", "--log-level", "debug", "--log-ips", "--log-headers", "--log-size"]

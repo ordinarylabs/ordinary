@@ -18,29 +18,27 @@ The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
 ## Installation
 
 ```sh
-## wasm components
-rustup target add wasm32-wasip1 wasm32-unknown-unknown
-
 ## ordinary executables
 cargo install ordinary@0.6.0-pre.8
 cargo install ordinaryd@0.6.0-pre.8
-```
 
-Optionally [install](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/scripts/install/binaryen) Binaryen
-`wasm-opt`.
+## system components
+ordinary doctor --fix wasm,wasm-opt
+```
 
 ## Quick Start
 
 Create and build new project `example.com`.
 
 ```sh
-ordinary new . example.com && ordinary build example.com
+ordinary new . example.com 
+ordinary build -p example.com
 ```
 
 Run new project at <http://localhost:8080>.
 
 ```sh
-ordinaryd app --project-dir example.com --port 8080 --insecure
+ordinaryd app -p example.com --port 8080 --insecure
 ```
 
 ## CLI Documentation

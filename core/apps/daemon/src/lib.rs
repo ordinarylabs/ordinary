@@ -263,8 +263,8 @@ pub enum Commands {
         app_api: AppApi,
 
         /// for running a standalone project. (project must already be built)
-        #[arg(long, default_value = ".")]
-        project_dir: String,
+        #[arg(short, long, default_value = ".")]
+        project: String,
 
         /// use a different domain than what's in the `ordinary.json`
         #[arg(long)]
@@ -339,8 +339,8 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 #[allow(clippy::too_many_lines)]
 pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
     let logs_dir = match &cli.commands {
-        Commands::App { project_dir, .. } => {
-            let config_str = std::fs::read_to_string(Path::new(project_dir).join("ordinary.json"))?;
+        Commands::App { project, .. } => {
+            let config_str = std::fs::read_to_string(Path::new(project).join("ordinary.json"))?;
             let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
 
             Path::new(&cli.data_dir)
@@ -493,11 +493,11 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
     match &cli.commands {
         Commands::App {
             app_api,
-            project_dir,
+            project,
             domain_override,
         } => {
             cmds::app::run(
-                project_dir,
+                project,
                 domain_override,
                 &cli.data_dir,
                 cli.log_size,

@@ -85,11 +85,6 @@ Rust and WebAssembly components.
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-```sh
-## wasm components
-rustup target add wasm32-wasip1 wasm32-unknown-unknown
-```
-
 `ordinary` CLI and `ordinaryd` server.
 
 ```sh
@@ -98,9 +93,10 @@ cargo install ordinary@0.6.0-pre.8
 
 ## ordinary daemon
 cargo install ordinaryd@0.6.0-pre.8
-```
 
-Optionally [install](./scripts/install/binaryen) Binaryen `wasm-opt`.
+## system components
+oridnary doctor --fix wasm,wasm-opt
+```
 
 ### Build
 
@@ -111,7 +107,7 @@ ordinary build -p ./examples/static -vv
 ### Run
 
 ```sh
-ordinaryd app --project-dir ./examples/static --port 8080 --insecure
+ordinaryd app -p ./examples/static --port 8080 --insecure
 ```
 
 View at <http://localhost:8080>.
