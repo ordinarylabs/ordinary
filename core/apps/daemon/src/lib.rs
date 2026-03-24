@@ -263,7 +263,7 @@ pub enum Commands {
         app_api: AppApi,
 
         /// for running a standalone project. (project must already be built)
-        #[arg(long)]
+        #[arg(long, default_value = ".")]
         project_dir: String,
 
         /// use a different domain than what's in the `ordinary.json`
