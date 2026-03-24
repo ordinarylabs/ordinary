@@ -32,6 +32,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 ordinaryd.workspace = true
 ordinary-config.workspace = true
+ordinary-doctor.workspace = true
 ordinary-download.workspace = true
 ordinary-modify.workspace = true
 ordinary-api = { path = "../../../servers/api", default-features = false, features = [

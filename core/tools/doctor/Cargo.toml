@@ -1,0 +1,26 @@
+# Copyright (C) 2026 Ordinary Labs, LLC.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "ordinary-doctor"
+
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+license.workspace = true
+
+include = ["/scripts", "/src", "LICENSE", "README.md"]
+description = "System check tool for Ordinary"
+readme = "README.md"
+categories = []
+
+[dependencies]
+anyhow.workspace = true
+tracing.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"

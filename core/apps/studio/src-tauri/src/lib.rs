@@ -25,47 +25,10 @@ pub(crate) static USER_AGENT: &str =
 
 #[tauri::command]
 async fn check_for_installed_components() -> Result<Vec<String>, ()> {
-    tracing::info!("checking host for installed components...");
-
-    let mut list = Vec::new();
-
-    if let Ok(output) = Command::new("cargo").args(["--version"]).output()
-        && output.status.success()
-        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
-        && let Some(version) = stdout.split(' ').nth(1)
-    {
-        list.push(format!("cargo-{version}"));
+    match ordinary_doctor::installed_components() {
+        Ok(v) => Ok(v),
+        Err(_) => Err(()),
     }
-
-    let wasm_opt_path = home_dir()
-        .expect("home dir doesn't exist")
-        .join(".ordinary")
-        .join("bin")
-        .join("wasm-opt");
-
-    if let Ok(output) = Command::new(wasm_opt_path).args(["--version"]).output()
-        && output.status.success()
-        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
-        && let Some(version) = stdout.split(' ').nth(2)
-    {
-        list.push(format!("wasm-opt-{version}",));
-    }
-
-    if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
-        && output.status.success()
-        && let Ok(version) = std::str::from_utf8(&output.stdout)
-    {
-        let mut out = format!("pnpm-{version}");
-
-        out.pop();
-        list.push(out);
-    }
-
-    for item in &list {
-        tracing::info!("lang '{}' components installed!", item);
-    }
-
-    Ok(list)
 }
 
 #[tauri::command]

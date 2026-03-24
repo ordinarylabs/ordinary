@@ -233,8 +233,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("wasm-opt-125")) {
-            componentsToInstallSet.add("wasm-opt-125");
+        if (!installedComponents.components.has("wasm-opt-128")) {
+            componentsToInstallSet.add("wasm-opt-128");
         }
 
         project.config?.actions?.forEach((action) => {
@@ -243,10 +243,10 @@ SPDX-License-Identifier: AGPL-3.0-only
             // todo: rust needs to be installed regardless
             if (action.lang == "Rust") {
                 // todo: versions probably shouldn't be hard coded
-                component = "cargo-1.93.0";
+                component = "cargo-1.94.0";
             } else if (action.lang == "JavaScript") {
                 // todo: versions probably shouldn't be hard coded
-                component = "pnpm-10.24.0";
+                component = "pnpm-10.32.1";
             }
 
             if (component && !installedComponents.components.has(component)) {

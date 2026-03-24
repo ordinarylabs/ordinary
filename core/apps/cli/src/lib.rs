@@ -137,6 +137,12 @@ pub enum Commands {
         #[command(subcommand)]
         secrets: Secrets,
     },
+    /// ensure that all the correct system components are installed
+    Doctor {
+        /// auto fix 'rust', 'wasm', 'wasm-opt' or 'all' installs
+        #[arg(short, long)]
+        fix: Option<Vec<String>>,
+    },
     // /// list the API accounts
     // ListAdminAccounts {
     //     /// Ordinary server
@@ -211,7 +217,8 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
     let directives = [
         ("ordinaryd", &log_level_str),            // daemon
         ("ordinary_modify", &log_level_str),      // modify
-        ("ordinary_build", &log_level_str),       // utils
+        ("ordinary_build", &log_level_str),       // build
+        ("ordinary_doctor", &log_level_str),      // doctor
         ("ordinary_studio", &log_level_str),      // studio
         ("ordinary_utils", &log_level_str),       // utils
         ("ordinary_auth", &log_level_str),        // auth
@@ -376,6 +383,9 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                     cli.insecure,
                 )
                 .await?;
+        }
+        Commands::Doctor { fix } => {
+            ordinary_doctor::doctor(&fix.clone().unwrap_or(vec![]))?;
         }
     }
 

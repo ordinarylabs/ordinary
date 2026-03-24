@@ -5096,6 +5096,7 @@ dependencies = [
  "fs-err",
  "ordinary-api",
  "ordinary-build",
+ "ordinary-doctor",
  "ordinary-download",
  "ordinary-modify",
  "qrcodegen",
@@ -5288,6 +5289,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ordinary-doctor"
+version = "0.6.0-pre.8"
+dependencies = [
+ "anyhow",
+ "tracing",
+]
+
+[[package]]
 name = "ordinary-download"
 version = "0.6.0-pre.8"
 dependencies = [
@@ -5389,6 +5398,7 @@ dependencies = [
  "ordinary-api",
  "ordinary-build",
  "ordinary-config",
+ "ordinary-doctor",
  "ordinary-download",
  "ordinary-modify",
  "ordinaryd",

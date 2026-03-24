@@ -29,6 +29,7 @@ default = []
 docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
 
 [dependencies]
+ordinary-doctor.workspace = true
 ordinary-download.workspace = true
 ordinary-modify.workspace = true
 ordinary-build.workspace = true

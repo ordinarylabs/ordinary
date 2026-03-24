@@ -40,8 +40,10 @@ ordinary-integration = { path = "core/services/integration", version = "0.6.0-pr
 ordinary-monitor = { path = "core/services/monitor", version = "0.6.0-pre.8" }
 
 ordinary-build = { path = "core/tools/build", version = "0.6.0-pre.8" }
+ordinary-doctor = { path = "core/tools/doctor", version = "0.6.0-pre.8" }
 ordinary-download = { path = "core/tools/download", version = "0.6.0-pre.8" }
 ordinary-modify = { path = "core/tools/modify", version = "0.6.0-pre.8" }
+
 ordinary-utils = { path = "core/shared/utils", version = "0.6.0-pre.8" }
 
 ordinaryd = { path = "core/apps/daemon", version = "0.6.0-pre.8" }
