@@ -52,8 +52,20 @@ Use the QR code to store the TOTP MFA code. Store the recovery codes in a passwo
 ordinary accounts login api.example.com example --password 'secure.password' --mfa 123456 -vvv
 ```
 
-## Publish the App to the API Server
+## Deploy App's `ordinary.json`
+
+```sh
+ordinary deploy -vvv
+```
+
+## Publish App content, assets and templates to the API Server
 
 ```sh
 ordinary publish -vvv
+```
+
+## Patch App's `ordinary.json` to API Server When Changes are Made
+
+```sh
+ordinary patch -vvv
 ```

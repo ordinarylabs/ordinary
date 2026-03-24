@@ -11,7 +11,7 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit},
 };
-use ordinary_config::{Secret, SecretSource};
+use ordinary_config::SecretSource;
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::IntoParams;
