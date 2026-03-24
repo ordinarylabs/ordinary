@@ -21,6 +21,7 @@ categories = []
 [dependencies]
 anyhow.workspace = true
 tracing.workspace = true
+clap.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

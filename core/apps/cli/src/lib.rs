@@ -20,6 +20,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::secrets::Secrets;
+
 pub use cmds::{
     accounts::Accounts, actions::Actions, app::App, assets::Assets, content::Content,
     integrations::Integrations, models::Models, templates::Templates,
@@ -139,9 +140,9 @@ pub enum Commands {
     },
     /// ensure that all the correct system components are installed
     Doctor {
-        /// auto fix 'rust', 'wasm', 'wasm-opt' or 'all' installs
-        #[arg(short, long)]
-        fix: Option<Vec<String>>,
+        /// auto fix installs
+        #[arg(short, long, value_delimiter = ',', num_args = 1..)]
+        fix: Option<Vec<ordinary_doctor::Fix>>,
     },
     // /// list the API accounts
     // ListAdminAccounts {

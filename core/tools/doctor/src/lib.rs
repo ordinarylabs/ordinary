@@ -20,8 +20,33 @@ const BINARYEN_AARCH64_LINUX_SH: &str = include_str!("../scripts/binaryen-aarch6
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86")))]
 const BINARYEN_X86_64_LINUX_SH: &str = include_str!("../scripts/binaryen-x86_64-linux.sh");
 
-pub fn doctor(fix: &[String]) -> anyhow::Result<()> {
-    let fix_all = fix.contains(&"all".into());
+use clap::builder::PossibleValue;
+
+#[derive(Clone, Debug, PartialOrd, PartialEq)]
+pub enum Fix {
+    All,
+    Rust,
+    Wasm,
+    WasmOpt,
+}
+
+impl clap::ValueEnum for Fix {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::All, Self::Rust, Self::Wasm, Self::WasmOpt]
+    }
+
+    fn to_possible_value(&self) -> Option<PossibleValue> {
+        match self {
+            Self::All => Some(PossibleValue::new("all")),
+            Self::Rust => Some(PossibleValue::new("rust")),
+            Self::Wasm => Some(PossibleValue::new("wasm")),
+            Self::WasmOpt => Some(PossibleValue::new("wasm-opt")),
+        }
+    }
+}
+
+pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
+    let fix_all = fix.contains(&Fix::All);
 
     let installed_components = installed_components()?;
 
@@ -39,7 +64,7 @@ pub fn doctor(fix: &[String]) -> anyhow::Result<()> {
 
     if installed_components.contains(&"rustup-1.29.0".into()) {
         tracing::info!("rustup up to date!");
-    } else if fix.contains(&"rust".into()) || fix_all {
+    } else if fix.contains(&Fix::Rust) || fix_all {
         update_rustup()?;
     } else {
         tracing::error!("rustup-1.29.0 is not installed");
@@ -47,19 +72,19 @@ pub fn doctor(fix: &[String]) -> anyhow::Result<()> {
 
     if installed_components.contains(&"cargo-1.94.0".into()) {
         tracing::info!("cargo up to date!");
-    } else if fix.contains(&"rust".into()) || fix_all {
+    } else if fix.contains(&Fix::Rust) || fix_all {
         update_cargo()?;
     } else {
         tracing::error!("cargo-1.94.0 is not installed");
     }
 
-    if fix.contains(&"wasm".into()) || fix_all {
+    if fix.contains(&Fix::Wasm) || fix_all {
         add_wasm_targets()?;
     }
 
     if installed_components.contains(&"wasm-opt-128".into()) {
         tracing::info!("wasm-opt up to date!");
-    } else if fix.contains(&"wasm-opt".into()) || fix_all {
+    } else if fix.contains(&Fix::WasmOpt) || fix_all {
         install_wasm_opt()?;
     } else {
         tracing::error!("wasm-opt-128 is not installed");

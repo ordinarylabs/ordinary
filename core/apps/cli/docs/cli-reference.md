@@ -58,6 +58,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
 * [`ordinary secrets`↴](#ordinary-secrets)
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
+* [`ordinary doctor`↴](#ordinary-doctor)
 
 ## `ordinary`
 
@@ -79,6 +80,7 @@ Ordinary CLI
 * `accounts` — manage accounts connected to `ordinaryd`
 * `app` — manage applications running on `ordinaryd`
 * `secrets` — manage secrets in your Ordinary application
+* `doctor` — ensure that all the correct system components are installed
 
 ###### **Options:**
 
@@ -791,6 +793,21 @@ Note: currently requires a restart via `ordinary app restart` after being stored
 
 * `<NAME>` — secret name
 * `<SECRET>` — secret value
+
+
+
+## `ordinary doctor`
+
+ensure that all the correct system components are installed
+
+**Usage:** `ordinary doctor [OPTIONS]`
+
+###### **Options:**
+
+* `-f`, `--fix <FIX>` — auto fix installs
+
+  Possible values: `all`, `rust`, `wasm`, `wasm-opt`
+
 
 
 

@@ -5293,6 +5293,7 @@ name = "ordinary-doctor"
 version = "0.6.0-pre.8"
 dependencies = [
  "anyhow",
+ "clap",
  "tracing",
 ]
 

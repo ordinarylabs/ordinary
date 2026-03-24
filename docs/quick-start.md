@@ -16,7 +16,7 @@ cargo install ordinaryd@0.6.0-pre.8
 ## Install Components
 
 ```sh
-ordinary doctor --fix wasm wasm-opt -vvv
+ordinary doctor --fix wasm,wasm-opt -vvv
 ```
 
 ## Create an App
