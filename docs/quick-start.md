@@ -22,8 +22,8 @@ ordinary doctor --fix wasm wasm-opt -vvv
 ## Create an App
 
 ```sh
-ordinary new . example.orindary.host
-cd example.ordinary.host
+ordinary new . your.example.com
+cd your.example.com
 ```
 
 ## Build the App
@@ -41,7 +41,7 @@ ordinaryd app --port 8080 --insecure --stdio-logs
 ## Register with API Server
 
 ```sh
-ordinary accounts register api.ordinary.host example --password 'secure.password' --invite 'B64_ENCODED_TOKEN' -vvv
+ordinary accounts register api.example.com example --password 'secure.password' --invite 'B64_ENCODED_TOKEN' -vvv
 ```
 
 Use the QR code to store the TOTP MFA code. Store the recovery codes in a password manager.
@@ -49,7 +49,7 @@ Use the QR code to store the TOTP MFA code. Store the recovery codes in a passwo
 ## Login to the API Server
 
 ```sh
-ordinary accounts login api.ordinary.host example --password 'secure.password' --mfa 123456 -vvv
+ordinary accounts login api.example.com example --password 'secure.password' --mfa 123456 -vvv
 ```
 
 ## Publish the App to the API Server
