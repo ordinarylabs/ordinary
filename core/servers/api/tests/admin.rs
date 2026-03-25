@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::{error::Error, net::SocketAddr, path::Path};
-
 use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};
 use ordinary_utils::shutdown_signal;
+use reqwest::StatusCode;
+use std::{error::Error, net::SocketAddr, path::Path};
 use tokio::net::TcpListener;
 use totp_rs::{Secret, TOTP};
 
@@ -72,7 +72,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 false,
                 false,
                 None,
-                false,
+                true,
                 false,
                 None,
                 false,
@@ -87,6 +87,13 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
 #[tokio::test]
 async fn admin() -> Result<(), Box<dyn Error>> {
+    let project_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("project");
+    let project = project_path.to_str().expect("project path not a string");
+
+    ordinary_build::build(project, true)?;
+
     let (addr, mfa_secret) = server().await?;
 
     let addr = format!("http://{addr}");
@@ -125,7 +132,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     // !! `example.com` API account invite
 
     let invite_token = root_client
-        .invite_api_account("my.example.com", "admin", vec![0])
+        .invite_api_account("test.example.com", "admin", vec![0])
         .await?;
 
     // `example.com` API registration
@@ -155,11 +162,6 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     api_client.login("api_password", &mfa_code).await?;
 
     // !! deploy
-
-    let project_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("project");
-    let project = project_path.to_str().expect("project path not a string");
 
     api_client.deploy(project).await?;
 
@@ -262,6 +264,31 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     api_client
         .store(project, "TEST_SECRET", &[1, 2, 3, 4])
         .await?;
+
+    // !! restart
+
+    let app_port = api_client.restart(project).await?;
+
+    // !! 503 for undeployed template
+
+    let status = reqwest::get(format!("http://localhost:{app_port}"))
+        .await?
+        .status();
+
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+    // !! 503 for undeployed action
+
+    let client = reqwest::Client::new();
+    let status = client
+        .post(format!("http://localhost:{app_port}/test"))
+        .header("content-type", "application/json")
+        .body("[]")
+        .send()
+        .await?
+        .status();
+
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 
     // todo: more tests
 

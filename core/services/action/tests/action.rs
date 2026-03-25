@@ -2,16 +2,20 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use flexbuffers::BuilderOptions;
 use hashbrown::HashMap;
-use ordinary_action::Action;
+use http::StatusCode;
+use ordinary_action::{Action, ActionResult};
 use ordinary_auth::Auth;
 use ordinary_config::{
-    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, StorageLimits,
+    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, ActionTrigger, HttpMethod,
+    StorageLimits,
 };
 use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
 };
+use ordinary_types::json_to_flexbuffer_vec;
 use std::{error::Error, path::Path, sync::Arc};
 use wasmtime::Engine;
 
@@ -83,7 +87,10 @@ fn integration() -> Result<(), Box<dyn Error>> {
         accepts: ordinary_types::Kind::Json,
         returns: ordinary_types::Kind::Json,
         transactional: None,
-        triggered_by: vec![],
+        triggered_by: vec![ActionTrigger::Json {
+            route: "/test".into(),
+            method: HttpMethod::POST,
+        }],
         timeout: None,
         cors: None,
         wasm_opt: None,
@@ -91,7 +98,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         variables: None,
     };
 
-    let _action = Action::new(
+    let action = Action::new(
         None,
         Engine::default(),
         config,
@@ -103,6 +110,24 @@ fn integration() -> Result<(), Box<dyn Error>> {
         &None,
         None,
     )?;
+
+    let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
+    let mut payload_vec = builder.start_vector();
+
+    json_to_flexbuffer_vec(
+        &action.config.accepts,
+        &serde_json::Value::Array(vec![]),
+        &mut payload_vec,
+    )?;
+
+    payload_vec.end_vector();
+
+    let res = action.call(builder.view(), &Arc::new(vec![]))?;
+
+    assert_eq!(
+        res,
+        ActionResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE)
+    );
 
     Ok(())
 }

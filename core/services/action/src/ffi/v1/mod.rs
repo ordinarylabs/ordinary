@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::Action;
+use crate::{Action, ActionResult};
 
 use ordinary_config::{ActionAccessModelOps, ActionFfiSerialization};
 use ordinary_utils::wasm::{read_mem, write_mem};
 
 use anyhow::bail;
 use bytes::{Bytes, BytesMut};
+use http::StatusCode;
 use ordinary_auth::{validate_account, validate_domain};
 use ordinary_storage::RefDepth;
 use parking_lot::Mutex;
@@ -29,7 +30,11 @@ pub enum TxCall {
 }
 
 #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
-pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow::Result<Bytes> {
+pub fn call(
+    action: &Action,
+    args: &[u8],
+    actions: &Arc<Vec<Action>>,
+) -> anyhow::Result<ActionResult> {
     let mut linker = Linker::new(&action.engine);
     add_to_linker(&mut linker, |s| s)?;
 
@@ -1394,10 +1399,18 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
                                                     ActionFfiSerialization::FlexBufferVector => val,
                                                 };
 
-                                                if let Some(res) =
-                                                    write_mem(&mut caller, val.as_ref())
-                                                {
-                                                    return res;
+                                                match val {
+                                                    ActionResult::Result(val) => {
+                                                        if let Some(res) =
+                                                            write_mem(&mut caller, val.as_ref())
+                                                        {
+                                                            return res;
+                                                        }
+                                                    }
+                                                    ActionResult::StatusCode(code) => {
+                                                        tracing::error!(%code);
+                                                        return 0;
+                                                    }
                                                 }
                                             }
                                             Err(err) => tracing::error!(%err),
@@ -1426,6 +1439,8 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
 
     if let Some(module) = &*lock {
         linker.module(&mut store, "", module)?;
+    } else {
+        return Ok(ActionResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE));
     }
 
     if linker
@@ -1438,5 +1453,5 @@ pub fn call(action: &Action, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow:
     }
 
     let out = out.lock();
-    Ok(out.clone())
+    Ok(ActionResult::Result(out.clone()))
 }

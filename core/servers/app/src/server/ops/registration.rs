@@ -18,6 +18,7 @@ use bytes::{BufMut, BytesMut};
 use hyper::HeaderMap;
 use ordinary_auth::AuthClient;
 use ordinary_config::ClientPasswordHash;
+use ordinary_template::TemplateResult;
 use ordinary_utils::{get_bearer_token_as_bytes, get_host};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -252,15 +253,23 @@ pub async fn form(
                                                         &None,
                                                     ) {
                                                         Ok(res) => {
-                                                            return (
-                                                                StatusCode::OK,
-                                                                [(
-                                                                    CONTENT_TYPE,
-                                                                    template.config.mime.clone(),
-                                                                )],
-                                                                res,
-                                                            )
-                                                                .into_response();
+                                                            return match res {
+                                                                TemplateResult::Result(bytes) => (
+                                                                    StatusCode::OK,
+                                                                    [(
+                                                                        CONTENT_TYPE,
+                                                                        template
+                                                                            .config
+                                                                            .mime
+                                                                            .clone(),
+                                                                    )],
+                                                                    bytes,
+                                                                )
+                                                                    .into_response(),
+                                                                TemplateResult::StatusCode(
+                                                                    code,
+                                                                ) => code.into_response(),
+                                                            };
                                                         }
                                                         Err(err) => tracing::error!(%err),
                                                     }

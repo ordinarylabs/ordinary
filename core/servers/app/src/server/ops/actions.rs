@@ -19,7 +19,7 @@ use ordinary_types::{
 use crate::server::OrdinaryAppServerState;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hyper::header::CONTENT_TYPE;
-use ordinary_action::Action;
+use ordinary_action::{Action, ActionResult};
 
 pub async fn invoke(
     State(state): State<Arc<OrdinaryAppServerState>>,
@@ -63,7 +63,10 @@ pub async fn invoke(
             payload_vec.end_vector();
 
             if let Ok(res) = action.call(builder.view(), &state.actions) {
-                return (StatusCode::OK, res).into_response();
+                return match res {
+                    ActionResult::Result(res) => (StatusCode::OK, res).into_response(),
+                    ActionResult::StatusCode(code) => code.into_response(),
+                };
             }
         }
 
@@ -100,7 +103,7 @@ pub async fn form(
             if let Err(err) =
                 json_to_flexbuffer_vec(&action.config.accepts, &body, &mut payload_vec)
             {
-                tracing::error!("{err}");
+                tracing::error!(%err);
                 return Err(StatusCode::INTERNAL_SERVER_ERROR);
             }
 
@@ -144,7 +147,7 @@ pub async fn form(
                         claims_vec.end_vector();
                     }
                     Err(err) => {
-                        tracing::error!("{err}");
+                        tracing::error!(%err);
                         return Err(StatusCode::UNAUTHORIZED);
                     }
                 }
@@ -153,26 +156,77 @@ pub async fn form(
             payload_vec.end_vector();
 
             match action.call(builder.view(), &state.actions) {
-                Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
-                    Ok(root) => {
-                        for trigger in &action.config.triggered_by {
-                            if let ActionTrigger::Form {
-                                route: _,
-                                method: _,
-                                redirect,
-                            } = trigger
-                            {
-                                let mut redirect = redirect.clone();
+                Ok(res) => {
+                    let res = match res {
+                        ActionResult::Result(res) => res,
+                        ActionResult::StatusCode(code) => return Err(code),
+                    };
 
-                                if let Ok(payload_root) =
-                                    flexbuffers::Reader::get_root(builder.view())
+                    match flexbuffers::Reader::get_root(&res[..]) {
+                        Ok(root) => {
+                            for trigger in &action.config.triggered_by {
+                                if let ActionTrigger::Form {
+                                    route: _,
+                                    method: _,
+                                    redirect,
+                                } = trigger
                                 {
-                                    if redirect.contains("{accepts}") {
+                                    let mut redirect = redirect.clone();
+
+                                    if let Ok(payload_root) =
+                                        flexbuffers::Reader::get_root(builder.view())
+                                    {
+                                        if redirect.contains("{accepts}") {
+                                            redirect = redirect.replace(
+                                                "{accepts}",
+                                                &match flexbuffer_reader_to_path_component(
+                                                    &action.config.returns,
+                                                    &payload_root.as_vector().idx(0),
+                                                ) {
+                                                    Ok(v) => v,
+                                                    Err(err) => {
+                                                        tracing::error!(%err);
+                                                        return Err(
+                                                            StatusCode::INTERNAL_SERVER_ERROR,
+                                                        );
+                                                    }
+                                                },
+                                            );
+                                        }
+
+                                        if redirect.contains("{accepts.")
+                                            && let Kind::Object { name: _, fields } =
+                                                &action.config.accepts
+                                        {
+                                            let accepts_vec =
+                                                payload_root.as_vector().idx(0).as_vector();
+
+                                            for field in fields {
+                                                redirect = redirect.replace(
+                                                    &format!("{{accepts.{}}}", field.name),
+                                                    &match flexbuffer_reader_to_path_component(
+                                                        &field.kind,
+                                                        &accepts_vec.idx(field.idx as usize),
+                                                    ) {
+                                                        Ok(v) => v,
+                                                        Err(err) => {
+                                                            tracing::error!(%err);
+                                                            return Err(
+                                                                StatusCode::INTERNAL_SERVER_ERROR,
+                                                            );
+                                                        }
+                                                    },
+                                                );
+                                            }
+                                        }
+                                    }
+
+                                    if redirect.contains("{returns}") {
                                         redirect = redirect.replace(
-                                            "{accepts}",
+                                            "{returns}",
                                             &match flexbuffer_reader_to_path_component(
                                                 &action.config.returns,
-                                                &payload_root.as_vector().idx(0),
+                                                &root,
                                             ) {
                                                 Ok(v) => v,
                                                 Err(err) => {
@@ -183,19 +237,18 @@ pub async fn form(
                                         );
                                     }
 
-                                    if redirect.contains("{accepts.")
+                                    if redirect.contains("{returns.")
                                         && let Kind::Object { name: _, fields } =
-                                            &action.config.accepts
+                                            &action.config.returns
                                     {
-                                        let accepts_vec =
-                                            payload_root.as_vector().idx(0).as_vector();
+                                        let root_vec = root.as_vector();
 
                                         for field in fields {
                                             redirect = redirect.replace(
-                                                &format!("{{accepts.{}}}", field.name),
+                                                &format!("{{returns.{}}}", field.name),
                                                 &match flexbuffer_reader_to_path_component(
                                                     &field.kind,
-                                                    &accepts_vec.idx(field.idx as usize),
+                                                    &root_vec.idx(field.idx as usize),
                                                 ) {
                                                     Ok(v) => v,
                                                     Err(err) => {
@@ -208,54 +261,16 @@ pub async fn form(
                                             );
                                         }
                                     }
+
+                                    return Ok(Redirect::to(&redirect));
                                 }
-
-                                if redirect.contains("{returns}") {
-                                    redirect = redirect.replace(
-                                        "{returns}",
-                                        &match flexbuffer_reader_to_path_component(
-                                            &action.config.returns,
-                                            &root,
-                                        ) {
-                                            Ok(v) => v,
-                                            Err(err) => {
-                                                tracing::error!(%err);
-                                                return Err(StatusCode::INTERNAL_SERVER_ERROR);
-                                            }
-                                        },
-                                    );
-                                }
-
-                                if redirect.contains("{returns.")
-                                    && let Kind::Object { name: _, fields } = &action.config.returns
-                                {
-                                    let root_vec = root.as_vector();
-
-                                    for field in fields {
-                                        redirect = redirect.replace(
-                                            &format!("{{returns.{}}}", field.name),
-                                            &match flexbuffer_reader_to_path_component(
-                                                &field.kind,
-                                                &root_vec.idx(field.idx as usize),
-                                            ) {
-                                                Ok(v) => v,
-                                                Err(err) => {
-                                                    tracing::error!(%err);
-                                                    return Err(StatusCode::INTERNAL_SERVER_ERROR);
-                                                }
-                                            },
-                                        );
-                                    }
-                                }
-
-                                return Ok(Redirect::to(&redirect));
                             }
                         }
+                        Err(err) => tracing::error!("{err}"),
                     }
-                    Err(err) => tracing::error!("{err}"),
-                },
+                }
                 Err(err) => {
-                    tracing::error!("{err}");
+                    tracing::error!(%err);
                 }
             }
         }
@@ -292,8 +307,8 @@ pub async fn json(
                 if let Err(err) =
                     json_to_flexbuffer_vec(&action.config.accepts, &json_body, &mut payload_vec)
                 {
-                    tracing::error!("{err}");
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    tracing::error!(%err);
+                    return StatusCode::BAD_REQUEST.into_response();
                 }
 
                 if let Some(value) = check_auth_header(&state, &headers, action, &mut payload_vec) {
@@ -303,10 +318,18 @@ pub async fn json(
                 payload_vec.end_vector();
 
                 match action.call(builder.view(), &state.actions) {
-                    Ok(res) => match flexbuffers::Reader::get_root(&res[..]) {
-                        Ok(root) => {
-                            let json_res =
-                                match flexbuffer_reader_to_json(&action.config.returns, &root) {
+                    Ok(res) => {
+                        let res = match res {
+                            ActionResult::Result(res) => res,
+                            ActionResult::StatusCode(code) => return code.into_response(),
+                        };
+
+                        match flexbuffers::Reader::get_root(&res[..]) {
+                            Ok(root) => {
+                                let json_res = match flexbuffer_reader_to_json(
+                                    &action.config.returns,
+                                    &root,
+                                ) {
                                     Ok(res) => res,
                                     Err(err) => {
                                         tracing::error!(%err);
@@ -314,21 +337,22 @@ pub async fn json(
                                     }
                                 };
 
-                            (
-                                StatusCode::OK,
-                                [(CONTENT_TYPE, "application/json")],
-                                json_res.to_string(),
-                            )
-                                .into_response()
-                        }
-                        Err(err) => {
-                            tracing::error!("{err}");
+                                (
+                                    StatusCode::OK,
+                                    [(CONTENT_TYPE, "application/json")],
+                                    json_res.to_string(),
+                                )
+                                    .into_response()
+                            }
+                            Err(err) => {
+                                tracing::error!(%err);
 
-                            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                            }
                         }
-                    },
+                    }
                     Err(err) => {
-                        tracing::error!("{err}");
+                        tracing::error!(%err);
 
                         StatusCode::INTERNAL_SERVER_ERROR.into_response()
                     }
@@ -379,7 +403,7 @@ fn check_auth_header(
                     claims_vec.end_vector();
                 }
                 Err(err) => {
-                    tracing::error!("{err}");
+                    tracing::error!(%err);
                     return Some(StatusCode::UNAUTHORIZED);
                 }
             }

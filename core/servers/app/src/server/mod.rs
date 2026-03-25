@@ -51,7 +51,7 @@ use tokio::net::TcpListener;
 
 use ordinary_action::{Action, Engine, PrivilegedComponents};
 use ordinary_config::{ActionTrigger, HttpMethod, OrdinaryConfig};
-use ordinary_template::Template;
+use ordinary_template::{Template, TemplateResult};
 use ordinary_types::ContentObject;
 use serde::{Deserialize, Serialize};
 
@@ -778,12 +778,17 @@ impl OrdinaryAppServer {
                                 &None,
                             ) {
                                 Ok(res) => {
-                                    return (
-                                        StatusCode::NOT_FOUND,
-                                        [(CONTENT_TYPE, err_template.config.mime.clone())],
-                                        res,
-                                    )
-                                        .into_response();
+                                    return match res {
+                                        TemplateResult::Result(bytes) => (
+                                            StatusCode::NOT_FOUND,
+                                            [(CONTENT_TYPE, err_template.mime.clone())],
+                                            bytes,
+                                        )
+                                            .into_response(),
+                                        TemplateResult::StatusCode(_) => {
+                                            return StatusCode::NOT_FOUND.into_response();
+                                        }
+                                    };
                                 }
                                 Err(err) => tracing::warn!("{err}"),
                             }

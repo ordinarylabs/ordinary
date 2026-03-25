@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use hashbrown::HashMap;
+use http::StatusCode;
 use ordinary_auth::Auth;
 use ordinary_config::{
     StorageLimits, TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion,
@@ -11,7 +12,7 @@ use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
 };
-use ordinary_template::Template;
+use ordinary_template::{Template, TemplateResult};
 use std::{error::Error, path::Path, sync::Arc};
 use wasmtime::Engine;
 
@@ -94,7 +95,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         variables: None,
     };
 
-    let _template = Template::new(
+    let template = Template::new(
         "example.com",
         false,
         None,
@@ -106,7 +107,12 @@ fn integration() -> Result<(), Box<dyn Error>> {
         storage,
     )?;
 
-    // todo: testing
+    let res = template.render("example.com", "test".to_string(), None, None, None, &None)?;
+
+    assert_eq!(
+        res,
+        TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE)
+    );
 
     Ok(())
 }

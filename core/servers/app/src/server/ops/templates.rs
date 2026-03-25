@@ -18,7 +18,7 @@ use flate2::{
 use hyper::HeaderMap;
 use ordinary_config::CompressionAlgorithm;
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
-use ordinary_template::Template;
+use ordinary_template::{Template, TemplateResult};
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_utils::{GMT_FORMAT, get_host};
 use std::io::Write;
@@ -244,7 +244,12 @@ pub async fn get(
                     None,
                     &claims,
                 ) {
-                    Ok(mut res) => {
+                    Ok(res) => {
+                        let mut res = match res {
+                            TemplateResult::Result(bytes) => bytes,
+                            TemplateResult::StatusCode(code) => return Ok(code.into_response()),
+                        };
+
                         let mut etag = cache_span.in_scope(|| {
                             if let Some(config) = &template.config.cache
                                 && let Some(http_cache) = &config.http
@@ -399,12 +404,15 @@ pub async fn get(
                 &claims,
             ) {
                 Ok(res) => {
-                    return Ok((
-                        StatusCode::NOT_FOUND,
-                        [(CONTENT_TYPE, err_template.mime.clone())],
-                        res,
-                    )
-                        .into_response());
+                    return match res {
+                        TemplateResult::Result(bytes) => Ok((
+                            StatusCode::NOT_FOUND,
+                            [(CONTENT_TYPE, err_template.mime.clone())],
+                            bytes,
+                        )
+                            .into_response()),
+                        TemplateResult::StatusCode(code) => return Ok(code.into_response()),
+                    };
                 }
                 Err(err) => tracing::error!("{err}"),
             }

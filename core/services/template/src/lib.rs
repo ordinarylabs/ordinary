@@ -12,7 +12,7 @@ use anyhow::bail;
 use bytes::Bytes;
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
-use http::{HeaderName, HeaderValue};
+use http::{HeaderName, HeaderValue, StatusCode};
 use parking_lot::RwLock;
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -31,6 +31,12 @@ use ordinary_types::{Field, Kind};
 use wasmtime::Module;
 
 pub use wasmtime::Engine;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TemplateResult {
+    Result(Bytes),
+    StatusCode(StatusCode),
+}
 
 #[derive(Clone, Debug)]
 enum Include {
@@ -734,7 +740,7 @@ impl Template {
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
-    ) -> anyhow::Result<Bytes> {
+    ) -> anyhow::Result<TemplateResult> {
         let args = self.query(host, path, params, error, totp, claims)?;
 
         match self.config.ffi.version {

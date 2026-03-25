@@ -10,6 +10,7 @@ mod ffi;
 
 use bytes::Bytes;
 use hashbrown::{HashMap, HashSet};
+use http::StatusCode;
 use parking_lot::RwLock;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,6 +27,12 @@ use ordinary_types::{Field, Kind};
 
 pub use wasmtime::Engine;
 use wasmtime::Module;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ActionResult {
+    Result(Bytes),
+    StatusCode(StatusCode),
+}
 
 #[derive(Clone)]
 pub struct PrivilegedComponents {
@@ -275,7 +282,7 @@ impl Action {
 
     #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
     #[instrument(skip(self, args, actions), err)]
-    pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow::Result<Bytes> {
+    pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow::Result<ActionResult> {
         match self.config.ffi.version {
             ActionFfiVersion::V1 => ffi::v1::call(self, args, actions),
         }

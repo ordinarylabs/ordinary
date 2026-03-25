@@ -2,12 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::Template;
+use crate::{Template, TemplateResult};
 
 use ordinary_utils::wasm::{read_mem, write_mem};
 
 use anyhow::bail;
 use bytes::{Bytes, BytesMut};
+use http::StatusCode;
 use ordinary_config::TemplateFfiSerialization;
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -17,7 +18,7 @@ use wasi_common::{
 };
 use wasmtime::{Caller, Linker, Memory, MemoryType, Store};
 
-pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<Bytes> {
+pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<TemplateResult> {
     let mut linker = Linker::new(&template.engine);
     add_to_linker(&mut linker, |s| s)?;
 
@@ -70,6 +71,8 @@ pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<Bytes> {
 
     if let Some(module) = &*lock {
         linker.module(&mut store, "", module)?;
+    } else {
+        return Ok(TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE));
     }
 
     if linker
@@ -82,5 +85,5 @@ pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<Bytes> {
     }
 
     let out = out.lock();
-    Ok(out.clone())
+    Ok(TemplateResult::Result(out.clone()))
 }

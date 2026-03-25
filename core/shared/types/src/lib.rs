@@ -630,7 +630,7 @@ pub fn json_to_flexbuffer_vec(
             if let Kind::Bool = kind {
                 vec.push(*v);
             } else {
-                bail!("got back invalid type for...");
+                bail!("not a bool");
             }
         }
         Value::Number(v) => match kind {

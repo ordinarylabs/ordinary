@@ -91,6 +91,9 @@ fs-err = { workspace = true }
 # client
 reqwest = { workspace = true, optional = true }
 
+[dev-dependencies]
+ordinary-build.workspace = true
+
 [lints.clippy]
 unwrap_used = "deny"
 
