@@ -15,8 +15,8 @@ Includes:
 ## Install
 
 ```sh
-cargo install ordinary@0.6.0-pre.8
-cargo install ordinaryd@0.6.0-pre.8
+cargo install ordinary@0.6.0-pre.9
+cargo install ordinaryd@0.6.0-pre.9
 
 oridnary doctor --fix wasm,wasm-opt
 ```

@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary CLI
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.8)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.8)](https://docs.rs/ordinary/0.6.0-pre.8)
-[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.8/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.8)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.9)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.9)](https://docs.rs/ordinary/0.6.0-pre.9)
+[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.9/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.9)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Command line tools for Ordinary.
@@ -19,8 +19,8 @@ The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
 
 ```sh
 ## ordinary executables
-cargo install ordinary@0.6.0-pre.8
-cargo install ordinaryd@0.6.0-pre.8
+cargo install ordinary@0.6.0-pre.9
+cargo install ordinaryd@0.6.0-pre.9
 
 ## system components
 ordinary doctor --fix wasm,wasm-opt

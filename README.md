@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 ---
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.8)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.8)](https://docs.rs/ordinary/0.6.0-pre.8)
-[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.8/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.8)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.9)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.9)](https://docs.rs/ordinary/0.6.0-pre.9)
+[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.9/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.9)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, asset manager, proxy, content cache, auth provider,
@@ -89,10 +89,10 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.6.0-pre.8
+cargo install ordinary@0.6.0-pre.9
 
 ## ordinary daemon
-cargo install ordinaryd@0.6.0-pre.8
+cargo install ordinaryd@0.6.0-pre.9
 
 ## system components
 oridnary doctor --fix wasm,wasm-opt

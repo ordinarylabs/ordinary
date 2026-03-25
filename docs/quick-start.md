@@ -9,8 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 ## Install CLIs
 
 ```sh
-cargo install ordinary@0.6.0-pre.8
-cargo install ordinaryd@0.6.0-pre.8
+cargo install ordinary@0.6.0-pre.9
+cargo install ordinaryd@0.6.0-pre.9
 ```
 
 ## Install Components
