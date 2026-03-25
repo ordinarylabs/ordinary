@@ -37,7 +37,7 @@ pub use chacha20poly1305::aead::OsRng;
 pub use opaque_ke::ServerSetup;
 
 pub(crate) const ZEROED_KEY: [u8; 32] = [0u8; 32];
-pub(crate) const EXP_LEN: usize = 8;
+pub const EXP_LEN: usize = 8;
 pub(crate) const SIG_LEN: usize = 64;
 pub(crate) const MAC_LEN: usize = 32;
 

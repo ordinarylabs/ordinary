@@ -10,7 +10,7 @@ use bytes::{Bytes, BytesMut};
 use ed25519_dalek::SigningKey;
 use fs_err::read_to_string;
 use ordinary_auth::token::check_exp;
-use ordinary_auth::{AuthClient, OsRng};
+use ordinary_auth::{AuthClient, EXP_LEN, OsRng};
 use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
@@ -184,7 +184,7 @@ pub async fn get_access(
     let access_token = fs_err::read(client_dir.join("access_token"));
 
     let need_new_token = if let Ok(access_token) = &access_token {
-        if access_token.len() < 4 {
+        if access_token.len() < EXP_LEN {
             tracing::warn!("access token doesn't have expiration; fetching...");
             true
         } else if !check_exp(access_token)? {
