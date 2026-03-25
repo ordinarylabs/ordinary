@@ -71,9 +71,12 @@ use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::ring;
 
 use anyhow::bail;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use blake2::digest::{FixedOutput, Mac};
 use brotli::enc::BrotliEncoderParams;
 use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
+use getrandom::SysRng;
 use hickory_client::client::{Client, ClientHandle};
 use hickory_client::proto::rr::{DNSClass, Name, Record, RecordType};
 use hyper::{HeaderMap, Method, header};
@@ -84,6 +87,7 @@ use ordinary_utils::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
     get_host, redirect_service, response_for_panic, rustls_server_config,
 };
+use rand_chacha::rand_core::{Rng, SeedableRng};
 use std::fmt::Debug;
 use std::pin::pin;
 use time::UtcDateTime;
@@ -239,7 +243,31 @@ impl OrdinaryAppServer {
             let schema = if config.hide_schema == Some(true) {
                 None
             } else {
-                Some(serde_json::to_string(&config)?)
+                let mut config = config.clone();
+
+                if config.hide_contacts != Some(false) {
+                    config.contacts = vec![];
+                }
+
+                let mut schema_str = serde_json::to_string(&config)?;
+
+                if let Some(secrets) = &config.secrets {
+                    let mut salt = [0u8; 32];
+                    let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
+
+                    rng.fill_bytes(&mut salt[..]);
+
+                    for secret in secrets {
+                        let hash: [u8; 32] = blake2::Blake2sMac256::new_from_slice(&salt[..])?
+                            .chain_update(secret.name.as_bytes())
+                            .finalize_fixed()
+                            .into();
+
+                        schema_str = schema_str.replace(&secret.name, &b64.encode(&hash[0..9]));
+                    }
+                }
+
+                Some(schema_str)
             };
 
             let mut secrets = BTreeMap::new();

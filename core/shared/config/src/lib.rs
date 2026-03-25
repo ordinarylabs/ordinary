@@ -2129,6 +2129,12 @@ pub struct OrdinaryConfig {
     /// list of email addresses that can be used to contact
     /// the application owner or administrators.
     pub contacts: Vec<String>,
+
+    /// whether contacts should be hidden (defaults to `true`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub hide_contacts: Option<bool>,
+
     /// Version of the site build.
     pub version: String,
 

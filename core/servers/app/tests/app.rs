@@ -30,6 +30,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         cnames: None,
         version: "0.1.0".into(),
         contacts: vec![],
+        hide_contacts: None,
         storage_size: 10_000_000,
         default_timeout: None,
         csp: None,

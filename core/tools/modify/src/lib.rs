@@ -35,6 +35,7 @@ pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
 
         version: "0.1.0".into(),
         contacts: vec![],
+        hide_contacts: None,
 
         storage_size: 10_000_000,
 

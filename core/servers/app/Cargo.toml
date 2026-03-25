@@ -50,6 +50,9 @@ x25519-dalek.workspace = true
 hashbrown.workspace = true
 time.workspace = true
 arrayvec.workspace = true
+rand_chacha.workspace = true
+getrandom.workspace = true
+blake2.workspace = true
 
 tokio-rustls.workspace = true
 tower-service.workspace = true
