@@ -14,7 +14,7 @@ use hyper_util::rt::TokioIo;
 use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
 use ordinary_config::OrdinaryApiLimits;
-use ordinary_monitor::Manager;
+use ordinary_monitor::OrdinaryMonitor;
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder, Environment};
 use parking_lot::RwLock;
@@ -302,7 +302,7 @@ pub struct OrdinaryApiServerState {
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
     pub server_span: Span,
-    pub log_manager: Arc<Option<Manager>>,
+    pub log_manager: Arc<Option<OrdinaryMonitor>>,
     pub log_index: bool,
     pub limits: String,
     pub config: OrdinaryApiConfig,
@@ -333,7 +333,7 @@ pub struct OrdinaryApiServer {
     config: OrdinaryApiConfig,
     apps: Arc<RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>,
     apps_dir: PathBuf,
-    log_manager: Arc<Option<Manager>>,
+    log_manager: Arc<Option<OrdinaryMonitor>>,
 }
 
 #[cfg(feature = "server")]
@@ -541,7 +541,7 @@ impl OrdinaryApiServer {
             let apps_dir = env_path.as_ref().join("apps");
             fs_err::create_dir_all(&apps_dir)?;
 
-            let log_manager = Arc::new(log_index.then_some(Manager::new(
+            let log_manager = Arc::new(log_index.then_some(OrdinaryMonitor::new(
                 logs_dir.into(),
                 config.domain.clone(),
                 (log_sync_interval_min, log_sync_interval_max),

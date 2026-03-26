@@ -6,31 +6,31 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::fmt::Write;
+pub(crate) mod archive;
+mod sync;
+
 use anyhow::anyhow;
 use axum::BoxError;
 use parking_lot::{Mutex, RwLock};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Formatter;
-use std::io::LineWriter;
 use std::path::Path;
 use std::{
     fmt::{Debug, Display},
-    fs::File,
-    io::{BufRead, BufReader, Write},
     path::PathBuf,
     sync::Arc,
     time::Duration,
 };
-use sysinfo::MINIMUM_CPU_UPDATE_INTERVAL;
+use sysinfo::{MINIMUM_CPU_UPDATE_INTERVAL, Pid, System};
 use tantivy::schema::Field;
 use tantivy::{
-    Document, Index, IndexReader, IndexWriter, TantivyDocument,
+    Document, Index, IndexReader, TantivyDocument,
     directory::MmapDirectory,
     query::QueryParser,
     schema::{DateOptions, INDEXED, STORED, STRING, Schema, TEXT},
 };
-use time::format_description;
 use tracing::{Span, info_span, instrument};
 use utoipa::ToSchema;
 
@@ -129,7 +129,7 @@ impl Debug for QueryFormat {
     }
 }
 
-pub struct Manager {
+pub struct OrdinaryMonitor {
     span: Span,
     dir: PathBuf,
     schema: Schema,
@@ -137,8 +137,6 @@ pub struct Manager {
 
     sync_interval: (u64, u64),
     max_ttl_days: u16,
-
-    root_index: Arc<(Index, Arc<IndexReader>, QueryParser)>,
 
     #[allow(clippy::type_complexity)]
     domain_indexes: Arc<RwLock<BTreeMap<String, (Index, Arc<IndexReader>, QueryParser)>>>,
@@ -148,11 +146,11 @@ pub struct Manager {
     api_domain: String,
     log_size: bool,
 
-    pid: sysinfo::Pid,
-    system: Arc<Mutex<sysinfo::System>>,
+    pid: Pid,
+    system: Arc<Mutex<System>>,
 }
 
-impl Manager {
+impl OrdinaryMonitor {
     pub fn new(
         dir: PathBuf,
         api_domain: String,
@@ -164,9 +162,9 @@ impl Manager {
         log_size: bool,
     ) -> anyhow::Result<Self> {
         let span = if let Some(span) = server_span {
-            span.in_scope(|| tracing::info_span!("monitor"))
+            span.in_scope(|| info_span!("monitor"))
         } else {
-            tracing::info_span!("monitor")
+            info_span!("monitor")
         };
 
         let cursor_path = dir.join("cursor");
@@ -215,9 +213,15 @@ impl Manager {
         let archive_path = dir.join("archive").join("root");
         std::fs::create_dir_all(&archive_path)?;
 
-        let system = sysinfo::System::new_all();
+        let system = System::new_all();
 
-        Ok(Manager {
+        let mut domain_indexes = BTreeMap::default();
+        domain_indexes.insert(
+            "root".to_string(),
+            (index, Arc::new(reader.try_into()?), query_parser),
+        );
+
+        Ok(OrdinaryMonitor {
             span,
             dir,
             schema,
@@ -226,15 +230,13 @@ impl Manager {
             sync_interval,
             max_ttl_days,
 
-            root_index: Arc::new((index, Arc::new(reader.try_into()?), query_parser)),
-
-            domain_indexes: Arc::new(RwLock::new(BTreeMap::default())),
+            domain_indexes: Arc::new(RwLock::new(domain_indexes)),
             cursors: Arc::new(Mutex::new((file_cursor, line_cursor))),
 
             api_domain,
             log_size,
 
-            pid: sysinfo::Pid::from(std::process::id() as usize),
+            pid: Pid::from(std::process::id() as usize),
             system: Arc::new(Mutex::new(system)),
         })
     }
@@ -277,12 +279,7 @@ impl Manager {
         }
 
         let di = self.domain_indexes.read();
-
-        let index = if domain == "root" {
-            Some(&*self.root_index)
-        } else {
-            di.get(domain)
-        };
+        let index = di.get(domain);
 
         if let Some((_, reader, parser)) = index {
             let query = parser.parse_query(query)?;
@@ -298,9 +295,10 @@ impl Manager {
                 // todo: stream these as processed instead of buffering all into `json`
                 if let Ok(doc) = searcher.doc::<TantivyDocument>(*doc) {
                     let mut line = doc.to_json(&self.schema);
-                    line.push('\n');
 
-                    json.push(Ok(line));
+                    if writeln!(line).is_ok() {
+                        json.push(Ok(line));
+                    }
                 }
             }
 
@@ -325,12 +323,7 @@ impl Manager {
         }
 
         let di = self.domain_indexes.read();
-
-        let index = if domain == "root" {
-            Some(&*self.root_index)
-        } else {
-            di.get(domain)
-        };
+        let index = di.get(domain);
 
         if let Some((_, reader, parser)) = index {
             let query = parser.parse_query(query)?;
@@ -357,12 +350,7 @@ impl Manager {
         }
 
         let di = self.domain_indexes.read();
-
-        let index = if domain == "root" {
-            Some(&*self.root_index)
-        } else {
-            di.get(domain)
-        };
+        let index = di.get(domain);
 
         if let Some((_, reader, parser)) = index {
             let query = parser.parse_query(query)?;
@@ -380,9 +368,10 @@ impl Manager {
                     // todo: stream these as processed instead of buffering all into `json`
                     if let Ok(doc) = searcher.doc::<TantivyDocument>(*doc) {
                         let mut line = doc.to_json(&self.schema);
-                        line.push('\n');
 
-                        json.push(Ok(line));
+                        if writeln!(line).is_ok() {
+                            json.push(Ok(line));
+                        }
                     }
                 }
 
@@ -397,7 +386,6 @@ impl Manager {
         skip(
             dir,
             cursors_mutex,
-            root_index,
             domain_indexes,
             schema,
             api_domain,
@@ -411,21 +399,33 @@ impl Manager {
     #[allow(
         clippy::type_complexity,
         clippy::too_many_lines,
-        clippy::too_many_arguments,
-        clippy::cast_precision_loss
+        clippy::too_many_arguments
     )]
     fn sync(
         dir: &Path,
         cursors_mutex: &Arc<Mutex<(Option<PathBuf>, usize)>>,
-        root_index: &Arc<(Index, Arc<IndexReader>, QueryParser)>,
         domain_indexes: &Arc<RwLock<BTreeMap<String, (Index, Arc<IndexReader>, QueryParser)>>>,
         schema: &Schema,
         api_domain: &String,
         max_ttl_hours: u32,
         log_size: bool,
-        system: &Arc<Mutex<sysinfo::System>>,
-        pid: sysinfo::Pid,
+        system: &Arc<Mutex<System>>,
+        pid: Pid,
     ) -> anyhow::Result<()> {
+        Self::log_sys(system, pid);
+        sync::sync(
+            dir,
+            cursors_mutex,
+            domain_indexes,
+            schema,
+            api_domain,
+            max_ttl_hours,
+            log_size,
+        )
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn log_sys(system: &Arc<Mutex<System>>, pid: Pid) {
         let mut sys = system.lock();
 
         sys.refresh_all();
@@ -458,371 +458,6 @@ impl Manager {
         }
 
         drop(sys);
-
-        let mut lock = cursors_mutex.lock();
-
-        let file_cursor = match &lock.0 {
-            Some(fc) => fc,
-            None => &dir.join("files"),
-        };
-
-        tracing::info!(
-            cursor.file = %file_cursor
-                .file_name()
-                .expect("log file to have name")
-                .to_str()
-                .expect("log file name to str"),
-            cursor.line = lock.1,
-            "syncing"
-        );
-
-        let mut log_files = std::fs::read_dir(dir.join("files"))?
-            .map(|res| res.map(|e| e.path()))
-            .collect::<anyhow::Result<Vec<_>, std::io::Error>>()?;
-        log_files.sort();
-
-        let format = format_description::parse(
-            "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:6]Z",
-        )?;
-
-        let kill_on_or_before = (time::UtcDateTime::now()
-            - time::Duration::days(i64::from(max_ttl_hours.cast_signed())))
-        .format(&format)?;
-
-        let del_query_str =
-            format!("timestamp:[1970-01-01T00:00:00.000000Z TO {kill_on_or_before}}}");
-
-        let di = domain_indexes.read();
-
-        let mut offset_map: BTreeMap<&String, (BTreeMap<&PathBuf, Vec<usize>>, Span)> =
-            BTreeMap::default();
-        let mut file_handles = BTreeMap::default();
-
-        for (domain, _) in di.iter() {
-            offset_map.insert(domain, (BTreeMap::default(), info_span!("system", %domain)));
-        }
-
-        let mut root_writer: IndexWriter = root_index.0.writer(15_000_000)?;
-
-        let mut last_log_file = file_cursor.clone();
-        let mut last_log_line = lock.1;
-
-        let mut lines_added = 0;
-
-        let root_span = info_span!("system", domain = %"root");
-
-        for log_file in &log_files {
-            if log_file < file_cursor {
-                continue;
-            }
-
-            let file_name = log_file
-                .file_name()
-                .expect("log file to have name")
-                .to_str()
-                .expect("log file name to str");
-
-            tracing::info!(
-                file = %file_name,
-                start_line = if log_file == file_cursor {
-                    last_log_line
-                } else {
-                    0
-                },
-                "preparing"
-            );
-
-            let mut file_lines = 0;
-
-            let file = File::open(log_file)?;
-            file_handles.insert(log_file.clone(), File::open(log_file)?);
-
-            let reader = BufReader::new(file);
-            let mut lines = reader.lines();
-
-            let i_offset = if log_file == file_cursor {
-                lines.nth(lock.1);
-
-                lock.1 + 1
-            } else {
-                0
-            };
-
-            let tmp_path = dir.join("archive").join("root").join(file_name);
-            let tmp_file = File::create(&tmp_path)?;
-            let mut tmp_file = LineWriter::new(tmp_file);
-
-            for (i, log, line) in lines.enumerate().filter_map(|(i, line)| {
-                if let Ok(line) = line {
-                    if let Ok(log) = serde_json::from_str::<LogLine>(&line) {
-                        Some((i, log, line))
-                    } else {
-                        tracing::error!(log = line, "failed to parse");
-                        None
-                    }
-                } else {
-                    tracing::error!(line = i, "failed to read");
-                    None
-                }
-            }) {
-                let mut accounted_for = false;
-
-                if let Some(spans) = log.spans {
-                    for span in spans {
-                        let domain = match span.name.as_str() {
-                            "app" | "acme" | "system" => span.domain,
-                            "redirect" => {
-                                // todo: check a lookup to see if host is a CNAME to another domain
-                                span.host
-                            }
-                            "tls" => span.sni,
-                            _ => None,
-                        };
-
-                        if let Some(domain) = domain
-                            && &domain != api_domain
-                            && let Some((offsets, _)) = offset_map.get_mut(&domain)
-                        {
-                            if let Some(lines) = offsets.get_mut(log_file) {
-                                lines.push(i + i_offset);
-                            } else {
-                                offsets.insert(log_file, vec![i + i_offset]);
-                            }
-
-                            accounted_for = true;
-                            break;
-                        }
-                    }
-                }
-
-                if !accounted_for {
-                    root_span.in_scope(|| -> anyhow::Result<()> {
-                        tmp_file.write_all(line.as_bytes())?;
-                        tmp_file.write_all(b"\n")?;
-
-                        match TantivyDocument::parse_json(schema, &line) {
-                            Ok(json) => {
-                                root_writer.add_document(json)?;
-
-                                lines_added += 1;
-                                file_lines += 1;
-                            }
-                            Err(err) => {
-                                tracing::error!(%err, %line);
-                            }
-                        }
-
-                        Ok(())
-                    })?;
-                }
-
-                last_log_line = i + i_offset;
-            }
-
-            root_span.in_scope(|| -> anyhow::Result<()> {
-                tmp_file.flush()?;
-
-                Self::archive(dir, log_size, "root", &mut file_lines, file_name, &tmp_path)?;
-
-                last_log_file.clone_from(log_file);
-
-                Ok(())
-            })?;
-        }
-
-        root_span.in_scope(|| -> anyhow::Result<()> {
-            let del_query = root_index.2.parse_query(&del_query_str)?;
-
-            let searcher = root_index.1.searcher();
-            let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
-            root_writer.delete_query(del_query)?;
-
-            root_writer.commit()?;
-
-            root_writer.garbage_collect_files();
-            root_writer.wait_merging_threads()?;
-
-            let searcher = root_index.1.searcher();
-            let total = searcher.num_docs();
-
-            tracing::info!(
-                added = lines_added,
-                removed = removed_lines,
-                total,
-                "indexed"
-            );
-
-            Ok(())
-        })?;
-
-        for (domain, (offsets, span)) in offset_map {
-            if let Some((index, reader, query_parser)) = di.get(domain) {
-                span.in_scope(|| -> anyhow::Result<()> {
-                    let mut lines_added = 0;
-                    let mut writer: IndexWriter = index.writer(15_000_000)?;
-
-                    for (path, line_ns) in offsets {
-                        let mut file_lines = 0;
-
-                        let file_name = path
-                            .file_name()
-                            .expect("log file to have name")
-                            .to_str()
-                            .expect("log file name to str");
-
-                        let tmp_path = dir.join("archive").join(domain).join(file_name);
-                        let tmp_file = File::create(&tmp_path)?;
-                        let mut tmp_file = LineWriter::new(tmp_file);
-
-                        if let Some(file) = file_handles.get(path) {
-                            let reader = BufReader::new(file);
-                            let mut lines = reader.lines();
-
-                            let mut pos = 0;
-
-                            for n in line_ns {
-                                let next = n - pos;
-                                pos = n + 1;
-
-                                if let Some(line) = lines.nth(next)
-                                    && let Ok(line) = line
-                                {
-                                    tmp_file.write_all(line.as_bytes())?;
-                                    tmp_file.write_all(b"\n")?;
-
-                                    match TantivyDocument::parse_json(schema, &line) {
-                                        Ok(json) => {
-                                            writer.add_document(json)?;
-
-                                            lines_added += 1;
-                                            file_lines += 1;
-                                        }
-                                        Err(err) => {
-                                            tracing::error!(%err, %line);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        tmp_file.flush()?;
-
-                        Self::archive(
-                            dir,
-                            log_size,
-                            domain,
-                            &mut file_lines,
-                            file_name,
-                            &tmp_path,
-                        )?;
-                    }
-
-                    let del_query = query_parser.parse_query(&del_query_str)?;
-                    let searcher = reader.searcher();
-                    let removed_lines = searcher.search(&del_query, &tantivy::collector::Count)?;
-                    writer.delete_query(del_query)?;
-
-                    writer.commit()?;
-
-                    writer.garbage_collect_files();
-                    writer.wait_merging_threads()?;
-
-                    let searcher = reader.searcher();
-                    let total = searcher.num_docs();
-
-                    tracing::info!(
-                        added = lines_added,
-                        removed = removed_lines,
-                        total,
-                        "indexed"
-                    );
-
-                    Ok(())
-                })?;
-            }
-        }
-
-        drop(di);
-
-        let mut file_cursor = File::create(dir.join("cursor").join("file"))?;
-        file_cursor.write_all(
-            last_log_file
-                .file_name()
-                .expect("log file to have name")
-                .to_str()
-                .expect("log file name to str")
-                .as_bytes(),
-        )?;
-
-        let mut line_cursor = File::create(dir.join("cursor").join("line"))?;
-        line_cursor.write_all((last_log_line + 1).to_string().as_bytes())?;
-
-        for log_file in &log_files {
-            if log_file < &last_log_file {
-                std::fs::remove_file(log_file)?;
-                tracing::info!(
-                    file = %log_file
-                        .file_name()
-                        .expect("log file to have name")
-                        .to_str()
-                        .expect("log file name to str"),
-                    "removed"
-                );
-            }
-        }
-
-        *lock = (Some(last_log_file), last_log_line + 1);
-        drop(lock);
-
-        Ok(())
-    }
-
-    #[instrument(skip(dir, log_size, domain, file_lines, file_name, tmp_path,), err)]
-    fn archive(
-        dir: &Path,
-        log_size: bool,
-        domain: &str,
-        file_lines: &mut i32,
-        file_name: &str,
-        tmp_path: &PathBuf,
-    ) -> anyhow::Result<()> {
-        let mut dest_name: String;
-
-        // todo: offer option to upload to object store instead
-        let archive_file = {
-            let mut j = 0;
-            let file_name = file_name.to_owned();
-
-            loop {
-                dest_name = format!("{file_name}.{j}.zst");
-
-                let archive_path = dir.join("archive").join(domain).join(&dest_name);
-
-                if let Ok(file) = File::create_new(&archive_path) {
-                    break file;
-                }
-
-                j += 1;
-            }
-        };
-
-        let mut encoder = zstd::Encoder::new(archive_file, 17)?;
-
-        let mut tmp_file = File::open(tmp_path)?;
-
-        let size = std::io::copy(&mut tmp_file, &mut encoder)?;
-        let archive_file = encoder.finish()?;
-
-        std::fs::remove_file(tmp_path)?;
-
-        let compressed = archive_file.metadata()?.len();
-
-        if log_size {
-            tracing::info!(file = %dest_name, lines = file_lines, size.source = %bytesize::ByteSize(size).display().si_short(), size.compressed = %bytesize::ByteSize(compressed).display().si_short(), "archived");
-        } else {
-            tracing::info!(file = %dest_name, lines = file_lines, "archived");
-        }
-        Ok(())
     }
 
     #[allow(clippy::similar_names)]
@@ -843,7 +478,6 @@ impl Manager {
         let cursors_clone = self.cursors.clone();
 
         let schema = self.schema.clone();
-        let root_index = self.root_index.clone();
         let api_domain = self.api_domain.clone();
         let log_size = self.log_size;
         let system = self.system.clone();
@@ -863,7 +497,6 @@ impl Manager {
                     match Self::sync(
                         &dir,
                         &cursors_clone,
-                        &root_index,
                         &domain_indexes,
                         &schema,
                         &api_domain,

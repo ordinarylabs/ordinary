@@ -5328,6 +5328,8 @@ dependencies = [
  "anyhow",
  "axum",
  "bytesize",
+ "fs-err",
+ "hashbrown 0.16.1",
  "num_threads",
  "parking_lot",
  "rand 0.10.0",

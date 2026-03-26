@@ -32,6 +32,8 @@ sysinfo.workspace = true
 num_threads.workspace = true
 axum.workspace = true
 utoipa.workspace = true
+fs-err.workspace = true
+hashbrown.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
