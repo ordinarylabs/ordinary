@@ -103,9 +103,7 @@ pub fn add_action(
     _protected: (),
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
-
-    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config = OrdinaryConfig::get(path)?;
 
     let mut actions = app_config.actions.unwrap_or_default();
 
@@ -150,7 +148,7 @@ use ordinary::{recv_in, send_out};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let _input = recv_in()?;
-    
+
     ordinary::trace(2, "Hello, Ordinary!")?;
 
     send_out(())
@@ -191,7 +189,7 @@ node_modules";
                 "#;
 
                 let main_js = r#"export function main(input) {
-    console.log("Hello, Ordinary!");                
+    console.log("Hello, Ordinary!");
 }"#;
 
                 let mut gitignore_file = fs_err::File::create(action_dir_path.join(".gitignore"))?;
@@ -244,9 +242,7 @@ node_modules";
 #[instrument(err)]
 pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
-
-    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config = OrdinaryConfig::get(path)?;
 
     let mut templates = app_config.templates.unwrap_or_default();
 
@@ -358,9 +354,7 @@ pub fn add_integration(
     protocol: &str,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
-
-    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config = OrdinaryConfig::get(path)?;
 
     let mut integrations = app_config.integrations.unwrap_or_default();
 
@@ -402,9 +396,7 @@ pub fn add_integration(
 #[instrument(err)]
 pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
-
-    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config = OrdinaryConfig::get(path)?;
 
     let mut file_path = "./content.json".to_string();
 
@@ -446,9 +438,7 @@ pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
 #[instrument(err)]
 pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
-
-    let app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
+    let app_config = OrdinaryConfig::get(path)?;
 
     if let Some(content) = app_config.content {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
@@ -473,9 +463,7 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
 #[instrument(err)]
 pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let ordinary_json = fs_err::read_to_string(proj_path.join("ordinary.json"))?;
-
-    let mut app_config: OrdinaryConfig = serde_json::from_str(&ordinary_json)?;
+    let mut app_config = OrdinaryConfig::get(path)?;
 
     let mut models = app_config.models.unwrap_or_default();
 

@@ -6,30 +6,35 @@ use crate::client::{OrdinaryApiClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Buf;
-use fs_err::read_to_string;
 use hashbrown::HashSet;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
 use std::io::BufRead;
-use std::path::Path;
+
+fn set_contacts(app_config: &mut OrdinaryConfig) -> anyhow::Result<()> {
+    if app_config.contacts.is_empty() {
+        if let Ok(contacts) = std::env::var("ORDINARY_CONTACTS") {
+            app_config.contacts = contacts
+                .split(',')
+                .map(ToString::to_string)
+                .collect::<Vec<String>>();
+        } else {
+            bail!(
+                r#""contacts" array is empty in `ordinary.json` and no `ORDINARY_CONTACTS` environment variable is present.
+add email address(es) to "contacts" array or [comma delimited] to `ORDINARY_CONTACTS` (e.g. ORDINARY_CONTACTS=qwer@example.com,asdf@example.com)."#
+            );
+        }
+    }
+
+    Ok(())
+}
 
 pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
     let correlation_id = uuid::Uuid::new_v4().to_string();
 
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let mut app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
-
-    if app_config.contacts.is_empty() {
-        let contacts = std::env::var("CONTACTS")?
-            .split(',')
-            .map(ToString::to_string)
-            .collect::<Vec<String>>();
-
-        app_config.contacts = contacts;
-    }
+    let mut app_config = OrdinaryConfig::get(proj_path)?;
+    set_contacts(&mut app_config)?;
 
     let api_limits: OrdinaryApiLimits = api_client
         .client
@@ -83,19 +88,8 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
 pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
     let correlation_id = uuid::Uuid::new_v4().to_string();
 
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let mut app_config: OrdinaryConfig = serde_json::from_str(config_json.as_str())?;
-
-    if app_config.contacts.is_empty() {
-        let contacts = std::env::var("CONTACTS")?
-            .split(',')
-            .map(ToString::to_string)
-            .collect::<Vec<String>>();
-
-        app_config.contacts = contacts;
-    }
+    let mut app_config = OrdinaryConfig::get(proj_path)?;
+    set_contacts(&mut app_config)?;
 
     let api_limits: OrdinaryApiLimits = api_client
         .client
@@ -146,10 +140,7 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
 }
 
 pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     let access_token = api_client.get_access(None).await?;
 
@@ -174,10 +165,7 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
 }
 
 pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     let access_token = api_client.get_access(None).await?;
 
@@ -217,10 +205,7 @@ pub async fn logs(
 ) -> anyhow::Result<Value> {
     tracing::info!("fetching logs...");
 
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     let access_token = api_client.get_access(None).await?;
 
@@ -291,10 +276,7 @@ pub async fn accounts_list(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
 ) -> anyhow::Result<String> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     let access_token = api_client.get_access(None).await?;
 

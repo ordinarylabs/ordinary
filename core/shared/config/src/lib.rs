@@ -12,6 +12,7 @@ use hashbrown::HashSet;
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
+use std::path::Path;
 
 fn default_public_dns_ip() -> [u8; 4] {
     // todo: make this something other than goog
@@ -2278,6 +2279,16 @@ pub struct OrdinaryConfig {
 }
 
 impl OrdinaryConfig {
+    pub fn get(proj_path: &str) -> anyhow::Result<OrdinaryConfig> {
+        let path = Path::new(proj_path).join("ordinary.json");
+        let config_json = fs_err::read_to_string(&path)?;
+
+        match serde_json::from_str::<OrdinaryConfig>(config_json.as_str()) {
+            Ok(config) => Ok(config),
+            Err(err) => bail!("{}: {err}", path.display()),
+        }
+    }
+
     /// Check that all the configuration properties are within API specified
     /// limits.
     ///

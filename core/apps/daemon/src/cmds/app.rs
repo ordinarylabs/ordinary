@@ -46,8 +46,7 @@ pub async fn run(
     let project_path = Path::new(&project_dir);
 
     tracing::debug!("reading config...");
-    let config_str = std::fs::read_to_string(project_path.join("ordinary.json"))?;
-    let mut config: OrdinaryConfig = serde_json::from_str(&config_str)?;
+    let mut config = OrdinaryConfig::get(project_dir)?;
 
     // todo: make public dns IP a CLI flag
     let address = SocketAddr::from(([8, 8, 8, 8], 53));

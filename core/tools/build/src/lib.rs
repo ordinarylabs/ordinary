@@ -102,8 +102,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     set_current_dir(path)?;
     let project_dir = current_dir()?;
 
-    let config_str = fs_err::read_to_string("ordinary.json")?;
-    let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
+    let config = OrdinaryConfig::get(".")?;
 
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
 

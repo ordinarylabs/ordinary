@@ -7,10 +7,8 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use chacha20poly1305::aead::Aead;
 use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305};
-use fs_err::read_to_string;
 use ordinary_auth::OsRng;
 use ordinary_config::{OrdinaryConfig, SecretSource};
-use std::path::Path;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 const ZEROED_KEY: [u8; 32] = [0u8; 32];
@@ -21,10 +19,7 @@ pub async fn store(
     name: &str,
     secret: &[u8],
 ) -> anyhow::Result<()> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
     let mut valid_secret = false;
 
     if let Some(secrets) = config.secrets {

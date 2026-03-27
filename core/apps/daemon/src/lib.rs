@@ -340,8 +340,7 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
     let logs_dir = match &cli.commands {
         Commands::App { project, .. } => {
-            let config_str = std::fs::read_to_string(Path::new(project).join("ordinary.json"))?;
-            let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
+            let config = OrdinaryConfig::get(project)?;
 
             Path::new(&cli.data_dir)
                 .join("apps")

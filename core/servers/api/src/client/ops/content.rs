@@ -9,10 +9,7 @@ use ordinary_config::OrdinaryConfig;
 use std::path::Path;
 
 pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     if let Some(content) = config.content {
         let content_path = Path::new(proj_path).join(content.file_path);

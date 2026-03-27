@@ -8,14 +8,12 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Bytes, BytesMut};
 use ed25519_dalek::SigningKey;
-use fs_err::read_to_string;
 use ordinary_auth::token::check_exp;
 use ordinary_auth::{AuthClient, EXP_LEN, OsRng};
 use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::path::Path;
 use totp_rs::TOTP;
 
 pub async fn register(
@@ -702,11 +700,7 @@ pub async fn accounts_list(
     let mut params = vec![];
 
     if let Some(proj_path) = proj_path {
-        let path = Path::new(proj_path).join("ordinary.json");
-        let config_json = read_to_string(path)?;
-
-        let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
-
+        let config = OrdinaryConfig::get(proj_path)?;
         params.push(("d", config.domain));
     }
 

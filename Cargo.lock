@@ -5264,9 +5264,11 @@ name = "ordinary-config"
 version = "0.6.0-pre.9"
 dependencies = [
  "anyhow",
+ "fs-err",
  "hashbrown 0.16.1",
  "ordinary-types",
  "serde",
+ "serde_json",
  "utoipa",
 ]
 

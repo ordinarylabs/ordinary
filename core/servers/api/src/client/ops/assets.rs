@@ -16,10 +16,7 @@ pub async fn write(
     proj_path: &str,
     asset_path: &str,
 ) -> anyhow::Result<()> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     if let Some(assets) = config.assets {
         let path = Path::new(proj_path).join(assets.dir_path).join(asset_path);
@@ -85,10 +82,7 @@ pub async fn write(
 }
 
 pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     let paths: Arc<Mutex<Vec<(String, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 

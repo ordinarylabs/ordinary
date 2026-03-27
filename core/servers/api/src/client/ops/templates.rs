@@ -13,10 +13,7 @@ pub async fn upload(
     proj_path: &str,
     template_name: &str,
 ) -> anyhow::Result<()> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     let correlation_id = uuid::Uuid::new_v4().to_string();
 
@@ -107,10 +104,7 @@ pub async fn upload(
 }
 
 pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let path = Path::new(proj_path).join("ordinary.json");
-    let config_json = read_to_string(path)?;
-
-    let config: OrdinaryConfig = serde_json::from_str(&config_json)?;
+    let config = OrdinaryConfig::get(proj_path)?;
 
     let correlation_id = uuid::Uuid::new_v4().to_string();
 

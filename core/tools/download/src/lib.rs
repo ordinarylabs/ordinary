@@ -17,11 +17,9 @@ use std::{
 };
 
 #[allow(clippy::too_many_lines)]
-pub async fn download(path: &str, url: &str, dest: &str) -> anyhow::Result<()> {
-    let path = Path::new(path);
-
-    let config_str = read_to_string(path.join("./ordinary.json"))?;
-    let config: OrdinaryConfig = serde_json::from_str(&config_str)?;
+pub async fn download(project_dir: &str, url: &str, dest: &str) -> anyhow::Result<()> {
+    let path = Path::new(project_dir);
+    let config = OrdinaryConfig::get(project_dir)?;
 
     // def name, field name, field value
     let mut indexed_vals: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
