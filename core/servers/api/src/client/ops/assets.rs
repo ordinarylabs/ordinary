@@ -76,6 +76,8 @@ pub async fn write(
         request.send().await?.bytes().await?;
 
         tracing::info!("write complete.");
+    } else {
+        tracing::warn!("no \"assets\" field in ordinary.json");
     }
 
     Ok(())
@@ -179,6 +181,8 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
         }
 
         tracing::info!("all assets written.");
+    } else {
+        tracing::warn!("no \"assets\" field in ordinary.json");
     }
 
     Ok(())

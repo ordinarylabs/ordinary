@@ -46,7 +46,7 @@ impl Templates {
 
         match self {
             Self::Add { name, route, mime } => {
-                ordinary_modify::add_template(project, name, route, mime)?;
+                ordinary_modify::add_template(project, name, route, mime, "")?;
             }
             Self::Upload { name } => {
                 if let Some(name) = name {

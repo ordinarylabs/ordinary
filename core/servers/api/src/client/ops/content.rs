@@ -35,9 +35,11 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             .await?
             .bytes()
             .await?;
-    }
 
-    tracing::info!("content updated.");
+        tracing::info!("content updated.");
+    } else {
+        tracing::warn!("no \"content\" field in ordinary.json");
+    }
 
     Ok(())
 }

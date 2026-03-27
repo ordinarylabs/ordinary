@@ -102,10 +102,12 @@ pub async fn store(
                 break;
             }
         }
-    }
 
-    if !valid_secret {
-        tracing::error!("provided name not in secrets");
+        if !valid_secret {
+            tracing::error!("provided name not in secrets");
+        }
+    } else {
+        tracing::warn!("no \"secrets\" field in ordinary.json");
     }
 
     Ok(())

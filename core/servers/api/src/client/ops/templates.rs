@@ -98,6 +98,8 @@ pub async fn upload(
                 .await?;
             tracing::info!("successfully uploaded template '{}'.", template.name);
         }
+    } else {
+        tracing::warn!("no \"templates\" field in ordinary.json");
     }
 
     Ok(())
@@ -190,6 +192,8 @@ pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> 
         }
 
         tracing::info!("all templates successfully uploaded.");
+    } else {
+        tracing::warn!("no \"templates\" field in ordinary.json");
     }
 
     Ok(())

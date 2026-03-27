@@ -6,6 +6,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+pub mod project;
+
 use anyhow::bail;
 use heck::ToTitleCase;
 use ordinary_config::{
@@ -16,75 +18,6 @@ use ordinary_config::{
 use ordinary_types::ContentObject;
 use std::{io::Write, path::Path};
 use tracing::instrument;
-
-#[instrument(err)]
-pub fn create_project(path: &String, domain: &String) -> anyhow::Result<()> {
-    let path = Path::new(path).join(domain);
-
-    let gitignore = r".ordinary
-.env
-/target
-";
-
-    tracing::info!("creating project at {:?}", path);
-    fs_err::create_dir_all(&path)?;
-
-    let app_config = OrdinaryConfig {
-        domain: domain.clone(),
-        cnames: None,
-
-        version: "0.1.0".into(),
-        contacts: vec![],
-        hide_contacts: None,
-
-        storage_size: 10_000_000,
-
-        default_timeout: None,
-        csp: None,
-        cors: None,
-
-        runtime: None,
-
-        hide_schema: None,
-
-        obfuscation: None,
-        client_rendering: None,
-        client_events: None,
-
-        port: None,
-        redirect_port: None,
-        logging: None,
-        globals: None,
-        secrets: None,
-
-        // todo: all of these should be set with defaults
-        assets: None,
-        content: None,
-        error: None,
-
-        flags: None,
-
-        templates: None,
-        auth: None,
-        actions: None,
-        models: None,
-        integrations: None,
-    };
-
-    let ordinary_json = serde_json::to_string_pretty(&app_config)?;
-
-    let mut file = fs_err::File::create(path.join("ordinary.json"))?;
-    file.write_all(ordinary_json.as_bytes())?;
-
-    let mut file = fs_err::File::create(path.join(".gitignore"))?;
-    file.write_all(gitignore.as_bytes())?;
-
-    if let Some(path) = path.to_str() {
-        add_template(path, "index", "/", "text/html")?;
-    }
-
-    Ok(())
-}
 
 #[instrument(err)]
 #[allow(
@@ -240,7 +173,13 @@ node_modules";
 }
 
 #[instrument(err)]
-pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::Result<()> {
+pub fn add_template(
+    path: &str,
+    name: &str,
+    route: &str,
+    mime: &str,
+    head_block: &str,
+) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let mut app_config = OrdinaryConfig::get(path)?;
 
@@ -278,12 +217,13 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{} | {{{{ domain }}}}</title>
+    <title>{name} | {{{{ host }}}}</title>
+{head_block}
 </head>
 
 <body>
     <header>
-        <a href="/">{{{{ domain }}}}</a>
+        <a href="/">{{{{ host }}}}</a>
     </header>
     <main>
         <h1>{}</h1>
@@ -294,7 +234,6 @@ pub fn add_template(path: &str, name: &str, route: &str, mime: &str) -> anyhow::
     </footer>
 </body>
 "#,
-                    name,
                     name.to_title_case()
                 );
                 file.write_all(default_html.as_bytes())?;

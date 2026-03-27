@@ -1,0 +1,18 @@
+body {
+    font-family: monospace;
+    color: limegreen;
+    background-color: black;
+}
+
+a {
+    color: limegreen;
+}
+
+code {
+    color: black;
+    background-color: limegreen;
+}
+
+hr {
+    color: limegreen;
+}

@@ -64,6 +64,8 @@ pub async fn install(
 
             tracing::info!("successfully installed action '{}'.", action.name);
         }
+    } else {
+        tracing::warn!("no \"actions\" field in ordinary.json");
     }
 
     Ok(())
@@ -123,6 +125,8 @@ pub async fn install_all(
         }
 
         tracing::info!("all actions successfully installed.");
+    } else {
+        tracing::warn!("no \"actions\" field in ordinary.json");
     }
 
     Ok(())

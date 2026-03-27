@@ -26,6 +26,7 @@ pub use cmds::{
     integrations::Integrations, models::Models, templates::Templates,
 };
 use ordinary_api::client::OrdinaryApiClient;
+use ordinary_config::OrdinaryConfig;
 pub use permission::Permission;
 
 pub(crate) static USER_AGENT: &str =
@@ -276,7 +277,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         .expect("failed to get string from path");
 
     match &cli.commands {
-        Commands::New { path, domain } => ordinary_modify::create_project(path, domain)?,
+        Commands::New { path, domain } => ordinary_modify::project::new(path, domain)?,
         Commands::Build { ignore_cache } => {
             if Path::new(project).join(".env").exists() {
                 dotenv::dotenv()?;
@@ -300,10 +301,23 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 USER_AGENT,
             )?;
 
-            client.update(project).await?;
-            client.write_all(project).await?;
-            client.upload_all(project).await?;
-            client.install_all(project).await?;
+            let config = OrdinaryConfig::get(project)?;
+
+            if config.content.is_some() {
+                client.update(project).await?;
+            }
+
+            if config.assets.is_some() {
+                client.write_all(project).await?;
+            }
+
+            if config.templates.is_some() {
+                client.upload_all(project).await?;
+            }
+
+            if config.actions.is_some() {
+                client.install_all(project).await?;
+            }
         }
         Commands::Templates { templates } => {
             templates
