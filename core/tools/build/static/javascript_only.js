@@ -74,8 +74,8 @@ export async function register(
         ...pubKeyBytes,
     ]);
 
-    const res = await fetch('/accounts/register', {
-        method: 'PUT',
+    const res = await fetch('/accounts/registration/js', {
+        method: 'POST',
         body,
         headers: {
             ...await getHeaders(),
@@ -164,8 +164,8 @@ export async function login(
         ]);
     }
 
-    const res = await fetch('/accounts/login', {
-        method: 'PUT',
+    const res = await fetch('/accounts/login/js', {
+        method: 'POST',
         body,
         credentials: get_cookies ? 'include' : 'omit',
         headers: await getHeaders({cookies: get_cookies}),

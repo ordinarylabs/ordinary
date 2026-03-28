@@ -36,7 +36,7 @@ fn refresh_token_cookie(
         Cookie::build((name, b64.encode(token)))
             .secure(secure)
             .http_only(true)
-            .path("/access")
+            .path("/access/redirect")
             .same_site(SameSite::Strict)
             .max_age(Duration::seconds(i64::from(
                 auth_config.refresh_token.lifetime,
@@ -146,7 +146,7 @@ pub async fn form(
                                         &state.auth.config,
                                         state.secure_cookies,
                                     ),
-                                    Redirect::to("/accounts/access"),
+                                    Redirect::to("/accounts/access/redirect"),
                                 ));
                             }
                             Err(err) => tracing::error!("{err}"),

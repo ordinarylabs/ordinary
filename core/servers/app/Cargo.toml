@@ -27,7 +27,7 @@ ordinary-storage.workspace = true
 ordinary-action.workspace = true
 ordinary-template.workspace = true
 ordinary-integration.workspace = true
-ordinary-auth = { workspace = true }
+ordinary-auth.workspace = true
 ordinary-utils.workspace = true
 
 hickory-client.workspace = true

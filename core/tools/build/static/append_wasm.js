@@ -61,7 +61,7 @@ export async function register(
     );
 
     const start_res = await fetch('/accounts/registration/start', {
-        method: 'PUT',
+        method: 'POST',
         body: start_req.request,
         headers: {
             ...await getHeaders({cookies: false}),
@@ -75,7 +75,7 @@ export async function register(
     );
 
     const finish_res = await fetch('/accounts/registration/finish', {
-        method: 'PUT',
+        method: 'POST',
         body: finish_req.request,
         headers: await getHeaders({cookies: false}),
     });
@@ -101,7 +101,7 @@ export async function login(
     const start_req = login_start_req(account, password_hash);
 
     const start_res = await fetch('/accounts/login/start', {
-        method: 'PUT',
+        method: 'POST',
         body: start_req.request,
         headers: await getHeaders({cookies: false}),
     });
@@ -124,7 +124,7 @@ export async function login(
     );
 
     const finish_res = await fetch('/accounts/login/finish', {
-        method: 'PUT',
+        method: 'POST',
         body: finish_req.request,
         credentials: 'omit',
         headers: await getHeaders({cookies: false}),
@@ -153,7 +153,7 @@ export async function invoke(actionId, payload) {
             const send = await tryCompress(req, 'application/octet-stream');
 
             const res = await fetch(`/action/invoke/${action.idx}`, {
-                method: 'PUT',
+                method: 'POST',
                 body: send.body,
                 headers: {
                     ...(await getHeaders({cookies: false, authorization: action.protected})),

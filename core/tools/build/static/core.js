@@ -248,17 +248,13 @@ async function refetchAccess(withCookies) {
     const schema = await getSchema();
 
     if (withCookies && schema.auth.cookies_enabled) {
-        access_res = await fetch('/accounts/access/get', {
-            method: 'POST',
-            body: signed_token,
+        access_res = await fetch('/accounts/access/cookies', {
             credentials: 'include',
-            headers: await getHeaders(),
+            headers: {...await getHeaders(), authorization: `Bearer ${base64encode(signed_token)}`},
         });
     } else {
-        access_res = await fetch('/accounts/access/get', {
-            method: 'PUT',
-            body: signed_token,
-            headers: await getHeaders(),
+        access_res = await fetch('/accounts/access', {
+            headers: {...await getHeaders(), authorization: `Bearer ${base64encode(signed_token)}`},
         });
     }
 

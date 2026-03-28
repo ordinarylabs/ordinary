@@ -104,11 +104,14 @@ pub async fn get(
                         } else {
                             return Err((
                                 StatusCode::UNAUTHORIZED,
-                                Redirect::to("/accounts/access"),
+                                Redirect::to("/accounts/access/redirect"),
                             ));
                         }
                     } else {
-                        return Err((StatusCode::UNAUTHORIZED, Redirect::to("/accounts/access")));
+                        return Err((
+                            StatusCode::UNAUTHORIZED,
+                            Redirect::to("/accounts/access/redirect"),
+                        ));
                     };
 
                     match state.auth.verify_access_token(&token) {
@@ -118,7 +121,7 @@ pub async fn get(
                         Err(_) => {
                             return Err((
                                 StatusCode::UNAUTHORIZED,
-                                Redirect::to("/accounts/access"),
+                                Redirect::to("/accounts/access/redirect"),
                             ));
                         }
                     }

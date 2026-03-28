@@ -2,8 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::sync::Arc;
-
+use anyhow::bail;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -11,9 +10,44 @@ use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use cookie::time::Duration;
+use std::sync::Arc;
 
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use hyper::HeaderMap;
 use ordinary_config::AuthConfig;
+
+fn get_token_from_headers(headers: &HeaderMap) -> anyhow::Result<Bytes> {
+    if let Some(val) = headers.get("authorization")
+        && let Ok(str_val) = val.to_str()
+        && let Some(b64_token) = str_val.strip_prefix("Bearer ")
+        && let Ok(token) = b64.decode(b64_token)
+    {
+        Ok(Bytes::copy_from_slice(&token))
+    } else {
+        bail!("no valid token")
+    }
+}
+
+pub async fn access(
+    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("token", flv = %"fetch");
+
+    span.in_scope(|| {
+        let Ok(token) = get_token_from_headers(&headers) else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
+
+        match state.auth.access_get(&token) {
+            Ok(token) => (StatusCode::OK, token).into_response(),
+            Err(err) => {
+                tracing::warn!(%err);
+                StatusCode::UNAUTHORIZED.into_response()
+            }
+        }
+    })
+}
 
 // ?? evaluate creating read-only tokens to be used for templates ('__Host-' sent on every
 // ?? request), and action tokens ('__Secure-' to be sent for only specific paths corresponding
@@ -44,51 +78,42 @@ fn access_token_cookie(
     )
 }
 
-pub async fn fetch_access_cookies(
+pub async fn access_cookies(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
-    body: Bytes,
+    headers: HeaderMap,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("token", flv = %"cookie");
 
-    span.in_scope(|| match state.auth.access_get(&body) {
-        Ok(token) => {
-            let cookie = if state.auth.config.cookies_enabled {
-                Some(access_token_cookie(
-                    jar,
-                    &token,
-                    &state.auth.config,
-                    state.secure_cookies,
-                ))
-            } else {
-                None
-            };
+    span.in_scope(|| {
+        let Ok(token) = get_token_from_headers(&headers) else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
 
-            (StatusCode::OK, cookie, token)
-        }
-        Err(e) => {
-            tracing::warn!("{e}");
-            (StatusCode::UNAUTHORIZED, None, Bytes::new())
-        }
-    })
-}
+        match state.auth.access_get(&token) {
+            Ok(token) => {
+                let cookie = if state.auth.config.cookies_enabled {
+                    Some(access_token_cookie(
+                        jar,
+                        &token,
+                        &state.auth.config,
+                        state.secure_cookies,
+                    ))
+                } else {
+                    None
+                };
 
-pub async fn fetch_access(
-    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
-    body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("token", flv = %"fetch");
-
-    span.in_scope(|| match state.auth.access_get(&body) {
-        Ok(token) => (StatusCode::OK, token),
-        Err(e) => {
-            tracing::warn!("{e}");
-            (StatusCode::UNAUTHORIZED, Bytes::new())
+                (StatusCode::OK, cookie, token).into_response()
+            }
+            Err(err) => {
+                tracing::warn!(%err);
+                StatusCode::UNAUTHORIZED.into_response()
+            }
         }
     })
 }
 
-pub async fn redirect_access(
+pub async fn access_redirect(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), StatusCode> {
