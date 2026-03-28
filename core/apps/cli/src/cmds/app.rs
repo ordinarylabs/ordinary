@@ -6,7 +6,6 @@ use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use clio::ClioPath;
 use ordinary_api::client::OrdinaryApiClient;
-use serde_json::Value;
 
 #[derive(Clone, Debug)]
 pub enum LogFormat {
@@ -86,10 +85,6 @@ pub enum App {
         #[arg(long)]
         /// limit (when using 'top' format)
         limit: Option<usize>,
-
-        /// for applications that need to consume stdio or pipe to `jq`
-        #[arg(long, default_value_t = false)]
-        json: bool,
     },
     /// manage application accounts
     Accounts {
@@ -101,11 +96,7 @@ pub enum App {
 #[derive(Subcommand, Debug)]
 pub enum Accounts {
     /// list application accounts
-    List {
-        /// for applications that need to consume stdio or pipe to `jq`
-        #[arg(long, default_value_t = false)]
-        json: bool,
-    },
+    List,
 }
 
 impl App {
@@ -169,49 +160,18 @@ impl App {
                 format,
                 query,
                 limit,
-                json,
             } => {
                 let res = client
                     .app_logs(project, query, format.as_str(), limit)
                     .await?;
 
-                if matches!(format.as_str(), "all" | "top") {
-                    if json == &true {
-                        print!("{res}");
-                    } else {
-                        match res {
-                            Value::Array(lines) => {
-                                for line in lines {
-                                    tracing::info!(%line);
-                                }
-                            }
-                            _ => unreachable!(),
-                        }
-                    }
-                } else if json == &true {
-                    print!("{res}");
-                } else {
-                    match res {
-                        Value::Number(count) => {
-                            tracing::info!(count = %count);
-                        }
-                        _ => unreachable!(),
-                    }
-                }
+                print!("{res}");
             }
             Self::Accounts { accounts } => match accounts {
-                Accounts::List { json } => {
+                Accounts::List => {
                     let res = client.app_accounts_list(project).await?;
 
-                    if json == &true {
-                        print!("{res}");
-                    } else {
-                        let accounts: Vec<Value> = serde_json::from_str(&res)?;
-
-                        for account in accounts {
-                            tracing::info!(%account);
-                        }
-                    }
+                    print!("{res}");
                 }
             },
         }

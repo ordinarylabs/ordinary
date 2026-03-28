@@ -10,7 +10,7 @@ mod cmds;
 mod permission;
 
 use clap::{Parser, Subcommand};
-use clap_verbosity_flag::Verbosity;
+use clap_verbosity_flag::{Verbosity, WarnLevel};
 use clio::ClioPath;
 use std::path::Path;
 use tracing::{Level, instrument};
@@ -64,7 +64,7 @@ pub struct Cli {
     pub danger_accept_invalid_certs: bool,
 
     #[command(flatten)]
-    pub verbosity: Verbosity,
+    pub verbosity: Verbosity<WarnLevel>,
 
     /// whether to pretty print events to stdio
     #[arg(long, global = true, default_value_t = false)]
@@ -194,7 +194,8 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         Some(
             tracing_subscriber::fmt::layer()
                 .pretty()
-                .with_span_events(FmtSpan::CLOSE),
+                .with_span_events(FmtSpan::CLOSE)
+                .with_writer(std::io::stderr),
         )
     } else {
         None
@@ -206,7 +207,8 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         Some(
             tracing_subscriber::fmt::layer()
                 .with_span_events(FmtSpan::CLOSE)
-                .with_target(false),
+                .with_target(false)
+                .with_writer(std::io::stderr),
         )
     };
 
@@ -233,7 +235,6 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         ("ordinary_storage", &log_level_str),     // storage
         ("ordinary_monitor", &log_level_str),     // storage
         ("tower_http", &log_level_str),           // http
-        ("axum::rejection", &"trace".into()),     // http
     ];
 
     let mut directives_string = format!("ordinary={}", &log_level_str);
@@ -242,16 +243,14 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         directives_string = format!("{directives_string},{lib}={lvl}",);
     }
 
-    if cli.verbosity.is_present() || cli.pretty {
-        tracing_subscriber::registry()
-            .with(
-                tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| directives_string.into()),
-            )
-            .with(pretty_layer)
-            .with(ugly_layer)
-            .init();
-    }
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| directives_string.into()),
+        )
+        .with(pretty_layer)
+        .with(ugly_layer)
+        .init();
 
     std::panic::set_hook(Box::new(|info| {
         if let Some(msg) = info.payload_as_str()

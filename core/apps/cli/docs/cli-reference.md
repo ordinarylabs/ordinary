@@ -742,9 +742,6 @@ query application logs
 ###### **Options:**
 
 * `--limit <LIMIT>` — limit (when using 'top' format)
-* `--json` — for applications that need to consume stdio or pipe to `jq`
-
-  Default value: `false`
 
 
 

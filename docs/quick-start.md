@@ -16,20 +16,20 @@ cargo install ordinaryd@0.6.0-pre.9
 ## Install Components
 
 ```sh
-ordinary doctor --fix wasm,wasm-opt -vvv
+ordinary doctor --fix wasm,wasm-opt -v
 ```
 
 ## Create an App
 
 ```sh
-ordinary new your.example.com -vvv
+ordinary new your.example.com -v
 cd your.example.com
 ```
 
 ## Build the App
 
 ```sh
-ordinary build -i -vvv
+ordinary build -i -v
 ```
 
 ## Run the App Locally
@@ -41,7 +41,7 @@ ordinaryd app --port 8080 --insecure --stdio-logs
 ## Register with API Server
 
 ```sh
-ordinary accounts register api.example.com example --password 'secure.password' --invite 'B64_ENCODED_TOKEN' -vvv
+ordinary accounts register api.example.com example --password 'secure.password' --invite 'B64_ENCODED_TOKEN' -v
 ```
 
 Use the QR code to store the TOTP MFA code. Store the recovery codes in a password manager.
@@ -49,23 +49,23 @@ Use the QR code to store the TOTP MFA code. Store the recovery codes in a passwo
 ## Login to the API Server
 
 ```sh
-ordinary accounts login api.example.com example --password 'secure.password' --mfa 123456 -vvv
+ordinary accounts login api.example.com example --password 'secure.password' --mfa 123456 -v
 ```
 
 ## Deploy App's `ordinary.json`
 
 ```sh
-ordinary deploy -vvv
+ordinary deploy -v
 ```
 
 ## Publish App content, assets and templates to the API Server
 
 ```sh
-ordinary publish -vvv
+ordinary publish -v
 ```
 
 ## Patch App's `ordinary.json` to API Server When Changes are Made
 
 ```sh
-ordinary patch -vvv
+ordinary patch -v
 ```
