@@ -512,108 +512,106 @@ impl OrdinaryAppServer {
 
             let mut router = Router::new();
 
-            router =
-                router
-                    .route(
-                        "/events",
-                        post(|body: Bytes| async move {
-                            let mut deflater = ZlibDecoder::new(body.as_ref());
-                            let mut json = String::new();
+            router = router
+                .route(
+                    "/events",
+                    post(|body: Bytes| async move {
+                        let mut deflater = ZlibDecoder::new(body.as_ref());
+                        let mut json = String::new();
 
-                            if let Err(err) = deflater.read_to_string(&mut json) {
+                        if let Err(err) = deflater.read_to_string(&mut json) {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR;
+                        }
+
+                        let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
+                            Ok(parsed) => parsed,
+                            Err(err) => {
                                 tracing::error!(%err);
                                 return StatusCode::INTERNAL_SERVER_ERROR;
                             }
+                        };
 
-                            let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
-                                Ok(parsed) => parsed,
-                                Err(err) => {
-                                    tracing::error!(%err);
-                                    return StatusCode::INTERNAL_SERVER_ERROR;
+                        let client_span = tracing::info_span!("client");
+
+                        client_span.in_scope(|| {
+                            for event in events {
+                                #[cfg(tracing_unstable)]
+                                {
+                                    let lvl = event.lvl.as_str();
+                                    let msg = event.msg.as_str();
+
+                                    if let Ok(value) = serde_json::to_value(&event) {
+                                        let event = JsonValuable(value);
+
+                                        match lvl {
+                                            "trace" => tracing::trace!(
+                                                event = tracing::field::valuable(&event),
+                                                "{msg}"
+                                            ),
+                                            "debug" => tracing::debug!(
+                                                event = tracing::field::valuable(&event),
+                                                "{msg}"
+                                            ),
+                                            "info" => {
+                                                tracing::info!(
+                                                    event = tracing::field::valuable(&event),
+                                                    "{msg}"
+                                                );
+                                            }
+                                            "warn" => {
+                                                tracing::warn!(
+                                                    event = tracing::field::valuable(&event),
+                                                    "{msg}"
+                                                );
+                                            }
+                                            _ => tracing::error!(
+                                                event = tracing::field::valuable(&event),
+                                                "{msg}"
+                                            ),
+                                        }
+                                    }
                                 }
-                            };
 
+                                #[cfg(not(tracing_unstable))]
+                                {
+                                    match event.lvl.as_ref() {
+                                        "trace" => tracing::trace!(event = debug(&event)),
+                                        "debug" => tracing::debug!(event = debug(&event)),
+                                        "info" => tracing::info!(event = debug(&event)),
+                                        "warn" => tracing::warn!(event = debug(&event)),
+                                        _ => tracing::error!(event = debug(&event)),
+                                    }
+                                }
+                            }
+                        });
+
+                        StatusCode::OK
+                    }),
+                )
+                .route(
+                    "/reports/csp",
+                    post(|body: String| async move {
+                        if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
                             let client_span = tracing::info_span!("client");
 
                             client_span.in_scope(|| {
-                                for event in events {
-                                    #[cfg(tracing_unstable)]
-                                    {
-                                        let lvl = event.lvl.as_str();
-                                        let msg = event.msg.as_str();
+                                #[cfg(tracing_unstable)]
+                                tracing::error!(
+                                    report.csp = tracing::field::valuable(&JsonValuable(report))
+                                );
 
-                                        if let Ok(value) = serde_json::to_value(&event) {
-                                            let event = JsonValuable(value);
-
-                                            match lvl {
-                                                "trace" => tracing::trace!(
-                                                    event = tracing::field::valuable(&event),
-                                                    "{msg}"
-                                                ),
-                                                "debug" => tracing::debug!(
-                                                    event = tracing::field::valuable(&event),
-                                                    "{msg}"
-                                                ),
-                                                "info" => {
-                                                    tracing::info!(
-                                                        event = tracing::field::valuable(&event),
-                                                        "{msg}"
-                                                    );
-                                                }
-                                                "warn" => {
-                                                    tracing::warn!(
-                                                        event = tracing::field::valuable(&event),
-                                                        "{msg}"
-                                                    );
-                                                }
-                                                _ => tracing::error!(
-                                                    event = tracing::field::valuable(&event),
-                                                    "{msg}"
-                                                ),
-                                            }
-                                        }
-                                    }
-
-                                    #[cfg(not(tracing_unstable))]
-                                    {
-                                        match event.lvl.as_ref() {
-                                            "trace" => tracing::trace!(event = debug(&event)),
-                                            "debug" => tracing::debug!(event = debug(&event)),
-                                            "info" => tracing::info!(event = debug(&event)),
-                                            "warn" => tracing::warn!(event = debug(&event)),
-                                            _ => tracing::error!(event = debug(&event)),
-                                        }
-                                    }
-                                }
+                                #[cfg(not(tracing_unstable))]
+                                tracing::error!(report.csp = tracing::field::debug(&report));
                             });
 
                             StatusCode::OK
-                        }),
-                    )
-                    .route(
-                        "/reports/csp",
-                        post(|body: String| async move {
-                            if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
-                                let client_span = tracing::info_span!("client");
-
-                                client_span.in_scope(|| {
-                                    #[cfg(tracing_unstable)]
-                                    tracing::error!(
-                                        report.csp =
-                                            tracing::field::valuable(&JsonValuable(report))
-                                    );
-
-                                    #[cfg(not(tracing_unstable))]
-                                    tracing::error!(report.csp = tracing::field::debug(&report));
-                                });
-
-                                StatusCode::OK
-                            } else {
-                                tracing::error!("failed to parse report");
-                                StatusCode::UNSUPPORTED_MEDIA_TYPE
-                            }
-                        }),
-                    );
+                        } else {
+                            tracing::error!("failed to parse report");
+                            StatusCode::UNSUPPORTED_MEDIA_TYPE
+                        }
+                    }),
+                );
 
             if state.config.hide_schema != Some(true) {
                 router = router.route(
