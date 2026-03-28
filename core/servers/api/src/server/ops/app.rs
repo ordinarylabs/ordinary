@@ -113,14 +113,11 @@ pub async fn deploy(
             tracing::error!(%err);
         });
 
-        return (
-            StatusCode::BAD_REQUEST,
-            Bytes::copy_from_slice(b"invalid CNAME"),
-        );
+        return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
     }
 
     let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
     span.in_scope(|| {
@@ -128,15 +125,12 @@ pub async fn deploy(
             config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
         {
             tracing::error!(%err);
-            return (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                Bytes::copy_from_slice(err.to_string().as_bytes()),
-            );
+            return (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response();
         }
 
         match account {
             Ok(a) => a,
-            Err(err) => return err,
+            Err(err) => return err.into_response(),
         };
 
         let mut apps = state.apps.write();
@@ -146,26 +140,22 @@ pub async fn deploy(
             return (
                 StatusCode::CONFLICT,
                 Bytes::copy_from_slice(&wrapped_app.port.to_be_bytes()),
-            );
+            )
+                .into_response();
         }
 
         let app_path = state.apps_dir.join(&config.domain);
 
         if app_path.join("ordinary.json").exists() {
             tracing::error!("app has already been deployed");
-            return (StatusCode::CONFLICT, Bytes::new());
+            return StatusCode::CONFLICT.into_response();
         }
-
-        // todo: check deploy token against DNS txt record
-        // todo: remove any user that is not this current
-        // todo: user, which attempted to register
-        // todo: with the un-deployed domain.
 
         let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path, None) {
             Ok(value) => value,
             Err(err) => {
                 tracing::error!(%err);
-                return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         };
 
@@ -228,9 +218,9 @@ pub async fn deploy(
                     tracing::info!("deployed");
                 }
 
-                (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()))
+                (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes())).into_response()
             }
-            Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new()),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         }
     })
 }
@@ -273,14 +263,11 @@ pub async fn patch(
             tracing::error!(%err);
         });
 
-        return (
-            StatusCode::BAD_REQUEST,
-            Bytes::copy_from_slice(b"invalid CNAME"),
-        );
+        return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
     }
 
     let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new());
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
     span.in_scope(|| {
@@ -288,15 +275,12 @@ pub async fn patch(
             config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
         {
             tracing::error!(%err);
-            return (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                Bytes::copy_from_slice(err.to_string().as_bytes()),
-            );
+            return (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response();
         }
 
         match account {
             Ok(a) => a,
-            Err(err) => return err,
+            Err(err) => return err.into_response(),
         };
 
         let mut apps = state.apps.write();
@@ -376,13 +360,16 @@ pub async fn patch(
                         tracing::info!("patched");
                     }
 
-                    return (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes()));
+                    (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes())).into_response()
                 }
-                Err(err) => tracing::error!(%err, "start failed"),
+                Err(err) => {
+                    tracing::error!(%err, "start failed");
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                }
             }
+        } else {
+            StatusCode::NOT_FOUND.into_response()
         }
-
-        (StatusCode::OK, Bytes::new())
     })
 }
 

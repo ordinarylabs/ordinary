@@ -9,6 +9,7 @@ use bytes::Buf;
 use hashbrown::HashSet;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_types::flexbuffer_reader_to_json;
+use reqwest::Response;
 use serde_json::Value;
 use std::io::BufRead;
 
@@ -30,16 +31,15 @@ add email address(es) to "contacts" array or [comma delimited] to `ORDINARY_CONT
     Ok(())
 }
 
-pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
-    let correlation_id = uuid::Uuid::new_v4().to_string();
-
-    let mut app_config = OrdinaryConfig::get(proj_path)?;
-    set_contacts(&mut app_config)?;
-
+async fn check_limits(
+    api_client: &OrdinaryApiClient<'_>,
+    correlation_id: &str,
+    app_config: &mut OrdinaryConfig,
+) -> anyhow::Result<()> {
     let api_limits: OrdinaryApiLimits = api_client
         .client
         .get(format!("{}/.ordinary/limits", api_client.addr))
-        .header("x-correlation-id", correlation_id.as_str())
+        .header("x-correlation-id", correlation_id)
         .send()
         .await?
         .json()
@@ -51,6 +51,38 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
         .cloned()
         .collect::<HashSet<_>>();
     app_config.check_config_against_limits(&api_limits, &privileged_domains)?;
+    Ok(())
+}
+
+async fn check_port(res: Response) -> anyhow::Result<u16> {
+    let status = res.status();
+    let res = res.bytes().await?;
+
+    if res.len() == 2 {
+        let port = u16::from_be_bytes([res[0], res[1]]);
+
+        if port > 0 {
+            tracing::info!("success. running on port: {port}");
+        } else {
+            tracing::info!("success");
+        }
+
+        Ok(port)
+    } else if !res.is_empty() {
+        let message = std::str::from_utf8(&res)?;
+        bail!("operation failed. status: {status}, message: {message}")
+    } else {
+        bail!("operation failed. status: {status}")
+    }
+}
+
+pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
+    let correlation_id = uuid::Uuid::new_v4().to_string();
+
+    let mut app_config = OrdinaryConfig::get(proj_path)?;
+
+    set_contacts(&mut app_config)?;
+    check_limits(api_client, &correlation_id, &mut app_config).await?;
 
     let access_token = api_client.get_access(None).await?;
 
@@ -72,40 +104,16 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
         .send()
         .await?;
 
-    let deploy_status = res.status();
-    let deploy_res = res.bytes().await?;
-
-    if deploy_res.len() == 2 {
-        let port = u16::from_be_bytes([deploy_res[0], deploy_res[1]]);
-
-        tracing::info!("app deployed.");
-        Ok(port)
-    } else {
-        bail!("response is not a port number. status: {deploy_status}")
-    }
+    check_port(res).await
 }
 
 pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
     let correlation_id = uuid::Uuid::new_v4().to_string();
 
     let mut app_config = OrdinaryConfig::get(proj_path)?;
+
     set_contacts(&mut app_config)?;
-
-    let api_limits: OrdinaryApiLimits = api_client
-        .client
-        .get(format!("{}/.ordinary/limits", api_client.addr))
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
-        .await?
-        .json()
-        .await?;
-
-    let privileged_domains = api_limits
-        .privileged_domains
-        .iter()
-        .cloned()
-        .collect::<HashSet<_>>();
-    app_config.check_config_against_limits(&api_limits, &privileged_domains)?;
+    check_limits(api_client, &correlation_id, &mut app_config).await?;
 
     let access_token = api_client.get_access(None).await?;
 
@@ -126,17 +134,7 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
         .send()
         .await?;
 
-    let patch_status = res.status();
-    let patch_res = res.bytes().await?;
-
-    if patch_res.len() == 2 {
-        let port = u16::from_be_bytes([patch_res[0], patch_res[1]]);
-
-        tracing::info!("app patched.");
-        Ok(port)
-    } else {
-        bail!("response is not a port number. status {patch_status}")
-    }
+    check_port(res).await
 }
 
 pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
@@ -182,17 +180,7 @@ pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> any
         .send()
         .await?;
 
-    let restart_status = res.status();
-    let restart_res = res.bytes().await?;
-
-    if restart_res.len() == 2 {
-        let port = u16::from_be_bytes([restart_res[0], restart_res[1]]);
-
-        tracing::info!("app patched.");
-        Ok(port)
-    } else {
-        bail!("response is not a port number. status: {restart_status}")
-    }
+    check_port(res).await
 }
 
 #[allow(clippy::missing_panics_doc, clippy::ref_option)]

@@ -198,7 +198,10 @@ impl OrdinaryAppServer {
                     tracing::info!(%cname, "valid");
                 } else {
                     tracing::error!(%cname, "invalid");
-                    bail!("invalid CNAME");
+                    bail!(
+                        "could not find DNS CNAME record for @ {} on {cname}. you may need to wait a bit or double check that it was configured properly.",
+                        config.domain
+                    );
                 }
             }
         }
