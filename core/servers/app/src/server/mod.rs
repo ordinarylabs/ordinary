@@ -41,7 +41,6 @@ use tower::Layer;
 use bytes::Bytes;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
-use ops::assets::get_asset_to_res;
 use ordinary_auth::Auth;
 use ordinary_integration::Integration;
 
@@ -172,34 +171,36 @@ impl OrdinaryAppServer {
         let domain = &config.domain;
         let mut dns_client = dns_client.lock().await;
 
-        if let Some(cnames) = &config.cnames {
-            for cname in cnames {
+        if let Some(custom_domains) = &config.cnames {
+            for custom_domain in custom_domains {
                 let mut is_valid = false;
 
                 let response = (*dns_client)
-                    .query(Name::from_str(cname)?, DNSClass::IN, RecordType::CNAME)
+                    .query(
+                        Name::from_str(custom_domain)?,
+                        DNSClass::IN,
+                        RecordType::TXT,
+                    )
                     .await?;
 
                 let answers: &[Record] = response.answers();
 
                 for record in answers {
-                    if let Some(cname) = record.data().as_cname() {
-                        let mut cname_string = cname.0.to_string();
-                        cname_string.pop();
-
-                        if &cname_string == domain {
-                            is_valid = true;
-                            break;
-                        }
+                    if let Some(txt) = record.data().as_txt()
+                        && let Some(txt_domain) = txt.to_string().strip_prefix("ordinary=")
+                        && txt_domain == domain
+                    {
+                        is_valid = true;
+                        break;
                     }
                 }
 
                 if is_valid {
-                    tracing::info!(%cname, "valid");
+                    tracing::info!(%custom_domain, "valid");
                 } else {
-                    tracing::error!(%cname, "invalid");
+                    tracing::error!(%custom_domain, "invalid");
                     bail!(
-                        "could not find DNS CNAME record for @ {} on {cname}. you may need to wait a bit or double check that it was configured properly.",
+                        "could not find DNS TXT record ordinary={} on {custom_domain}. you may need to wait a bit or double check that it was configured properly.",
                         config.domain
                     );
                 }
