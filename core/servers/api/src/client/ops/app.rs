@@ -7,6 +7,7 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Buf;
 use hashbrown::HashSet;
+use hyper::StatusCode;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_types::flexbuffer_reader_to_json;
 use reqwest::Response;
@@ -61,10 +62,21 @@ async fn check_port(res: Response) -> anyhow::Result<u16> {
     if res.len() == 2 {
         let port = u16::from_be_bytes([res[0], res[1]]);
 
-        if port > 0 {
-            tracing::info!("success. running on port: {port}");
-        } else {
-            tracing::info!("success");
+        match status {
+            StatusCode::OK => {
+                if port > 0 {
+                    tracing::info!("success. running on port: {port}");
+                } else {
+                    tracing::info!("success");
+                }
+            }
+            _ => {
+                if port > 0 {
+                    tracing::warn!("operation invalid. status: {status}, running on port: {port}");
+                } else {
+                    tracing::warn!("operation invalid. status: {status}");
+                }
+            }
         }
 
         Ok(port)
