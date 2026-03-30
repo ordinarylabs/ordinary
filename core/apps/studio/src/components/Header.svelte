@@ -25,9 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
     let showNewProjectModal = $state({show: false});
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    async function openProject() {
-        // todo: should also be able to open a project from a git repo by cloning it down
+    async function addApplication() {
         const file = await open({
             multiple: false,
             directory: false,
@@ -145,9 +143,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 {/if}
 
 <header bind:this={headerElement}>
-    <div class="mac-traffic-lights">
-        <span></span><span></span><span></span>
-    </div>
     <div class="left">
         {#if showServerDropdown || showAccountDropdown || showApplicationDropdown}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -195,10 +190,10 @@ SPDX-License-Identifier: AGPL-3.0-only
             {#if showApplicationDropdown}
                 <div id="project-dropdown">
                     <!-- !! only include if logged into an API account -->
-                    <button class="nostyle">Add Application +</button>
+                    <button class="nostyle" onclick={addApplication}>Open Project +</button>
                     <hr/>
-                    <p>Applications</p>
-                    <button class="nostyle">ordinary.so</button>
+                    <p>Projects</p>
+                    <!--                    <button class="nostyle">ordinary.so</button>-->
                 </div>
             {/if}
         </div>
@@ -247,20 +242,6 @@ SPDX-License-Identifier: AGPL-3.0-only
         padding: 0 4px;
     }
 
-    .mac-traffic-lights {
-        position: fixed;
-        top: 13px;
-        left: 13px;
-    }
-
-    .mac-traffic-lights > span {
-        width: 13px;
-        height: 13px;
-        border-radius: 100%;
-        background-color: lightgrey;
-        margin-right: 7px;
-    }
-
     .left {
         padding-left: 70px;
         width: calc(33% - 70px);
@@ -279,6 +260,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
         0 4px 20px 0 rgba(0, 0, 0, 0.19);
         padding: 10px 4px;
+        z-index: 10;
     }
 
     #account-dropdown {
@@ -291,6 +273,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
         0 4px 20px 0 rgba(0, 0, 0, 0.19);
         padding: 10px 4px;
+        z-index: 10;
     }
 
     #project-dropdown {
@@ -303,6 +286,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
         0 4px 20px 0 rgba(0, 0, 0, 0.19);
         padding: 10px 4px;
+        z-index: 10;
     }
 
     #overlay {
@@ -313,6 +297,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         height: 100vh;
         top: 0;
         left: 0;
+        z-index: 9;
     }
 
     p {

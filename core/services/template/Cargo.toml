@@ -17,6 +17,9 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["wasm", "web-programming", "template-engine"]
 
+[features]
+studio = []
+
 [dependencies]
 ordinary-types.workspace = true
 ordinary-storage.workspace = true
@@ -39,3 +42,7 @@ http.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

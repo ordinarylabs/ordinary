@@ -51,9 +51,9 @@ SPDX-License-Identifier: AGPL-3.0-only
         /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
         const options: any = {
             license: "GPLv3",
-            log: "collapsed",
+            log: false,
             waitForLoad: true,
-            checkOrigin: [`http://localhost:${project.project.port}`],
+            checkOrigin: false,
         };
 
         iframeResize(options, desktopIframe);

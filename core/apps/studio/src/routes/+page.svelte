@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         integration: string | null;
         identity: IdentityChildren;
     }>({
-        parent: "insights",
+        parent: "presentation",
         presentation: "templates",
         template: null,
         theme: null,
@@ -177,9 +177,13 @@ SPDX-License-Identifier: AGPL-3.0-only
     });
 
     onMount(async () => {
-        installedComponents.components = await checkForInstalledComponents();
-
         await login();
+
+        try {
+            installedComponents.components = await checkForInstalledComponents();
+        } catch (err) {
+            console.error(err);
+        }
 
         const [projPath, projPaths] = getSetProjPath();
 
@@ -246,7 +250,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 component = "cargo-1.94.0";
             } else if (action.lang == "JavaScript") {
                 // todo: versions probably shouldn't be hard coded
-                component = "pnpm-10.32.1";
+                component = "pnpm-10.33.0";
             }
 
             if (component && !installedComponents.components.has(component)) {

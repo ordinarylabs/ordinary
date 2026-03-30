@@ -131,7 +131,9 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 fn list_servers() -> Vec<String> {
     let mut domains = vec![];
 
-    if let Ok(entries) = fs_err::read_dir("./.ordinary/clients") {
+    if let Some(home_dir) = home_dir()
+        && let Ok(entries) = fs_err::read_dir(home_dir.join(".ordinary").join("clients"))
+    {
         for entry in entries.flatten() {
             if let Some(name) = entry.path().components().next_back() {
                 domains.push(name.as_os_str().to_str().expect("to be string").to_string());
@@ -151,7 +153,7 @@ async fn register(
     let Ok(client) = OrdinaryApiClient::new(
         domain,
         account,
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -219,9 +221,18 @@ async fn login(
         } else {
             Err(())
         };
-    } else if let Ok(secret) = fs_err::read("./.ordinary/environments/console/mfa_secret")
+    } else if let Some(home_dir) = home_dir()
+        && let Ok(secret) = fs_err::read(
+            home_dir
+                .join(".ordinary")
+                .join("environments")
+                .join("studio")
+                .join("mfa_secret"),
+        )
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
     {
+        tracing::warn!("sup");
+
         loop {
             if let Ok(totp) = TOTP::new(
                 Algorithm::SHA1,
@@ -229,14 +240,14 @@ async fn login(
                 1,
                 30,
                 secret_bytes.clone(),
-                Some("console".to_string()),
+                Some("studio".to_string()),
                 "root".to_string(),
             ) && let Ok(mfa_code) = totp.generate_current()
             {
                 let Ok(client) = OrdinaryApiClient::new(
                     "http://localhost:8080",
                     "root",
-                    Some("console.ordinary.local"),
+                    Some("studio.ordinary.local"),
                     false,
                     USER_AGENT,
                 ) else {
@@ -265,7 +276,7 @@ async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -294,7 +305,7 @@ async fn get_patched(proj_path: &str) -> Result<u16, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -323,7 +334,7 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -347,7 +358,7 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -371,7 +382,7 @@ async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -396,7 +407,7 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -421,7 +432,7 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -446,7 +457,7 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -471,7 +482,7 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -496,7 +507,7 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -521,7 +532,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -544,7 +555,7 @@ async fn get_updated(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -574,7 +585,7 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("console.ordinary.local"),
+        Some("studio.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -808,7 +819,7 @@ pub fn run() {
         });
     }
 
-    let span = tracing::info_span!("console");
+    let span = tracing::info_span!("studio");
     span.in_scope(|| {
         if let Err(err) = tauri::Builder::default()
             .setup(|app| {
@@ -822,7 +833,7 @@ pub fn run() {
 
                     win_builder
                         .title_bar_style(TitleBarStyle::Overlay)
-                        .traffic_light_position(Position::Physical(PhysicalPosition::new(25, 35)))
+                        .traffic_light_position(Position::Physical(PhysicalPosition::new(20, 40)))
                 };
 
                 match win_builder.build() {

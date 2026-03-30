@@ -14,11 +14,11 @@
     clippy::similar_names
 )]
 
-/// Client components for facilitating interaction with [`Admin`]
+/// Client components for facilitating interaction with [`OrdinaryApiServer`]
 #[cfg(feature = "client")]
 pub mod client;
 
-/// Server components for setting up an [`Admin`]
+/// Server components for setting up an [`OrdinaryApiServer`]
 #[cfg(feature = "server")]
 pub mod server;
 

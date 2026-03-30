@@ -30,14 +30,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-ordinaryd.workspace = true
+ordinaryd = { workspace = true, features = ["studio"] }
 ordinary-config.workspace = true
 ordinary-doctor.workspace = true
 ordinary-download.workspace = true
 ordinary-modify.workspace = true
-ordinary-api = { path = "../../../servers/api", default-features = false, features = [
-    "client",
-], version = "0.6.0-pre.9" }
+ordinary-api = { workspace = true, features = ["client", "studio"] }
 ordinary-build.workspace = true
 
 tokio.workspace = true

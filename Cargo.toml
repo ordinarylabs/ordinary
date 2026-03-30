@@ -30,7 +30,7 @@ ordinary-types = { path = "core/shared/types", version = "0.6.0-pre.9" }
 ordinary-config = { path = "core/shared/config", version = "0.6.0-pre.9" }
 
 ordinary-app = { path = "core/servers/app", version = "0.6.0-pre.9" }
-ordinary-api = { path = "core/servers/api", version = "0.6.0-pre.9" }
+ordinary-api = { path = "core/servers/api", version = "0.6.0-pre.9", default-features = false }
 
 ordinary-auth = { path = "core/services/auth", version = "0.6.0-pre.9", default-features = false }
 ordinary-storage = { path = "core/services/storage", version = "0.6.0-pre.9" }

@@ -32,6 +32,9 @@ use wasmtime::Module;
 
 pub use wasmtime::Engine;
 
+#[cfg(feature = "studio")]
+const IFRAME_RESIZER_CHILD_URL: &str = "https://cdn.jsdelivr.net/npm/@iframe-resizer/child@5.5.9";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum TemplateResult {
     Result(Bytes),
@@ -682,10 +685,17 @@ impl Template {
         let storage_span = info_span!("storage");
         let span = storage_span.in_scope(|| info_span!("artifact"));
 
+        #[cfg(feature = "studio")]
+        let script_urls = Some(vec![IFRAME_RESIZER_CHILD_URL.to_string()]);
+
+        #[cfg(not(feature = "studio"))]
+        let script_urls = None;
+
         let csp_string = self.config.csp.clone().unwrap_or_default().build_string(
             &app_config.csp.clone().unwrap_or_default(),
             csp_style,
             csp_script,
+            script_urls,
             secure,
         );
 
@@ -744,7 +754,38 @@ impl Template {
         let args = self.query(host, path, params, error, totp, claims)?;
 
         match self.config.ffi.version {
-            TemplateFfiVersion::V1 => ffi::v1::call(self, &args),
+            TemplateFfiVersion::V1 => {
+                #[cfg(not(feature = "studio"))]
+                {
+                    ffi::v1::call(self, &args)
+                }
+
+                #[cfg(feature = "studio")]
+                {
+                    if self.config.mime.contains("html") {
+                        let res = ffi::v1::call(self, &args)?;
+
+                        match res {
+                            TemplateResult::StatusCode(_) => Ok(res),
+                            TemplateResult::Result(bytes) => {
+                                let str = std::str::from_utf8(bytes.as_ref())?;
+
+                                let res = if str.contains("<head>") {
+                                    str.replace("<head>", &format!(r#"<head><script async src="{IFRAME_RESIZER_CHILD_URL}"></script>"#))
+                                } else {
+                                    str.replace("<html lang=en>", &format!(r#"<html lang=en><script async src="{IFRAME_RESIZER_CHILD_URL}"></script>"#))
+                                };
+
+                                Ok(TemplateResult::Result(Bytes::copy_from_slice(
+                                    res.as_bytes(),
+                                )))
+                            }
+                        }
+                    } else {
+                        ffi::v1::call(self, &args)
+                    }
+                }
+            }
         }
     }
 

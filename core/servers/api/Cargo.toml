@@ -35,6 +35,7 @@ server = [
     "ordinary-auth/core",
     "ordinary-action"
 ]
+studio = ["ordinary-app/studio"]
 
 [dependencies]
 # server

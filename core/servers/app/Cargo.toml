@@ -21,6 +21,7 @@ categories = []
 default = ["server", "client"]
 client = ["ordinary-auth/client"]
 server = ["ordinary-auth/core"]
+studio = ["ordinary-template/studio"]
 
 [dependencies]
 ordinary-storage.workspace = true

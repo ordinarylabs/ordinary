@@ -23,11 +23,10 @@ default = []
 jemalloc = ["dep:tikv-jemallocator"]
 mimalloc = ["dep:mimalloc"]
 docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
+studio = ["ordinary-api/studio"]
 
 [dependencies]
-ordinary-api = { path = "../../servers/api", default-features = false, features = [
-    "server",
-], version = "0.6.0-pre.9" }
+ordinary-api = { workspace = true, features = ["server"] }
 ordinary-utils.workspace = true
 ordinary-app.workspace = true
 ordinary-config.workspace = true

@@ -2001,6 +2001,7 @@ impl HttpCsp {
         base: &Self,
         inline_style_hashes: Option<Vec<String>>,
         inline_script_hashes: Option<Vec<String>>,
+        script_urls: Option<Vec<String>>,
         secure: bool,
     ) -> String {
         let mut out = String::new();
@@ -2037,6 +2038,17 @@ impl HttpCsp {
                 script_src.push_str(" '");
                 script_src.push_str(hash.as_str());
                 script_src.push('\'');
+            }
+        }
+
+        if let Some(script_urls) = script_urls {
+            if script_src.is_empty() {
+                script_src.push_str("'self'");
+            }
+
+            for script_url in script_urls {
+                script_src.push(' ');
+                script_src.push_str(&script_url);
             }
         }
 
