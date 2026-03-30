@@ -2121,11 +2121,27 @@ pub struct OrdinaryConfig {
     /// deployment environment.
     pub domain: String,
 
-    /// additional domains with a CNAME record
+    /// additional domains with a CNAME or ALIAS records
     /// pointing at the primary `OrdinaryConfig::domain`.
+    ///
+    /// add a TXT record in the following format:
+    ///`ordinary=your.config.domain`
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub cnames: Option<Vec<String>>,
+
+    /// specify which of the `domain` or `cnames` is
+    /// the "canonical" location.
+    ///
+    /// this is useful for [indexing](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls)
+    /// and situations where you want to display the primary
+    /// URL as text on the page itself (i.e. pick one of `example.some.host`, `example.com`, and `www.example.com`).
+    ///
+    /// defaults to `domain` if `cnames` is empty. defaults to first `cname` in list if `cnames`
+    /// are not empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub canonical: Option<String>,
 
     /// list of email addresses that can be used to contact
     /// the application owner or administrators.
@@ -2301,6 +2317,27 @@ impl OrdinaryConfig {
     ) -> anyhow::Result<()> {
         if privileged_domains.contains(&self.domain) {
             return Ok(());
+        }
+
+        if let Some(canonical) = &self.canonical {
+            let mut is_valid = false;
+
+            if canonical == &self.domain {
+                is_valid = true;
+            }
+
+            if let Some(cnames) = &self.cnames {
+                for cname in cnames {
+                    if cname == canonical {
+                        is_valid = true;
+                        break;
+                    }
+                }
+            }
+
+            if !is_valid {
+                bail!("canonical: {canonical}, is not in 'domain' or 'cnames'");
+            }
         }
 
         if let Some(default_timeout) = self.default_timeout

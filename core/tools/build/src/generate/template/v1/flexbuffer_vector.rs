@@ -382,6 +382,7 @@ struct {struct_name}<'a> {{{struct_def_fields}
 pub fn generate_template_renderers(
     domain: &String,
     version: &String,
+    canonical: &String,
     file_name: &String,
     template_config: TemplateConfig,
     content_def_map: &BTreeMap<String, ContentDefinition>,
@@ -803,9 +804,11 @@ struct {struct_name}<'a> {{"
     let host_access = format!("root.as_vector().idx({special_param_idx}).as_str()");
 
     let mut top_level_interior =
-        "\n    domain: &'a str,\n  version: &'a str,\n  host: &'a str,".to_string();
-    let mut guts =
-        format!("    domain: \"{domain}\",\n   version: \"{version}\",\n   host: {host_access},");
+        "\n    domain: &'a str,\n  version: &'a str,\n  canonical: &'a str,\n  host: &'a str,"
+            .to_string();
+    let mut guts = format!(
+        "    domain: \"{domain}\",\n   version: \"{version}\",\n   canonical: \"{canonical}\",\n   host: {host_access},"
+    );
 
     for (field_name, struct_name) in top_level_fields {
         top_level_interior = format!("{top_level_interior}  {field_name}: {struct_name},\n");

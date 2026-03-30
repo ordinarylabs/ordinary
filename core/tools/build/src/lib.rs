@@ -441,6 +441,15 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                             generate::template::v1::flexbuffer_vector::generate_template_renderers(
                                 &config.domain,
                                 &config.version,
+                                &config.canonical.clone().unwrap_or(
+                                    config
+                                        .cnames
+                                        .clone()
+                                        .unwrap_or(vec![config.domain.clone()])
+                                        .first()
+                                        .unwrap_or(&config.domain)
+                                        .clone(),
+                                ),
                                 file_name,
                                 template_config.clone(),
                                 &content_def_map,

@@ -33,6 +33,7 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
     let app_config = OrdinaryConfig {
         domain: domain.clone(),
         cnames: None,
+        canonical: None,
 
         version: "0.1.0".into(),
         contacts: vec![],
