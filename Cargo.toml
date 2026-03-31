@@ -83,7 +83,7 @@ axum = { version = "0.8.8", features = ["macros", "ws", "http2"] }
 axum-extra = { version = "0.12.5", features = ["cookie", "query"] }
 futures-util = "0.3.32"
 http-body-util = "0.1.3"
-hyper = { version = "1.8.1", features = ["full"] }
+hyper = { version = "1.9.0", features = ["full"] }
 hyper-util = { version = "0.1.20", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
@@ -110,14 +110,14 @@ x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["tls12", "ring"] }
 rustls-acme = { version = "0.15.1", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
 tokio-stream = "0.1.18"
-tantivy = "0.25.0"
+tantivy = "0.26.0"
 rand_chacha = { version = "0.10.0" }
 hashbrown = "0.16.1"
 arrayvec = "0.7.6"
 aes-gcm = "0.10.3"
 sha2 = "0.11.0"
-blake3 = "1.8.3"
-rustc-hash = "2.1.1"
+blake3 = "1.8.4"
+rustc-hash = "2.1.2"
 xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 ahash = "0.8.12"
 time = { version = "0.3.47", features = ["parsing"] }
@@ -132,16 +132,16 @@ num_threads = "0.1.7"
 criterion = "0.8.2"
 utoipa = "5.4.0"
 getrandom = { version = "0.4.2", features = ["sys_rng"] }
-hickory-client = "0.25.2"
+trust-dns-resolver = "0.23.2"
 totp-rs = "5.7.1"
-wasm-bindgen = "0.2.115"
-wasm-bindgen-cli = "0.2.115"
-swc_html_minifier = "47.0.0"
+wasm-bindgen = "0.2.116"
+wasm-bindgen-cli = "0.2.116"
+swc_html_minifier = "48.0.0"
 swc_html_parser = "19.0.0"
 swc_common = "19.0.0"
 swc_html_codegen = "20.0.0"
-swc_ecma_minifier = "47.0.0"
-swc = "57.0.0"
+swc_ecma_minifier = "48.0.0"
+swc = "58.0.0"
 swc_html_ast = "19.0.0"
 lightningcss = "1.0.0-alpha.71"
 anyhow = "1.0.102"

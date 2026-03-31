@@ -62,9 +62,6 @@ use crate::{api_account_claims, api_invite_claims};
 use anyhow::bail;
 use axum::middleware::Next;
 use getrandom::SysRng;
-use hickory_client::client::Client;
-use hickory_client::proto::runtime::TokioRuntimeProvider;
-use hickory_client::proto::udp::UdpClientStream;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode, MfaConfig,
     OrdinaryApiConfig, OrdinaryConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig,
@@ -309,8 +306,6 @@ pub struct OrdinaryApiServerState {
 
     pub signal_tx: Arc<RwLock<Option<Sender<()>>>>,
     pub close_rx: Arc<RwLock<Option<Receiver<()>>>>,
-
-    pub dns_client: Arc<tokio::sync::Mutex<Client>>,
 
     pub privileged_domains: HashSet<String>,
 }
@@ -595,12 +590,6 @@ impl OrdinaryApiServer {
             domain = %self.config.domain
         );
 
-        let address = SocketAddr::from((self.config.public_dns_ip, 53));
-        let conn = UdpClientStream::builder(address, TokioRuntimeProvider::default()).build();
-
-        let (client, bg) = Client::connect(conn).await?;
-        tokio::spawn(bg);
-
         let server_span_clone = server_span.clone();
         let server_span_clone2 = server_span.clone();
         let server_span_clone3 = server_span.clone();
@@ -640,8 +629,6 @@ impl OrdinaryApiServer {
 
                 signal_tx: Arc::new(RwLock::new(None)),
                 close_rx: Arc::new(RwLock::new(None)),
-
-                dns_client: Arc::new(tokio::sync::Mutex::new(client)),
 
                 privileged_domains: self
                     .config

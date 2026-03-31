@@ -31,7 +31,7 @@ ordinary-integration.workspace = true
 ordinary-auth.workspace = true
 ordinary-utils.workspace = true
 
-hickory-client.workspace = true
+trust-dns-resolver.workspace = true
 
 anyhow.workspace = true
 futures-util.workspace = true

@@ -356,9 +356,13 @@ impl OrdinaryMonitor {
             let query = parser.parse_query(query)?;
             let searcher = reader.searcher();
 
-            if let Some(limit) = limit {
-                let docs =
-                    searcher.search(&*query, &tantivy::collector::TopDocs::with_limit(*limit))?;
+            if let Some(limit) = limit
+                && limit > &0
+            {
+                let docs = searcher.search(
+                    &*query,
+                    &tantivy::collector::TopDocs::with_limit(*limit).order_by_score(),
+                )?;
 
                 tracing::info!(ct = docs.len());
 

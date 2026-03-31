@@ -13,13 +13,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 Server daemon for Ordinary.
 
-The Ordinary Server is primarily built on [axum](https://docs.rs/axum/latest/axum/)
-and [Tokio](https://docs.rs/tokio/latest/tokio/).
-
-OpenAPI docs are generated with [Utoipa](https://docs.rs/utoipa/latest/utoipa/).
-
-CNAME verification is performed using [Hickory DNS](https://crates.io/crates/hickory-client).
-
 ## Installation
 
 From [releases](https://codeberg.org/ordinarylabs/Ordinary/releases) or using cargo.
@@ -45,7 +38,6 @@ Start initialized instance.
 ```sh
 ordinaryd api \
     --environment development \
-    --api-domain ordinaryd.local \
     --provision localhost \
     --insecure \
     --port 4433 \

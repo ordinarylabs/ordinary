@@ -478,7 +478,8 @@ impl ContentStore {
                             let query = FuzzyTermQuery::new(term, 2, true);
 
                             let searcher = reader.searcher();
-                            let docs = searcher.search(&query, &TopDocs::with_limit(255))?;
+                            let docs = searcher
+                                .search(&query, &TopDocs::with_limit(255).order_by_score())?;
 
                             let mut objects_builder =
                                 flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);

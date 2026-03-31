@@ -5,9 +5,6 @@
 use crate::{ProvisionMode, traverse};
 use getrandom::SysRng;
 use getrandom::rand_core::Rng;
-use hickory_client::client::Client;
-use hickory_client::proto::runtime::TokioRuntimeProvider;
-use hickory_client::proto::udp::UdpClientStream;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::Auth;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
@@ -17,7 +14,7 @@ use ordinary_utils::shutdown_signal;
 use rand_chacha::rand_core::SeedableRng;
 use std::fs::File;
 use std::io::Write;
-use std::net::{Ipv6Addr, SocketAddr};
+use std::net::Ipv6Addr;
 use std::path::Path;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -48,15 +45,7 @@ pub async fn run(
     tracing::debug!("reading config...");
     let mut config = OrdinaryConfig::get(project_dir)?;
 
-    // todo: make public dns IP a CLI flag
-    let address = SocketAddr::from(([8, 8, 8, 8], 53));
-    let conn = UdpClientStream::builder(address, TokioRuntimeProvider::default()).build();
-
-    let (client, bg) = Client::connect(conn).await?;
-    let bg = tokio::spawn(bg);
-
-    OrdinaryAppServer::validate_cnames(&config, &Arc::new(tokio::sync::Mutex::new(client))).await?;
-    bg.abort();
+    OrdinaryAppServer::validate_cnames(&config).await?;
 
     if let Some(domain_override) = &domain_override {
         config.domain = domain_override.clone();

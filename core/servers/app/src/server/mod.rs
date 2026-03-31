@@ -69,6 +69,9 @@ use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::ring;
 
+use trust_dns_resolver::TokioAsyncResolver;
+use trust_dns_resolver::config::{ResolverConfig, ResolverOpts};
+
 use anyhow::bail;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::digest::{FixedOutput, Mac};
@@ -76,8 +79,6 @@ use brotli::enc::BrotliEncoderParams;
 use flate2::Compression;
 use flate2::write::{GzEncoder, ZlibEncoder};
 use getrandom::SysRng;
-use hickory_client::client::{Client, ClientHandle};
-use hickory_client::proto::rr::{DNSClass, Name, Record, RecordType};
 use hyper::{HeaderMap, Method, header};
 use mime::Mime;
 use ordinary_utils::json::JsonValuable;
@@ -164,34 +165,32 @@ struct OrdinaryAppServerState {
 }
 
 impl OrdinaryAppServer {
-    pub async fn validate_cnames(
-        config: &OrdinaryConfig,
-        dns_client: &Arc<tokio::sync::Mutex<Client>>,
-    ) -> anyhow::Result<()> {
+    // todo: pass in a public_dns_ip that can overwrite `trust-dns-resolver`'s default goog IP
+    pub async fn validate_cnames(config: &OrdinaryConfig) -> anyhow::Result<()> {
         let domain = &config.domain;
-        let mut dns_client = dns_client.lock().await;
+        let resolver =
+            TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default());
 
         if let Some(custom_domains) = &config.cnames {
             for custom_domain in custom_domains {
                 let mut is_valid = false;
 
-                let response = (*dns_client)
-                    .query(
-                        Name::from_str(custom_domain)?,
-                        DNSClass::IN,
-                        RecordType::TXT,
-                    )
-                    .await?;
+                let response = resolver.txt_lookup(format!("{custom_domain}.")).await;
 
-                let answers: &[Record] = response.answers();
-
-                for record in answers {
-                    if let Some(txt) = record.data().as_txt()
-                        && let Some(txt_domain) = txt.to_string().strip_prefix("ordinary=")
-                        && txt_domain == domain
-                    {
-                        is_valid = true;
-                        break;
+                match response {
+                    Ok(txt_records) => {
+                        for record in txt_records {
+                            if let Some(txt_domain) = record.to_string().strip_prefix("ordinary=")
+                                && txt_domain == domain
+                            {
+                                is_valid = true;
+                                break;
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        tracing::error!(%err, "no TXT");
+                        bail!(err);
                     }
                 }
 
@@ -207,7 +206,6 @@ impl OrdinaryAppServer {
             }
         }
 
-        drop(dns_client);
         Ok(())
     }
 

@@ -108,7 +108,7 @@ pub async fn deploy(
             },
         );
 
-    if let Err(err) = OrdinaryAppServer::validate_cnames(&config, &state.dns_client).await {
+    if let Err(err) = OrdinaryAppServer::validate_cnames(&config).await {
         span.in_scope(|| {
             tracing::error!(%err);
         });
@@ -258,7 +258,7 @@ pub async fn patch(
             },
         );
 
-    if let Err(err) = OrdinaryAppServer::validate_cnames(&config, &state.dns_client).await {
+    if let Err(err) = OrdinaryAppServer::validate_cnames(&config).await {
         span.in_scope(|| {
             tracing::error!(%err);
         });

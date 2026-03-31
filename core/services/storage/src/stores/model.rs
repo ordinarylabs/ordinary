@@ -2210,7 +2210,7 @@ impl ModelStore {
                 let query = FuzzyTermQuery::new(term, 2, true);
 
                 let searcher = reader.searcher();
-                let docs = searcher.search(&query, &TopDocs::with_limit(255))?;
+                let docs = searcher.search(&query, &TopDocs::with_limit(255).order_by_score())?;
 
                 tracing::info!(docs = docs.len());
 

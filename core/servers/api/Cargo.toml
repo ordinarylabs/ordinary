@@ -31,7 +31,6 @@ server = [
     "dep:rand_chacha",
     "dep:utoipa",
     "dep:utoipa-swagger-ui",
-    "dep:hickory-client",
     "ordinary-auth/core",
     "ordinary-action"
 ]
@@ -53,7 +52,6 @@ tokio-stream = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 utoipa = { workspace = true, features = ["axum_extras"], optional = true }
 utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optional = true }
-hickory-client = { workspace = true, optional = true }
 
 # shared
 ordinary-config = { workspace = true, features = ["utoipa"] }
