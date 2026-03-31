@@ -6,7 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use fs_err::DirEntry;
 use ordinary_config::OrdinaryConfig;
 use parking_lot::Mutex;
