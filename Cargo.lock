@@ -4234,9 +4234,9 @@ checksum = "b5b646652bf6661599e1da8901b3b9522896f01e736bad5f723fe7a3a27f899d"
 
 [[package]]
 name = "liblmdb"
-version = "0.9.71-pre.3"
+version = "0.9.71-pre.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69a6acafdaed8a20ff1d3456020cc92a521ec471c2a1bbfe645b772f84a5b424"
+checksum = "b8fc67a2020cdf53a576a0c6ebb6ff24cd03a8c64b574bc1a027b67d2fe48952"
 dependencies = [
  "cc",
 ]
@@ -6967,9 +6967,9 @@ checksum = "ef703b7cb59335eae2eb93ceb664c0eb7ea6bf567079d843e09420219668e072"
 
 [[package]]
 name = "saferlmdb"
-version = "0.2.6"
+version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e64ade41baa5ccd9524159fd8f4ce2f2ee60b25b5dadf6d7e9fc8b889118659e"
+checksum = "aeb20ba904c4ffe9967b0d32bf198f3eb187e55c9d8f068de0733467fcc50932"
 dependencies = [
  "bitflags 2.11.0",
  "hashbrown 0.16.1",
