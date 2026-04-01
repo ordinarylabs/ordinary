@@ -7,23 +7,43 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts">
     import {open} from "@tauri-apps/plugin-dialog";
     import {getContext, onMount} from "svelte";
-    import type {Project} from "../types";
-    import {deploy, download} from "../bridge";
+    import type {AccountMeta, Project} from "../types";
+    import {deploy, download, listAccounts, publish} from "../bridge";
     import NewProject from "./modals/NewProject.svelte";
     import {setNewProject} from "../utils/setNewProject";
     import {getCurrentWindow} from "@tauri-apps/api/window";
     import Server from "./icons/Server.svelte";
     import Account from "./icons/Account.svelte";
     import ApplicationIcon from "./icons/Application.svelte";
-    import Preview from "./icons/Preview.svelte";
-    import Git from "./icons/Git.svelte";
+    import AddAccount from "./modals/AddAccount.svelte";
+    import Files from "./icons/Files.svelte";
 
     const {setProject, project} = getContext("project") as {
         project: Project;
         setProject(params: Project): void;
     };
 
+    let accountsList = $state<AccountMeta[]>([]);
+
+    onMount(async () => {
+        accountsList = await listAccounts();
+    })
+
+    let projectsList = $derived.by(() =>
+        [...new Set(accountsList.filter((account) => account.project !== "").map((account) => account.project))].sort()
+    );
+
+    let availableAccounts = $derived.by(() =>
+        [...new Set(accountsList.filter((account) => account.project === project.config?.domain).map((account) => account.name))].sort()
+    );
+
+    let currentAccount = $derived.by(() =>
+        // todo: have this be selectable
+        accountsList.find((account) => account.name === availableAccounts[0])
+    );
+
     let showNewProjectModal = $state({show: false});
+    let addAccountModalVisibility = $state({show: false});
 
     async function addApplication() {
         const file = await open({
@@ -45,8 +65,13 @@ SPDX-License-Identifier: AGPL-3.0-only
         }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    async function showAddAccountModal() {
+        toggleAccountDropdown();
+        addAccountModalVisibility.show = true;
+    }
+
     function newProjectHandle() {
+        toggleApplicationDropdown();
         showNewProjectModal.show = true;
     }
 
@@ -59,8 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             });
 
             if (directory) {
-                // noinspection ES6MissingAwait
-                download(
+                await download(
                     project.path,
                     project.port,
                     // todo: don't just use forward slash
@@ -71,33 +95,14 @@ SPDX-License-Identifier: AGPL-3.0-only
     }
 
     async function handlePublish() {
-        // ?? if it is a git project, it will publish to a git repository,
-        // ?? and the user will specify the branch before "publishing."
-        // ?? it will also allow them to inspect upstream changes in a diff
-        // ?? and handle any conflicts before publishing to their branch.
-        // ?? this is how we get the designer-user integrated with the developer
-        // ?? persona.
-        //
-        // ?? if it is not a git project, they have the option to make it a git
-        // ?? project and specify a remote.
-        //
-        // ?? if it is not a git project, this will also give you the option to
-        // ?? push directly to a deployment server. This is useful for users who
-        // ?? don't want to use git and are creating static sites or blogs and just
-        // ?? want to "hit send."
-        //
-        // ?? should also be able to "publish as sample" to a sample catalog
+        if (project.path && currentAccount) {
+            await publish(project.path, currentAccount);
+        }
     }
 
     let showServerDropdown = $state(false);
     let showAccountDropdown = $state(false);
     let showApplicationDropdown = $state(false);
-
-    function toggleServerDropdown() {
-        showServerDropdown = !showServerDropdown;
-        showAccountDropdown = false;
-        showApplicationDropdown = false;
-    }
 
     function toggleAccountDropdown() {
         showAccountDropdown = !showAccountDropdown;
@@ -142,6 +147,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     <NewProject bind:showNewProjectModal></NewProject>
 {/if}
 
+{#if addAccountModalVisibility.show}
+    <AddAccount bind:addAccountModalVisibility></AddAccount>
+{/if}
+
 <header bind:this={headerElement}>
     <div class="left">
         {#if showServerDropdown || showAccountDropdown || showApplicationDropdown}
@@ -151,36 +160,6 @@ SPDX-License-Identifier: AGPL-3.0-only
         {/if}
 
         <div>
-            <button class="select nostyle" onclick={toggleServerDropdown}>
-                <span><Server/></span>
-                <span>localhost:8080</span>
-                <span class="rotate">▲</span>
-            </button>
-            {#if showServerDropdown}
-                <div id="server-dropdown">
-                    <button class="nostyle">Add Server +</button>
-                    <hr/>
-                    <p>Servers</p>
-                    <button class="nostyle">localhost:8080</button>
-                </div>
-            {/if}
-        </div>
-        <div>
-            <button class="select nostyle" onclick={toggleAccountDropdown}>
-                <span><Account/></span>
-                <span>root</span>
-                <span class="rotate">▲</span>
-            </button>
-            {#if showAccountDropdown}
-                <div id="account-dropdown">
-                    <button class="nostyle">Add Account +</button>
-                    <hr/>
-                    <p>Accounts</p>
-                    <button class="nostyle">root</button>
-                </div>
-            {/if}
-        </div>
-        <div>
             <button class="select nostyle" onclick={toggleApplicationDropdown}>
                 <span><ApplicationIcon/></span>
                 <span>{project.config?.domain}</span>
@@ -189,35 +168,47 @@ SPDX-License-Identifier: AGPL-3.0-only
             </button>
             {#if showApplicationDropdown}
                 <div id="project-dropdown">
-                    <!-- !! only include if logged into an API account -->
-                    <button class="nostyle" onclick={addApplication}>Open Project +</button>
+                    <button class="nostyle" onclick={newProjectHandle}>+&nbsp;&nbsp;New Project...</button>
+                    <button style="margin-top: -8px;" class="nostyle" onclick={addApplication}>
+                        <Files/>&nbsp;Open...
+                    </button>
                     <hr/>
                     <p>Projects</p>
-                    <!--                    <button class="nostyle">ordinary.so</button>-->
+                    {#each projectsList as project (project)}
+                        <button class="nostyle">{project}</button>
+                    {/each}
+                </div>
+            {/if}
+        </div>
+        <div>
+            <button class="select nostyle" onclick={toggleAccountDropdown}>
+                <span><Account/></span>
+                <span>{currentAccount?.name}</span>
+                <span class="rotate">▲</span>
+            </button>
+            {#if showAccountDropdown}
+                <div id="account-dropdown">
+                    <button class="nostyle" onclick={showAddAccountModal}>Add Account +</button>
+                    <hr/>
+                    <p>Accounts</p>
+                    {#each availableAccounts as account (account)}
+                        <button class="nostyle">{account}</button>
+                    {/each}
                 </div>
             {/if}
         </div>
     </div>
-    <div class="center"></div>
+    <div class="center">
+        <div>
+            <div class="select nostyle">
+                <span><Server/></span>
+                <span>{currentAccount?.domain}</span>
+            </div>
+        </div>
+    </div>
     <div class="right">
         <button
-                aria-label="Preview"
-                class="outline"
-                id="preview"
-                title="Preview"
-        >
-            <Preview/>
-        </button>
-        <button aria-label="Git" class="outline" id="git" title="Git">
-            <Git/>
-        </button>
-        <!-- 
-            ?? set to disabled when localhost is selected, or the account does
-            ?? not have mutative permissions.
-        -->
-        <button
                 aria-label="Publish"
-                disabled={true}
                 id="publish"
                 onclick={handlePublish}
                 title="Publish"
@@ -247,27 +238,13 @@ SPDX-License-Identifier: AGPL-3.0-only
         width: calc(33% - 70px);
         display: flex;
         align-items: center;
-        column-gap: 4px;
-    }
-
-    #server-dropdown {
-        width: 300px;
-        background-color: white;
-        border-radius: 8px;
-        height: 200px;
-        position: absolute;
-        top: 41px;
-        box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
-        0 4px 20px 0 rgba(0, 0, 0, 0.19);
-        padding: 10px 4px;
-        z-index: 10;
     }
 
     #account-dropdown {
         width: 300px;
         background-color: white;
         border-radius: 8px;
-        height: 200px;
+        min-height: 200px;
         position: absolute;
         top: 41px;
         box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
@@ -280,7 +257,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         width: 300px;
         background-color: white;
         border-radius: 8px;
-        height: 200px;
+        min-height: 200px;
         position: absolute;
         top: 41px;
         box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
@@ -353,20 +330,14 @@ SPDX-License-Identifier: AGPL-3.0-only
         padding: 8px 4px;
     }
 
-    #git,
-    #preview {
-        border: none;
-    }
-
     button {
         display: flex;
         align-items: center;
     }
 
     #publish {
-        font-weight: 600;
         padding: 6px 10px;
-        margin-left: 5px;
+        margin: 0 5px;
         font-size: 10px;
         background-color: black;
         border-color: black;

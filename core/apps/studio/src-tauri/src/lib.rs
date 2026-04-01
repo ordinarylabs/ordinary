@@ -128,20 +128,20 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
-fn list_servers() -> Vec<String> {
-    let mut domains = vec![];
-
-    if let Some(home_dir) = home_dir()
-        && let Ok(entries) = fs_err::read_dir(home_dir.join(".ordinary").join("clients"))
-    {
-        for entry in entries.flatten() {
-            if let Some(name) = entry.path().components().next_back() {
-                domains.push(name.as_os_str().to_str().expect("to be string").to_string());
+fn list_accounts() -> Result<String, String> {
+    match OrdinaryApiClient::list_accounts() {
+        Ok(accounts) => match serde_json::to_string(&accounts) {
+            Ok(out) => Ok(out),
+            Err(err) => {
+                tracing::error!(%err);
+                Err(err.to_string())
             }
+        },
+        Err(err) => {
+            tracing::error!(%err);
+            Err(err.to_string())
         }
     }
-
-    domains
 }
 
 #[tauri::command]
@@ -153,7 +153,7 @@ async fn register(
     let Ok(client) = OrdinaryApiClient::new(
         domain,
         account,
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -201,6 +201,8 @@ async fn register(
         result += "</svg>\n";
     }
 
+    result = b64.encode(result);
+
     result += "__";
     result += recovery_codes_str.as_str();
 
@@ -231,8 +233,6 @@ async fn login(
         )
         && let Ok(secret_bytes) = Secret::Raw(secret).to_bytes()
     {
-        tracing::warn!("sup");
-
         loop {
             if let Ok(totp) = TOTP::new(
                 Algorithm::SHA1,
@@ -247,7 +247,7 @@ async fn login(
                 let Ok(client) = OrdinaryApiClient::new(
                     "http://localhost:8080",
                     "root",
-                    Some("studio.ordinary.local"),
+                    Some("api.ordinary.local"),
                     false,
                     USER_AGENT,
                 ) else {
@@ -276,7 +276,7 @@ async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -305,7 +305,7 @@ async fn get_patched(proj_path: &str) -> Result<u16, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -334,7 +334,7 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -358,7 +358,7 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -382,7 +382,7 @@ async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -407,7 +407,7 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -432,7 +432,7 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -457,7 +457,7 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -482,7 +482,7 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -507,7 +507,7 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -532,7 +532,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -555,7 +555,7 @@ async fn get_updated(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -581,11 +581,76 @@ async fn update(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
+async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
+    let account = match serde_json::from_str::<AccountMeta>(account) {
+        Ok(acct) => acct,
+        Err(err) => {
+            tracing::error!(%err, "failed to parse account");
+            return Err(());
+        }
+    };
+
+    if Path::new(proj_path).join(".env").exists()
+        && let Err(err) = dotenv::dotenv()
+    {
+        tracing::error!(%err);
+    }
+
+    if let Err(err) = ordinary_build::build(proj_path, true) {
+        tracing::error!(%err);
+    }
+
+    let host = format!("https://{}", account.host);
+
+    let client = match OrdinaryApiClient::new(&host, &account.name, None, false, USER_AGENT) {
+        Ok(client) => client,
+        Err(err) => {
+            tracing::error!(%err, "failed to initialize client");
+            return Err(());
+        }
+    };
+
+    let config = match OrdinaryConfig::get(proj_path) {
+        Ok(config) => config,
+        Err(err) => {
+            tracing::error!(%err, "failed to get config");
+            return Err(());
+        }
+    };
+
+    if config.content.is_some()
+        && let Err(err) = client.update(proj_path).await
+    {
+        tracing::error!(%err, "failed to update content");
+    }
+
+    if config.assets.is_some()
+        && let Err(err) = client.write_all(proj_path).await
+    {
+        tracing::error!(%err, "failed to write assets");
+    }
+
+    if config.templates.is_some()
+        && let Err(err) = client.upload_all(proj_path).await
+    {
+        tracing::error!(%err, "failed to upload templates");
+    }
+
+    if config.actions.is_some()
+        && let Err(err) = client.install_all(proj_path).await
+    {
+        tracing::error!(%err, "failed to install actions");
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
 async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
         "root",
-        Some("studio.ordinary.local"),
+        Some("api.ordinary.local"),
         false,
         USER_AGENT,
     ) else {
@@ -726,7 +791,7 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     String::new()
 }
 
-use ordinary_api::client::OrdinaryApiClient;
+use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use ordinaryd::{ApiInit, AppApi, Cli, Commands, LogFileRotation, LogLevel, ProvisionMode};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
@@ -746,7 +811,7 @@ pub fn run() {
                 environment: "studio".to_string(),
                 storage_size: 10_000_000,
             },
-            api_domain: "studio.ordinary.local".to_string(),
+            api_domain: "api.ordinary.local".to_string(),
             password: "password".to_string(),
             mfa_stored: true,
             api_contacts: vec![],
@@ -853,7 +918,7 @@ pub fn run() {
                 install_wasm_opt,
                 install_js_toolchain,
                 build,
-                list_servers,
+                list_accounts,
                 register,
                 login,
                 deploy,
@@ -868,6 +933,7 @@ pub fn run() {
                 install,
                 install_all,
                 update,
+                publish,
                 app_logs,
                 download,
                 get_config,

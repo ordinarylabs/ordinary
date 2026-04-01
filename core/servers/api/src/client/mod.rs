@@ -17,6 +17,7 @@ use tracing::instrument;
 
 use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use reqwest::Client;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use totp_rs::TOTP;
 use uuid::Uuid;
@@ -53,7 +54,7 @@ fn get_client_dir(domain: &str, account: &str) -> PathBuf {
         .join(account)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AccountMeta {
     pub id: String,
     pub host: String,

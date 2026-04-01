@@ -20,6 +20,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     } = $props();
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div id="overlay" onclick={onclose}></div>
+
 <section>
     <span>
         <h2>
@@ -39,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <style>
     section {
         width: 560px;
-        height: 560px;
+        height: 590px;
         box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.2),
         0 4px 20px 0 rgba(0, 0, 0, 0.19);
         position: absolute;
@@ -90,5 +94,16 @@ SPDX-License-Identifier: AGPL-3.0-only
         100% {
             transform: rotate(360deg);
         }
+    }
+
+    #overlay {
+        background-color: black;
+        opacity: 0.4;
+        position: fixed;
+        width: 100vw;
+        height: 100vh;
+        top: 0;
+        left: 0;
+        z-index: 9;
     }
 </style>

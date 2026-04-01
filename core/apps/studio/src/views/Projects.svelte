@@ -6,8 +6,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import More from "../components/icons/More.svelte";
+    import type {AccountMeta} from "../types";
+    import {onMount} from "svelte";
+    import {listAccounts} from "../bridge";
 
-    const projects: string[] = [""];
+    let accountsList = $state<AccountMeta[]>([]);
+
+    onMount(async () => {
+        accountsList = await listAccounts();
+    })
+
+    let projectsList = $derived.by(() =>
+        [...new Set(accountsList.filter((account) => account.project !== "").map((account) => account.project))].sort()
+    );
 </script>
 
 <section id="projects">
@@ -23,11 +34,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     </div>
 
     <ul class="projects">
-        <!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->
-        {#each projects as _, i (i)}
+        {#each projectsList as project, i (i)}
             <li class="project">
                 <span class="header">
-                    <h2>ordinary.so</h2>
+                    <h2>{project}</h2>
                     <More/>
                 </span>
                 <ul>

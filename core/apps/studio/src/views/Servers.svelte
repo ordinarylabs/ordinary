@@ -8,13 +8,45 @@ SPDX-License-Identifier: AGPL-3.0-only
     import More from "../components/icons/More.svelte";
     import AddServer from "../components/modals/AddServer.svelte";
     import {onMount} from "svelte";
-    import {listServers} from "../bridge";
+    import {listAccounts} from "../bridge";
+
+    type Servers = Record<string, {
+        host: string,
+        projects: Record<string, string[]>
+    }>;
 
     let showAddServerModal = $state({show: false});
-    let servers: string[] = $state([]);
+    let servers: Servers = $state({});
 
     onMount(async () => {
-        servers = await listServers();
+        const accounts = await listAccounts();
+
+        const tmpServers: Servers = {};
+
+        for (let i = 0; i < accounts.length; i += 1) {
+            const account = accounts[i];
+
+            if (account.project === "") {
+                continue;
+            }
+
+            if (tmpServers[account.domain]) {
+                if (tmpServers[account.domain].projects[account.project]) {
+                    tmpServers[account.domain].projects[account.project].push(account.name);
+                } else {
+                    tmpServers[account.domain].projects[account.project] = [account.name];
+                }
+            } else {
+                tmpServers[account.domain] = {
+                    host: account.host,
+                    projects: {
+                        [account.project]: [account.name]
+                    }
+                }
+            }
+        }
+
+        servers = tmpServers;
     })
 </script>
 
@@ -33,18 +65,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 
     <ul class="servers">
         <!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->
-        {#each servers as server, i (i)}
+        {#each Object.entries(servers) as [domain, {host, projects}], i (i)}
             <li class="server">
                 <span class="header">
                     <span>
-                        <h2>localhost:8080</h2>
-                        {server}
+                        <h2>{domain}</h2>
+                        <a href="http://{host}">http://{host}</a>
                     </span>
                     <More/>
                 </span>
+                <h4>projects</h4>
                 <ul>
-                    <li><strong>accounts:</strong> 1</li>
-                    <li><strong>applications:</strong> 1</li>
+                    {#each Object.entries(projects) as [project, accounts], i (i)}
+                        <li>
+                            <details>
+                                <summary>
+                                    {project}
+                                </summary>
+                                <h4>accounts</h4>
+                                <ul>
+                                    {#each accounts as account, i (i)}
+                                        <li>{account}</li>
+                                    {/each}
+                                </ul>
+                            </details>
+                        </li>
+                    {/each}
                 </ul>
             </li>
         {/each}
@@ -80,8 +126,8 @@ SPDX-License-Identifier: AGPL-3.0-only
     li.server {
         border: 1px solid black;
         border-radius: 5px;
-        width: 260px;
-        height: 135px;
+        width: 350px;
+        height: 200px;
         padding: 20px;
     }
 

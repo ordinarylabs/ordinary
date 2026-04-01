@@ -5371,6 +5371,7 @@ name = "ordinary-studio"
 version = "0.6.0-pre.9"
 dependencies = [
  "base64 0.22.1",
+ "dotenv",
  "fs-err",
  "ordinary-api",
  "ordinary-build",

@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import {invoke} from '@tauri-apps/api/core';
-import type {OrdinaryConfig, ContentObject, HostComponent, LogLine} from './types';
+import type {OrdinaryConfig, ContentObject, HostComponent, LogLine, AccountMeta} from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
     return await invoke('new_project', {projPath, domain});
@@ -48,16 +48,61 @@ export async function build(projPath: string): Promise<void> {
     await invoke('build', {projPath});
 }
 
-export async function listServers(): Promise<string[]> {
-    return await invoke('list_servers');
+export async function listAccounts(): Promise<AccountMeta[]> {
+    const accounts: string = await invoke('list_accounts');
+    return JSON.parse(accounts) as AccountMeta[];
 }
 
-export async function register(domainAccountPasswordInviteCode?: [string, string, string, string]): Promise<void> {
-    await invoke('register', {domainAccountPasswordInviteCode});
+export async function register(val: {
+    host: string,
+    account: string,
+    password: string,
+    inviteToken: string
+}): Promise<{
+    qrCodeSvg: string,
+    recoveryCodes: RegExpMatchArray
+}> {
+    const {
+        host,
+        account,
+        password,
+        inviteToken
+    } = val;
+
+    const result: string = await invoke('register', {domainAccountPasswordInviteCode: [host, account, password, inviteToken]});
+
+    const [qrCodeSvg, recoveryCodesStr] = result.split("__")
+
+    const recoveryCodes = recoveryCodesStr.match(/.{1,11}/g);
+
+    if (recoveryCodes == null) {
+        throw new Error("invalid recovery codes");
+    }
+
+    return {
+        qrCodeSvg,
+        recoveryCodes,
+    }
 }
 
-export async function login(domainAccountPasswordMfaCode?: [string, string, string, string]): Promise<void> {
-    await invoke('login', {domainAccountPasswordMfaCode});
+export async function login(val?: {
+    host: string,
+    account: string,
+    password: string,
+    mfaCode: string
+}): Promise<void> {
+    if (val != undefined) {
+        const {
+            host,
+            account,
+            password,
+            mfaCode
+        } = val
+
+        await invoke('login', {domainAccountPasswordMfaCode: [host, account, password, mfaCode]});
+    } else {
+        await invoke('login', {domainAccountPasswordMfaCode: undefined});
+    }
 }
 
 export async function deploy(projPath: string): Promise<number> {
@@ -108,6 +153,10 @@ export async function installAll(projPath: string): Promise<void> {
 
 export async function update(projPath: string): Promise<void> {
     await invoke('update', {projPath});
+}
+
+export async function publish(projPath: string, account: AccountMeta): Promise<void> {
+    await invoke('publish', {projPath, account: JSON.stringify(account)});
 }
 
 export async function appLogs(projPath: string, query: string): Promise<LogLine[]> {

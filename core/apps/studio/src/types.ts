@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type {AppConfig as OrdinaryConfig} from "ordinary-sdk";
+import type {OrdinaryConfig} from "ordinary-sdk";
 
 export * from "ordinary-sdk";
 
@@ -19,6 +19,16 @@ export interface Project {
     path: string | null,
     config: OrdinaryConfig | null,
     port: number | null,
+}
+
+export interface AccountMeta {
+    id: string,
+    host: string,
+    domain: string,
+    name: string,
+    project: string,
+    permissions: number[],
+    refresh_exp: number,
 }
 
 export type ParentView =

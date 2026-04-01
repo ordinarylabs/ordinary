@@ -47,6 +47,7 @@ base64.workspace = true
 totp-rs = { workspace = true, features = ["otpauth"] }
 qrcodegen.workspace = true
 fs-err = { workspace = true }
+dotenv.workspace = true
 
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"

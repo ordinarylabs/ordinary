@@ -53,8 +53,8 @@ SPDX-License-Identifier: AGPL-3.0-only
     ];
 
     const ADMIN_TABS: [ParentView, string, Component, Component][] = [
-        ["servers", "Servers", Servers, ServersSolid],
         ["projects", "Projects", Projects, ProjectsSolid],
+        ["servers", "Servers", Servers, ServersSolid],
     ];
 
     const CONSOLE_TABS: [ParentView, string, Component, Component][] = [

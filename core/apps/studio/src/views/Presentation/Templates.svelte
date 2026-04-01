@@ -69,8 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 project.project.config.content.file_path,
             );
 
-            const contentObjs: ContentObject[] = JSON.parse(contentJson);
-            objects.list = contentObjs;
+            objects.list = JSON.parse(contentJson);
         }
     });
 
@@ -142,7 +141,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                     editor.addEventListener("change", () => {
                         if (templateDebounce) clearTimeout(templateDebounce);
 
-                        templateDebounce = setTimeout(async () => {
+                        templateDebounce = window.setTimeout(async () => {
                             if (template.config && project.project.path) {
                                 const value = editor.getValue();
                                 await writeStringToFile(
@@ -216,7 +215,6 @@ SPDX-License-Identifier: AGPL-3.0-only
             </div>
             <iframe
                     bind:this={desktopIframe}
-                    frameborder="0"
                     id="desktop"
                     style="border-style: none; border-width: 0px;"
                     title="preview"
@@ -244,7 +242,6 @@ SPDX-License-Identifier: AGPL-3.0-only
             </div>
             <iframe
                     bind:this={tabletIframe}
-                    frameborder="0"
                     id="tablet"
                     style="border-style: none; border-width: 0px;"
                     title="preview"
@@ -272,7 +269,6 @@ SPDX-License-Identifier: AGPL-3.0-only
             </div>
             <iframe
                     bind:this={mobileIframe}
-                    frameborder="0"
                     id="mobile"
                     style="border-style: none; border-width: 0px;"
                     title="preview"

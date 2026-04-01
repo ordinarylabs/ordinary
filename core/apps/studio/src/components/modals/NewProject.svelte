@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     import {setNewProject} from "../../utils/setNewProject";
 
     import Wrapper from "./Wrapper.svelte";
+    import Files from "../icons/Files.svelte";
 
     const {setProject} = getContext("project") as {
         setProject(params: Project): void;
@@ -75,12 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
     <form onsubmit={handleSubmit}>
         <label>
-            Name:
-            <input placeholder="my-project" bind:value={name} type="text"/>
-        </label>
-
-        <label>
-            Domain:
+            Domain
             <input
                     placeholder="my.project.com"
                     bind:value={domain}
@@ -88,12 +84,8 @@ SPDX-License-Identifier: AGPL-3.0-only
             />
         </label>
 
-        {#if dest.path}
-            <p>Destination: {dest.path}</p>
-        {/if}
-
         <button class="outline" onclick={handleSelectDest}>
-            Select where your project should live.
+            <span id="files-icon"><Files/></span>&nbsp;<span>{#if dest.path}{dest.path}{:else}Location...{/if}</span>
         </button>
 
         <input type="submit" value="Create"/>
@@ -106,6 +98,13 @@ SPDX-License-Identifier: AGPL-3.0-only
     }
 
     button {
+        margin-top: -10px;
         margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+    }
+
+    #files-icon {
+        margin-top: 3px;
     }
 </style>

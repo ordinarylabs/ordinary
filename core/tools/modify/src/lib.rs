@@ -217,13 +217,13 @@ pub fn add_template(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{name} | {{{{ host }}}}</title>
+    <title>{name} | {{{{ canonical }}}}</title>
 {head_block}
 </head>
 
 <body>
     <header>
-        <a href="/">{{{{ host }}}}</a>
+        <a href="/">{{{{ canonical }}}}</a>
     </header>
     <main>
         <h1>{}</h1>
