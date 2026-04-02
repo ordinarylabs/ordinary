@@ -50,6 +50,7 @@ impl Actions {
                     api_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
+                    false,
                 )?;
 
                 if let Some(name) = name {

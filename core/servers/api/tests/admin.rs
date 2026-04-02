@@ -124,8 +124,14 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! `api.example.com` API root login
 
-    let root_client =
-        OrdinaryApiClient::new(&addr, "root", Some("api.example.com"), false, USER_AGENT)?;
+    let root_client = OrdinaryApiClient::new(
+        &addr,
+        "root",
+        Some("api.example.com"),
+        false,
+        USER_AGENT,
+        true,
+    )?;
 
     root_client.login("root_password", &mfa_code).await?;
 
@@ -137,8 +143,14 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // `example.com` API registration
 
-    let api_client =
-        OrdinaryApiClient::new(&addr, "admin", Some("api.example.com"), false, USER_AGENT)?;
+    let api_client = OrdinaryApiClient::new(
+        &addr,
+        "admin",
+        Some("api.example.com"),
+        false,
+        USER_AGENT,
+        true,
+    )?;
 
     let (totp, recovery_codes_str) = api_client.register("api_password", &invite_token).await?;
 

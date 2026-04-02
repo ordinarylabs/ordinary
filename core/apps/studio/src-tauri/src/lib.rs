@@ -156,6 +156,7 @@ async fn register(
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err("failed to build client".into());
     };
@@ -214,7 +215,8 @@ async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {
     if let Some((domain, account, password, mfa_code)) = domain_account_password_mfa_code {
-        let Ok(client) = OrdinaryApiClient::new(domain, account, None, false, USER_AGENT) else {
+        let Ok(client) = OrdinaryApiClient::new(domain, account, None, false, USER_AGENT, false)
+        else {
             return Err(());
         };
 
@@ -250,6 +252,7 @@ async fn login(
                     Some("api.ordinary.local"),
                     false,
                     USER_AGENT,
+                    false,
                 ) else {
                     return Err(());
                 };
@@ -279,6 +282,7 @@ async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -308,6 +312,7 @@ async fn get_patched(proj_path: &str) -> Result<u16, ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -337,6 +342,7 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -361,6 +367,7 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -385,6 +392,7 @@ async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -410,6 +418,7 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -435,6 +444,7 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -460,6 +470,7 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -485,6 +496,7 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -510,6 +522,7 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -535,6 +548,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -558,6 +572,7 @@ async fn get_updated(proj_path: &str) -> Result<(), ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };
@@ -602,7 +617,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
 
     let host = format!("https://{}", account.host);
 
-    let client = match OrdinaryApiClient::new(&host, &account.name, None, false, USER_AGENT) {
+    let client = match OrdinaryApiClient::new(&host, &account.name, None, false, USER_AGENT, true) {
         Ok(client) => client,
         Err(err) => {
             tracing::error!(%err, "failed to initialize client");
@@ -653,6 +668,7 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
         Some("api.ordinary.local"),
         false,
         USER_AGENT,
+        false,
     ) else {
         return Err(());
     };

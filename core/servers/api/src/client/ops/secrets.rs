@@ -19,6 +19,11 @@ pub async fn store(
     name: &str,
     secret: &[u8],
 ) -> anyhow::Result<()> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let config = OrdinaryConfig::get(proj_path)?;
     let mut valid_secret = false;
 
@@ -27,7 +32,9 @@ pub async fn store(
             if secret_conf.name == name
                 && let SecretSource::Stored = secret_conf.source
             {
-                let access_token = api_client.get_access(None).await?;
+                let access_token = api_client
+                    .get_access(None, Some(correlation_id.clone()))
+                    .await?;
 
                 tracing::info!("getting public key...");
 
@@ -35,6 +42,7 @@ pub async fn store(
                     .client
                     .get(format!("{}/v1/secrets/public-key", api_client.addr))
                     .query(&[("d", config.domain.clone())])
+                    .header("x-correlation-id", correlation_id.as_str())
                     .header(
                         "Authorization",
                         format!("Bearer {}", b64.encode(&access_token)),
@@ -85,6 +93,7 @@ pub async fn store(
                     .put(format!("{}/v1/secrets", api_client.addr))
                     .body(payload)
                     .query(&[("d", config.domain.clone()), ("n", name.to_string())])
+                    .header("x-correlation-id", correlation_id.as_str())
                     .header(
                         "Authorization",
                         format!("Bearer {}", b64.encode(&access_token)),

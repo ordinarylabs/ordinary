@@ -9,6 +9,8 @@ use ordinary_config::OrdinaryConfig;
 use std::path::Path;
 
 pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
+    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+
     let config = OrdinaryConfig::get(proj_path)?;
 
     if let Some(content) = config.content {
@@ -17,10 +19,10 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
 
         // todo: do validations down here too, to limit the work the server has to do
 
-        let access_token = api_client.get_access(None).await?;
+        let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
         tracing::info!("updating content on API server...");
-        api_client
+        let mut req = api_client
             .client
             .put(format!("{}/v1/content", api_client.addr))
             .body(compress_zstd(content_json.as_bytes())?)
@@ -30,11 +32,13 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(&access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
+            );
+
+        if let Some(correlation_id) = correlation_id {
+            req = req.header("x-correlation-id", correlation_id);
+        }
+
+        req.send().await?;
 
         tracing::info!("content updated.");
     } else {

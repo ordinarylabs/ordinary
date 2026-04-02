@@ -40,7 +40,9 @@ pub async fn write(
             fs_err::read(&path)?
         };
 
-        let access_token = api_client.get_access(None).await?;
+        let access_token = api_client
+            .get_access(None, api_client.correlation_id.map(|id| id.to_string()))
+            .await?;
 
         tracing::info!("writing {} to {}...", asset_path, config.domain);
 
@@ -64,6 +66,10 @@ pub async fn write(
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
             );
+
+        if let Some(correlation_id) = api_client.correlation_id {
+            request = request.header("x-correlation-id", correlation_id.to_string());
+        }
 
         if should_compress {
             request = request
@@ -120,9 +126,14 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
             }
         })?;
 
-        let access_token = api_client.get_access(None).await?;
+        let correlation_id = api_client
+            .correlation_id
+            .unwrap_or(uuid::Uuid::new_v4())
+            .to_string();
 
-        let correlation_id = uuid::Uuid::new_v4().to_string();
+        let access_token = api_client
+            .get_access(None, Some(correlation_id.clone()))
+            .await?;
 
         let paths = Arc::clone(&paths);
         let paths = paths.lock().clone();

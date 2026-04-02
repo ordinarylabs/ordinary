@@ -21,6 +21,11 @@ pub async fn register(
     password: &str,
     invite_token: &str,
 ) -> anyhow::Result<(TOTP, String)> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let (password, domain) = api_client.get_password_hash_and_domain(password);
 
     let (state, registration_start_req) =
@@ -35,6 +40,7 @@ pub async fn register(
         ))
         .body(compress_zstd(&registration_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .header("Authorization", format!("Bearer {invite_token}"))
         .send()
         .await?;
@@ -64,6 +70,7 @@ pub async fn register(
         ))
         .body(compress_zstd(&registration_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -93,6 +100,11 @@ pub async fn login(
     password: &str,
     mfa_code: &str,
 ) -> anyhow::Result<()> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let (password, _) = api_client.get_password_hash_and_domain(password);
     let (mfa_code, domain) = api_client.get_password_hash_and_domain(mfa_code);
 
@@ -108,6 +120,7 @@ pub async fn login(
         .post(format!("{}/v1/accounts/login/start", api_client.addr))
         .body(compress_zstd(&login_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -132,6 +145,7 @@ pub async fn login(
         .post(format!("{}/v1/accounts/login/finish", api_client.addr))
         .body(compress_zstd(&login_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -159,7 +173,7 @@ pub async fn login(
         fs_err::remove_file(access_token_path)?;
     }
 
-    api_client.get_access(None).await?;
+    api_client.get_access(None, Some(correlation_id)).await?;
 
     tracing::info!("logged in.");
 
@@ -169,6 +183,7 @@ pub async fn login(
 pub async fn get_access(
     api_client: &OrdinaryApiClient<'_>,
     duration_s: Option<u32>,
+    correlation_id: Option<String>,
 ) -> anyhow::Result<Vec<u8>> {
     tracing::info!("checking for access token...");
 
@@ -206,15 +221,19 @@ pub async fn get_access(
 
         OrdinaryApiClient::sign_token(&client_dir, &mut refresh_token, None, None)?;
 
-        let res = api_client
+        let mut req = api_client
             .client
             .get(format!("{}/v1/accounts/access", api_client.addr))
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(&refresh_token)),
-            )
-            .send()
-            .await?;
+            );
+
+        if let Some(correlation_id) = correlation_id {
+            req = req.header("x-correlation-id", correlation_id);
+        }
+
+        let res = req.send().await?;
 
         if !res.status().is_success() {
             bail!("failed 'access' request. status: {}", res.status());
@@ -245,6 +264,11 @@ pub async fn reset_password(
     mfa_code: &str,
     new_password: &str,
 ) -> anyhow::Result<()> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let (old_password, domain) = api_client.get_password_hash_and_domain(old_password);
     let (mfa_code, _) = api_client.get_password_hash_and_domain(mfa_code);
 
@@ -262,6 +286,7 @@ pub async fn reset_password(
         ))
         .body(compress_zstd(&login_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?
         .bytes()
@@ -288,6 +313,7 @@ pub async fn reset_password(
         ))
         .body(compress_zstd(&login_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?
         .bytes()
@@ -317,6 +343,7 @@ pub async fn reset_password(
         ))
         .body(compress_zstd(&registration_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(&reset_token[..])),
@@ -342,6 +369,7 @@ pub async fn reset_password(
         ))
         .body(compress_zstd(&registration_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(&reset_token[..])),
@@ -361,6 +389,11 @@ pub async fn forgot_password(
     password: &str,
     recovery_code: &str,
 ) -> anyhow::Result<()> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let (password, _) = api_client.get_password_hash_and_domain(password);
 
     let mut hasher = Sha256::new();
@@ -382,6 +415,7 @@ pub async fn forgot_password(
         ))
         .body(compress_zstd(&forgot_password_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -411,6 +445,7 @@ pub async fn forgot_password(
         ))
         .body(compress_zstd(&forgot_password_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -431,6 +466,11 @@ pub async fn mfa_totp_reset(
     password: &str,
     mfa_code: &str,
 ) -> anyhow::Result<TOTP> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let (password, _) = api_client.get_password_hash_and_domain(password);
     let (mfa_code, domain) = api_client.get_password_hash_and_domain(mfa_code);
 
@@ -446,6 +486,7 @@ pub async fn mfa_totp_reset(
         ))
         .body(compress_zstd(&totp_mfa_reset_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -475,6 +516,7 @@ pub async fn mfa_totp_reset(
         ))
         .body(compress_zstd(&mfa_totp_reset_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -504,6 +546,11 @@ pub async fn mfa_totp_lost(
     password: &str,
     recovery_code: &str,
 ) -> anyhow::Result<TOTP> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let (password, domain) = api_client.get_password_hash_and_domain(password);
 
     let mut hasher = Sha256::new();
@@ -525,6 +572,7 @@ pub async fn mfa_totp_lost(
         ))
         .body(compress_zstd(&totp_mfa_lost_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -554,6 +602,7 @@ pub async fn mfa_totp_lost(
         ))
         .body(compress_zstd(&mfa_totp_lost_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -583,6 +632,11 @@ pub async fn recovery_codes_reset(
     password: &str,
     mfa_code: &str,
 ) -> anyhow::Result<String> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
     let (password, _) = api_client.get_password_hash_and_domain(password);
     let (mfa_code, _) = api_client.get_password_hash_and_domain(mfa_code);
 
@@ -598,6 +652,7 @@ pub async fn recovery_codes_reset(
         ))
         .body(compress_zstd(&totp_mfa_lost_start_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -627,6 +682,7 @@ pub async fn recovery_codes_reset(
         ))
         .body(compress_zstd(&mfa_totp_lost_finish_req[..])?)
         .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
         .send()
         .await?;
 
@@ -655,7 +711,9 @@ pub async fn invite_account(
     account_name: &str,
     permissions: Vec<u8>,
 ) -> anyhow::Result<String> {
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client
+        .get_access(None, api_client.correlation_id.map(|id| id.to_string()))
+        .await?;
 
     tracing::info!("inviting API account...");
 
@@ -672,7 +730,7 @@ pub async fn invite_account(
         params.push(("p", permission));
     }
 
-    let res = api_client
+    let mut req = api_client
         .client
         .get(format!("{}/v1/accounts/invite", api_client.addr))
         .query(&params)
@@ -680,9 +738,13 @@ pub async fn invite_account(
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),
-        )
-        .send()
-        .await?;
+        );
+
+    if let Some(correlation_id) = api_client.correlation_id {
+        req = req.header("x-correlation-id", correlation_id.to_string());
+    }
+
+    let res = req.send().await?;
 
     if !res.status().is_success() {
         bail!("failed 'invite' request. status: {}", res.status());
@@ -704,21 +766,25 @@ pub async fn accounts_list(
         params.push(("d", config.domain));
     }
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client
+        .get_access(None, api_client.correlation_id.map(|id| id.to_string()))
+        .await?;
 
     tracing::info!("fetching...");
-    let res = api_client
+    let mut req = api_client
         .client
         .get(format!("{}/v1/accounts", api_client.addr))
         .query(&params)
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),
-        )
-        .send()
-        .await?
-        .bytes()
-        .await?;
+        );
+
+    if let Some(correlation_id) = api_client.correlation_id {
+        req = req.header("x-correlation-id", correlation_id.to_string());
+    }
+
+    let res = req.send().await?.bytes().await?;
 
     let root = flexbuffers::Reader::get_root(&res[..])?;
 

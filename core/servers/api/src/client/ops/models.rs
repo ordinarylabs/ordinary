@@ -13,6 +13,8 @@ pub async fn items_list(
     proj_path: &str,
     model_name: &str,
 ) -> anyhow::Result<String> {
+    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+
     let config = OrdinaryConfig::get(proj_path)?;
 
     let mut idx = None;
@@ -26,25 +28,27 @@ pub async fn items_list(
         }
     }
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
     let Some(model_idx) = idx else {
         bail!("no model by that name");
     };
 
     tracing::info!("fetching...");
-    let res = api_client
+    let mut req = api_client
         .client
         .get(format!("{}/v1/models/items", api_client.addr,))
         .query(&[("d", config.domain), ("i", model_idx.to_string())])
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),
-        )
-        .send()
-        .await?
-        .bytes()
-        .await?;
+        );
+
+    if let Some(correlation_id) = correlation_id {
+        req = req.header("x-correlation-id", correlation_id);
+    }
+
+    let res = req.send().await?.bytes().await?;
 
     if res.is_empty() {
         let vec: Vec<u8> = vec![];

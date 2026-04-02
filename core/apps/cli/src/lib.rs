@@ -298,6 +298,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 api_domain,
                 cli.danger_accept_invalid_certs,
                 USER_AGENT,
+                true,
             )?;
 
             let config = OrdinaryConfig::get(project)?;

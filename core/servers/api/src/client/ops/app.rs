@@ -89,14 +89,19 @@ async fn check_port(res: Response) -> anyhow::Result<u16> {
 }
 
 pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
-    let correlation_id = uuid::Uuid::new_v4().to_string();
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
 
     let mut app_config = OrdinaryConfig::get(proj_path)?;
 
     set_contacts(&mut app_config)?;
     check_limits(api_client, &correlation_id, &mut app_config).await?;
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client
+        .get_access(None, Some(correlation_id.clone()))
+        .await?;
 
     tracing::info!("deploying app...");
 
@@ -120,14 +125,19 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
 }
 
 pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
-    let correlation_id = uuid::Uuid::new_v4().to_string();
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
 
     let mut app_config = OrdinaryConfig::get(proj_path)?;
 
     set_contacts(&mut app_config)?;
     check_limits(api_client, &correlation_id, &mut app_config).await?;
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client
+        .get_access(None, Some(correlation_id.clone()))
+        .await?;
 
     tracing::info!("patching app...");
     let res = api_client
@@ -150,12 +160,14 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
 }
 
 pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
+    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+
     let config = OrdinaryConfig::get(proj_path)?;
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
     tracing::info!("killing app...");
-    api_client
+    let mut req = api_client
         .client
         .put(format!("{}/v1/app/kill", api_client.addr))
         .query(&[("d", config.domain)])
@@ -163,11 +175,13 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),
-        )
-        .send()
-        .await?
-        .bytes()
-        .await?;
+        );
+
+    if let Some(correlation_id) = correlation_id {
+        req = req.header("x-correlation-id", correlation_id);
+    }
+
+    req.send().await?;
 
     tracing::info!("app killed.");
 
@@ -175,12 +189,14 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
 }
 
 pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
+    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+
     let config = OrdinaryConfig::get(proj_path)?;
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
     tracing::info!("restarting app...");
-    let res = api_client
+    let mut req = api_client
         .client
         .post(format!("{}/v1/app/restart", api_client.addr))
         .query(&[("d", config.domain)])
@@ -188,9 +204,13 @@ pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> any
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),
-        )
-        .send()
-        .await?;
+        );
+
+    if let Some(correlation_id) = correlation_id {
+        req = req.header("x-correlation-id", correlation_id);
+    }
+
+    let res = req.send().await?;
 
     check_port(res).await
 }
@@ -205,9 +225,11 @@ pub async fn logs(
 ) -> anyhow::Result<Value> {
     tracing::info!("fetching logs...");
 
+    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+
     let config = OrdinaryConfig::get(proj_path)?;
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
     let mut params = vec![
         ("d", config.domain),
@@ -219,16 +241,20 @@ pub async fn logs(
         params.push(("l", limit.to_string()));
     }
 
-    let res = api_client
+    let mut req = api_client
         .client
         .get(format!("{}/v1/app/logs", api_client.addr))
         .query(&params)
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(&access_token)),
-        )
-        .send()
-        .await?;
+        );
+
+    if let Some(correlation_id) = correlation_id {
+        req = req.header("x-correlation-id", correlation_id);
+    }
+
+    let res = req.send().await?;
 
     tracing::info!("fetched");
 
@@ -276,23 +302,27 @@ pub async fn accounts_list(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
 ) -> anyhow::Result<String> {
+    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+
     let config = OrdinaryConfig::get(proj_path)?;
 
-    let access_token = api_client.get_access(None).await?;
+    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
     tracing::info!("fetching...");
-    let res = api_client
+    let mut req = api_client
         .client
         .get(format!("{}/v1/app/accounts", api_client.addr))
         .query(&[("d", config.domain)])
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),
-        )
-        .send()
-        .await?
-        .bytes()
-        .await?;
+        );
+
+    if let Some(correlation_id) = correlation_id {
+        req = req.header("x-correlation-id", correlation_id);
+    }
+
+    let res = req.send().await?.bytes().await?;
 
     let root = flexbuffers::Reader::get_root(&res[..])?;
 

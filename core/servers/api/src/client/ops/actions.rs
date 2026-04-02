@@ -14,10 +14,15 @@ pub async fn install(
 ) -> anyhow::Result<()> {
     let config = OrdinaryConfig::get(proj_path)?;
 
-    let correlation_id = uuid::Uuid::new_v4().to_string();
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
 
     if let Some(actions) = &config.actions {
-        let access_token = api_client.get_access(None).await?;
+        let access_token = api_client
+            .get_access(None, Some(correlation_id.clone()))
+            .await?;
 
         ops::assets::write_frontend(
             api_client,
@@ -29,7 +34,9 @@ pub async fn install(
         .await?;
 
         if let Some(action) = actions.iter().find(|t| t.name == action_name) {
-            let access_token = api_client.get_access(None).await?;
+            let access_token = api_client
+                .get_access(None, Some(correlation_id.clone()))
+                .await?;
 
             let bin_path = Path::new(proj_path)
                 .join(&action.dir_path)
@@ -77,10 +84,15 @@ pub async fn install_all(
 ) -> anyhow::Result<()> {
     let config = OrdinaryConfig::get(proj_path)?;
 
-    let correlation_id = uuid::Uuid::new_v4().to_string();
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
 
     if let Some(actions) = &config.actions {
-        let access_token = api_client.get_access(None).await?;
+        let access_token = api_client
+            .get_access(None, Some(correlation_id.clone()))
+            .await?;
 
         ops::assets::write_frontend(
             api_client,
@@ -92,7 +104,9 @@ pub async fn install_all(
         .await?;
 
         for action in actions {
-            let access_token = api_client.get_access(None).await?;
+            let access_token = api_client
+                .get_access(None, Some(correlation_id.clone()))
+                .await?;
 
             let bin_path = Path::new(proj_path)
                 .join(&action.dir_path)

@@ -28,6 +28,7 @@ pub struct OrdinaryApiClient<'a> {
     pub(crate) account: &'a str,
     pub(crate) api_domain: Option<&'a str>,
     pub(crate) client: Client,
+    pub(crate) correlation_id: Option<Uuid>,
 }
 
 fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
@@ -72,6 +73,7 @@ impl<'a> OrdinaryApiClient<'a> {
         api_domain: Option<&'a str>,
         danger_accept_invalid_certs: bool,
         user_agent: &str,
+        correlation_id: bool,
     ) -> anyhow::Result<OrdinaryApiClient<'a>> {
         tracing::debug!("initializing Ordinary API client");
 
@@ -89,6 +91,7 @@ impl<'a> OrdinaryApiClient<'a> {
             account,
             api_domain,
             client,
+            correlation_id: correlation_id.then(Uuid::new_v4),
         })
     }
 
@@ -216,8 +219,12 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     /// get access token for API server
-    pub async fn get_access(&self, duration_s: Option<u32>) -> anyhow::Result<Vec<u8>> {
-        ops::account::get_access(self, duration_s).await
+    pub async fn get_access(
+        &self,
+        duration_s: Option<u32>,
+        correlation_id: Option<String>,
+    ) -> anyhow::Result<Vec<u8>> {
+        ops::account::get_access(self, duration_s, correlation_id).await
     }
 
     /// reset API account password
