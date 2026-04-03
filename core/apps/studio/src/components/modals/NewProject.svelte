@@ -93,10 +93,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 </Wrapper>
 
 <style>
-    p {
-        font-size: 14px;
-    }
-
     button {
         margin-top: -10px;
         margin-bottom: 20px;

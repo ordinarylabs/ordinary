@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts">
     import {getContext} from "svelte";
     import type {ContentDefinition, ContentObject, Project} from "../types";
-    import {getFileAsString} from "../bridge";
+    import {deleteContentObj, getFileAsString} from "../bridge";
     import NewContentObj from "../components/modals/NewContentObj.svelte";
     import EditContentObj from "../components/modals/EditContentObj.svelte";
     import EditContentDef from "../components/modals/EditContentDef.svelte";
@@ -52,19 +52,22 @@ SPDX-License-Identifier: AGPL-3.0-only
     });
 
     let showNewContentObjModal = $state({show: false});
+    let editContentUuid = $state<{ uuid: string | null }>({uuid: null});
+    let showEditContentDefModal = $state({show: false});
 
     function addContentObj() {
         showNewContentObjModal.show = true;
     }
 
-    let editContentIdx: { idx: number | null } = $state({idx: null});
-
-    function editContent(idx: number) {
-        editContentIdx.idx = idx;
+    function changeContentObj(uuid: string) {
+        editContentUuid.uuid = uuid;
     }
 
-
-    let showEditContentDefModal = $state({show: false});
+    async function removeContentObj(instanceOf: string, uuid: string) {
+        if (project.project.path && window.confirm("Are you sure you'd like to delete?")) {
+            await deleteContentObj(project.project.path, instanceOf, uuid)
+        }
+    }
 
     function openEditContentDefModal() {
         showEditContentDefModal.show = true;
@@ -78,10 +81,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     ></NewContentObj>
 {/if}
 
-{#if editContentIdx.idx !== null && content.def}
+{#if editContentUuid.uuid !== null && content.def}
     {#await objects then objects}
         <EditContentObj
-                bind:editContentIdx
+                bind:editContentUuid
                 def={content.def}
                 objects={objects}
         />
@@ -106,8 +109,8 @@ SPDX-License-Identifier: AGPL-3.0-only
                 <summary>
                     <strong>{object.instance_of} {i + 1}</strong>
                     <span class="content-object-actions">
-                    <button onclick={() => editContent(i)}><Edit/></button>
-                    <button><Delete/></button>
+                    <button onclick={() => changeContentObj(object.uuid)}><Edit/></button>
+                    <button onclick={() => removeContentObj(object.instance_of, object.uuid)}><Delete/></button>
                 </span>
                 </summary>
 

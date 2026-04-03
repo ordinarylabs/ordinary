@@ -33,10 +33,19 @@ pub struct ContentField {
     pub value: Value,
 }
 
+fn default_uuid() -> String {
+    Uuid::new_v4().to_string()
+}
+
 /// Struct representation of an object in the `content.json`
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentObject {
+    /// used for differentiating between similar content
+    /// in client tools. not enforced or acknowledged by the
+    /// daemon update time.
+    #[serde(default = "default_uuid")]
+    pub uuid: String,
     /// specifies which content definition the object should
     /// be validated against.
     pub instance_of: String,

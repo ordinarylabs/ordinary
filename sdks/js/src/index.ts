@@ -249,6 +249,7 @@ export interface ContentDefinition {
 }
 
 export interface ContentObject {
+    uuid: string,
     instance_of: string,
     fields: {
         name: string,

@@ -1,6 +1,6 @@
 {
   "name": "ordinary-sdk",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Ordinary SDK",
   "keywords": [
     "sdk",
@@ -25,6 +25,6 @@
     "build:watch": "tsc -w"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "typescript": "^6.0.2"
   }
 }

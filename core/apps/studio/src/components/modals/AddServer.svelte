@@ -38,10 +38,15 @@ SPDX-License-Identifier: AGPL-3.0-only
         if (project.project.path && typeof domain == "string" && typeof account == "string" && typeof password == "string") {
             if (action === "register") {
                 const inviteCode = formData.get("invite-code");
-                if (typeof inviteCode == "string") await register([domain, account, password, inviteCode]);
+                if (typeof inviteCode == "string") await register({
+                    host: domain,
+                    account,
+                    password,
+                    inviteToken: inviteCode
+                });
             } else {
                 const mfaCode = formData.get("mfa-code");
-                if (typeof mfaCode == "string") await login([domain, account, password, mfaCode]);
+                if (typeof mfaCode == "string") await login({host: domain, account, password, mfaCode});
             }
         }
 

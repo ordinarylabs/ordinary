@@ -39,6 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
         if (project.project.path) {
             const contentObject: ContentObject = {
+                uuid: window.crypto.randomUUID(),
                 instance_of: def.name,
                 // todo: do better form validation
                 fields: fields.map(([field, value]) => {

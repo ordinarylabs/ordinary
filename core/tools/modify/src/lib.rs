@@ -431,6 +431,58 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
 }
 
 #[instrument(err)]
+pub fn edit_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
+    let proj_path = Path::new(path);
+    let app_config = OrdinaryConfig::get(path)?;
+
+    if let Some(content) = app_config.content {
+        let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
+
+        let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
+
+        let new_obj: ContentObject = serde_json::from_str(object_json)?;
+
+        if let Some(obj) = content_objects
+            .iter_mut()
+            .find(|obj| obj.uuid == new_obj.uuid && obj.instance_of == new_obj.instance_of)
+        {
+            obj.fields.clone_from(&new_obj.fields);
+        }
+
+        let new_objects = serde_json::to_string_pretty(&content_objects)?;
+
+        let mut file = fs_err::File::create(proj_path.join(&content.file_path))?;
+        file.write_all(new_objects.as_bytes())?;
+    }
+    Ok(())
+}
+
+#[instrument(err)]
+pub fn delete_content_obj(path: &str, instance_of: &str, uuid: &str) -> anyhow::Result<()> {
+    let proj_path = Path::new(path);
+    let app_config = OrdinaryConfig::get(path)?;
+
+    if let Some(content) = app_config.content {
+        let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
+
+        let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
+
+        if let Some(pos) = content_objects
+            .iter()
+            .position(|obj| obj.uuid == uuid && obj.instance_of == instance_of)
+        {
+            content_objects.remove(pos);
+        }
+
+        let new_objects = serde_json::to_string_pretty(&content_objects)?;
+
+        let mut file = fs_err::File::create(proj_path.join(&content.file_path))?;
+        file.write_all(new_objects.as_bytes())?;
+    }
+    Ok(())
+}
+
+#[instrument(err)]
 pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let mut app_config = OrdinaryConfig::get(path)?;

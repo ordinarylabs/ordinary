@@ -803,6 +803,28 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
 
 #[tauri::command]
 #[instrument]
+async fn edit_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
+    match ordinary_modify::edit_content_obj(proj_path, &object_json.to_string()) {
+        Ok(()) => tracing::info!("new content definition!"),
+        Err(err) => tracing::error!("{err}"),
+    }
+
+    get_updated(proj_path).await
+}
+
+#[tauri::command]
+#[instrument]
+async fn delete_content_obj(proj_path: &str, instance_of: &str, uuid: &str) -> Result<(), ()> {
+    match ordinary_modify::delete_content_obj(proj_path, instance_of, uuid) {
+        Ok(()) => tracing::info!("new content definition!"),
+        Err(err) => tracing::error!("{err}"),
+    }
+
+    get_updated(proj_path).await
+}
+
+#[tauri::command]
+#[instrument]
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
     if let Ok(ordinary_json) = fs_err::read_to_string(path) {
@@ -994,6 +1016,8 @@ pub fn run() {
                 new_content_def,
                 edit_content_def,
                 new_content_obj,
+                edit_content_obj,
+                delete_content_obj,
                 check_for_installed_components,
                 install_rust_toolchain,
                 install_wasm_opt,

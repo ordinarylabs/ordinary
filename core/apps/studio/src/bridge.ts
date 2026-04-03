@@ -27,6 +27,14 @@ export async function newContentObj(projPath: string, objectJson: ContentObject)
     await invoke('new_content_obj', {projPath, objectJson: JSON.stringify(objectJson)});
 }
 
+export async function editContentObj(projPath: string, objectJson: ContentObject) {
+    await invoke('edit_content_obj', {projPath, objectJson: JSON.stringify(objectJson)});
+}
+
+export async function deleteContentObj(projPath: string, instanceOf: string, uuid: string) {
+    await invoke('delete_content_obj', {projPath, instanceOf, uuid});
+}
+
 export async function getConfig(path: string): Promise<OrdinaryConfig> {
     const value: string = await invoke('get_config', {path});
     return JSON.parse(value) as OrdinaryConfig;
