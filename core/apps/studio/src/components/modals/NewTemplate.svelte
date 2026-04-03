@@ -8,13 +8,12 @@ SPDX-License-Identifier: AGPL-3.0-only
     import {getContext} from "svelte";
     import {newTemplate} from "../../bridge";
     import Wrapper from "./Wrapper.svelte";
-    import type {Project} from "../../types";
+    import {getProjectContext, type Project} from "../../project";
     import {setNewProject} from "../../utils/setNewProject";
 
-    let project = getContext("project") as {
-        project: Project;
-        setProject(params: Project): void;
-    };
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     let {
         showNewTemplateModal = $bindable(),
@@ -29,21 +28,21 @@ SPDX-License-Identifier: AGPL-3.0-only
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
 
-        if (project.project.path && name && route && mime) {
+        if (project?.path && name && route && mime) {
             isLoading.loading = true;
 
             const port = await newTemplate(
-                project.project.path,
+                project?.path,
                 name,
                 route,
                 mime,
             );
 
             const updatedProject = await setNewProject(
-                project.project.path,
+                project?.path,
                 port,
             );
-            project.setProject(updatedProject);
+            setProject(updatedProject);
 
             isLoading.loading = false;
             showNewTemplateModal.show = false;

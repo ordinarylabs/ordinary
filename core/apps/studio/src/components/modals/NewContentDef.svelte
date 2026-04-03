@@ -6,16 +6,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {Project, Field} from "../../types";
+    import type {Field} from "../../types";
+    import {getProjectContext, type Project} from "../../project";
     import Wrapper from "./Wrapper.svelte";
     import FieldPicker from "../FieldPicker.svelte"
-    import {newContentDef} from "../../bridge";
     import {setNewProject} from "../../utils/setNewProject";
 
-    let project = getContext("project") as {
-        project: Project;
-        setProject(params: Project): void;
-    };
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     let {
         showNewContentDefModal = $bindable(),
@@ -49,14 +48,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
         const name = formData.get("name");
 
-        if (project.project.path && typeof name == "string" && name.length > 0) {
-            const port = await newContentDef(project.project.path, name, fields);
+        if (project && project.path && typeof name == "string" && name.length > 0) {
+            const port = await project.newContentDef(name, fields);
 
             const updatedProject = await setNewProject(
-                project.project.path,
+                project.path,
                 port,
             );
-            project.setProject(updatedProject);
+            setProject(updatedProject);
         }
 
         isLoading.loading = false;

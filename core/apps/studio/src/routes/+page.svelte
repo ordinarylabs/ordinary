@@ -17,8 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         InsightsChildren,
         ParentView,
         PresentationChildren,
-        Project,
     } from "../types";
+    import {getProjectContext, Project, setProjectContext} from '../project';
     import {
         build,
         checkForInstalledComponents,
@@ -57,9 +57,9 @@ SPDX-License-Identifier: AGPL-3.0-only
     import Metrics from "../views/Insights/Metrics.svelte";
     import {SvelteSet} from "svelte/reactivity";
 
-    let project = $state<Project>({path: null, config: null, port: null});
     let projectPaths = $state<{ paths: string[] }>({paths: []});
     let assetPaths = $state<{ paths: string[] }>({paths: []});
+    let project = $state<{ project: Project | null }>({project: null});
 
     let view = $state<{
         parent: ParentView;
@@ -92,9 +92,11 @@ SPDX-License-Identifier: AGPL-3.0-only
     function setProject(newProject: Project) {
         const [path, paths] = getSetProjPath(newProject.path ?? undefined);
 
-        project.path = path;
-        project.config = newProject.config;
-        project.port = newProject.port;
+        if (path !== newProject.path) {
+            console.error(`${path} doesn't match ${newProject.path}`);
+        }
+
+        project.project = newProject;
 
         projectPaths.paths = paths as string[];
 
@@ -155,7 +157,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     // todo: flags should shift to accounts and models should shift to static
     // todo: static should be renamed to storage.
 
-    setContext("project", {project, setProject});
+    setProjectContext(project);
+
+    setContext("setProject", setProject);
+
     setContext("projectPaths", projectPaths);
     setContext("assetPaths", assetPaths);
     setContext("view", {
@@ -194,7 +199,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
                 const port = await deploy(projPath);
 
-                setProject({path: projPath, config, port});
+                setProject(new Project(projPath, config, port));
                 projectPaths.paths = projPaths as string[];
 
                 if (config.assets) {
@@ -241,7 +246,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             componentsToInstallSet.add("wasm-opt-128");
         }
 
-        project.config?.actions?.forEach((action) => {
+        project.project?.config.actions?.forEach((action) => {
             let component: HostComponent | null = null;
 
             // todo: rust needs to be installed regardless

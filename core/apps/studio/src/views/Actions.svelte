@@ -9,11 +9,12 @@ SPDX-License-Identifier: AGPL-3.0-only
     import "ace-builds/esm-resolver";
 
     import {getContext} from "svelte";
-    import type {ActionConfig, Project} from "../types";
+    import type {ActionConfig} from "../types";
     import Editor from "../components/Editor.svelte";
     import {build, getFileAsString, install, writeStringToFile,} from "../bridge";
     import Edit from "../components/icons/Edit.svelte";
     import ActionsTree from "../components/trees/Actions.svelte";
+    import {getProjectContext} from "../project";
 
     let rightPane: { val: "dependencies" | "build" | "test" } = $state({
         val: "dependencies",
@@ -23,12 +24,13 @@ SPDX-License-Identifier: AGPL-3.0-only
     let dependencies: { editor: ace.Editor | null } = $state({editor: null});
 
     let view: { view: { action: string | null } } = getContext("view");
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     let action: { config: ActionConfig | null } = $derived.by(() => {
         let ac: ActionConfig | null = null;
 
-        project.project.config?.actions?.forEach((action) => {
+        project?.config.actions?.forEach((action) => {
             if (action.name == view.view.action) {
                 ac = action;
             }
@@ -45,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             dependencies.editor.setTheme("ace/theme/monokai");
         }
 
-        if (action.config && project.project.path) {
+        if (action.config && project?.path) {
             function setup(value: string, file: string, editor: ace.Editor) {
                 editor.removeAllListeners("change");
                 editor.setValue(value);
@@ -56,18 +58,18 @@ SPDX-License-Identifier: AGPL-3.0-only
                     if (debounce) clearTimeout(debounce);
 
                     debounce = window.setTimeout(async () => {
-                        if (action.config && project.project.path) {
+                        if (action.config && project?.path) {
                             const value = editor.getValue() ?? "";
                             await writeStringToFile(
-                                project.project.path,
+                                project?.path,
                                 file,
                                 value,
                             );
 
-                            await build(project.project.path);
+                            await build(project?.path);
 
                             await install(
-                                project.project.path,
+                                project?.path,
                                 action.config.name,
                             );
                         }
@@ -81,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                         code.editor.session.setMode("ace/mode/rust");
 
                         getFileAsString(
-                            project.project.path,
+                            project?.path,
                             `${action.config.dir_path}/src/main.rs`,
                         ).then((mainRs) => {
                             if (code.editor && action.config) {
@@ -97,7 +99,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                         dependencies.editor.session.setMode("ace/mode/toml");
 
                         getFileAsString(
-                            project.project.path,
+                            project?.path,
                             `${action.config.dir_path}/Cargo.toml`,
                         ).then((cargoToml) => {
                             if (dependencies.editor && action.config) {
@@ -116,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                         code.editor.session.setMode("ace/mode/javascript");
 
                         getFileAsString(
-                            project.project.path,
+                            project?.path,
                             `${action.config.dir_path}/main.js`,
                         ).then((mainJs) => {
                             if (code.editor && action.config) {
@@ -132,7 +134,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                         dependencies.editor.session.setMode("ace/mode/json");
 
                         getFileAsString(
-                            project.project.path,
+                            project?.path,
                             `${action.config.dir_path}/package.json`,
                         ).then((packageJson) => {
                             if (dependencies.editor && action.config) {

@@ -6,7 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {InsightsChildren, Project} from "../../types";
+    import type {InsightsChildren} from "../../types";
+    import {getProjectContext} from "../../project";
 
     const view: {
         view: {
@@ -15,7 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         setDashboardChild(params: InsightsChildren): void;
     } = getContext("view");
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
     let assetPaths: { paths: string[] } = getContext("assetPaths");
 
     let filteredPaths = $derived.by(() => {
@@ -66,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <details>
                 <summary>Content <input type="checkbox"/></summary>
                 <ul>
-                    {#each project.project.config?.content?.definitions ?? [] as def (def.idx)}
+                    {#each project?.config.content?.definitions ?? [] as def (def.idx)}
                         <li>{def.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
@@ -82,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <details>
                 <summary>Templates <input type="checkbox"/></summary>
                 <ul>
-                    {#each project.project.config?.templates ?? [] as template (template.idx)}
+                    {#each project?.config.templates ?? [] as template (template.idx)}
                         <li>{template.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
@@ -90,7 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <details>
                 <summary>Actions <input type="checkbox"/></summary>
                 <ul>
-                    {#each project.project.config?.actions ?? [] as action (action.idx)}
+                    {#each project?.config.actions ?? [] as action (action.idx)}
                         <li>{action.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
@@ -98,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <details>
                 <summary>Models <input type="checkbox"/></summary>
                 <ul>
-                    {#each project.project.config?.models ?? [] as model (model.idx)}
+                    {#each project?.config.models ?? [] as model (model.idx)}
                         <li>{model.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>
@@ -106,7 +108,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <details>
                 <summary>Integrations <input type="checkbox"/></summary>
                 <ul>
-                    {#each project.project.config?.integrations ?? [] as integration (integration.idx)}
+                    {#each project?.config.integrations ?? [] as integration (integration.idx)}
                         <li>{integration.name} <input type="checkbox"/></li>
                     {/each}
                 </ul>

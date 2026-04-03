@@ -7,7 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts">
     import type {Component} from "svelte";
     import {getContext} from "svelte";
-    import type {PresentationChildren, Project} from "../../types";
+    import type {PresentationChildren} from "../../types";
+    import {getProjectContext} from "../../project";
     import Brackets from "../icons/Brackets.svelte";
     import Html from "../icons/Html.svelte";
     import Braces from "../icons/Braces.svelte";
@@ -21,7 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         setTemplate(template: string): void;
     } = getContext("view");
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const MIME_ICONS: Record<string, Component<any, any>> = {
@@ -85,7 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                     +
                 </button>
             </li>
-            {#each project.project.config?.templates ?? [] as template (template.idx)}
+            {#each project?.config.templates ?? [] as template (template.idx)}
                 <li
                         class="{template.name === view.view.template
                         ? 'selected'

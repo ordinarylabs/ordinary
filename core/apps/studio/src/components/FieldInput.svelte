@@ -128,7 +128,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                     bind:value
             />
         {:else if field.kind === "U64"}
-            <input type="number" min="0" max="18446744073709551615"/>
+            <input type="number" min="0" max="18446744073709551615" bind:value/>
         {:else if field.kind === "F32"}
             <input type="number" bind:value/>
         {:else if field.kind === "F64"}

@@ -6,16 +6,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext, onMount} from "svelte";
-    import type {Project, ContentDefinition, Field} from "../../types";
+    import type {ContentDefinition, Field} from "../../types";
+    import {getProjectContext, type Project} from "../../project";
     import Wrapper from "./Wrapper.svelte";
-    import FieldPicker from "../FieldPicker.svelte"
-    import {editContentDef} from "../../bridge";
+    import FieldPicker from "../FieldPicker.svelte";
     import {setNewProject} from "../../utils/setNewProject";
 
-    let project = getContext("project") as {
-        project: Project;
-        setProject(params: Project): void;
-    };
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     let {
         showEditContentDefModal = $bindable(),
@@ -55,14 +54,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
         const name = formData.get("name");
 
-        if (project.project.path && typeof name == "string" && name.length > 0) {
-            const port = await editContentDef(project.project.path, def.idx, name, fields);
+        if (project && project.path && typeof name == "string" && name.length > 0) {
+            const port = await project.editContentDef(def.idx, name, fields);
 
             const updatedProject = await setNewProject(
-                project.project.path,
+                project.path,
                 port,
             );
-            project.setProject(updatedProject);
+            setProject(updatedProject);
         }
 
         isLoading.loading = false;

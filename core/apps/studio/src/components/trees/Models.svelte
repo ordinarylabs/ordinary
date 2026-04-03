@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {Project} from "../../types";
+    import {getProjectContext} from "../../project";
 
     const view: {
         view: {
@@ -17,7 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         setModel(model: string): void;
     } = getContext("view");
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 </script>
 
 <section id="left">
@@ -32,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 +
             </button>
         </li>
-        {#each project.project.config?.models ?? [] as model, i (i)}
+        {#each project?.config.models ?? [] as model, i (i)}
             <li class={model.name === view.view.model ? "selected" : undefined}>
                 <button
                         onclick={() => view.setModel(model.name)}

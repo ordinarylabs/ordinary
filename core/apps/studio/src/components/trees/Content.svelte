@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {Project} from "../../types";
+    import {getProjectContext} from "../../project";
     import NewContentDef from "../modals/NewContentDef.svelte";
 
     let view: {
@@ -18,7 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         setAsset(asset: string): void;
     } = getContext("view");
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     let showNewContentDefModal = $state({show: false});
 
@@ -44,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 +
             </button>
         </li>
-        {#each project.project.config?.content?.definitions ?? [] as content (content.idx)}
+        {#each project?.config.content?.definitions ?? [] as content (content.idx)}
             <li
                     class={content.name === view.view.content
                     ? "selected"

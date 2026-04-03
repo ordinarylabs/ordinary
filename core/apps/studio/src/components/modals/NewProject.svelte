@@ -8,15 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-only
     import {getContext} from "svelte";
     import {newProject} from "../../bridge";
     import {open} from "@tauri-apps/plugin-dialog";
-    import type {Project} from "../../types";
+    import type {Project} from "../../project";
     import {setNewProject} from "../../utils/setNewProject";
 
     import Wrapper from "./Wrapper.svelte";
     import Files from "../icons/Files.svelte";
 
-    const {setProject} = getContext("project") as {
-        setProject(params: Project): void;
-    };
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     let {
         showNewProjectModal = $bindable(),

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {Project} from "../../types";
+    import {getProjectContext} from "../../project";
     import Json from "../icons/Json.svelte";
     import Grpc from "../icons/Grpc.svelte";
 
@@ -19,7 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         setIntegration(integration: string): void;
     } = getContext("view");
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 </script>
 
 <section id="left">
@@ -34,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 +
             </button>
         </li>
-        {#each project.project.config?.integrations ?? [] as integration (integration.idx)}
+        {#each project?.config.integrations ?? [] as integration (integration.idx)}
             <li
                     class={integration.name === view.view.integration
                     ? "selected"

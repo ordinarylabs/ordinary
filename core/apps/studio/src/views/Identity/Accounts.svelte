@@ -5,19 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <script lang="ts">
-    import {getContext, onMount} from "svelte";
-    import type {Project} from "../../types";
+    import {onMount} from "svelte";
+    import {getProjectContext} from "../../project";
     import {appAccountsList} from "../../bridge";
     import Edit from "../../components/icons/Edit.svelte";
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
     let accounts = $state([] as any[]);
 
     onMount(async () => {
-        if (project.project.path) {
-            accounts = await appAccountsList(project.project.path);
+        if (project?.path) {
+            accounts = await appAccountsList(project.path);
         }
     });
 </script>
@@ -30,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <tbody>
             <tr>
                 <th>name</th>
-                {#each project.project.config?.auth?.access_token.claims ?? [] as claim (claim.idx)}
+                {#each project?.config.auth?.access_token.claims ?? [] as claim (claim.idx)}
                     <th>{claim.name}</th>
                 {/each}
             </tr>
@@ -54,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         </button>
     </div>
     <section>
-        {#each project.project?.config?.auth?.access_token.claims ?? [] as field (field.idx)}
+        {#each project?.config.auth?.access_token.claims ?? [] as field (field.idx)}
             <div class="field">
                 <strong>{field.name}</strong>
                 {#if typeof field.kind == "string"}

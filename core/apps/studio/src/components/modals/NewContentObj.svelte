@@ -6,14 +6,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext, onMount} from "svelte";
-    import type {ContentDefinition, ContentObject, Field, Project,} from "../../types";
+    import type {ContentDefinition, ContentObject, Field} from "../../types";
+    import {getProjectContext, type Project} from "../../project";
     import FieldInput from "../FieldInput.svelte";
     import Wrapper from "./Wrapper.svelte";
-    import {newContentObj} from "../../bridge";
+    import {setNewProject} from "../../utils/setNewProject";
 
-    let project = getContext("project") as {
-        project: Project;
-    };
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     let {
         showNewContentObjModal = $bindable(),
@@ -37,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         e.preventDefault();
         isLoading.loading = true;
 
-        if (project.project.path) {
+        if (project?.path) {
             const contentObject: ContentObject = {
                 uuid: window.crypto.randomUUID(),
                 instance_of: def.name,
@@ -50,7 +51,13 @@ SPDX-License-Identifier: AGPL-3.0-only
                 }),
             };
 
-            await newContentObj(project.project.path, contentObject);
+            await project.newContentObj(contentObject);
+
+            const updatedProject = await setNewProject(
+                project.path,
+                project.port,
+            );
+            setProject(updatedProject);
         }
 
         isLoading.loading = false;

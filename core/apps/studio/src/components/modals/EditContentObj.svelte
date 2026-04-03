@@ -6,10 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext, onMount} from "svelte";
-    import type {ContentDefinition, ContentObject, Field, Project} from "../../types";
+    import type {ContentDefinition, ContentObject, Field} from "../../types";
+    import {getProjectContext, type Project} from "../../project"
     import FieldInput from "../FieldInput.svelte";
     import Wrapper from "./Wrapper.svelte";
-    import {editContentObj} from "../../bridge";
+    import {setNewProject} from "../../utils/setNewProject";
 
     let {
         editContentUuid = $bindable(),
@@ -21,7 +22,9 @@ SPDX-License-Identifier: AGPL-3.0-only
         objects: ContentObject[];
     } = $props();
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let fields: [Field, any][] = $state([]);
@@ -46,7 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         e.preventDefault();
         isLoading.loading = true;
 
-        if (project.project.path && editContentUuid.uuid) {
+        if (project && project.path && editContentUuid.uuid) {
+            console.log(fields);
             const contentObject: ContentObject = {
                 uuid: editContentUuid.uuid,
                 instance_of: def.name,
@@ -59,7 +63,13 @@ SPDX-License-Identifier: AGPL-3.0-only
                 }),
             };
 
-            await editContentObj(project.project.path, contentObject);
+            await project.editContentObj(contentObject);
+
+            const updatedProject = await setNewProject(
+                project.path,
+                project.port,
+            );
+            setProject(updatedProject);
         }
 
         isLoading.loading = false;

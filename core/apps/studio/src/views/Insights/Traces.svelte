@@ -8,13 +8,11 @@ SPDX-License-Identifier: AGPL-3.0-only
     import {Controls, type Edge, MiniMap, type Node, Position, SvelteFlow,} from "@xyflow/svelte";
     import "@xyflow/svelte/dist/style.css";
 
-    import {getContext} from "svelte";
     import type {
         ActionConfig,
         ContentDefinition,
         IntegrationConfig,
         ModelConfig,
-        Project,
         TemplateConfig,
     } from "../../types";
 
@@ -27,8 +25,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     import AuthNode from "../../components/nodes/AuthNode.svelte";
     import AgentNode from "../../components/nodes/AgentNode.svelte";
     import IntegrationNode from "../../components/nodes/Integration.svelte";
+    import {getProjectContext} from "../../project";
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     const dagreGraph = new dagre.graphlib.Graph();
     dagreGraph.setDefaultEdgeLabel(() => ({}));
@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     const defaultNodeHeight = 90;
 
     const modelNodeHeight = 230;
-    
+
     function getLayoutedElements(
         nodes: Node[],
         edges: Edge[],
@@ -115,7 +115,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         const actionByName: { [key: string]: ActionConfig } = {};
         const templateByName: { [key: string]: TemplateConfig } = {};
 
-        project.project.config?.content?.definitions.forEach((content) => {
+        project?.config.content?.definitions.forEach((content) => {
             nodes.push({
                 id: `content-${content.idx}`,
                 position: {x: 0, y: 0},
@@ -126,7 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             contentByName[content.name] = content;
         });
 
-        project.project.config?.models?.forEach((model) => {
+        project?.config.models?.forEach((model) => {
             nodes.push({
                 id: `model-${model.idx}`,
                 position: {x: 0, y: 0},
@@ -137,7 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             modelByName[model.name] = model;
         });
 
-        project.project.config?.integrations?.forEach((integration) => {
+        project?.config.integrations?.forEach((integration) => {
             nodes.push({
                 id: `integration-${integration.idx}`,
                 position: {x: 0, y: 0},
@@ -150,7 +150,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
         const edgeMap: Record<string, Edge> = {};
 
-        project.project.config?.models?.forEach((model) => {
+        project?.config.models?.forEach((model) => {
             model.fields.forEach((field) => {
                 if (typeof field.kind != "string") {
                     if (field.kind.Ref) {
@@ -203,7 +203,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             });
         });
 
-        project.project.config?.actions?.forEach((action) => {
+        project?.config.actions?.forEach((action) => {
             nodes.push({
                 id: `action-${action.idx}`,
                 position: {x: 0, y: 0},
@@ -280,7 +280,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             actionByName[action.name] = action;
         });
 
-        project.project.config?.templates?.forEach((template) => {
+        project?.config.templates?.forEach((template) => {
             nodes.push({
                 id: `template-${template.idx}`,
                 position: {x: 0, y: 0},
@@ -342,13 +342,13 @@ SPDX-License-Identifier: AGPL-3.0-only
             templateByName[template.name] = template;
         });
 
-        if (project.project.config?.auth) {
+        if (project?.config.auth) {
             nodes.push({
                 id: `auth-register`,
                 position: {x: 0, y: 0},
                 type: "auth",
                 data: {
-                    config: project.project.config.auth,
+                    config: project?.config.auth,
                     action: "register",
                 },
             });
@@ -357,7 +357,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 id: `auth-login`,
                 position: {x: 0, y: 0},
                 type: "auth",
-                data: {config: project.project.config.auth, action: "login"},
+                data: {config: project?.config.auth, action: "login"},
             });
 
             nodes.push({
@@ -365,14 +365,14 @@ SPDX-License-Identifier: AGPL-3.0-only
                 position: {x: 0, y: 0},
                 type: "auth",
                 data: {
-                    config: project.project.config.auth,
+                    config: project?.config.auth,
                     action: "set-token-fields",
                 },
             });
 
             const totpTemplate =
                 templateByName[
-                project.project.config.auth.mfa.totp.template ?? ""
+                project?.config.auth.mfa.totp.template ?? ""
                     ];
 
             if (totpTemplate) {

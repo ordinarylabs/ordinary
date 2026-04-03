@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type {OrdinaryConfig} from "ordinary-sdk";
-
 export * from "ordinary-sdk";
 
 export type LogFields = Record<string, string | number | boolean>;
@@ -13,12 +11,6 @@ export interface LogLine {
     level: ["TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR"];
     fields: [LogFields];
     spans: LogFields[];
-}
-
-export interface Project {
-    path: string | null,
-    config: OrdinaryConfig | null,
-    port: number | null,
 }
 
 export interface AccountMeta {

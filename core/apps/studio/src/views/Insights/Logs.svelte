@@ -5,12 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <script lang="ts">
-    import {getContext, onMount} from "svelte";
-    import type {LogFields, Project} from "../../types";
+    import {onMount} from "svelte";
+    import type {LogFields} from "../../types";
     import {appLogs} from "../../bridge";
     import {SvelteDate} from "svelte/reactivity";
+    import {getProjectContext} from "../../project";
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
     /* eslint-disable @typescript-eslint/no-explicit-any */
 
     let logs = $state([] as any[]);
@@ -31,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     }
 
     onMount(async () => {
-        if (project.project.path) {
+        if (project && project.path) {
             const now = new SvelteDate();
 
             const to = now.toISOString();
@@ -40,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
             let newLogs = (
                 await appLogs(
-                    project.project.path,
+                    project.path,
                     `timestamp:[${from} TO ${to}}`,
                 )
             ).map((logLine) => {

@@ -5,15 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <script lang="ts">
-    import {getContext} from "svelte";
-    import type {Project} from "../../types";
+    import {getProjectContext} from "../../project";
     import Wrapper from "./Wrapper.svelte";
     import {login, register} from "../../bridge";
 
-    let project = getContext("project") as {
-        project: Project;
-        setProject(params: Project): void;
-    };
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     let {
         showAddServerModal = $bindable(),
@@ -35,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         const account = formData.get("account");
         const password = formData.get("password");
 
-        if (project.project.path && typeof domain == "string" && typeof account == "string" && typeof password == "string") {
+        if (project && project.path && typeof domain == "string" && typeof account == "string" && typeof password == "string") {
             if (action === "register") {
                 const inviteCode = formData.get("invite-code");
                 if (typeof inviteCode == "string") await register({

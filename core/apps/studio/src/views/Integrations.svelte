@@ -6,17 +6,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {IntegrationConfig, Project} from "../types";
+    import type {IntegrationConfig} from "../types";
     import Edit from "../components/icons/Edit.svelte";
     import IntegrationsTree from "../components/trees/Integrations.svelte";
+    import {getProjectContext} from "../project";
 
     let view: { view: { integration: string | null } } = getContext("view");
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     let integration: { config: IntegrationConfig | null } = $derived.by(() => {
         let ic: IntegrationConfig | null = null;
 
-        project.project.config?.integrations?.forEach((config) => {
+        project?.config.integrations?.forEach((config) => {
             if (config.name == view.view.integration) {
                 ic = config;
             }

@@ -7,7 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts">
     import {open} from "@tauri-apps/plugin-dialog";
     import {getContext, onMount} from "svelte";
-    import type {AccountMeta, Project} from "../types";
+    import type {AccountMeta} from "../types";
+    import {getProjectContext, type Project} from "../project";
     import {deploy, download, listAccounts, publish} from "../bridge";
     import NewProject from "./modals/NewProject.svelte";
     import {setNewProject} from "../utils/setNewProject";
@@ -19,10 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
     import Files from "./icons/Files.svelte";
     import {getProjNames} from "../state";
 
-    const {setProject, project} = getContext("project") as {
-        project: Project;
-        setProject(params: Project): void;
-    };
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     let accountsList = $state<AccountMeta[]>([]);
     let projectsList = $state<[string, string][]>([]);
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     })
 
     let availableAccounts = $derived.by(() =>
-        [...new Set(accountsList.filter((account) => account.project === project.config?.domain).map((account) => account.name))].sort()
+        [...new Set(accountsList.filter((account) => account.project === project?.config.domain).map((account) => account.name))].sort()
     );
 
     let currentAccount = $derived.by(() =>
@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     async function downloadProject() {
-        if (project.path && project.port && project.config) {
+        if (project && project.path && project.port && project.config) {
             const directory = await open({
                 multiple: false,
                 directory: true,
@@ -94,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     }
 
     async function handlePublish() {
-        if (project.path && currentAccount) {
+        if (project && project.path && currentAccount) {
             await publish(project.path, currentAccount);
         }
     }
@@ -167,7 +167,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         <div>
             <button class="select nostyle" onclick={toggleApplicationDropdown}>
                 <span><ApplicationIcon/></span>
-                <span>{project.config?.domain}</span>
+                <span>{project?.config.domain}</span>
                 <!-- !! only include if logged into an API account -->
                 <span class="rotate">▲</span>
             </button>

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {Project} from "../../types";
+    import {getProjectContext} from "../../project";
     import Rust from "../icons/Rust.svelte";
     import JavaScript from "../icons/JavaScript.svelte";
 
@@ -19,7 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
         setAction(action: string): void;
     } = getContext("view");
 
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 </script>
 
 <section id="left">
@@ -34,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 +
             </button>
         </li>
-        {#each project.project.config?.actions ?? [] as action (action.idx)}
+        {#each project?.config.actions ?? [] as action (action.idx)}
             <li
                     class={action.name === view.view.action ? "selected" : undefined}
             >

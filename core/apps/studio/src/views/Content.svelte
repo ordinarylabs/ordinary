@@ -6,8 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {ContentDefinition, ContentObject, Project} from "../types";
-    import {deleteContentObj, getFileAsString} from "../bridge";
+    import type {ContentDefinition, ContentObject} from "../types";
+    import {getProjectContext, type Project} from "../project"
+    import {getFileAsString} from "../bridge";
     import NewContentObj from "../components/modals/NewContentObj.svelte";
     import EditContentObj from "../components/modals/EditContentObj.svelte";
     import EditContentDef from "../components/modals/EditContentDef.svelte";
@@ -17,15 +18,20 @@ SPDX-License-Identifier: AGPL-3.0-only
     import {micromark} from "micromark";
     import {gfm, gfmHtml} from "micromark-extension-gfm";
     import {math, mathHtml} from "micromark-extension-math";
+    import {setNewProject} from "../utils/setNewProject";
+    import {ask} from "@tauri-apps/plugin-dialog";
 
     let view: { view: { content: string | null } } = getContext("view");
-    let project: { project: Project } = getContext("project");
+
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
+    let setProject = getContext<(p: Project) => void>("setProject");
 
     let content: { def: ContentDefinition | null; path: string | null } =
         $derived.by(() => {
             let cd: ContentDefinition | null = null;
 
-            project.project.config?.content?.definitions?.forEach((def) => {
+            project?.config.content?.definitions?.forEach((def) => {
                 if (def.name == view.view.content) {
                     cd = def;
                 }
@@ -33,15 +39,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
             return {
                 def: cd,
-                path: project.project.config?.content?.file_path ?? null,
+                path: project?.config.content?.file_path ?? null,
             };
         });
 
 
     const objects = $derived.by(async () => {
-        if (project.project.path && content.path) {
+        if (project && project.path && content.path) {
             const contentJson = await getFileAsString(
-                project.project.path,
+                project.path,
                 content.path,
             );
 
@@ -59,13 +65,26 @@ SPDX-License-Identifier: AGPL-3.0-only
         showNewContentObjModal.show = true;
     }
 
-    function changeContentObj(uuid: string) {
+    function editContentObj(uuid: string) {
         editContentUuid.uuid = uuid;
     }
 
-    async function removeContentObj(instanceOf: string, uuid: string) {
-        if (project.project.path && window.confirm("Are you sure you'd like to delete?")) {
-            await deleteContentObj(project.project.path, instanceOf, uuid)
+    async function deleteContentObj(instanceOf: string, uuid: string) {
+        if (project && project.path) {
+            const answer = await ask("Are you sure you'd like to delete?", {
+                title: "Delete",
+                kind: "error"
+            });
+
+            if (answer) {
+                await project.deleteContentObj(instanceOf, uuid);
+
+                const updatedProject = await setNewProject(
+                    project.path,
+                    project.port,
+                );
+                setProject(updatedProject);
+            }
         }
     }
 
@@ -109,8 +128,8 @@ SPDX-License-Identifier: AGPL-3.0-only
                 <summary>
                     <strong>{object.instance_of} {i + 1}</strong>
                     <span class="content-object-actions">
-                    <button onclick={() => changeContentObj(object.uuid)}><Edit/></button>
-                    <button onclick={() => removeContentObj(object.instance_of, object.uuid)}><Delete/></button>
+                    <button onclick={() => editContentObj(object.uuid)}><Edit/></button>
+                    <button onclick={() => deleteContentObj(object.instance_of, object.uuid)}><Delete/></button>
                 </span>
                 </summary>
 

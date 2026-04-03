@@ -6,18 +6,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {ModelConfig, Project} from "../types";
+    import type {ModelConfig} from "../types";
     import Edit from "../components/icons/Edit.svelte";
     import {itemsList} from "../bridge";
     import ModelsTree from "../components/trees/Models.svelte";
+    import {getProjectContext} from "../project";
 
     let view: { view: { model: string | null } } = getContext("view");
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     let model: { config: ModelConfig | null } = $derived.by(() => {
         let mc: ModelConfig | null = null;
 
-        project.project.config?.models?.forEach((config) => {
+        project?.config.models?.forEach((config) => {
             if (config.name == view.view.model) {
                 mc = config;
             }
@@ -32,8 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
     $effect(() => {
         items = [];
 
-        if (project.project.path && model.config) {
-            itemsList(project.project.path, model.config.name).then(
+        if (project && project.path && model.config) {
+            itemsList(project.path, model.config.name).then(
                 (newItems) => {
                     items = newItems;
                 },

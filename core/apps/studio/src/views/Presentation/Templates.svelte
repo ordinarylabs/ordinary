@@ -8,7 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-only
     import ace from "ace-builds";
     import "ace-builds/esm-resolver";
     import {getContext, onMount} from "svelte";
-    import type {ContentObject, Project, TemplateConfig} from "../../types";
+    import type {ContentObject, TemplateConfig} from "../../types";
+    import {getProjectContext} from "../../project";
     import {build, getFileAsString, upload, writeStringToFile,} from "../../bridge";
     import Edit from "../../components/icons/Edit.svelte";
     import Mobile from "../../components/icons/Mobile.svelte";
@@ -28,12 +29,13 @@ SPDX-License-Identifier: AGPL-3.0-only
     let mobileIframe: HTMLIFrameElement;
 
     let view: { view: { template: string | null } } = getContext("view");
-    let project: { project: Project } = getContext("project");
+    let ctx = getProjectContext();
+    let project = $derived(ctx.project);
 
     let template: { config: TemplateConfig | null } = $derived.by(() => {
         let tc: TemplateConfig | null = null;
 
-        project.project.config?.templates?.forEach((template) => {
+        project?.config.templates?.forEach((template) => {
             if (template.name == view.view.template) {
                 tc = template;
             }
@@ -61,12 +63,13 @@ SPDX-License-Identifier: AGPL-3.0-only
         iframeResize(options, mobileIframe);
 
         if (
-            project.project.path &&
-            project.project.config?.content?.file_path
+            project &&
+            project.path &&
+            project.config.content?.file_path
         ) {
             const contentJson = await getFileAsString(
-                project.project.path,
-                project.project.config.content.file_path,
+                project.path,
+                project.config.content.file_path,
             );
 
             objects.list = JSON.parse(contentJson);
@@ -74,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     });
 
     let route = $derived.by(() => {
-        if (template.config && project.project.path) {
+        if (template.config && project?.path) {
             let route = template.config.route;
 
             // find the first content object if the URL segment has pattern matching for content
@@ -105,10 +108,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     });
 
     $effect(() => {
-        if (template.config && project.project.path) {
-            desktopIframe.src = `http://localhost:${project.project.port}${route}`;
-            tabletIframe.src = `http://localhost:${project.project.port}${route}`;
-            mobileIframe.src = `http://localhost:${project.project.port}${route}`;
+        if (project && template.config && project.path) {
+            desktopIframe.src = `http://localhost:${project.port}${route}`;
+            tabletIframe.src = `http://localhost:${project.port}${route}`;
+            mobileIframe.src = `http://localhost:${project.port}${route}`;
 
             const ext = template.config.path.split(".").at(-1);
 
@@ -131,7 +134,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 }
             }
 
-            getFileAsString(project.project.path, template.config.path).then(
+            getFileAsString(project.path, template.config.path).then(
                 (templateFile) => {
                     editor.removeAllListeners("change");
                     editor.setValue(templateFile);
@@ -142,17 +145,17 @@ SPDX-License-Identifier: AGPL-3.0-only
                         if (templateDebounce) clearTimeout(templateDebounce);
 
                         templateDebounce = window.setTimeout(async () => {
-                            if (template.config && project.project.path) {
+                            if (template.config && project.path) {
                                 const value = editor.getValue();
                                 await writeStringToFile(
-                                    project.project.path,
+                                    project.path,
                                     template.config.path,
                                     value,
                                 );
 
-                                await build(project.project.path);
+                                await build(project.path);
                                 await upload(
-                                    project.project.path,
+                                    project.path,
                                     template.config.name,
                                 );
 
@@ -204,7 +207,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 </div>
                 <div>
                     <a
-                            href="http://localhost:{project.project.port}{route}"
+                            href="http://localhost:{project?.port}{route}"
                             style="height: 16px;"
                             target="_blank"
                             title="View in browser"
@@ -231,7 +234,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 </div>
                 <div>
                     <a
-                            href="http://localhost:{project.project.port}{route}"
+                            href="http://localhost:{project?.port}{route}"
                             style="height: 16px;"
                             target="_blank"
                             title="View in browser"
@@ -258,7 +261,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 </div>
                 <div>
                     <a
-                            href="http://localhost:{project.project.port}{route}"
+                            href="http://localhost:{project?.port}{route}"
                             style="height: 16px;"
                             target="_blank"
                             title="View in browser"
