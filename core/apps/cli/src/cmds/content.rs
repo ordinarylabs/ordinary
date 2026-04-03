@@ -28,6 +28,11 @@ pub enum Definition {
     Add {
         /// content definition / instance name
         name: String,
+
+        /// JSON formatted list of fields
+        ///
+        /// EXAMPLE: `'[{ "idx": 0, "name": "some", "kind": "String" }, { "idx": 1, "name": "thing", "kind": "I32" }]'`
+        fields: String,
     },
 }
 
@@ -60,13 +65,13 @@ impl Content {
 
         match self {
             Self::Definition { definition } => match definition {
-                Definition::Add { name } => {
-                    ordinary_modify::add_content_def(project, name)?;
+                Definition::Add { name, fields } => {
+                    ordinary_modify::add_content_def(project, name, fields)?;
                 }
             },
             Self::Object { object } => match object {
                 Object::Add { json } => {
-                    ordinary_modify::add_content_def(project, json)?;
+                    ordinary_modify::add_content_obj(project, json)?;
                 }
             },
             Self::Update => {

@@ -7,7 +7,12 @@ export interface Field {
     name: string,
     kind: Kind,
     indexed?: boolean,
+    queryable?: boolean,
+    searchable?: boolean,
+    mapping?: string,
     doc?: string,
+    compressed?: boolean,
+    encrypted?: boolean,
 }
 
 export interface EnumOpt {

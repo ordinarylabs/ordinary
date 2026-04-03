@@ -15,7 +15,7 @@ use ordinary_config::{
     IntegrationConfig, IntegrationProtocol, ModelConfig, OrdinaryConfig, TemplateCache,
     TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, UuidVersion,
 };
-use ordinary_types::ContentObject;
+use ordinary_types::{ContentObject, Field};
 use std::{io::Write, path::Path};
 use tracing::instrument;
 
@@ -333,7 +333,7 @@ pub fn add_integration(
 }
 
 #[instrument(err)]
-pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
+pub fn add_content_def(path: &str, name: &String, json_fields: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let mut app_config = OrdinaryConfig::get(path)?;
 
@@ -349,13 +349,15 @@ pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
         vec![]
     };
 
-    if content_defs.len() < 255 {
-        let next_idx = content_defs.len();
+    if content_defs.len() < 255
+        && let Ok(fields) = serde_json::from_str::<Vec<Field>>(json_fields)
+    {
+        let next_idx = u8::try_from(content_defs.len())?;
 
         content_defs.push(ContentDefinition {
-            idx: u8::try_from(next_idx)?,
+            idx: next_idx,
             name: name.clone(),
-            fields: vec![],
+            fields,
         });
 
         app_config.content = Some(Content {
@@ -370,6 +372,35 @@ pub fn add_content_def(path: &str, name: &String) -> anyhow::Result<()> {
     } else {
         tracing::error!("cannot support more than 255 content definitions for a single project.");
     }
+
+    Ok(())
+}
+
+#[instrument(err)]
+pub fn edit_content_def(
+    path: &str,
+    idx: u8,
+    name: Option<String>,
+    json_fields: &str,
+) -> anyhow::Result<()> {
+    let proj_path = Path::new(path);
+    let mut app_config = OrdinaryConfig::get(path)?;
+
+    if let Some(content) = app_config.content.as_mut()
+        && let Some(def) = content.definitions.iter_mut().find(|v| v.idx == idx)
+        && let Ok(fields) = serde_json::from_str::<Vec<Field>>(json_fields)
+    {
+        def.fields = fields;
+
+        if let Some(name) = name {
+            def.name = name;
+        }
+    }
+
+    let ordinary_json = serde_json::to_string_pretty(&app_config)?;
+
+    let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
+    file.write_all(ordinary_json.as_bytes())?;
 
     Ok(())
 }
