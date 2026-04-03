@@ -5,11 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <script lang="ts">
-    import {getContext, onMount} from "svelte";
+    import {getContext} from "svelte";
     import type {ContentDefinition, ContentObject, Project} from "../types";
     import {getFileAsString} from "../bridge";
     import NewContentObj from "../components/modals/NewContentObj.svelte";
-    import EditContent from "../components/modals/EditContent.svelte";
+    import EditContentObj from "../components/modals/EditContentObj.svelte";
+    import EditContentDef from "../components/modals/EditContentDef.svelte";
     import Edit from "../components/icons/Edit.svelte";
     import Delete from "../components/icons/Delete.svelte";
     import ContentTree from "../components/trees/Content.svelte";
@@ -36,19 +37,18 @@ SPDX-License-Identifier: AGPL-3.0-only
             };
         });
 
-    let objects: { list: ContentObject[] } = $state({list: []});
 
-    onMount(() => {
-        (async () => {
-            if (project.project.path && content.path) {
-                const contentJson = await getFileAsString(
-                    project.project.path,
-                    content.path,
-                );
+    const objects = $derived.by(async () => {
+        if (project.project.path && content.path) {
+            const contentJson = await getFileAsString(
+                project.project.path,
+                content.path,
+            );
 
-                objects.list = JSON.parse(contentJson);
-            }
-        })();
+            return (JSON.parse(contentJson) as ContentObject[]).filter((v) => v.instance_of === content.def?.name);
+        }
+
+        return [];
     });
 
     let showNewContentObjModal = $state({show: false});
@@ -63,7 +63,12 @@ SPDX-License-Identifier: AGPL-3.0-only
         editContentIdx.idx = idx;
     }
 
-    let currObjects = $derived(objects.list.filter((v) => v.instance_of === content.def?.name));
+
+    let showEditContentDefModal = $state({show: false});
+
+    function openEditContentDefModal() {
+        showEditContentDefModal.show = true;
+    }
 </script>
 
 <ContentTree/>
@@ -74,11 +79,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 {/if}
 
 {#if editContentIdx.idx !== null && content.def}
-    <EditContent
-            bind:editContentIdx
-            def={content.def}
-            objects={currObjects}
-    />
+    {#await objects then objects}
+        <EditContentObj
+                bind:editContentIdx
+                def={content.def}
+                objects={objects}
+        />
+    {/await}
+{/if}
+
+{#if showEditContentDefModal.show && content.def}
+    <EditContentDef bind:showEditContentDefModal def={content.def}
+    ></EditContentDef>
 {/if}
 
 <section class="center">
@@ -88,23 +100,24 @@ SPDX-License-Identifier: AGPL-3.0-only
             <button onclick={addContentObj}>Add +</button>
         {/if}
     </span>
-    {#each currObjects as object, i (`${object.instance_of}-${i}`)}
-        <details class="content-object">
-            <summary>
-                <strong>{object.instance_of} {i + 1}</strong>
-                <span class="content-object-actions">
+    {#await objects then objects}
+        {#each objects as object, i (`${object.instance_of}-${i}`)}
+            <details class="content-object">
+                <summary>
+                    <strong>{object.instance_of} {i + 1}</strong>
+                    <span class="content-object-actions">
                     <button onclick={() => editContent(i)}><Edit/></button>
                     <button><Delete/></button>
                 </span>
-            </summary>
+                </summary>
 
-            <section>
-                <h2>Preview</h2>
+                <section>
+                    <h2>Preview</h2>
 
-                {#each content.def?.fields ?? [] as field (field.idx)}
-                    <h3>{field.name}</h3>
-                    {#if typeof field.kind === "string"}
-                        {#if field.kind === "Markdown"}
+                    {#each content.def?.fields ?? [] as field (field.idx)}
+                        <h3>{field.name}</h3>
+                        {#if typeof field.kind === "string"}
+                            {#if field.kind === "Markdown"}
                             <span class="markdown">
                                 <!-- eslint-disable-next-line svelte/no-at-html-tags-->
                                 {@html micromark(object.fields.find((o) => o.name === field.name)?.value, {
@@ -112,22 +125,23 @@ SPDX-License-Identifier: AGPL-3.0-only
                                     htmlExtensions: [gfmHtml(), mathHtml()]
                                 })}
                             </span>
+                            {:else}
+                                <pre>{object.fields.find((o) => o.name === field.name)?.value}</pre>
+                            {/if}
                         {:else}
-                            <pre>{object.fields.find((o) => o.name === field.name)?.value}</pre>
+                            <pre>{JSON.stringify(object.fields.find((o) => o.name === field.name)?.value, null, 2)}</pre>
                         {/if}
-                    {:else}
-                        <pre>{JSON.stringify(object.fields.find((o) => o.name === field.name)?.value, null, 2)}</pre>
-                    {/if}
-                {/each}
-            </section>
-        </details>
-    {/each}
+                    {/each}
+                </section>
+            </details>
+        {/each}
+    {/await}
 </section>
 
 <section class="right">
     <div class="right-header">
         <h5>Fields</h5>
-        <button>
+        <button onclick={openEditContentDefModal}>
             <Edit/>
         </button>
     </div>
@@ -155,7 +169,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     .center {
         width: calc(100vw - 450px);
         height: calc(100vh - 41px - 25px);
-        overflow-y: scroll;
+        overflow-y: auto;
         padding-bottom: 25px;
     }
 
@@ -189,7 +203,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         border: 1px solid lightgrey;
         border-radius: 10px;
         margin: 10px 10px;
-        width: calc(100% - 40px);
+        width: calc(100% - 42px);
     }
 
     .content-object > summary {

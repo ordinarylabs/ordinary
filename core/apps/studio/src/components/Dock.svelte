@@ -42,9 +42,9 @@ SPDX-License-Identifier: AGPL-3.0-only
     ];
 
     const APP_TABS: [ParentView, string, Component, Component][] = [
+        ["content", "Content", Content, ContentSolid],
         ["presentation", "Presentation", Browser, BrowserSolid],
         ["assets", "Assets", Assets, AssetsSolid],
-        ["content", "Content", Content, ContentSolid],
         ["models", "Models", Models, ModelsSolid],
         ["actions", "Actions", Terminal, TerminalSolid],
         ["integrations", "Integrations", Integrations, Integrations],

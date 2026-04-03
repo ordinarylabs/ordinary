@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     import ApplicationIcon from "./icons/Application.svelte";
     import AddAccount from "./modals/AddAccount.svelte";
     import Files from "./icons/Files.svelte";
+    import {getProjNames} from "../state";
 
     const {setProject, project} = getContext("project") as {
         project: Project;
@@ -24,14 +25,12 @@ SPDX-License-Identifier: AGPL-3.0-only
     };
 
     let accountsList = $state<AccountMeta[]>([]);
+    let projectsList = $state<[string, string][]>([]);
 
     onMount(async () => {
         accountsList = await listAccounts();
+        projectsList = await getProjNames();
     })
-
-    let projectsList = $derived.by(() =>
-        [...new Set(accountsList.filter((account) => account.project !== "").map((account) => account.project))].sort()
-    );
 
     let availableAccounts = $derived.by(() =>
         [...new Set(accountsList.filter((account) => account.project === project.config?.domain).map((account) => account.name))].sort()
@@ -141,6 +140,12 @@ SPDX-License-Identifier: AGPL-3.0-only
             if (e.key === "Escape") hideDropdowns();
         });
     });
+
+    async function selectProject(projectPath: string) {
+        const port = await deploy(projectPath);
+        const project = await setNewProject(projectPath, port);
+        setProject(project);
+    }
 </script>
 
 {#if showNewProjectModal.show}
@@ -174,9 +179,11 @@ SPDX-License-Identifier: AGPL-3.0-only
                     </button>
                     <hr/>
                     <p>Projects</p>
-                    {#each projectsList as project (project)}
-                        <button class="nostyle">{project}</button>
+
+                    {#each projectsList as [project, path] (project)}
+                        <button class="nostyle" onclick={() => selectProject(path)}>{project}</button>
                     {/each}
+
                 </div>
             {/if}
         </div>

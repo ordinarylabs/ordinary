@@ -354,10 +354,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     }
 
     #template-preview {
-        overflow-y: scroll;
-        overflow-x: scroll;
+        overflow-y: auto;
+        overflow-x: auto;
 
-        background-color: black;
+        background-color: lightgrey;
         padding: 150px 100px;
         height: calc(100% - 300px);
         display: flex;

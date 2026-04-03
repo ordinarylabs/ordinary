@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import {invoke} from '@tauri-apps/api/core';
-import type {OrdinaryConfig, ContentObject, HostComponent, LogLine, AccountMeta} from './types';
+import type {OrdinaryConfig, ContentObject, HostComponent, LogLine, AccountMeta, Field} from './types';
 
 export async function newProject(projPath: string, domain: string): Promise<number> {
     return await invoke('new_project', {projPath, domain});
@@ -15,8 +15,12 @@ export async function newTemplate(projPath: string, name: string, route: string,
     return await invoke('new_template', {projPath, name, route, mime});
 }
 
-export async function newContentDef(projPath: string, name: string): Promise<number> {
-    return await invoke('new_content_def', {projPath, name});
+export async function newContentDef(projPath: string, name: string, fields: Field[]): Promise<number> {
+    return await invoke('new_content_def', {projPath, name, fields: JSON.stringify(fields)});
+}
+
+export async function editContentDef(projPath: string, idx: number, name: string, fields: Field[]): Promise<number> {
+    return await invoke('edit_content_def', {projPath, idx, name, fields: JSON.stringify(fields)});
 }
 
 export async function newContentObj(projPath: string, objectJson: ContentObject) {

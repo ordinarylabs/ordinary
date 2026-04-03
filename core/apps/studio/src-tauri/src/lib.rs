@@ -8,7 +8,9 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use fs_err::DirEntry;
+use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use ordinary_config::OrdinaryConfig;
+use ordinaryd::{ApiInit, AppApi, Cli, Commands, LogFileRotation, LogLevel, ProvisionMode};
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env;
@@ -18,12 +20,15 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use totp_rs::{Algorithm, Secret, TOTP};
+use tracing::instrument;
 
 pub(crate) static USER_AGENT: &str =
     concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 #[tauri::command]
+#[instrument]
 async fn check_for_installed_components() -> Result<Vec<String>, ()> {
     match ordinary_doctor::installed_components() {
         Ok(v) => Ok(v),
@@ -32,6 +37,7 @@ async fn check_for_installed_components() -> Result<Vec<String>, ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn install_rust_toolchain() -> Result<(), ()> {
     tracing::info!("installing rust components...");
 
@@ -69,6 +75,7 @@ async fn install_rust_toolchain() -> Result<(), ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn install_wasm_opt() -> Result<(), ()> {
     tracing::info!("installing wasm opt CLI...");
 
@@ -79,6 +86,7 @@ async fn install_wasm_opt() -> Result<(), ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn install_js_toolchain() -> Result<(), ()> {
     tracing::info!("installing js components...");
 
@@ -114,6 +122,7 @@ async fn install_js_toolchain() -> Result<(), ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn build(proj_path: &str) -> Result<(), ()> {
     match ordinary_build::build(proj_path, false) {
         Ok(()) => {
@@ -128,6 +137,7 @@ async fn build(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
+#[instrument]
 fn list_accounts() -> Result<String, String> {
     match OrdinaryApiClient::list_accounts() {
         Ok(accounts) => match serde_json::to_string(&accounts) {
@@ -145,6 +155,7 @@ fn list_accounts() -> Result<String, String> {
 }
 
 #[tauri::command]
+#[instrument(skip(domain_account_password_invite_code))]
 async fn register(
     domain_account_password_invite_code: (&str, &str, &str, &str),
 ) -> Result<String, String> {
@@ -211,6 +222,7 @@ async fn register(
 }
 
 #[tauri::command]
+#[instrument(skip(domain_account_password_mfa_code))]
 async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {
@@ -275,6 +287,7 @@ async fn login(
     Ok(())
 }
 
+#[instrument]
 async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -301,10 +314,12 @@ async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
 
 // app, model, content, integrations, additions
 #[tauri::command]
+#[instrument]
 async fn deploy(proj_path: &str) -> Result<u16, ()> {
     get_deployed(proj_path).await
 }
 
+#[instrument]
 async fn get_patched(proj_path: &str) -> Result<u16, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -330,11 +345,13 @@ async fn get_patched(proj_path: &str) -> Result<u16, ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn patch(proj_path: &str) -> Result<u16, ()> {
     get_patched(proj_path).await
 }
 
 #[tauri::command]
+#[instrument]
 async fn kill(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -360,6 +377,7 @@ async fn kill(proj_path: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -385,6 +403,7 @@ async fn app_accounts_list(proj_path: &str) -> Result<String, ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -411,6 +430,7 @@ async fn items_list(proj_path: &str, model_name: &str) -> Result<String, ()> {
 
 // asset, theme
 #[tauri::command]
+#[instrument]
 async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -437,6 +457,7 @@ async fn write(proj_path: &str, asset_path: &str) -> Result<(), ()> {
 
 // asset, theme
 #[tauri::command]
+#[instrument]
 async fn write_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -463,6 +484,7 @@ async fn write_all(proj_path: &str) -> Result<(), ()> {
 
 // template
 #[tauri::command]
+#[instrument]
 async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -489,6 +511,7 @@ async fn upload(proj_path: &str, template_name: &str) -> Result<(), ()> {
 
 // templates
 #[tauri::command]
+#[instrument]
 async fn upload_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -515,6 +538,7 @@ async fn upload_all(proj_path: &str) -> Result<(), ()> {
 
 // action
 #[tauri::command]
+#[instrument]
 async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -541,6 +565,7 @@ async fn install(proj_path: &str, action_name: &str) -> Result<(), ()> {
 
 // action
 #[tauri::command]
+#[instrument]
 async fn install_all(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -565,6 +590,7 @@ async fn install_all(proj_path: &str) -> Result<(), ()> {
     }
 }
 
+#[instrument]
 async fn get_updated(proj_path: &str) -> Result<(), ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -591,11 +617,13 @@ async fn get_updated(proj_path: &str) -> Result<(), ()> {
 
 // content
 #[tauri::command]
+#[instrument]
 async fn update(proj_path: &str) -> Result<(), ()> {
     get_updated(proj_path).await
 }
 
 #[tauri::command]
+#[instrument]
 async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
     let account = match serde_json::from_str::<AccountMeta>(account) {
         Ok(acct) => acct,
@@ -624,6 +652,16 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
             return Err(());
         }
     };
+
+    // todo: only deploy if never published
+    if let Err(err) = client.deploy(proj_path).await {
+        tracing::error!(%err);
+    }
+
+    // todo: only patch if has been published
+    if let Err(err) = client.patch(proj_path).await {
+        tracing::error!(%err);
+    }
 
     let config = match OrdinaryConfig::get(proj_path) {
         Ok(config) => config,
@@ -661,6 +699,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -687,6 +726,7 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
 
 // SSG
 #[tauri::command]
+#[instrument]
 async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
     match ordinary_download::download(proj_path, &format!("http://localhost:{port}"), destination)
         .await
@@ -699,6 +739,7 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 }
 
 #[tauri::command]
+#[instrument]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
     match ordinary_modify::project::new(&proj_path.to_string(), &domain.to_string()) {
         Ok(()) => tracing::info!("new project created!"),
@@ -709,6 +750,7 @@ async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
 }
 
 #[tauri::command]
+#[instrument]
 async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> Result<u16, ()> {
     match ordinary_modify::add_template(proj_path, name, route, mime, "") {
         Ok(()) => tracing::info!("new template created!"),
@@ -719,16 +761,37 @@ async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> R
 }
 
 #[tauri::command]
-async fn new_content_def(proj_path: &str, name: &str) -> Result<u16, ()> {
-    match ordinary_modify::add_content_def(proj_path, &name.to_string()) {
-        Ok(()) => tracing::info!("new content definition!"),
-        Err(err) => tracing::error!("{err}"),
+#[instrument]
+async fn new_content_def(proj_path: &str, name: &str, fields: &str) -> Result<u16, ()> {
+    match ordinary_modify::add_content_def(proj_path, &name.to_string(), fields) {
+        Ok(()) => {
+            tracing::info!("new content definition!");
+            get_patched(proj_path).await
+        }
+        Err(err) => {
+            tracing::error!("{err}");
+            Err(())
+        }
     }
-
-    get_patched(proj_path).await
 }
 
 #[tauri::command]
+#[instrument]
+async fn edit_content_def(proj_path: &str, idx: u8, name: &str, fields: &str) -> Result<u16, ()> {
+    match ordinary_modify::edit_content_def(proj_path, idx, Some(name.to_string()), fields) {
+        Ok(()) => {
+            tracing::info!("new content definition!");
+            get_patched(proj_path).await
+        }
+        Err(err) => {
+            tracing::error!("{err}");
+            Err(())
+        }
+    }
+}
+
+#[tauri::command]
+#[instrument]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
     match ordinary_modify::add_content_obj(proj_path, &object_json.to_string()) {
         Ok(()) => tracing::info!("new content definition!"),
@@ -739,6 +802,7 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
+#[instrument]
 fn get_config(path: &str) -> String {
     let path = Path::new(path).join("ordinary.json");
     if let Ok(ordinary_json) = fs_err::read_to_string(path) {
@@ -756,6 +820,7 @@ fn get_config(path: &str) -> String {
 }
 
 #[tauri::command]
+#[instrument]
 fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
     let full_path = Path::new(proj_path).join(assets_dir_path);
 
@@ -780,6 +845,7 @@ fn get_assets_paths(proj_path: &str, assets_dir_path: &str) -> String {
 }
 
 #[tauri::command]
+#[instrument]
 fn get_file_as_string(proj_path: &str, file_path: &str) -> String {
     let full_path = Path::new(proj_path).join(file_path);
     if let Ok(file) = fs_err::read_to_string(full_path) {
@@ -790,6 +856,7 @@ fn get_file_as_string(proj_path: &str, file_path: &str) -> String {
 }
 
 #[tauri::command]
+#[instrument]
 fn write_string_to_file(proj_path: &str, file_path: &str, value: &str) {
     let full_path = Path::new(proj_path).join(file_path);
     if let Err(err) = fs_err::write(full_path, value) {
@@ -798,6 +865,7 @@ fn write_string_to_file(proj_path: &str, file_path: &str, value: &str) {
 }
 
 #[tauri::command]
+#[instrument]
 fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
     let full_path = Path::new(proj_path).join(file_path);
     if let Ok(file) = fs_err::read(full_path) {
@@ -806,10 +874,6 @@ fn get_file_as_b64(proj_path: &str, file_path: &str) -> String {
 
     String::new()
 }
-
-use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
-use ordinaryd::{ApiInit, AppApi, Cli, Commands, LogFileRotation, LogLevel, ProvisionMode};
-use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -862,7 +926,7 @@ pub fn run() {
                 redacted_header_hash: "none".to_string(),
             },
             dedicated_ports: true,
-            log_index: true,
+            log_index: false,
             log_sync_interval_min: 15,
             log_sync_interval_max: 45,
             log_max_ttl_days: 7,
@@ -928,6 +992,7 @@ pub fn run() {
                 new_project,
                 new_template,
                 new_content_def,
+                edit_content_def,
                 new_content_obj,
                 check_for_installed_components,
                 install_rust_toolchain,

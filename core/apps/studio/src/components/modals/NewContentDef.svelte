@@ -6,8 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
     import {getContext} from "svelte";
-    import type {Project} from "../../types";
+    import type {Project, Field} from "../../types";
     import Wrapper from "./Wrapper.svelte";
+    import FieldPicker from "../FieldPicker.svelte"
     import {newContentDef} from "../../bridge";
     import {setNewProject} from "../../utils/setNewProject";
 
@@ -24,6 +25,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 
     let isLoading = $state({loading: false});
 
+    let fields = $state<Field[]>([]);
+
+    function addField(e: Event) {
+        e.preventDefault();
+
+        fields.push({
+            idx: fields.length,
+            name: `field_${fields.length}`,
+            kind: 'String',
+        });
+    }
+
+    function removeField(i: number) {
+        fields.splice(i, 1);
+    }
+
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
         isLoading.loading = true;
@@ -32,8 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
         const name = formData.get("name");
 
-        if (project.project.path && typeof name == "string") {
-            const port = await newContentDef(project.project.path, name);
+        if (project.project.path && typeof name == "string" && name.length > 0) {
+            const port = await newContentDef(project.project.path, name, fields);
 
             const updatedProject = await setNewProject(
                 project.project.path,
@@ -60,6 +77,18 @@ SPDX-License-Identifier: AGPL-3.0-only
             <input id="name" name="name" type="text"/>
         </label>
 
+        <div class="fields-header"><h3>Fields</h3>
+            <button onclick={addField}>Add Field +</button>
+        </div>
+        {#each fields as field, i (i)}
+            <span class="field">
+                <FieldPicker bind:name={field.name} bind:kind={field.kind}/>
+                <button onclick={() => removeField(i)}>x</button>
+            </span>
+        {/each}
+
+        <button onclick={addField}>Add Field +</button>
+
         <input type="submit" value="Create"/>
     </form>
 </Wrapper>
@@ -67,5 +96,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 <style>
     input[type="submit"] {
         margin-top: 10px;
+    }
+
+    .fields-header {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .fields-header > button {
+        height: fit-content;
+    }
+
+    .field {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
     }
 </style>

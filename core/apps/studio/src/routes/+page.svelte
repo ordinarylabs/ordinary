@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
         integration: string | null;
         identity: IdentityChildren;
     }>({
-        parent: "presentation",
+        parent: "content",
         presentation: "templates",
         template: null,
         theme: null,

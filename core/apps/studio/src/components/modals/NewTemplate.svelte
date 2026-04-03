@@ -23,14 +23,13 @@ SPDX-License-Identifier: AGPL-3.0-only
     let name = $state("");
     let route = $state("");
     let mime = $state(undefined);
-    let cache = $state(undefined);
 
     let isLoading = $state({loading: false});
 
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
 
-        if (project.project.path && name && route && mime && cache) {
+        if (project.project.path && name && route && mime) {
             isLoading.loading = true;
 
             const port = await newTemplate(
@@ -50,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             showNewTemplateModal.show = false;
         } else {
             // todo: display error message that items need be selected
-            console.log(mime, cache, name, route);
+            console.log(mime, name, route);
         }
     }
 </script>
@@ -62,17 +61,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
     <form onsubmit={handleSubmit}>
         <label>
-            Name:
+            Name
             <input bind:value={name} placeholder="my-template" type="text"/>
         </label>
 
         <label>
-            Route:
+            Route
             <input bind:value={route} placeholder="/my-route" type="text"/>
         </label>
 
         <label>
-            MIME:
+            MIME
             <select bind:value={mime}>
                 <option value="application/json">application/json</option>
                 <option value="image/svg+xml">image/svg+xml</option>
@@ -82,15 +81,6 @@ SPDX-License-Identifier: AGPL-3.0-only
                 <option value="text/javascript">text/javascript</option>
                 <option value="text/plain">text/plain</option>
                 <option value="text/xml">text/xml</option>
-            </select>
-        </label>
-
-        <label>
-            Cache:
-            <select bind:value={cache}>
-                <option value="Never">Never</option>
-                <option value="Static" selected>Static</option>
-                <option value="Computed">Computed</option>
             </select>
         </label>
 
