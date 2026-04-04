@@ -50,7 +50,6 @@ SPDX-License-Identifier: AGPL-3.0-only
         isLoading.loading = true;
 
         if (project && project.path && editContentUuid.uuid) {
-            console.log(fields);
             const contentObject: ContentObject = {
                 uuid: editContentUuid.uuid,
                 instance_of: def.name,

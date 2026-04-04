@@ -116,10 +116,13 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     create_dir_all(&templates_dir_path)?;
     create_dir_all(&hashes_dir_path)?;
 
-    let fragments_dir_path = templates_dir_path.join("fragments");
+    if let Some(fragments_config) = &config.fragments {
+        let src_path = Path::new(&fragments_config.dir_path);
+        let dest_path = templates_dir_path.join(&fragments_config.dir_path);
 
-    if Path::new("fragments").exists() {
-        copy_dir_all("fragments", fragments_dir_path)?;
+        if src_path.exists() {
+            copy_dir_all(src_path, dest_path)?;
+        }
     }
 
     let mut content_def_map = BTreeMap::new();

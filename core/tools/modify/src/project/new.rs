@@ -59,6 +59,7 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
         globals: None,
         secrets: None,
 
+        fragments: None,
         assets: Some(AssetsConfig {
             dir_path: "./assets".to_string(),
             http: None,

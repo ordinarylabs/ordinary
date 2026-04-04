@@ -54,6 +54,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         integrations: None,
         actions: None,
         assets: None,
+        fragments: None,
         templates: None,
         content: None,
         flags: None,

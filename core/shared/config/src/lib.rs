@@ -1361,6 +1361,13 @@ impl AssetsConfig {
     }
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct FragmentsConfig {
+    /// Relative path to fragments directory.
+    pub dir_path: String,
+}
+
 /// Global constant definitions, for use in [`ordinary_template::Template`]s.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -2289,6 +2296,10 @@ pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub assets: Option<AssetsConfig>,
+    /// Configuration for the template fragments
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub fragments: Option<FragmentsConfig>,
     /// Configuration for the templates/pages that the application
     /// will render. Each template is compiled to a WebAssembly module
     /// which accepts runtime arguments for models/content/integrations, and can be
