@@ -142,6 +142,10 @@ The authors of this project do not use 'AI', "agents", LLMs, or generative model
 of any kind, and are not interested in contributions produced by anything other than
 real, human, people.
 
+## Social
+
+- Mastodon: <a rel="me" href="https://mastodon.world/@ordinary">@ordinary</a>
+
 ## License
 
 Copyright 2026 Ordinary Labs, LLC
