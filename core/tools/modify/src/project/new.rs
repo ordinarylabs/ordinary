@@ -31,6 +31,7 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
     fs_err::create_dir_all(&path)?;
 
     let app_config = OrdinaryConfig {
+        build: None,
         domain: domain.clone(),
         cnames: None,
         canonical: None,

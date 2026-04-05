@@ -104,6 +104,23 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
 
     let config = OrdinaryConfig::get(".")?;
 
+    if let Some(build_config) = &config.build
+        && let Some(lifecycle) = &build_config.lifecycle
+        && let Some(before) = &lifecycle.before
+    {
+        let path = Path::new(before);
+
+        if path.exists() {
+            let output = Command::new(path).output()?;
+
+            if output.status.success() {
+                tracing::info!(name = "build", "before script success");
+            } else {
+                tracing::error!(name = "build", "before script failed");
+            }
+        }
+    }
+
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
 
     let client_dir_path = gen_dir_path.join("client");
@@ -861,6 +878,23 @@ extensions = ["js", "json"]
 
             Ok(())
         })?;
+    }
+
+    if let Some(build_config) = &config.build
+        && let Some(lifecycle) = &build_config.lifecycle
+        && let Some(after) = &lifecycle.after
+    {
+        let path = Path::new(after);
+
+        if path.exists() {
+            let output = Command::new(path).output()?;
+
+            if output.status.success() {
+                tracing::info!(name = "build", "after script success");
+            } else {
+                tracing::error!(name = "build", "after script failed");
+            }
+        }
     }
 
     set_current_dir(start_dir)?;

@@ -1490,6 +1490,28 @@ pub struct ContentDefinition {
     /// Note: only fields with the `String` and `Uuid` kinds can
     /// be indexed (for now).
     pub fields: Vec<Field>,
+
+    /// configure scripts for responding to object lifecycle events.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub object: Option<ContentObjectConfig>,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ContentObjectConfig {
+    /// hook for running scripts before/after an object
+    /// is added via CLI or studio.
+    ///
+    /// `after` receives the stringified JSON object as the
+    /// first stdarg.
+    pub on_add: Option<LifecycleBeforeAfterScripts>,
+    /// hook for running scripts before/after an object
+    /// is edited via CLI or studio.
+    ///
+    /// `after` receives the stringified JSON object as the
+    /// first stdarg.
+    pub on_edit: Option<LifecycleBeforeAfterScripts>,
 }
 
 /// Content is used for static values that should be updated
@@ -1506,6 +1528,18 @@ pub struct Content {
     /// Definitions/structure of the content objects in the
     /// `content.json`.
     pub definitions: Vec<ContentDefinition>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub update: Option<ContentUpdateConfig>,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ContentUpdateConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub lifecycle: Option<LifecycleBeforeAfterScripts>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -2132,10 +2166,33 @@ impl HttpCsp {
     }
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct LifecycleBeforeAfterScripts {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub before: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub after: Option<String>,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct BuildConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub lifecycle: Option<LifecycleBeforeAfterScripts>,
+}
+
 /// Config definition for an Ordinary Application
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct OrdinaryConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub build: Option<BuildConfig>,
+
     /// Domain name for the application to be run from the
     /// deployment environment.
     pub domain: String,

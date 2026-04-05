@@ -16,6 +16,7 @@ use ordinary_config::{
     TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, UuidVersion,
 };
 use ordinary_types::{ContentObject, Field};
+use std::process::Command;
 use std::{io::Write, path::Path};
 use tracing::instrument;
 
@@ -358,11 +359,13 @@ pub fn add_content_def(path: &str, name: &String, json_fields: &str) -> anyhow::
             idx: next_idx,
             name: name.clone(),
             fields,
+            object: None,
         });
 
         app_config.content = Some(Content {
             definitions: content_defs,
             file_path,
+            update: None,
         });
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
@@ -409,22 +412,61 @@ pub fn edit_content_def(
 pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let app_config = OrdinaryConfig::get(path)?;
+    let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
-    if let Some(content) = app_config.content {
+    if let Some(content) = app_config.content
+        && let Some(content_def) = content
+            .definitions
+            .iter()
+            .find(|d| d.name == new_obj.instance_of)
+    {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
 
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
-        let new_obj: ContentObject = serde_json::from_str(object_json)?;
+        if let Some(object_config) = &content_def.object
+            && let Some(on_edit) = &object_config.on_add
+            && let Some(before) = &on_edit.before
+        {
+            let path = Path::new(before);
+
+            if path.exists() {
+                let output = Command::new(path).output()?;
+
+                if output.status.success() {
+                    tracing::info!(name = %content_def.name, "before script success");
+                } else {
+                    tracing::error!(name = %content_def.name, "before script failed");
+                }
+            }
+        }
 
         // todo: do more to verify the structure of the object is compatible with its instance_of
 
-        content_objects.push(new_obj);
+        content_objects.push(new_obj.clone());
 
         let new_objects = serde_json::to_string_pretty(&content_objects)?;
 
         let mut file = fs_err::File::create(proj_path.join(&content.file_path))?;
         file.write_all(new_objects.as_bytes())?;
+
+        if let Some(object_config) = &content_def.object
+            && let Some(on_add) = &object_config.on_add
+            && let Some(after) = &on_add.after
+        {
+            let path = Path::new(after);
+
+            if path.exists() {
+                let json_obj = serde_json::to_string(&new_obj)?;
+                let output = Command::new(path).arg(json_obj).output()?;
+
+                if output.status.success() {
+                    tracing::info!(name = %content_def.name, "after script success");
+                } else {
+                    tracing::error!(name = %content_def.name, "after script failed");
+                }
+            }
+        }
     }
 
     Ok(())
@@ -434,18 +476,39 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
 pub fn edit_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let app_config = OrdinaryConfig::get(path)?;
+    let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
-    if let Some(content) = app_config.content {
+    if let Some(content) = app_config.content
+        && let Some(content_def) = content
+            .definitions
+            .iter()
+            .find(|d| d.name == new_obj.instance_of)
+    {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
 
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
-
-        let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
         if let Some(obj) = content_objects
             .iter_mut()
             .find(|obj| obj.uuid == new_obj.uuid && obj.instance_of == new_obj.instance_of)
         {
+            if let Some(object_config) = &content_def.object
+                && let Some(on_edit) = &object_config.on_edit
+                && let Some(before) = &on_edit.before
+            {
+                let path = Path::new(before);
+
+                if path.exists() {
+                    let output = Command::new(path).output()?;
+
+                    if output.status.success() {
+                        tracing::info!(name = %content_def.name, "before script success");
+                    } else {
+                        tracing::error!(name = %content_def.name, "before script failed");
+                    }
+                }
+            }
+
             obj.fields.clone_from(&new_obj.fields);
         }
 
@@ -453,6 +516,24 @@ pub fn edit_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> 
 
         let mut file = fs_err::File::create(proj_path.join(&content.file_path))?;
         file.write_all(new_objects.as_bytes())?;
+
+        if let Some(object_config) = &content_def.object
+            && let Some(on_edit) = &object_config.on_edit
+            && let Some(after) = &on_edit.after
+        {
+            let path = Path::new(after);
+
+            if path.exists() {
+                let json_obj = serde_json::to_string(&new_obj)?;
+                let output = Command::new(path).arg(json_obj).output()?;
+
+                if output.status.success() {
+                    tracing::info!(name = %content_def.name, "after script success");
+                } else {
+                    tracing::error!(name = %content_def.name, "after script failed");
+                }
+            }
+        }
     }
     Ok(())
 }

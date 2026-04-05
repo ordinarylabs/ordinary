@@ -26,6 +26,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     }
 
     let config = OrdinaryConfig {
+        build: None,
         domain: "example.com".into(),
         cnames: None,
         canonical: None,
