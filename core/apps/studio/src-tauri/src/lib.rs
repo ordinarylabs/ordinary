@@ -633,8 +633,9 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
         }
     };
 
-    if Path::new(proj_path).join(".env").exists()
-        && let Err(err) = dotenv::dotenv()
+    let env_file = Path::new(proj_path).join(".env");
+    if env_file.exists()
+        && let Err(err) = dotenv::from_path(env_file)
     {
         tracing::error!(%err);
     }

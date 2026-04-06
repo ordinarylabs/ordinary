@@ -1494,12 +1494,12 @@ pub struct ContentDefinition {
     /// configure scripts for responding to object lifecycle events.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub object: Option<ContentObjectConfig>,
+    pub lifecycle: Option<ContentObjectLifecycle>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct ContentObjectConfig {
+pub struct ContentObjectLifecycle {
     /// hook for running scripts before/after an object
     /// is added via CLI or studio.
     ///

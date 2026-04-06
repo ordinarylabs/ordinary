@@ -278,15 +278,17 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
     match &cli.commands {
         Commands::New { path, domain } => ordinary_modify::project::new(path, domain)?,
         Commands::Build { ignore_cache } => {
-            if Path::new(project).join(".env").exists() {
-                dotenv::dotenv()?;
+            let env_file = Path::new(project).join(".env");
+            if env_file.exists() {
+                dotenv::from_path(env_file)?;
             }
 
             ordinary_build::build(project, *ignore_cache)?;
         }
         Commands::Publish => {
-            if Path::new(project).join(".env").exists() {
-                dotenv::dotenv()?;
+            let env_file = Path::new(project).join(".env");
+            if env_file.exists() {
+                dotenv::from_path(env_file)?;
             }
 
             ordinary_build::build(project, true)?;
@@ -378,8 +380,9 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 .await?;
         }
         Commands::App { app } => {
-            if Path::new(project).join(".env").exists() {
-                dotenv::dotenv()?;
+            let env_file = Path::new(project).join(".env");
+            if env_file.exists() {
+                dotenv::from_path(env_file)?;
             }
 
             app.handle(

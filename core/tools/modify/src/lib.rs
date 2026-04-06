@@ -359,7 +359,7 @@ pub fn add_content_def(path: &str, name: &String, json_fields: &str) -> anyhow::
             idx: next_idx,
             name: name.clone(),
             fields,
-            object: None,
+            lifecycle: None,
         });
 
         app_config.content = Some(Content {
@@ -424,8 +424,8 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
 
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
-        if let Some(object_config) = &content_def.object
-            && let Some(on_edit) = &object_config.on_add
+        if let Some(lifecycle_config) = &content_def.lifecycle
+            && let Some(on_edit) = &lifecycle_config.on_add
             && let Some(before) = &on_edit.before
         {
             let path = Path::new(before);
@@ -450,8 +450,8 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
         let mut file = fs_err::File::create(proj_path.join(&content.file_path))?;
         file.write_all(new_objects.as_bytes())?;
 
-        if let Some(object_config) = &content_def.object
-            && let Some(on_add) = &object_config.on_add
+        if let Some(lifecycle_config) = &content_def.lifecycle
+            && let Some(on_add) = &lifecycle_config.on_add
             && let Some(after) = &on_add.after
         {
             let path = Path::new(after);
@@ -492,8 +492,8 @@ pub fn edit_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> 
             .iter_mut()
             .find(|obj| obj.uuid == new_obj.uuid && obj.instance_of == new_obj.instance_of)
         {
-            if let Some(object_config) = &content_def.object
-                && let Some(on_edit) = &object_config.on_edit
+            if let Some(lifecycle_config) = &content_def.lifecycle
+                && let Some(on_edit) = &lifecycle_config.on_edit
                 && let Some(before) = &on_edit.before
             {
                 let path = Path::new(before);
@@ -517,8 +517,8 @@ pub fn edit_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> 
         let mut file = fs_err::File::create(proj_path.join(&content.file_path))?;
         file.write_all(new_objects.as_bytes())?;
 
-        if let Some(object_config) = &content_def.object
-            && let Some(on_edit) = &object_config.on_edit
+        if let Some(lifecycle_config) = &content_def.lifecycle
+            && let Some(on_edit) = &lifecycle_config.on_edit
             && let Some(after) = &on_edit.after
         {
             let path = Path::new(after);
