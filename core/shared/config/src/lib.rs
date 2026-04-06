@@ -1514,6 +1514,12 @@ pub struct ContentObjectLifecycle {
     /// `after` receives the stringified JSON object as the
     /// first stdarg.
     pub on_edit: Option<LifecycleBeforeAfterScripts>,
+    /// hook for running scripts before/after an object
+    /// is deleted via CLI or studio.
+    ///
+    /// `after` receives the stringified JSON object as the
+    /// first stdarg.
+    pub on_delete: Option<LifecycleBeforeAfterScripts>,
 }
 
 /// Content is used for static values that should be updated

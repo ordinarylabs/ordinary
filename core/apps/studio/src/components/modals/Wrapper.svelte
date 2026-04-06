@@ -20,9 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     } = $props();
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div id="overlay" onclick={onclose}></div>
+<div id="overlay"></div>
 
 <section>
     <span>

@@ -88,7 +88,7 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
     let mut file = fs_err::File::create(path.join("ordinary.json"))?;
     file.write_all(ordinary_json.as_bytes())?;
 
-    let mut file = fs_err::File::create(path.join(".gitignore"))?;
+    let mut file = fs_err::File::create(path.join("../../../../.gitignore"))?;
     file.write_all(GITIGNORE)?;
 
     let assets_dir = path.join("assets");

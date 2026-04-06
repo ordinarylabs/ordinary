@@ -772,7 +772,7 @@ async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> R
 #[tauri::command]
 #[instrument]
 async fn new_content_def(proj_path: &str, name: &str, fields: &str) -> Result<u16, ()> {
-    match ordinary_modify::add_content_def(proj_path, &name.to_string(), fields) {
+    match ordinary_modify::content::add_def(proj_path, &name.to_string(), fields) {
         Ok(()) => {
             tracing::info!("new content definition!");
             get_patched(proj_path).await
@@ -787,9 +787,9 @@ async fn new_content_def(proj_path: &str, name: &str, fields: &str) -> Result<u1
 #[tauri::command]
 #[instrument]
 async fn edit_content_def(proj_path: &str, idx: u8, name: &str, fields: &str) -> Result<u16, ()> {
-    match ordinary_modify::edit_content_def(proj_path, idx, Some(name.to_string()), fields) {
+    match ordinary_modify::content::edit_def(proj_path, idx, Some(name.to_string()), fields) {
         Ok(()) => {
-            tracing::info!("new content definition!");
+            tracing::info!("edit content definition!");
             get_patched(proj_path).await
         }
         Err(err) => {
@@ -802,8 +802,8 @@ async fn edit_content_def(proj_path: &str, idx: u8, name: &str, fields: &str) ->
 #[tauri::command]
 #[instrument]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
-    match ordinary_modify::add_content_obj(proj_path, &object_json.to_string()) {
-        Ok(()) => tracing::info!("new content definition!"),
+    match ordinary_modify::content::add_obj(proj_path, &object_json.to_string()) {
+        Ok(()) => tracing::info!("new content object!"),
         Err(err) => tracing::error!("{err}"),
     }
 
@@ -813,8 +813,8 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
 #[tauri::command]
 #[instrument]
 async fn edit_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
-    match ordinary_modify::edit_content_obj(proj_path, &object_json.to_string()) {
-        Ok(()) => tracing::info!("edited content definition!"),
+    match ordinary_modify::content::edit_obj(proj_path, &object_json.to_string()) {
+        Ok(()) => tracing::info!("edited content object!"),
         Err(err) => tracing::error!("{err}"),
     }
 
@@ -824,8 +824,8 @@ async fn edit_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> 
 #[tauri::command]
 #[instrument]
 async fn delete_content_obj(proj_path: &str, instance_of: &str, uuid: &str) -> Result<(), ()> {
-    match ordinary_modify::delete_content_obj(proj_path, instance_of, uuid) {
-        Ok(()) => tracing::info!("new content definition!"),
+    match ordinary_modify::content::delete_obj(proj_path, instance_of, uuid) {
+        Ok(()) => tracing::info!("delete content object!"),
         Err(err) => tracing::error!("{err}"),
     }
 
@@ -834,20 +834,16 @@ async fn delete_content_obj(proj_path: &str, instance_of: &str, uuid: &str) -> R
 
 #[tauri::command]
 #[instrument]
-fn get_config(path: &str) -> String {
-    let path = Path::new(path).join("ordinary.json");
-    if let Ok(ordinary_json) = fs_err::read_to_string(path) {
-        match serde_json::from_str::<OrdinaryConfig>(&ordinary_json) {
-            Ok(config) => {
-                if let Ok(config_json) = serde_json::to_string(&config) {
-                    return config_json;
-                }
-            }
+fn get_config(path: &str) -> Result<String, ()> {
+    match OrdinaryConfig::get(path) {
+        Ok(config) => match serde_json::to_string(&config) {
+            Ok(config_str) => return Ok(config_str),
             Err(err) => tracing::error!("err: {}", err.to_string()),
-        }
+        },
+        Err(err) => tracing::error!("err: {}", err.to_string()),
     }
 
-    String::new()
+    Err(())
 }
 
 #[tauri::command]
@@ -935,7 +931,7 @@ pub fn run() {
         log_size: true,
         stdio_logs: true,
         stdio_pretty: false,
-        with_span_timing: true,
+        with_span_timing: false,
         stdio_json: false,
         log_file_rotation: LogFileRotation::Day,
     };
@@ -969,7 +965,7 @@ pub fn run() {
         log_size: true,
         stdio_logs: true,
         stdio_pretty: false,
-        with_span_timing: true,
+        with_span_timing: false,
         stdio_json: false,
         log_file_rotation: LogFileRotation::Day,
     };

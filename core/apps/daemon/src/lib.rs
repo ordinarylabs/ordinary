@@ -438,6 +438,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
     let log_level_str = cli.log_level.to_string();
 
     let directives = [
+        ("ordinary_config", &log_level_str),      // config
         ("ordinary_studio", &log_level_str),      // studio
         ("ordinary_doctor", &log_level_str),      // doctor
         ("ordinary_build", &log_level_str),       // build

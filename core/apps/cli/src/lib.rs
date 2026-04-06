@@ -233,7 +233,8 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         ("ordinary_action", &log_level_str),      // actions
         ("ordinary_integration", &log_level_str), // integrations
         ("ordinary_storage", &log_level_str),     // storage
-        ("ordinary_monitor", &log_level_str),     // storage
+        ("ordinary_monitor", &log_level_str),     // monitor
+        ("ordinary_config", &log_level_str),      // config
         ("tower_http", &log_level_str),           // http
     ];
 
