@@ -16,7 +16,6 @@ use ordinary_config::{
     TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, UuidVersion,
 };
 use ordinary_types::{ContentObject, Field};
-use std::process::Command;
 use std::{io::Write, path::Path};
 use tracing::instrument;
 
@@ -428,17 +427,13 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
             && let Some(on_edit) = &lifecycle_config.on_add
             && let Some(before) = &on_edit.before
         {
-            let path = Path::new(before);
-
-            if path.exists() {
-                let output = Command::new(path).output()?;
-
-                if output.status.success() {
-                    tracing::info!(name = %content_def.name, "before script success");
-                } else {
-                    tracing::error!(name = %content_def.name, "before script failed");
-                }
-            }
+            OrdinaryConfig::exec_lifecycle_script(
+                proj_path,
+                None,
+                &content_def.name,
+                "before",
+                before,
+            )?;
         }
 
         // todo: do more to verify the structure of the object is compatible with its instance_of
@@ -454,18 +449,13 @@ pub fn add_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
             && let Some(on_add) = &lifecycle_config.on_add
             && let Some(after) = &on_add.after
         {
-            let path = Path::new(after);
-
-            if path.exists() {
-                let json_obj = serde_json::to_string(&new_obj)?;
-                let output = Command::new(path).arg(json_obj).output()?;
-
-                if output.status.success() {
-                    tracing::info!(name = %content_def.name, "after script success");
-                } else {
-                    tracing::error!(name = %content_def.name, "after script failed");
-                }
-            }
+            OrdinaryConfig::exec_lifecycle_script(
+                proj_path,
+                Some(serde_json::to_string(&new_obj)?),
+                &content_def.name,
+                "after",
+                after,
+            )?;
         }
     }
 
@@ -496,17 +486,13 @@ pub fn edit_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> 
                 && let Some(on_edit) = &lifecycle_config.on_edit
                 && let Some(before) = &on_edit.before
             {
-                let path = Path::new(before);
-
-                if path.exists() {
-                    let output = Command::new(path).output()?;
-
-                    if output.status.success() {
-                        tracing::info!(name = %content_def.name, "before script success");
-                    } else {
-                        tracing::error!(name = %content_def.name, "before script failed");
-                    }
-                }
+                OrdinaryConfig::exec_lifecycle_script(
+                    proj_path,
+                    None,
+                    &content_def.name,
+                    "before",
+                    before,
+                )?;
             }
 
             obj.fields.clone_from(&new_obj.fields);
@@ -521,18 +507,13 @@ pub fn edit_content_obj(path: &str, object_json: &String) -> anyhow::Result<()> 
             && let Some(on_edit) = &lifecycle_config.on_edit
             && let Some(after) = &on_edit.after
         {
-            let path = Path::new(after);
-
-            if path.exists() {
-                let json_obj = serde_json::to_string(&new_obj)?;
-                let output = Command::new(path).arg(json_obj).output()?;
-
-                if output.status.success() {
-                    tracing::info!(name = %content_def.name, "after script success");
-                } else {
-                    tracing::error!(name = %content_def.name, "after script failed");
-                }
-            }
+            OrdinaryConfig::exec_lifecycle_script(
+                proj_path,
+                Some(serde_json::to_string(&new_obj)?),
+                &content_def.name,
+                "after",
+                after,
+            )?;
         }
     }
     Ok(())

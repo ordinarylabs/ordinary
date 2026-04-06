@@ -300,6 +300,8 @@ async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
         return Err(());
     };
 
+    load_env(proj_path);
+
     match client.deploy(proj_path).await {
         Ok(port) => {
             tracing::info!("deployed and running on port {}", port);
@@ -331,6 +333,8 @@ async fn get_patched(proj_path: &str) -> Result<u16, ()> {
     ) else {
         return Err(());
     };
+
+    load_env(proj_path);
 
     match client.patch(proj_path).await {
         Ok(port) => {
@@ -622,6 +626,15 @@ async fn update(proj_path: &str) -> Result<(), ()> {
     get_updated(proj_path).await
 }
 
+fn load_env(proj_path: &str) {
+    let env_file = Path::new(proj_path).join(".env");
+    if env_file.exists()
+        && let Err(err) = dotenv::from_path(env_file)
+    {
+        tracing::error!(%err);
+    }
+}
+
 #[tauri::command]
 #[instrument]
 async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
@@ -633,12 +646,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
         }
     };
 
-    let env_file = Path::new(proj_path).join(".env");
-    if env_file.exists()
-        && let Err(err) = dotenv::from_path(env_file)
-    {
-        tracing::error!(%err);
-    }
+    load_env(proj_path);
 
     if let Err(err) = ordinary_build::build(proj_path, true) {
         tracing::error!(%err);
@@ -806,7 +814,7 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
 #[instrument]
 async fn edit_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
     match ordinary_modify::edit_content_obj(proj_path, &object_json.to_string()) {
-        Ok(()) => tracing::info!("new content definition!"),
+        Ok(()) => tracing::info!("edited content definition!"),
         Err(err) => tracing::error!("{err}"),
     }
 

@@ -7,7 +7,6 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use fs_err::read_to_string;
 use ordinary_config::OrdinaryConfig;
 use std::path::Path;
-use std::process::Command;
 
 pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
@@ -19,17 +18,13 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             && let Some(lifecycle) = &update_config.lifecycle
             && let Some(before) = &lifecycle.before
         {
-            let path = Path::new(before);
-
-            if path.exists() {
-                let output = Command::new(path).output()?;
-
-                if output.status.success() {
-                    tracing::info!(name = "update", "before script success");
-                } else {
-                    tracing::error!(name = "update", "before script failed");
-                }
-            }
+            OrdinaryConfig::exec_lifecycle_script(
+                Path::new(proj_path),
+                None,
+                "content update",
+                "before",
+                before,
+            )?;
         }
 
         let content_path = Path::new(proj_path).join(content.file_path);
@@ -64,17 +59,13 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             && let Some(lifecycle) = &update_config.lifecycle
             && let Some(after) = &lifecycle.after
         {
-            let path = Path::new(after);
-
-            if path.exists() {
-                let output = Command::new(path).output()?;
-
-                if output.status.success() {
-                    tracing::info!(name = "update", "after script success");
-                } else {
-                    tracing::error!(name = "update", "after script failed");
-                }
-            }
+            OrdinaryConfig::exec_lifecycle_script(
+                Path::new(proj_path),
+                None,
+                "content update",
+                "before",
+                after,
+            )?;
         }
     } else {
         tracing::warn!("no \"content\" field in ordinary.json");

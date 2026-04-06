@@ -5260,6 +5260,7 @@ dependencies = [
  "ordinary-types",
  "serde",
  "serde_json",
+ "tracing",
  "utoipa",
 ]
 

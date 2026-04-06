@@ -11,8 +11,10 @@ use anyhow::bail;
 use hashbrown::HashSet;
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
+use std::env;
 use std::fmt::Write;
 use std::path::Path;
+use std::process::Command;
 
 fn default_public_dns_ip() -> [u8; 4] {
     // todo: make this something other than goog
@@ -2664,6 +2666,37 @@ impl OrdinaryConfig {
             );
         }
 
+        Ok(())
+    }
+
+    pub fn exec_lifecycle_script(
+        proj_path: &Path,
+        argument: Option<String>,
+        name: &str,
+        when: &str,
+        script_relative_path: &String,
+    ) -> anyhow::Result<()> {
+        let curr_dir = env::current_dir()?;
+        env::set_current_dir(proj_path)?;
+        let path = Path::new(script_relative_path);
+
+        if path.exists() {
+            let output = match argument {
+                Some(arg) => Command::new(path).arg(arg).output()?,
+                None => Command::new(path).output()?,
+            };
+
+            if output.status.success() {
+                tracing::info!(%name, %when, "script success");
+            } else {
+                let stderr = str::from_utf8(&output.stderr)?;
+                let stdout = str::from_utf8(&output.stdout)?;
+
+                tracing::error!(%name, %stderr, %stdout, %when, "script failed");
+            }
+        }
+
+        env::set_current_dir(curr_dir)?;
         Ok(())
     }
 }

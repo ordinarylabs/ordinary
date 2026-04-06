@@ -258,6 +258,7 @@ pub async fn get_access(
     Ok(access_token.into())
 }
 
+#[allow(clippy::too_many_lines)]
 pub async fn reset_password(
     api_client: &OrdinaryApiClient<'_>,
     old_password: &str,

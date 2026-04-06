@@ -43,6 +43,22 @@ SPDX-License-Identifier: AGPL-3.0-only
                     val,
                 ]);
             });
+        } else if (typeof field.kind !== "string" && field.kind.Timestamp) {
+            const date = (() => {
+                    switch (field.kind.Timestamp.unit) {
+                        case "Seconds": {
+                            return new Date(value * 1000);
+                        }
+                        default: {
+                            return null;
+                        }
+                    }
+                }
+            )();
+
+            if (date) {
+                datetime = date.toISOString().slice(0, 19);
+            }
         } else if (typeof field.kind === "string" && field.kind === "Uuid") {
             if (value === null) {
                 value = crypto.randomUUID();
@@ -84,7 +100,8 @@ SPDX-License-Identifier: AGPL-3.0-only
                     {},
                 );
             } else if (field.kind.Timestamp) {
-                const ms = new Date(datetime).getTime();
+                const msOffset = new Date().getTimezoneOffset() * 60 * 1000;
+                const ms = new Date(datetime).getTime() - msOffset;
 
                 switch (field.kind.Timestamp.unit) {
                     case "Seconds": {
@@ -143,8 +160,10 @@ SPDX-License-Identifier: AGPL-3.0-only
     </label>
 {:else if field.kind.Timestamp}
     <label>
-        {field.name}
-        <input type="datetime-local" bind:value={datetime}/>
+        {field.name} (UTC)
+        {#if field.kind.Timestamp.unit === "Seconds"}
+            <input type="datetime-local" bind:value={datetime} step="1"/>
+        {/if}
     </label>
 {:else if field.kind.Enum}
     <select bind:value>

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Ordinary Console",
+  "productName": "Ordinary Studio",
   "version": "0.0.0",
-  "identifier": "com.console.ordinary.so",
+  "identifier": "com.studio.ordinary.host",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
