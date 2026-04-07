@@ -436,66 +436,28 @@ pub struct Check {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum SignedTokenAlgorithm {
-    DsaEd25519,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum HmacTokenAlgorithm {
+pub enum TokenAlgorithm {
     HmacBlake2b256,
-}
-
-/// Configuration for signed tokens.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct SignedTokenConfig {
-    /// Algorithm used for verifying the token.
-    pub algorithm: SignedTokenAlgorithm,
-    /// How frequently the keys are rotated (seconds).
-    pub rotation: u32,
-}
-
-impl Default for SignedTokenConfig {
-    fn default() -> SignedTokenConfig {
-        SignedTokenConfig {
-            algorithm: SignedTokenAlgorithm::DsaEd25519,
-            rotation: 60 * 60 * 24 * 30,
-        }
-    }
 }
 
 /// Configuration for refresh tokens.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct RefreshTokenConfig {
+    /// Algorithm used for verifying the token.
+    pub algorithm: TokenAlgorithm,
     /// How long a token should be valid for (seconds).
     pub lifetime: u32,
+    /// how frequently the key should be rotated
+    pub rotation: u32,
 }
 
 impl Default for RefreshTokenConfig {
     fn default() -> RefreshTokenConfig {
         RefreshTokenConfig {
+            algorithm: TokenAlgorithm::HmacBlake2b256,
             lifetime: 60 * 60 * 24 * 7,
-        }
-    }
-}
-
-/// Configuration for HMAC'd tokens.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct HmacTokenConfig {
-    /// Algorithm used for verifying the token.
-    pub algorithm: HmacTokenAlgorithm,
-    /// How frequently the key is rotated (seconds).
-    pub rotation: u32,
-}
-
-impl Default for HmacTokenConfig {
-    fn default() -> HmacTokenConfig {
-        HmacTokenConfig {
-            algorithm: HmacTokenAlgorithm::HmacBlake2b256,
-            rotation: 60 * 60 * 24 * 30,
+            rotation: 60 * 60 * 24 * 7 * 2,
         }
     }
 }
@@ -504,8 +466,12 @@ impl Default for HmacTokenConfig {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AccessTokenConfig {
+    /// Algorithm used for verifying the token.
+    pub algorithm: TokenAlgorithm,
     /// How long a token should be valid for (seconds).
     pub lifetime: u32,
+    /// how frequently the key should be rotated
+    pub rotation: u32,
     /// Token claims structuring.
     ///
     /// Note: `idx` starts at 1 to create space for system claims (id, domain, and account).
@@ -515,7 +481,9 @@ pub struct AccessTokenConfig {
 impl Default for AccessTokenConfig {
     fn default() -> AccessTokenConfig {
         AccessTokenConfig {
+            algorithm: TokenAlgorithm::HmacBlake2b256,
             lifetime: 60 * 60 * 24,
+            rotation: 60 * 60 * 24 * 3,
             claims: vec![],
         }
     }
@@ -668,10 +636,6 @@ pub struct AuthConfig {
     pub password: PasswordConfig,
     /// MFA configuration for auth.
     pub mfa: MfaConfig,
-    /// Configures all hmac tokens
-    pub hmac_token: HmacTokenConfig,
-    /// Configures all signed tokens
-    pub signed_token: SignedTokenConfig,
     /// Configuration for refresh tokens.
     pub refresh_token: RefreshTokenConfig,
     /// Configuration for access tokens.
@@ -701,8 +665,6 @@ impl Default for AuthConfig {
         AuthConfig {
             password: PasswordConfig::default(),
             mfa: MfaConfig::default(),
-            hmac_token: HmacTokenConfig::default(),
-            signed_token: SignedTokenConfig::default(),
             refresh_token: RefreshTokenConfig::default(),
             access_token: AccessTokenConfig::default(),
             cookies_enabled: false,

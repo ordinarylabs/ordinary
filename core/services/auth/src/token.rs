@@ -17,7 +17,7 @@ use crate::ZEROED_KEY;
 
 use crate::{EXP_LEN, MAC_LEN, SIG_LEN};
 #[cfg(feature = "core")]
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 
 /// returns Ok(false) if expired
 pub fn check_exp(token: &[u8]) -> anyhow::Result<bool> {
@@ -44,91 +44,6 @@ pub fn get_exp(token: &[u8]) -> anyhow::Result<u64> {
     };
 
     Ok(exp)
-}
-
-#[cfg(feature = "core")]
-pub fn generate_signed(
-    claims: &[u8],
-    from_now_secs: u32,
-    secret_key: &[u8; 32],
-) -> anyhow::Result<Bytes> {
-    match SystemTime::now().checked_add(Duration::from_secs(u64::from(from_now_secs))) {
-        Some(future_time) => {
-            let exp_as_bytes: [u8; EXP_LEN] = future_time
-                .duration_since(SystemTime::UNIX_EPOCH)?
-                .as_secs()
-                .to_be_bytes();
-
-            let singing_key: SigningKey = SigningKey::from_bytes(secret_key);
-
-            let mut buf = BytesMut::new();
-
-            buf.put(&exp_as_bytes[..]);
-            buf.put(claims);
-
-            let signature = singing_key.sign(buf.as_ref());
-
-            let mut out = BytesMut::new();
-
-            out.put(&exp_as_bytes[..]);
-            out.put(&signature.to_bytes()[..]);
-            out.put(claims);
-
-            Ok(out.into())
-        }
-        None => bail!("date is out of range"),
-    }
-}
-
-pub fn extract_signed_no_check<'a>(token: &'a [u8]) -> anyhow::Result<&'a [u8]> {
-    if token.len() >= EXP_LEN + SIG_LEN {
-        let claims: &'a [u8] = &token[EXP_LEN + SIG_LEN..];
-
-        Ok(claims)
-    } else {
-        bail!("no signature for token")
-    }
-}
-
-#[cfg(feature = "core")]
-pub fn verify_signed<'a>(token: &'a [u8], public_key: &[u8; 32]) -> anyhow::Result<&'a [u8]> {
-    if public_key == &ZEROED_KEY {
-        bail!("public key cannot be all 0s");
-    }
-
-    let (exp, exp_as_bytes) = if token.len() > 4 {
-        let exp_as_bytes: [u8; EXP_LEN] = token[0..EXP_LEN].try_into()?;
-        (u64::from_be_bytes(exp_as_bytes), exp_as_bytes)
-    } else {
-        bail!("no exp on token");
-    };
-
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)?
-        .as_secs();
-
-    if exp < now {
-        bail!("token is expired");
-    }
-
-    if token.len() >= EXP_LEN + SIG_LEN {
-        let claims: &'a [u8] = &token[EXP_LEN + SIG_LEN..];
-
-        let mut buf = BytesMut::new();
-
-        buf.put(&exp_as_bytes[..]);
-        buf.put(claims);
-
-        let signature_bytes: [u8; SIG_LEN] = token[EXP_LEN..EXP_LEN + SIG_LEN].try_into()?;
-        let signature = Signature::from_bytes(&signature_bytes);
-        let verifying_key = VerifyingKey::from_bytes(public_key)?;
-
-        verifying_key.verify_strict(&buf, &signature)?;
-
-        Ok(claims)
-    } else {
-        bail!("no signature for token")
-    }
 }
 
 #[cfg(feature = "core")]
@@ -235,6 +150,7 @@ mod test {
     use super::*;
 
     use chacha20poly1305::aead::OsRng;
+    use ed25519_dalek::{Signer, SigningKey};
 
     const HMAC_KEY: [u8; 32] = [0u8; 32];
 
@@ -250,16 +166,21 @@ mod test {
 
     #[test]
     fn signed() -> anyhow::Result<()> {
-        let mut rng = OsRng;
-
-        let signing_key = SigningKey::generate(&mut rng);
+        let signing_key: SigningKey = SigningKey::generate(&mut OsRng);
         let verifying_key = signing_key.verifying_key();
 
-        let token = generate_signed(b"test", 60 * 60 * 24, &signing_key.to_bytes())?;
-        let payload = verify_signed(&token[..], &verifying_key.to_bytes())?;
+        let mut token: BytesMut = generate_hmac(b"test", 60 * 60 * 24, &HMAC_KEY)?.into();
 
-        assert_eq!(payload, b"test");
+        let exp = SystemTime::now()
+            .checked_add(Duration::from_secs(5))
+            .expect("time to work")
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs();
+        token.put_u64(exp);
 
-        Ok(())
+        let signature = signing_key.sign(&token[..]);
+        token.put(&signature.to_bytes()[..]);
+
+        verify_client_signature(&token, verifying_key.as_bytes())
     }
 }

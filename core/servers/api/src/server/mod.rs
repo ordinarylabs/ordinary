@@ -63,9 +63,8 @@ use anyhow::bail;
 use axum::middleware::Next;
 use getrandom::SysRng;
 use ordinary_config::{
-    AccessTokenConfig, AuthConfig, HmacTokenAlgorithm, InviteConfig, InviteMode, MfaConfig,
-    OrdinaryApiConfig, OrdinaryConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig,
-    SignedTokenAlgorithm, TotpConfig,
+    AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryApiConfig,
+    OrdinaryConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig, TotpConfig,
 };
 use ordinary_utils::middleware::modify_etag_for_encoding;
 use ordinary_utils::{
@@ -435,8 +434,6 @@ impl OrdinaryApiServer {
         log_size: bool,
         server_span: &Span,
     ) -> anyhow::Result<OrdinaryApiServer> {
-        use ordinary_config::{HmacTokenConfig, SignedTokenConfig};
-
         let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
 
         span.in_scope(|| {
@@ -504,20 +501,10 @@ impl OrdinaryApiServer {
                             algorithm: ordinary_config::TotpAlgorithm::Sha1,
                         },
                     },
-                    hmac_token: HmacTokenConfig {
-                        algorithm: HmacTokenAlgorithm::HmacBlake2b256,
-                        rotation: 60 * 60 * 24 * 7,
-                    },
-                    signed_token: SignedTokenConfig {
-                        algorithm: SignedTokenAlgorithm::DsaEd25519,
-                        rotation: 60 * 60 * 24 * 30,
-                    },
-                    refresh_token: RefreshTokenConfig {
-                        lifetime: 60 * 60 * 24 * 7,
-                    },
+                    refresh_token: RefreshTokenConfig::default(),
                     access_token: AccessTokenConfig {
-                        lifetime: 60 * 60 * 24,
                         claims: api_account_claims(),
+                        ..AccessTokenConfig::default()
                     },
                     client_hash: ordinary_config::ClientPasswordHash::Sha256,
                     cookies_enabled: true,

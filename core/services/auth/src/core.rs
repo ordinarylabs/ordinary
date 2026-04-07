@@ -6,16 +6,15 @@ use std::{sync::Arc, time::SystemTime};
 
 use anyhow::bail;
 use blake2::digest::{FixedOutput, Mac};
-use bytes::Bytes;
+use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, OsRng},
 };
 use flexbuffers::VectorReader;
 use ordinary_config::{
-    AccessTokenConfig, AuthConfig, ClientPasswordHash, HmacTokenAlgorithm, HmacTokenConfig,
-    InviteConfig, InviteMode, MfaConfig, PasswordConfig, PasswordProtocol, RefreshTokenConfig,
-    SignedTokenAlgorithm, SignedTokenConfig, TotpAlgorithm, TotpConfig,
+    AccessTokenConfig, AuthConfig, ClientPasswordHash, InviteConfig, InviteMode, MfaConfig,
+    PasswordConfig, PasswordProtocol, RefreshTokenConfig, TotpAlgorithm, TotpConfig,
 };
 use tracing::instrument;
 use uuid::Uuid;
@@ -29,6 +28,7 @@ pub use opaque_ke::ServerSetup;
 
 use totp_rs::{Algorithm, Secret, TOTP};
 
+use crate::keys::{KeyAlg, generate_256_bit_key};
 use crate::{
     DefaultCipherSuite, EXP_LEN, SIG_LEN, ZEROED_KEY,
     keys::decrypt_256_bit_key,
@@ -36,11 +36,8 @@ use crate::{
     token::generate_hmac,
     validate_account,
 };
-use crate::{
-    keys::{KeyAlg, decrypt_ed25519_pair, generate_256_bit_key, generate_ed25519_pair},
-    token::extract_signed_no_check,
-};
 
+use crate::token::{extract_hmac_no_check, verify_client_signature, verify_hmac};
 use sha2::{Digest, Sha256};
 
 pub struct Auth {
@@ -51,11 +48,9 @@ pub struct Auth {
     totp_alg: Algorithm,
 
     access_token_key: [u8; 32],
+    refresh_token_key: [u8; 32],
     reset_password_token_key: [u8; 32],
     invite_token_key: [u8; 32],
-
-    token_signing_key: [u8; 32],
-    pub token_verifying_key: [u8; 32],
 
     encryption_key: [u8; 32],
 
@@ -129,22 +124,8 @@ impl Auth {
                     algorithm: TotpAlgorithm::Sha1,
                 },
             },
-            hmac_token: HmacTokenConfig {
-                algorithm: HmacTokenAlgorithm::HmacBlake2b256,
-                rotation: 60 * 60 * 24 * 7,
-            },
-            signed_token: SignedTokenConfig {
-                algorithm: SignedTokenAlgorithm::DsaEd25519,
-                rotation: 60 * 60 * 24 * 30,
-            },
-            refresh_token: RefreshTokenConfig {
-                lifetime: 60 * 60 * 24 * 7,
-            },
-            access_token: AccessTokenConfig {
-                lifetime: 60 * 60 * 24,
-
-                claims: vec![],
-            },
+            refresh_token: RefreshTokenConfig::default(),
+            access_token: AccessTokenConfig::default(),
             client_hash: ClientPasswordHash::Sha256,
             cookies_enabled: true,
             invite: None,
@@ -154,125 +135,38 @@ impl Auth {
 
         let txn = WriteTransaction::new(env.clone())?;
 
-        let (token_hmac_key, token_signing_key, token_verifying_key) = {
-            use chacha20poly1305::aead::KeyInit;
+        // todo: set up an interval for automatic token HMAC key refresh.
 
-            let mut access = txn.access();
-            let mut rng = OsRng;
-
-            let cipher = XChaCha20Poly1305::new(&encryption_key.into());
-
-            let hmac_key = if let Ok(kid_key) =
-                access.get::<[u8], [u8]>(&key_db, &[KeyAlg::Blake2SMac256.as_byte()])
-            {
-                let (kid, curr_key) = decrypt_256_bit_key(&cipher, kid_key)?;
-
-                if let Some(timestamp) = kid.get_timestamp() {
-                    if (timestamp.to_unix().0 + u64::from(config.hmac_token.rotation))
-                        < SystemTime::now()
-                            .duration_since(SystemTime::UNIX_EPOCH)?
-                            .as_secs()
-                    {
-                        let (kid_key, new_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
-
-                        access.put(
-                            &key_db,
-                            &[KeyAlg::Blake2SMac256.as_byte()],
-                            &kid_key,
-                            &put::Flags::empty(),
-                        )?;
-
-                        new_key
-                    } else {
-                        curr_key
-                    }
-                } else {
-                    curr_key
-                }
-            } else {
-                let (kid_key, hmac_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
-
-                access.put(
-                    &key_db,
-                    &[KeyAlg::Blake2SMac256.as_byte()],
-                    &kid_key,
-                    &put::Flags::empty(),
-                )?;
-
-                hmac_key
-            };
-
-            let (signing_key, verifying_key) = if let Ok(kid_keys) =
-                access.get::<[u8], [u8]>(&key_db, &[KeyAlg::Ed25519Pair.as_byte()])
-            {
-                let (kid, curr_signing_key, curr_verifying_key) =
-                    decrypt_ed25519_pair(&cipher, kid_keys)?;
-
-                if let Some(timestamp) = kid.get_timestamp() {
-                    if (timestamp.to_unix().0 + u64::from(config.signed_token.rotation))
-                        < SystemTime::now()
-                            .duration_since(SystemTime::UNIX_EPOCH)?
-                            .as_secs()
-                    {
-                        let (kid_keys, new_signing_key, new_verifying_key, _kid) =
-                            generate_ed25519_pair(&cipher, &mut rng)?;
-
-                        access.put(
-                            &key_db,
-                            &[KeyAlg::Ed25519Pair.as_byte()],
-                            &kid_keys,
-                            &put::Flags::empty(),
-                        )?;
-
-                        (new_signing_key, new_verifying_key)
-                    } else {
-                        (curr_signing_key, curr_verifying_key)
-                    }
-                } else {
-                    (curr_signing_key, curr_verifying_key)
-                }
-            } else {
-                let (kid_keys, signing_key, verifying_key, _kid) =
-                    generate_ed25519_pair(&cipher, &mut rng)?;
-
-                access.put(
-                    &key_db,
-                    &[KeyAlg::Ed25519Pair.as_byte()],
-                    &kid_keys,
-                    &put::Flags::empty(),
-                )?;
-
-                (signing_key, verifying_key)
-            };
-
-            (hmac_key, signing_key, verifying_key)
-        };
+        let access_token_key = Self::get_token_hmac_key(
+            &encryption_key,
+            &key_db,
+            config.access_token.rotation,
+            &txn,
+            "access",
+        )?;
+        let refresh_token_key = Self::get_token_hmac_key(
+            &encryption_key,
+            &key_db,
+            config.refresh_token.rotation,
+            &txn,
+            "refresh",
+        )?;
+        let reset_password_token_key = Self::get_token_hmac_key(
+            &encryption_key,
+            &key_db,
+            config.access_token.rotation,
+            &txn,
+            "reset_password",
+        )?;
+        let invite_token_key = Self::get_token_hmac_key(
+            &encryption_key,
+            &key_db,
+            config.access_token.rotation,
+            &txn,
+            "invite",
+        )?;
 
         txn.commit()?;
-
-        // todo: if invite config / run the clean on an interval (config.invite.clean_interval).
-        // todo: remove all uuid7s whose timestamp + config.lifetime
-        // todo: is less than now.
-        // ??
-        // todo: set up an interval refresh for token keys.
-
-        let access_token_key: [u8; 32] =
-            blake2::Blake2sMac256::new_from_slice(&token_hmac_key[..])?
-                .chain_update(b"access")
-                .finalize_fixed()
-                .into();
-
-        let reset_password_token_key: [u8; 32] =
-            blake2::Blake2sMac256::new_from_slice(&token_hmac_key[..])?
-                .chain_update(b"reset_password")
-                .finalize_fixed()
-                .into();
-
-        let invite_token_key: [u8; 32] =
-            blake2::Blake2sMac256::new_from_slice(&token_hmac_key[..])?
-                .chain_update(b"invite")
-                .finalize_fixed()
-                .into();
 
         Ok(Self {
             domain,
@@ -283,11 +177,9 @@ impl Auth {
             config,
 
             access_token_key,
+            refresh_token_key,
             reset_password_token_key,
             invite_token_key,
-
-            token_signing_key,
-            token_verifying_key,
 
             encryption_key,
 
@@ -297,6 +189,61 @@ impl Auth {
             invite_db,
             recovery_db,
         })
+    }
+
+    fn get_token_hmac_key(
+        encryption_key: &[u8; 32],
+        key_db: &Arc<Database>,
+        rotation: u32,
+        txn: &WriteTransaction,
+        key_name: &str,
+    ) -> anyhow::Result<[u8; 32]> {
+        let mut access = txn.access();
+        let mut rng = OsRng;
+
+        let cipher = {
+            use chacha20poly1305::aead::KeyInit;
+
+            XChaCha20Poly1305::new(encryption_key.as_ref().into())
+        };
+
+        let mut lookup: BytesMut = key_name.as_bytes().into();
+        lookup.put_u8(KeyAlg::Blake2SMac256.as_byte());
+
+        let hmac_key = if let Ok(kid_key) = access.get::<[u8], [u8]>(key_db, lookup.as_ref()) {
+            let (kid, curr_key) = decrypt_256_bit_key(&cipher, kid_key)?;
+
+            if let Some(timestamp) = kid.get_timestamp() {
+                if (timestamp.to_unix().0 + u64::from(rotation))
+                    < SystemTime::now()
+                        .duration_since(SystemTime::UNIX_EPOCH)?
+                        .as_secs()
+                {
+                    let (kid_key, new_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
+
+                    access.put(key_db, lookup.as_ref(), &kid_key, &put::Flags::empty())?;
+
+                    new_key
+                } else {
+                    curr_key
+                }
+            } else {
+                curr_key
+            }
+        } else {
+            let (kid_key, hmac_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
+
+            access.put(key_db, lookup.as_ref(), &kid_key, &put::Flags::empty())?;
+
+            hmac_key
+        };
+
+        let hashed_key: [u8; 32] = blake2::Blake2sMac256::new_from_slice(&hmac_key[..])?
+            .chain_update(lookup.as_ref())
+            .finalize_fixed()
+            .into();
+
+        Ok(hashed_key)
     }
 
     /// account length, client start
@@ -1404,7 +1351,7 @@ impl Auth {
         invite_token: &'a [u8],
     ) -> anyhow::Result<(VectorReader<&'a [u8]>, &'a [u8])> {
         if let Some(invite_config) = &self.config.invite {
-            let claims = crate::token::verify_hmac(invite_token, &self.invite_token_key)?;
+            let claims = verify_hmac(invite_token, &self.invite_token_key)?;
 
             let claims_root = flexbuffers::Reader::get_root(claims)?;
             let claims_vec = claims_root.as_vector();
@@ -1522,7 +1469,7 @@ impl Auth {
         let span = span.in_scope(|| tracing::info_span!("verify"));
 
         span.in_scope(|| {
-            let claims: &'a [u8] = crate::token::extract_hmac_no_check(token)?;
+            let claims: &'a [u8] = extract_hmac_no_check(token)?;
 
             let claims_vec = match flexbuffers::Reader::get_root(
                 &claims[..claims.len().checked_sub(EXP_LEN + SIG_LEN).unwrap_or(claims.len())],
@@ -1543,10 +1490,10 @@ impl Auth {
                 let claims_verifier = system_claims.idx(3).as_blob().0;
 
                 if claims_verifier.is_empty() {
-                    crate::token::verify_hmac(token, &self.access_token_key)?;
+                    verify_hmac(token, &self.access_token_key)?;
                 } else {
-                    crate::token::verify_client_signature(token, claims_verifier.try_into()?)?;
-                    crate::token::verify_hmac(&token[..token.len() - (EXP_LEN + SIG_LEN)], &self.access_token_key)?;
+                    verify_client_signature(token, claims_verifier.try_into()?)?;
+                    verify_hmac(&token[..token.len() - (EXP_LEN + SIG_LEN)], &self.access_token_key)?;
                 }
 
                 tracing::info!(
@@ -1593,10 +1540,10 @@ impl Auth {
 
             system_claims.end_vector();
 
-            let refresh_token = crate::token::generate_signed(
+            let refresh_token = generate_hmac(
                 claims_builder.view(),
                 self.config.refresh_token.lifetime,
-                &self.token_signing_key,
+                &self.refresh_token_key,
             )?;
 
             tracing::info!(token = token_id.to_string(), "generated");
@@ -1617,7 +1564,7 @@ impl Auth {
         let span = span.in_scope(|| tracing::info_span!("verify"));
 
         span.in_scope(|| {
-            let claims = extract_signed_no_check(token)?;
+            let claims = extract_hmac_no_check(token)?;
             let claims_vec = match flexbuffers::Reader::get_root(
                 &claims[..claims
                     .len()
@@ -1639,19 +1586,17 @@ impl Auth {
             let mut client_verifying_key = None;
 
             if claims_verifier.is_empty() {
-                // todo: use verifying key based on claims_domain (for 3rd party access)
-                crate::token::verify_signed(token, &self.token_verifying_key)?;
+                verify_hmac(token, &self.refresh_token_key)?;
             } else {
                 let verifying_key_bytes = claims_verifier.try_into()?;
 
                 client_verifying_key = Some(verifying_key_bytes);
 
-                crate::token::verify_client_signature(token, verifying_key_bytes)?;
+                verify_client_signature(token, verifying_key_bytes)?;
 
-                // todo: use verifying key based on claims_domain (for 3rd party access)
-                crate::token::verify_signed(
+                verify_hmac(
                     &token[..token.len() - (EXP_LEN + SIG_LEN)],
-                    &self.token_verifying_key,
+                    &self.refresh_token_key,
                 )?;
             }
 
@@ -1668,7 +1613,7 @@ impl Auth {
 
     #[instrument(skip(self, token) err)]
     pub fn verify_password_reset_token<'a>(&self, token: &'a [u8]) -> anyhow::Result<&'a str> {
-        let claims: &'a [u8] = crate::token::extract_hmac_no_check(token)?;
+        let claims: &'a [u8] = extract_hmac_no_check(token)?;
 
         let claims_vec = match flexbuffers::Reader::get_root(
             &claims[..claims
@@ -1690,10 +1635,10 @@ impl Auth {
             let claims_verifier = claims_vec.idx(3).as_blob().0;
 
             if claims_verifier.is_empty() {
-                crate::token::verify_hmac(token, &self.reset_password_token_key)?;
+                verify_hmac(token, &self.reset_password_token_key)?;
             } else {
-                crate::token::verify_client_signature(token, claims_verifier.try_into()?)?;
-                crate::token::verify_hmac(
+                verify_client_signature(token, claims_verifier.try_into()?)?;
+                verify_hmac(
                     &token[..token.len() - (EXP_LEN + SIG_LEN)],
                     &self.reset_password_token_key,
                 )?;
