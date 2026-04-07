@@ -179,7 +179,7 @@ impl Modify for Security {
     ops::app::restart,
     ops::templates::upload,
     ops::secrets::store,
-    ops::secrets::public_key,
+    ops::keys::dh_public_key,
     ops::content::update,
     ops::assets::write,
     ops::models::items_list,
@@ -276,7 +276,7 @@ pub struct WrappedOrdinaryAppServer {
     app: Arc<OrdinaryAppServer>,
     kill_tx: tokio::sync::broadcast::Sender<()>,
     stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
-    secrets_public_keypair: (StaticSecret, PublicKey),
+    dh_keypair: (StaticSecret, PublicKey),
 }
 
 type Dbs = HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>;
@@ -730,7 +730,10 @@ impl OrdinaryApiServer {
         );
 
         let mut service = service
+            // healthcheck
             .route("/healthz", get(|| async { StatusCode::OK }))
+            // keys
+            .route("/v1/keys/dh/public", get(ops::keys::dh_public_key))
             // auth ops
             .route(
                 "/v1/accounts/registration/start",
@@ -833,7 +836,6 @@ impl OrdinaryApiServer {
             // content ops
             .route("/v1/content", put(ops::content::update))
             // secret ops
-            .route("/v1/secrets/public-key", get(ops::secrets::public_key))
             .route("/v1/secrets", put(ops::secrets::store))
             // assets ops
             .route("/v1/assets", put(ops::assets::write))
@@ -1448,7 +1450,7 @@ impl OrdinaryApiServer {
                                                 app,
                                                 kill_tx,
                                                 stream_tx,
-                                                secrets_public_keypair: (static_secret, public_key),
+                                                dh_keypair: (static_secret, public_key),
                                             });
 
                                             if let Some(cnames) = cnames {

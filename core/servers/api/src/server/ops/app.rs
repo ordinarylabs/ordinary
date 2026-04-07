@@ -200,7 +200,7 @@ pub async fn deploy(
                     app,
                     kill_tx,
                     stream_tx,
-                    secrets_public_keypair: (static_secret, public_key),
+                    dh_keypair: (static_secret, public_key),
                 });
 
                 if let Some(cnames) = cnames {
@@ -340,7 +340,7 @@ pub async fn patch(
                         app,
                         kill_tx,
                         stream_tx,
-                        secrets_public_keypair: (static_secret, public_key),
+                        dh_keypair: (static_secret, public_key),
                     });
 
                     if let Some(cnames) = cnames {
@@ -608,7 +608,7 @@ pub async fn restart(
                         app,
                         kill_tx,
                         stream_tx,
-                        secrets_public_keypair: (static_secret, public_key),
+                        dh_keypair: (static_secret, public_key),
                     });
 
                     if let Some(cnames) = cnames {

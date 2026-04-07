@@ -18,58 +18,6 @@ use utoipa::IntoParams;
 use x25519_dalek::PublicKey;
 
 #[derive(Deserialize, IntoParams)]
-pub struct PublicKeyParams {
-    /// project domain
-    d: String,
-}
-
-#[utoipa::path(
-    get,
-    path = "/secrets/public-key",
-    tag = APPLICATION,
-    params(PublicKeyParams),
-    responses(
-        (status = 401, description = "unauthorized for operation"),
-        (status = 200, description = "retrieved secrets public key", body = [u8]),
-    ),
-    security(
-        ("access" = []),
-    ),
-)]
-pub async fn public_key(
-    State(state): State<Arc<crate::server::OrdinaryApiServerState>>,
-    Query(PublicKeyParams { d }): Query<PublicKeyParams>,
-    headers: HeaderMap,
-) -> impl IntoResponse {
-    let domain = d;
-
-    let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("secrets"));
-    let span = span.in_scope(|| tracing::info_span!("public_key"));
-
-    span.in_scope(|| {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
-
-        tracing::info!(account, "getting");
-
-        let apps = state.apps.read();
-
-        if let Some(wrapped_app) = apps.get(&domain) {
-            return (
-                StatusCode::OK,
-                wrapped_app.secrets_public_keypair.1.to_bytes(),
-            )
-                .into_response();
-        }
-
-        StatusCode::NOT_FOUND.into_response()
-    })
-}
-
-#[derive(Deserialize, IntoParams)]
 pub struct StoreParams {
     /// project domain
     d: String,
@@ -166,10 +114,7 @@ pub async fn store(
             }
 
             let public_key = PublicKey::from(client_public_key);
-            let shared_secret = wrapped_app
-                .secrets_public_keypair
-                .0
-                .diffie_hellman(&public_key);
+            let shared_secret = wrapped_app.dh_keypair.0.diffie_hellman(&public_key);
 
             let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
             let nonce = XNonce::from_slice(&body[32..32 + 24]);

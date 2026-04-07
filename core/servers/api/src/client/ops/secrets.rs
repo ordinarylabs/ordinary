@@ -40,7 +40,7 @@ pub async fn store(
 
                 let res = api_client
                     .client
-                    .get(format!("{}/v1/secrets/public-key", api_client.addr))
+                    .get(format!("{}/v1/keys/dh/public", api_client.addr))
                     .query(&[("d", config.domain.clone())])
                     .header("x-correlation-id", correlation_id.as_str())
                     .header(
