@@ -2,6 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use clap::ValueEnum;
+use clap::builder::PossibleValue;
+
 /// permission for app operations on the Ordinary Server
 #[derive(Clone, Debug)]
 pub enum Permission {
@@ -78,7 +81,7 @@ impl Permission {
     }
 }
 
-impl clap::ValueEnum for Permission {
+impl ValueEnum for Permission {
     fn value_variants<'a>() -> &'a [Self] {
         &[
             Self::Admin,
@@ -94,18 +97,18 @@ impl clap::ValueEnum for Permission {
         ]
     }
 
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+    fn to_possible_value(&self) -> Option<PossibleValue> {
         match self {
-            Self::Admin => Some(clap::builder::PossibleValue::new("admin")),
-            Self::Read => Some(clap::builder::PossibleValue::new("read")),
-            Self::Write => Some(clap::builder::PossibleValue::new("write")),
-            Self::Update => Some(clap::builder::PossibleValue::new("update")),
-            Self::Upload => Some(clap::builder::PossibleValue::new("upload")),
-            Self::Install => Some(clap::builder::PossibleValue::new("install")),
-            Self::Deploy => Some(clap::builder::PossibleValue::new("deploy")),
-            Self::Bridge => Some(clap::builder::PossibleValue::new("bridge")),
-            Self::Kill => Some(clap::builder::PossibleValue::new("kill")),
-            Self::Erase => Some(clap::builder::PossibleValue::new("erase")),
+            Self::Admin => Some(PossibleValue::new("admin")),
+            Self::Read => Some(PossibleValue::new("read")),
+            Self::Write => Some(PossibleValue::new("write")),
+            Self::Update => Some(PossibleValue::new("update")),
+            Self::Upload => Some(PossibleValue::new("upload")),
+            Self::Install => Some(PossibleValue::new("install")),
+            Self::Deploy => Some(PossibleValue::new("deploy")),
+            Self::Bridge => Some(PossibleValue::new("bridge")),
+            Self::Kill => Some(PossibleValue::new("kill")),
+            Self::Erase => Some(PossibleValue::new("erase")),
         }
     }
 }

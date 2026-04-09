@@ -57,6 +57,7 @@ base64.workspace = true
 comfy-table.workspace = true
 fs-err = { workspace = true }
 dotenv.workspace = true
+uuid.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

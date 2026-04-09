@@ -13,9 +13,9 @@ use bytes::{BufMut, Bytes, BytesMut};
 use std::time::Duration;
 
 #[cfg(feature = "core")]
-use crate::ZEROED_KEY;
+use crate::{SIG_LEN, ZEROED_KEY};
 
-use crate::{EXP_LEN, MAC_LEN, SIG_LEN};
+use crate::{EXP_LEN, MAC_LEN};
 #[cfg(feature = "core")]
 use ed25519_dalek::{Signature, VerifyingKey};
 

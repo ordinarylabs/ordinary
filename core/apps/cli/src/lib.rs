@@ -8,15 +8,18 @@
 
 mod cmds;
 mod permission;
+mod units;
 
 use clap::{Parser, Subcommand};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
 use clio::ClioPath;
 use std::path::Path;
+use std::time::SystemTime;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
+use units::Time;
 
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::secrets::Secrets;
@@ -28,6 +31,7 @@ pub use cmds::{
 use ordinary_api::client::OrdinaryApiClient;
 use ordinary_config::OrdinaryConfig;
 pub use permission::Permission;
+use uuid::Uuid;
 
 pub(crate) static USER_AGENT: &str =
     concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
@@ -146,47 +150,51 @@ pub enum Commands {
         #[arg(short, long, value_delimiter = ',', num_args = 1..)]
         fix: Option<Vec<ordinary_doctor::Fix>>,
     },
-    // /// list the API accounts
-    // ListAdminAccounts {
-    //     /// Ordinary server
-    //     domain: String,
-    //     account: String,
-    //
-    //     /// App domain
-    //     app_domain: String,
-    //
-    //     /// for applications that need to consume stdio
-    //     #[arg(long, default_value_t = false)]
-    //     clean_json_to_stdio: bool,
-    // },
-    // /// delete an API account
-    // DeleteAdminAccount {
-    //     /// Ordinary server
-    //     domain: String,
-    //     account: String,
-    //
-    //     /// App domain
-    //     app_domain: String,
-    //
-    //     /// Account name
-    //     delete_account: String,
-    //
-    //     /// for applications that need to consume stdio
-    //     #[arg(long, default_value_t = false)]
-    //     clean_json_to_stdio: bool,
-    // },
-    //
-    // /// list the apps running on an Ordinary Server
-    // RootListApps { domain: String },
-    // /// all Ordinary server logs
-    // RootLogs {
-    //     /// Ordinary server
-    //     domain: String,
-    //
-    //     /// for applications that need to consume stdio
-    //     #[arg(long, default_value_t = false)]
-    //     clean_json_to_stdio: bool,
-    // },
+    Uuid,
+    Timestamp {
+        #[arg(short, long, default_value = "seconds")]
+        unit: Time,
+    }, // /// list the API accounts
+       // ListAdminAccounts {
+       //     /// Ordinary server
+       //     domain: String,
+       //     account: String,
+       //
+       //     /// App domain
+       //     app_domain: String,
+       //
+       //     /// for applications that need to consume stdio
+       //     #[arg(long, default_value_t = false)]
+       //     clean_json_to_stdio: bool,
+       // },
+       // /// delete an API account
+       // DeleteAdminAccount {
+       //     /// Ordinary server
+       //     domain: String,
+       //     account: String,
+       //
+       //     /// App domain
+       //     app_domain: String,
+       //
+       //     /// Account name
+       //     delete_account: String,
+       //
+       //     /// for applications that need to consume stdio
+       //     #[arg(long, default_value_t = false)]
+       //     clean_json_to_stdio: bool,
+       // },
+       //
+       // /// list the apps running on an Ordinary Server
+       // RootListApps { domain: String },
+       // /// all Ordinary server logs
+       // RootLogs {
+       //     /// Ordinary server
+       //     domain: String,
+       //
+       //     /// for applications that need to consume stdio
+       //     #[arg(long, default_value_t = false)]
+       //     clean_json_to_stdio: bool,
+       // },
 }
 
 pub fn setup(cli: &Cli) -> anyhow::Result<()> {
@@ -412,6 +420,16 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         }
         Commands::Doctor { fix } => {
             ordinary_doctor::doctor(&fix.clone().unwrap_or(vec![]))?;
+        }
+        Commands::Uuid => {
+            println!("{}", Uuid::new_v4());
+        }
+        Commands::Timestamp { unit } => {
+            let timestamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?;
+
+            match unit {
+                Time::Seconds => println!("{}", timestamp.as_secs()),
+            }
         }
     }
 
