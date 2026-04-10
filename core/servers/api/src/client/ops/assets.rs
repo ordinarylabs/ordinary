@@ -16,7 +16,7 @@ fn get_post_process_path(
     proj_path: &str,
     asset_path: &str,
     assets: &AssetsConfig,
-    path: PathBuf,
+    path: &Path,
 ) -> PathBuf {
     if assets.minify_css == Some(true) && path.extension() == Some(OsStr::new("css"))
         || assets.minify_js == Some(true) && path.extension() == Some(OsStr::new("js"))
@@ -27,7 +27,7 @@ fn get_post_process_path(
             .join("assets")
             .join(asset_path)
     } else {
-        path
+        path.into()
     }
 }
 
@@ -36,22 +36,23 @@ async fn make_write_req(
     config: &OrdinaryConfig,
     correlation_id: Option<String>,
     access_token: &[u8],
-    file_path: &PathBuf,
+    real_path: &PathBuf,
+    src_path: &Path,
 ) -> anyhow::Result<()> {
-    let Some(path_str) = file_path.to_str() else {
-        bail!("failed to get path str");
+    let Some(src_path) = src_path.to_str() else {
+        bail!("failed to get str from src_path");
     };
 
-    if path_str.ends_with(".DS_Store") {
+    if src_path.ends_with(".DS_Store") {
         tracing::warn!("ignoring .DS_Store");
         return Ok(());
     }
 
-    tracing::info!(path = %file_path.display(), "writing...");
+    tracing::info!(path = %real_path.display(), "writing...");
 
-    let content = fs_err::read(file_path)?;
+    let content = fs_err::read(real_path)?;
 
-    let no_compress = if let Some(ext) = file_path.extension()
+    let no_compress = if let Some(ext) = real_path.extension()
         && let Some(ext) = ext.to_str()
     {
         matches!(
@@ -80,7 +81,7 @@ async fn make_write_req(
     let mut request = api_client
         .client
         .put(format!("{}/v1/assets", api_client.addr))
-        .query(&[("d", config.domain.as_str()), ("p", path_str)])
+        .query(&[("d", config.domain.as_str()), ("p", src_path)])
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),
@@ -101,9 +102,9 @@ async fn make_write_req(
     let status = request.send().await?.status();
 
     if status.is_success() {
-        tracing::info!(path = %path_str, "write complete.");
+        tracing::info!(path = %src_path, "write complete.");
     } else {
-        tracing::error!(%status, path = %path_str, "failed to write.");
+        tracing::error!(%status, path = %src_path, "failed to write.");
     }
 
     Ok(())
@@ -124,7 +125,7 @@ pub async fn write(
             return Ok(());
         }
 
-        let file_path = get_post_process_path(proj_path, asset_path, assets, path);
+        let real_path = get_post_process_path(proj_path, asset_path, assets, &path);
         let correlation_id = api_client.correlation_id.map(|id| id.to_string());
         let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
@@ -133,7 +134,8 @@ pub async fn write(
             &config,
             correlation_id,
             &access_token,
-            &file_path,
+            &real_path,
+            &path,
         )
         .await?;
     } else {
@@ -145,7 +147,7 @@ pub async fn write(
 
 pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let config = OrdinaryConfig::get(proj_path)?;
-    let paths: Arc<Mutex<Vec<PathBuf>>> = Arc::new(Mutex::new(vec![]));
+    let paths: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
     if let Some(assets) = &config.assets {
         tracing::info!("gathering asset paths from {}...", assets.dir_path);
@@ -156,13 +158,14 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
             if let Ok(path) = entry.path().strip_prefix(&parent_path) {
                 // todo: check against all valid asset extensions in limits
                 if path.extension().is_some()
-                    && let Some(path) = path.to_str()
+                    && let Some(path_str) = path.to_str()
                 {
                     let paths = Arc::clone(&paths);
                     let mut paths = paths.lock();
 
-                    let real_path = get_post_process_path(proj_path, path, assets, entry.path());
-                    paths.push(real_path);
+                    let real_path =
+                        get_post_process_path(proj_path, path_str, assets, &entry.path());
+                    paths.push((path.to_path_buf(), real_path));
                 }
             }
         })?;
@@ -179,13 +182,14 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
         let paths = Arc::clone(&paths);
         let paths = paths.lock().clone();
 
-        for file_path in paths {
+        for (src_path, real_path) in paths {
             make_write_req(
                 api_client,
                 &config,
                 Some(correlation_id.clone()),
                 &access_token,
-                &file_path,
+                &real_path,
+                &src_path,
             )
             .await?;
         }
