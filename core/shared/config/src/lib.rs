@@ -83,6 +83,10 @@ impl Default for AssetsLimits {
     fn default() -> Self {
         Self {
             allowed_extensions: vec![
+                "otf".into(),
+                "ttf".into(),
+                "woff".into(),
+                "woff2".into(),
                 "txt".into(),
                 "xml".into(),
                 "html".into(),

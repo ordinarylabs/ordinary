@@ -44,7 +44,7 @@ pub async fn write(
             .get_access(None, api_client.correlation_id.map(|id| id.to_string()))
             .await?;
 
-        tracing::info!("writing {} to {}...", asset_path, config.domain);
+        tracing::info!(path = %path.display(), "writing...");
 
         let mut should_compress = true;
 
@@ -52,8 +52,10 @@ pub async fn write(
             && let Some(ext) = ext.to_str()
         {
             match ext {
-                "png" | "apng" | "gif" | "jpg" | "jpeg" | "bmp" | "tif" | "tiff" | "webp"
-                | "avif" | "ico" | "pdf" => should_compress = false,
+                "otf" | "ttf" | "woff" | "woff2" | "png" | "apng" | "gif" | "jpg" | "jpeg"
+                | "bmp" | "tif" | "tiff" | "webp" | "avif" | "ico" | "pdf" => {
+                    should_compress = false;
+                }
                 _ => (),
             }
         }
@@ -79,9 +81,13 @@ pub async fn write(
             request = request.body(content);
         }
 
-        request.send().await?.bytes().await?;
+        let status = request.send().await?.status();
 
-        tracing::info!("write complete.");
+        if status.is_success() {
+            tracing::info!(path = %path.display(), "write complete.");
+        } else {
+            tracing::error!(%status, path = %path.display(), "failed to write.");
+        }
     } else {
         tracing::warn!("no \"assets\" field in ordinary.json");
     }
@@ -144,7 +150,7 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
                 return Ok(());
             }
 
-            tracing::info!("writing {} to {}...", path, config.domain);
+            tracing::info!(%path, "writing...");
 
             let content = fs_err::read(&file_path)?;
 
@@ -153,7 +159,11 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
             {
                 matches!(
                     ext,
-                    "png"
+                    "otf"
+                        | "ttf"
+                        | "woff"
+                        | "woff2"
+                        | "png"
                         | "apng"
                         | "gif"
                         | "jpg"
@@ -173,7 +183,7 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
             let mut request = api_client
                 .client
                 .put(format!("{}/v1/assets", api_client.addr))
-                .query(&[("d", config.domain.clone()), ("p", path)])
+                .query(&[("d", config.domain.clone()), ("p", path.clone())])
                 .header("x-correlation-id", correlation_id.clone())
                 .header(
                     "Authorization",
@@ -188,10 +198,14 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
                     .header("Content-Encoding", "zstd");
             }
 
-            request.send().await?.bytes().await?;
-        }
+            let status = request.send().await?.status();
 
-        tracing::info!("all assets written.");
+            if status.is_success() {
+                tracing::info!(%path, "write complete.");
+            } else {
+                tracing::error!(%status, %path, "failed to write.");
+            }
+        }
     } else {
         tracing::warn!("no \"assets\" field in ordinary.json");
     }

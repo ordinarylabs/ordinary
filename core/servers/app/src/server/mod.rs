@@ -1179,6 +1179,22 @@ impl OrdinaryAppServer {
                     }
 
                     match ext_str {
+                        Some("otf") => {
+                            no_compress = true;
+                            Mime::from_str("font/otf")?
+                        }
+                        Some("ttf") => {
+                            no_compress = true;
+                            Mime::from_str("font/ttf")?
+                        }
+                        Some("woff") => {
+                            no_compress = true;
+                            mime::FONT_WOFF
+                        }
+                        Some("woff2") => {
+                            no_compress = true;
+                            mime::FONT_WOFF2
+                        }
                         Some("txt") => mime::TEXT_PLAIN_UTF_8,
                         Some("xml") => mime::TEXT_XML,
                         Some("html") => mime::TEXT_HTML_UTF_8,
