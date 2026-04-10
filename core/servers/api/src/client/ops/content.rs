@@ -20,7 +20,7 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
         {
             OrdinaryConfig::exec_lifecycle_script(
                 Path::new(proj_path),
-                None,
+                &None,
                 "content update",
                 "before",
                 before,
@@ -61,7 +61,7 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
         {
             OrdinaryConfig::exec_lifecycle_script(
                 Path::new(proj_path),
-                None,
+                &None,
                 "content update",
                 "before",
                 after,

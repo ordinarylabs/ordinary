@@ -108,7 +108,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
         && let Some(lifecycle) = &build_config.lifecycle
         && let Some(before) = &lifecycle.before
     {
-        OrdinaryConfig::exec_lifecycle_script(&project_dir, None, "build", "before", before)?;
+        OrdinaryConfig::exec_lifecycle_script(&project_dir, &None, "build", "before", before)?;
     }
 
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
@@ -874,7 +874,7 @@ extensions = ["js", "json"]
         && let Some(lifecycle) = &build_config.lifecycle
         && let Some(after) = &lifecycle.after
     {
-        OrdinaryConfig::exec_lifecycle_script(&project_dir, None, "build", "after", after)?;
+        OrdinaryConfig::exec_lifecycle_script(&project_dir, &None, "build", "after", after)?;
     }
 
     set_current_dir(start_dir)?;

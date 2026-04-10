@@ -2145,10 +2145,10 @@ impl HttpCsp {
 pub struct LifecycleBeforeAfterScripts {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub before: Option<String>,
+    pub before: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub after: Option<String>,
+    pub after: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -2643,28 +2643,31 @@ impl OrdinaryConfig {
 
     pub fn exec_lifecycle_script(
         proj_path: &Path,
-        argument: Option<String>,
+        argument: &Option<String>,
         name: &str,
         when: &str,
-        script_relative_path: &String,
+        script_relative_path: &Vec<String>,
     ) -> anyhow::Result<()> {
         let curr_dir = env::current_dir()?;
         env::set_current_dir(proj_path)?;
-        let path = Path::new(script_relative_path);
 
-        if path.exists() {
-            let output = match argument {
-                Some(arg) => Command::new(path).arg(arg).output()?,
-                None => Command::new(path).output()?,
-            };
+        for script_path in script_relative_path {
+            let path = Path::new(script_path);
 
-            if output.status.success() {
-                tracing::info!(%name, %when, "script success");
-            } else {
-                let stderr = str::from_utf8(&output.stderr)?;
-                let stdout = str::from_utf8(&output.stdout)?;
+            if path.exists() {
+                let output = match &argument {
+                    Some(arg) => Command::new(path).arg(arg).output()?,
+                    None => Command::new(path).output()?,
+                };
 
-                tracing::error!(%name, %stderr, %stdout, %when, "script failed");
+                if output.status.success() {
+                    tracing::info!(%name, %when, "script success");
+                } else {
+                    let stderr = str::from_utf8(&output.stderr)?;
+                    let stdout = str::from_utf8(&output.stdout)?;
+
+                    tracing::error!(%name, %stderr, %stdout, %when, "script failed");
+                }
             }
         }
 

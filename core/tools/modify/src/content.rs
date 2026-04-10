@@ -104,7 +104,7 @@ pub fn add_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
         {
             OrdinaryConfig::exec_lifecycle_script(
                 proj_path,
-                None,
+                &None,
                 &content_def.name,
                 "before",
                 before,
@@ -126,7 +126,7 @@ pub fn add_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
         {
             OrdinaryConfig::exec_lifecycle_script(
                 proj_path,
-                Some(serde_json::to_string(&new_obj)?),
+                &Some(serde_json::to_string(&new_obj)?),
                 &content_def.name,
                 "after",
                 after,
@@ -162,7 +162,7 @@ pub fn edit_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
             {
                 OrdinaryConfig::exec_lifecycle_script(
                     proj_path,
-                    None,
+                    &None,
                     &content_def.name,
                     "before",
                     before,
@@ -183,7 +183,7 @@ pub fn edit_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
         {
             OrdinaryConfig::exec_lifecycle_script(
                 proj_path,
-                Some(serde_json::to_string(&new_obj)?),
+                &Some(serde_json::to_string(&new_obj)?),
                 &content_def.name,
                 "after",
                 after,
@@ -216,7 +216,7 @@ pub fn delete_obj(path: &str, instance_of: &str, uuid: &str) -> anyhow::Result<(
             {
                 OrdinaryConfig::exec_lifecycle_script(
                     proj_path,
-                    None,
+                    &None,
                     &content_def.name,
                     "before",
                     before,
@@ -238,7 +238,7 @@ pub fn delete_obj(path: &str, instance_of: &str, uuid: &str) -> anyhow::Result<(
         {
             OrdinaryConfig::exec_lifecycle_script(
                 proj_path,
-                Some(serde_json::to_string(&removed)?),
+                &Some(serde_json::to_string(&removed)?),
                 &content_def.name,
                 "after",
                 after,
