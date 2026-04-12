@@ -15,6 +15,7 @@ use std::env;
 use std::fmt::Write;
 use std::path::Path;
 use std::process::Command;
+use tracing::instrument;
 
 fn default_public_dns_ip() -> [u8; 4] {
     // todo: make this something other than goog
@@ -2357,6 +2358,43 @@ impl OrdinaryConfig {
             Ok(config) => Ok(config),
             Err(err) => bail!("{}: {err}", path.display()),
         }
+    }
+
+    /// check that all configuration values are internally consistent
+    /// and no non-existent properties or fields are used.
+    #[instrument(skip(self), err)]
+    pub fn validate(&self) -> anyhow::Result<()> {
+        if let Some(templates) = &self.templates {
+            for template in templates {
+                let span =
+                    tracing::info_span!("template", name = %template.name, idx = template.idx);
+
+                span.in_scope(|| {
+                    if let Some(template_globals) = &template.globals {
+                        if let Some(top_globals) = self.globals.as_ref() {
+                            let top_globals = top_globals
+                                .iter()
+                                .map(|g| g.name.clone())
+                                .collect::<HashSet<String>>();
+
+                            for template_global in template_globals {
+                                if !top_globals.contains(template_global) {
+                                    tracing::error!(global = template_global, options = ?top_globals, "does not exist");
+                                    bail!("global '{template_global}' is not defined on the ordinary.json. valid options are: {top_globals:?}");
+                                }
+                            }
+                        } else {
+                            tracing::error!("no globals defined in the ordinary.json");
+                            bail!("no globals defined in the ordinary.json");
+                        }
+                    }
+
+                    Ok(())
+                })?;
+            }
+        }
+
+        Ok(())
     }
 
     /// Check that all the configuration properties are within API specified

@@ -104,6 +104,8 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
 
     let config = OrdinaryConfig::get(".")?;
 
+    config.validate()?;
+
     if let Some(build_config) = &config.build
         && let Some(lifecycle) = &build_config.lifecycle
         && let Some(before) = &lifecycle.before
