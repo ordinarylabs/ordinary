@@ -8,7 +8,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use anyhow::bail;
-use hashbrown::HashSet;
+use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -2349,6 +2349,8 @@ pub struct OrdinaryConfig {
     pub templates: Option<Vec<TemplateConfig>>,
 }
 
+struct NestedFields(HashMap<String, Option<NestedFields>>);
+
 impl OrdinaryConfig {
     pub fn get(proj_path: &str) -> anyhow::Result<OrdinaryConfig> {
         let path = Path::new(proj_path).join("ordinary.json");
@@ -2380,17 +2382,125 @@ impl OrdinaryConfig {
                             for template_global in template_globals {
                                 if !top_globals.contains(template_global) {
                                     tracing::error!(global = template_global, options = ?top_globals, "does not exist");
-                                    bail!("global '{template_global}' is not defined on the ordinary.json. valid options are: {top_globals:?}");
+                                    bail!("template: {} ({}) -- global '{template_global}' is not defined on the ordinary.json. valid options are: {top_globals:?}", template.name, template.idx);
                                 }
                             }
                         } else {
                             tracing::error!("no globals defined in the ordinary.json");
-                            bail!("no globals defined in the ordinary.json");
+                            bail!("template: {} ({}) -- no globals defined in the ordinary.json", template.name, template.idx);
+                        }
+                    }
+
+                    if let Some(template_content) = &template.content {
+                        if let Some(content) = &self.content {
+
+                            let mut content_map: HashMap<String, NestedFields> = HashMap::new();
+
+                            for content_def in &content.definitions {
+                                let fields = Self::content_def_field_builder(&content_def.fields);
+                                content_map.insert(content_def.name.clone(), fields);
+                            }
+
+                            for template_ref in template_content {
+                                if let Some(content_fields) = content_map.get(&template_ref.name) {
+                                    Self::template_ref_field_checker(content_fields, &template_ref.fields, template_ref, template, &[])?;
+                                } else {
+                                    tracing::error!(content_def = %template_ref.name, options = ?content_map.keys(), "does not exist");
+                                    bail!("template: {} ({}) -- content_def '{}' is not defined on the ordinary.json. valid options are: {:?}", template.name, template.idx, template_ref.name, content_map.keys());
+                                }
+                            }
+
+                        } else {
+                            tracing::error!("no content defined in the ordinary.json");
+                            bail!("template: {} ({}) -- no content defined in the ordinary.json", template.name, template.idx);
                         }
                     }
 
                     Ok(())
                 })?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn content_def_field_builder(fields: &Vec<Field>) -> NestedFields {
+        let mut map = NestedFields(HashMap::new());
+
+        for field in fields {
+            match &field.kind {
+                Kind::Object { fields, .. } => map.0.insert(
+                    field.name.clone(),
+                    Some(Self::content_def_field_builder(fields)),
+                ),
+                Kind::List { kind } => match &**kind {
+                    // todo: handle lists of lists
+                    Kind::Object { fields, .. } => map.0.insert(
+                        field.name.clone(),
+                        Some(Self::content_def_field_builder(fields)),
+                    ),
+                    _ => map.0.insert(field.name.clone(), None),
+                },
+                _ => map.0.insert(field.name.clone(), None),
+            };
+        }
+
+        map
+    }
+
+    fn template_ref_field_checker(
+        content_fields: &NestedFields,
+        template_fields: &Vec<TemplateRefField>,
+        template_ref: &TemplateRef,
+        template: &TemplateConfig,
+        field_chain: &[String],
+    ) -> anyhow::Result<()> {
+        for template_field in template_fields {
+            let mut field_chain = field_chain.to_vec();
+            field_chain.push(template_field.name.clone());
+
+            if let Some(nested_fields) = content_fields.0.get(&template_field.name) {
+                if let Some(nested_fields) = nested_fields {
+                    if let Some(template_fields) = &template_field.fields {
+                        Self::template_ref_field_checker(
+                            nested_fields,
+                            template_fields,
+                            template_ref,
+                            template,
+                            &field_chain,
+                        )?;
+                    } else {
+                        tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, options = ?nested_fields.0.keys(), "no nested fields provided");
+                        bail!(
+                            "template: {} ({}) -- field '{}' does not list any nested fields '{}'. include some of the following: {:?}",
+                            template.name,
+                            template.idx,
+                            field_chain.join("."),
+                            template_ref.name,
+                            nested_fields.0.keys()
+                        );
+                    }
+                } else if !content_fields.0.contains_key(&template_field.name) {
+                    tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, options = ?content_fields.0.keys(), "does not exist");
+                    bail!(
+                        "template: {} ({}) -- field '{}' is not defined on the content_def '{}'. valid options are: {:?}",
+                        template.name,
+                        template.idx,
+                        field_chain.join("."),
+                        template_ref.name,
+                        content_fields.0.keys()
+                    );
+                }
+            } else {
+                tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, options = ?content_fields.0.keys(), "does not exist");
+                bail!(
+                    "template: {} ({}) -- field '{}' is not defined on the content_def '{}'. valid options are: {:?}",
+                    template.name,
+                    template.idx,
+                    field_chain.join("."),
+                    template_ref.name,
+                    content_fields.0.keys()
+                );
             }
         }
 
