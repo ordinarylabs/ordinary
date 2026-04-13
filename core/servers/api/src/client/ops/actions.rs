@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::client::{OrdinaryApiClient, compress_zstd, ops};
+use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::OrdinaryConfig;
 use std::path::Path;
@@ -20,26 +21,31 @@ pub async fn install(
         .to_string();
 
     if let Some(actions) = &config.actions {
-        let access_token = api_client
-            .get_access(None, Some(correlation_id.clone()))
+        if let Some(action) = actions.iter().find(|t| t.name == action_name) {
+            let Some(dir_path) = &action.dir_path else {
+                tracing::error!("no dir_path provided for action");
+                bail!("no dir_path provided for action");
+            };
+
+            let access_token = api_client
+                .get_access(None, Some(correlation_id.clone()))
+                .await?;
+
+            ops::assets::write_frontend(
+                api_client,
+                proj_path,
+                &config,
+                &access_token,
+                &correlation_id,
+            )
             .await?;
 
-        ops::assets::write_frontend(
-            api_client,
-            proj_path,
-            &config,
-            &access_token,
-            &correlation_id,
-        )
-        .await?;
-
-        if let Some(action) = actions.iter().find(|t| t.name == action_name) {
             let access_token = api_client
                 .get_access(None, Some(correlation_id.clone()))
                 .await?;
 
             let bin_path = Path::new(proj_path)
-                .join(&action.dir_path)
+                .join(dir_path)
                 .join("target/wasm32-wasip1/release/action.wasm");
 
             tracing::info!("{:?}, {}", bin_path, bin_path.exists());
@@ -104,12 +110,17 @@ pub async fn install_all(
         .await?;
 
         for action in actions {
+            let Some(dir_path) = &action.dir_path else {
+                tracing::error!("no dir_path provided for action");
+                bail!("no dir_path provided for action");
+            };
+
             let access_token = api_client
                 .get_access(None, Some(correlation_id.clone()))
                 .await?;
 
             let bin_path = Path::new(proj_path)
-                .join(&action.dir_path)
+                .join(dir_path)
                 .join("target/wasm32-wasip1/release/action.wasm");
 
             let action_bytes = fs_err::read(bin_path)?;

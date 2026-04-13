@@ -81,7 +81,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         idx: 0,
         name: "test".into(),
         lang: ordinary_config::ActionLang::Rust,
-        dir_path: ".ordinary/test".into(),
+        dir_path: Some(".ordinary/test".into()),
         protected: None,
         access: vec![],
         accepts: ordinary_types::Kind::Json,

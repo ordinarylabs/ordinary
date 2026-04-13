@@ -143,7 +143,7 @@ node_modules";
                 serialization: ActionFfiSerialization::FlexBufferVector,
             },
             idx: u8::try_from(next_idx)?,
-            dir_path: format!("./actions/{name}"),
+            dir_path: Some(format!("./actions/{name}")),
             name: name.to_string(),
             lang: language,
             access: vec![],

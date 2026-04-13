@@ -6,6 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use fs_err::{DirEntry, File, create_dir_all};
 use std::env::home_dir;
 use std::ffi::OsStr;
@@ -166,7 +167,12 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                 .join("cache")
                 .join(&action_config.name);
 
-            let input_action_dir = Path::new(&action_config.dir_path);
+            let Some(dir_path) = &action_config.dir_path else {
+                tracing::error!("no dir_path provided for action");
+                bail!("no dir_path provided for action");
+            };
+
+            let input_action_dir = Path::new(dir_path);
 
             create_dir_all(&cache_dir)?;
 
@@ -225,7 +231,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                                 )?;
 
                             if let Some((main_rs, cargo_toml, type_defs)) = extras {
-                                let path = project_dir.join(&action_config.dir_path);
+                                let path = project_dir.join(dir_path);
                                 create_dir_all(path.join("src"))?;
 
                                 let mut cargo_file = File::create(path.join("Cargo.toml"))?;
@@ -268,7 +274,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                 let mut lib_file = File::create(lib)?;
                 lib_file.write_all(generated_code.as_bytes())?;
 
-                let path = project_dir.join(action_config.dir_path);
+                let path = project_dir.join(dir_path);
                 set_current_dir(path)?;
 
                 let output = Command::new("cargo")

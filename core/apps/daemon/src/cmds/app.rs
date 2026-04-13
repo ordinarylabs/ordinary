@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::{ProvisionMode, traverse};
+use anyhow::bail;
 use getrandom::SysRng;
 use getrandom::rand_core::Rng;
 use ordinary_app::server::OrdinaryAppServer;
@@ -253,8 +254,13 @@ pub async fn run(
         }
 
         for config in actions {
+            let Some(dir_path) = &config.dir_path else {
+                tracing::error!("no dir_path provided for action");
+                bail!("no dir_path provided for action");
+            };
+
             let path = project_path
-                .join(&config.dir_path)
+                .join(dir_path)
                 .join("target/wasm32-wasip1/release/action.wasm");
             let action_bytes = std::fs::read(path)?;
 
