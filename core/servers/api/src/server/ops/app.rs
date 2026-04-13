@@ -121,11 +121,16 @@ pub async fn deploy(
     };
 
     span.in_scope(|| {
+        if let Err(err) = config.validate() {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+
         if let Err(err) =
             config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
         {
             tracing::error!(%err);
-            return (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response();
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
         match account {
@@ -271,11 +276,16 @@ pub async fn patch(
     };
 
     span.in_scope(|| {
+        if let Err(err) = config.validate() {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+
         if let Err(err) =
             config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
         {
             tracing::error!(%err);
-            return (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response();
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
         match account {
@@ -388,21 +398,23 @@ pub async fn migrate(
     let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
 
     span.in_scope(|| {
+        if let Err(err) = config.validate() {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+
         if let Err(err) =
             config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
         {
             tracing::error!(%err);
-            return (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                Bytes::copy_from_slice(err.to_string().as_bytes()),
-            );
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
         let domain = config.domain.clone();
 
         match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
         let apps = state.apps.read();
@@ -412,7 +424,7 @@ pub async fn migrate(
             // todo: and rip over all the models and content to reformat them
         }
 
-        (StatusCode::OK, Bytes::new())
+        StatusCode::OK.into_response()
     })
 }
 
