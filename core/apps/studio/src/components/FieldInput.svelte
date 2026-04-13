@@ -33,10 +33,10 @@ SPDX-License-Identifier: AGPL-3.0-only
             const kind = field.kind.List.kind;
 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (value ?? []).forEach((val: any) => {
+            (value ?? []).forEach((val: any, i: number) => {
                 list.push([
                     {
-                        idx: 0, // unused
+                        idx: i, // unused
                         name: "",
                         kind,
                     },
@@ -154,6 +154,8 @@ SPDX-License-Identifier: AGPL-3.0-only
             <input type="text" disabled bind:value/>
         {:else if field.kind === "String"}
             <input type="text" bind:value/>
+        {:else if field.kind === "Url"}
+            <input type="url" placeholder="https://example.com" bind:value/>
         {:else if field.kind === "Markdown"}
             <textarea form={formId} bind:value></textarea>
         {/if}

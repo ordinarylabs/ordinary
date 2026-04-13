@@ -309,7 +309,7 @@ async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
         }
         Err(err) => {
             tracing::error!(%err, "failed to deploy");
-            Err(())
+            Ok(0)
         }
     }
 }
