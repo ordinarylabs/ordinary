@@ -2388,7 +2388,6 @@ impl OrdinaryConfig {
                         template.path = None;
                         template.wasm_opt = None;
                         template.minify = None;
-                        template.fields = None;
                     }
                 }
 
