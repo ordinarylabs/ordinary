@@ -739,7 +739,7 @@ impl Template {
         Ok(())
     }
 
-    #[instrument(skip(self, path, params, error, totp, claims), err)]
+    #[instrument(skip(self, host, path, params, error, totp, claims), err)]
     pub fn render(
         &self,
         host: &str,
