@@ -15,8 +15,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.
 
-*(or at least that's the goal...)*
-
 ### Details
 
 - Storage built atop [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
