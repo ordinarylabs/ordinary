@@ -17,6 +17,9 @@ pub enum Templates {
         /// MIME type for template output:
         /// [reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types)
         mime: String,
+        /// whether the template is an error template
+        #[arg(short, long)]
+        error: Option<bool>,
     },
     /// upload templates to application running on `ordinaryd` instance
     Upload {
@@ -46,8 +49,20 @@ impl Templates {
         )?;
 
         match self {
-            Self::Add { name, route, mime } => {
-                ordinary_modify::add_template(project, name, route, mime, "")?;
+            Self::Add {
+                name,
+                route,
+                mime,
+                error,
+            } => {
+                ordinary_modify::add_template(
+                    project,
+                    name,
+                    route,
+                    mime,
+                    "",
+                    error.unwrap_or(false),
+                )?;
             }
             Self::Upload { name } => {
                 if let Some(name) = name {

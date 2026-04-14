@@ -61,6 +61,7 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
         secrets: None,
 
         fragments: None,
+        error: None,
         assets: Some(AssetsConfig {
             dir_path: "./assets".to_string(),
             http: None,
@@ -70,9 +71,8 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
             internal_cache_control_header_value: None,
         }),
 
-        // todo: content/error should be set with defaults
+        // todo: content should be set with defaults
         content: None,
-        error: None,
 
         flags: None,
 
@@ -112,6 +112,19 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="stylesheet" href="/assets/themes/tmp.css">
 "#,
+            false,
+        )?;
+
+        add_template(
+            path,
+            "error",
+            "/error",
+            "text/html",
+            r#"
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="stylesheet" href="/assets/themes/tmp.css">
+"#,
+            true,
         )?;
     }
 

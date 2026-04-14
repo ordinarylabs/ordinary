@@ -12,9 +12,9 @@ pub mod project;
 use anyhow::bail;
 use heck::ToTitleCase;
 use ordinary_config::{
-    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, IntegrationConfig,
-    IntegrationProtocol, ModelConfig, OrdinaryConfig, TemplateCache, TemplateConfig, TemplateFfi,
-    TemplateFfiSerialization, TemplateFfiVersion, UuidVersion,
+    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, ErrorConfig,
+    IntegrationConfig, IntegrationProtocol, ModelConfig, OrdinaryConfig, TemplateConfig,
+    TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, UuidVersion,
 };
 use std::{io::Write, path::Path};
 use tracing::instrument;
@@ -179,6 +179,7 @@ pub fn add_template(
     route: &str,
     mime: &str,
     head_block: &str,
+    is_error: bool,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let mut app_config = OrdinaryConfig::get(path)?;
@@ -188,10 +189,7 @@ pub fn add_template(
     if templates.len() <= 255 {
         let next_idx = templates.len();
 
-        let cache = Some(TemplateCache {
-            stored: None,
-            http: None,
-        });
+        let cache = None;
 
         let file_ext = match mime {
             "text/html" => "html",
@@ -203,12 +201,19 @@ pub fn add_template(
         fs_err::create_dir_all(proj_path.join("templates"))?;
 
         let file_name = format!("{name}.{file_ext}");
-
         let mut file = fs_err::File::create(proj_path.join("templates").join(&file_name))?;
-        // todo: have a default file for each extension/mime type
 
+        // todo: have a default file for each extension/mime type
         match mime {
             "text/html" => {
+                let main_block = if is_error {
+                    "<h1>Status Code {{ error.code }}</h1>
+        <p>{{ error.message }}</p>"
+                        .to_string()
+                } else {
+                    format!("<h1>{}</h1>", name.to_title_case())
+                };
+
                 let default_html = format!(
                     r#"<!DOCTYPE html>
 <html lang="en">
@@ -226,7 +231,7 @@ pub fn add_template(
         <a href="/">{{{{ canonical }}}}</a>
     </header>
     <main>
-        <h1>{}</h1>
+        {main_block}
     </main>
     <hr>
     <footer>
@@ -234,7 +239,6 @@ pub fn add_template(
     </footer>
 </body>
 "#,
-                    name.to_title_case()
                 );
                 file.write_all(default_html.as_bytes())?;
             }
@@ -273,6 +277,11 @@ pub fn add_template(
         });
 
         app_config.templates = Some(templates);
+        if is_error {
+            app_config.error = Some(ErrorConfig {
+                template: name.to_string(),
+            });
+        }
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 

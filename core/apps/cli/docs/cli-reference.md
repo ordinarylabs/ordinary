@@ -14,8 +14,11 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary content`↴](#ordinary-content)
 * [`ordinary content definition`↴](#ordinary-content-definition)
 * [`ordinary content definition add`↴](#ordinary-content-definition-add)
+* [`ordinary content definition edit`↴](#ordinary-content-definition-edit)
 * [`ordinary content object`↴](#ordinary-content-object)
 * [`ordinary content object add`↴](#ordinary-content-object-add)
+* [`ordinary content object edit`↴](#ordinary-content-object-edit)
+* [`ordinary content object delete`↴](#ordinary-content-object-delete)
 * [`ordinary content update`↴](#ordinary-content-update)
 * [`ordinary assets`↴](#ordinary-assets)
 * [`ordinary assets write`↴](#ordinary-assets-write)
@@ -59,6 +62,8 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary secrets`↴](#ordinary-secrets)
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
 * [`ordinary doctor`↴](#ordinary-doctor)
+* [`ordinary uuid`↴](#ordinary-uuid)
+* [`ordinary timestamp`↴](#ordinary-timestamp)
 
 ## `ordinary`
 
@@ -81,6 +86,8 @@ Ordinary CLI
 * `app` — manage applications running on `ordinaryd`
 * `secrets` — manage secrets in your Ordinary application
 * `doctor` — ensure that all the correct system components are installed
+* `uuid` — 
+* `timestamp` — 
 
 ###### **Options:**
 
@@ -161,13 +168,20 @@ manage templates in your Ordinary project
 
 add a new template to the Ordinary project
 
-**Usage:** `ordinary templates add <NAME> <ROUTE> <MIME>`
+**Usage:** `ordinary templates add [OPTIONS] <NAME> <ROUTE> <MIME>`
 
 ###### **Arguments:**
 
 * `<NAME>` — template name
 * `<ROUTE>` — HTTP route (must start with leading "/")
 * `<MIME>` — MIME type for template output: [reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types)
+
+###### **Options:**
+
+* `-e`, `--error <ERROR>` — whether the template is an error template
+
+  Possible values: `true`, `false`
+
 
 
 
@@ -206,6 +220,7 @@ manage content definitions for Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a content definition to your Ordinary project
+* `edit` — edit a content definition to your Ordinary project
 
 
 
@@ -213,11 +228,30 @@ manage content definitions for Ordinary project
 
 add a content definition to your Ordinary project
 
-**Usage:** `ordinary content definition add <NAME>`
+**Usage:** `ordinary content definition add <NAME> <FIELDS>`
 
 ###### **Arguments:**
 
 * `<NAME>` — content definition / instance name
+* `<FIELDS>` — JSON formatted list of fields
+
+   EXAMPLE: `'[{ "idx": 0, "name": "some", "kind": "String" }, { "idx": 1, "name": "thing", "kind": "I32" }]'`
+
+
+
+## `ordinary content definition edit`
+
+edit a content definition to your Ordinary project
+
+**Usage:** `ordinary content definition edit <IDX> <NAME> <FIELDS>`
+
+###### **Arguments:**
+
+* `<IDX>` — numerical identifier / index for the content definition
+* `<NAME>` — content definition / instance name
+* `<FIELDS>` — JSON formatted list of fields
+
+   EXAMPLE: `'[{ "idx": 0, "name": "some", "kind": "String" }, { "idx": 1, "name": "thing", "kind": "I32" }]'`
 
 
 
@@ -230,6 +264,8 @@ manage content objects for Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a content object to your Ordinary project
+* `edit` — edit a content object to your Ordinary project
+* `delete` — delete a content object to your Ordinary project
 
 
 
@@ -242,6 +278,31 @@ add a content object to your Ordinary project
 ###### **Arguments:**
 
 * `<JSON>` — json value of content object
+
+
+
+## `ordinary content object edit`
+
+edit a content object to your Ordinary project
+
+**Usage:** `ordinary content object edit <JSON>`
+
+###### **Arguments:**
+
+* `<JSON>` — json value of content object
+
+
+
+## `ordinary content object delete`
+
+delete a content object to your Ordinary project
+
+**Usage:** `ordinary content object delete <INSTANCE_OF> <UUID>`
+
+###### **Arguments:**
+
+* `<INSTANCE_OF>` — instance name that matches the content definition
+* `<UUID>` — unique identifier for the object to be deleted
 
 
 
@@ -761,13 +822,7 @@ manage application accounts
 
 list application accounts
 
-**Usage:** `ordinary app accounts list [OPTIONS]`
-
-###### **Options:**
-
-* `--json` — for applications that need to consume stdio or pipe to `jq`
-
-  Default value: `false`
+**Usage:** `ordinary app accounts list`
 
 
 
@@ -809,6 +864,27 @@ ensure that all the correct system components are installed
 * `-f`, `--fix <FIX>` — auto fix installs
 
   Possible values: `all`, `rust`, `wasm`, `wasm-opt`
+
+
+
+
+## `ordinary uuid`
+
+**Usage:** `ordinary uuid`
+
+
+
+## `ordinary timestamp`
+
+**Usage:** `ordinary timestamp [OPTIONS]`
+
+###### **Options:**
+
+* `-u`, `--unit <UNIT>`
+
+  Default value: `seconds`
+
+  Possible values: `seconds`
 
 
 
