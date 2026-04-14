@@ -260,7 +260,7 @@ impl Template {
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     #[instrument(
         name = "template"
-        skip(domain, secure, src, engine, config, auth, storage, model_map, content_map),
+        skip_all,
         fields(i, nm),
         err
     )]
@@ -673,7 +673,7 @@ impl Template {
         }
     }
 
-    #[instrument(skip(self, src, app_config, csp_style, csp_script, secure), err)]
+    #[instrument(skip_all, err)]
     pub fn set_wasm(
         &self,
         src: &[u8],
@@ -739,7 +739,7 @@ impl Template {
         Ok(())
     }
 
-    #[instrument(skip(self, host, path, params, error, totp, claims), err)]
+    #[instrument(skip_all, err)]
     pub fn render(
         &self,
         host: &str,
@@ -791,7 +791,7 @@ impl Template {
 
     // accepts token + bound arguments and then uses config to go request all the stuff
     #[allow(clippy::too_many_lines)]
-    #[instrument(skip(self, path, params, error, totp, claims), err)]
+    #[instrument(skip_all, err)]
     pub fn query(
         &self,
         host: &str,

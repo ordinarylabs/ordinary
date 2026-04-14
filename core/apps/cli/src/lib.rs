@@ -275,7 +275,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
 }
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-#[instrument(skip(cli), err)]
+#[instrument(skip_all, err)]
 pub async fn run(cli: &Cli) -> anyhow::Result<()> {
     let api_domain = cli.api_domain.as_deref();
 

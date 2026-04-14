@@ -25,18 +25,7 @@ static TS_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
         .expect("failed to create format")
     });
 
-#[instrument(
-    skip(
-        dir,
-        cursors_mutex,
-        domain_indexes,
-        schema,
-        api_domain,
-        max_ttl_hours,
-        log_size,
-    ),
-    err
-)]
+#[instrument(skip_all, err)]
 #[allow(clippy::type_complexity, clippy::too_many_lines)]
 pub fn sync(
     dir: &Path,

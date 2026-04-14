@@ -64,7 +64,7 @@ impl AssetStore {
         })
     }
 
-    #[instrument(skip(self, asset, path, compression), err)]
+    #[instrument(skip_all, err)]
     pub fn put(
         &self,
         path: &str,
@@ -133,7 +133,7 @@ impl AssetStore {
         Ok(())
     }
 
-    #[instrument(skip(self, path, compression), err(level = Level::WARN))]
+    #[instrument(skip_all, err(level = Level::WARN))]
     pub fn get(
         &self,
         path: &str,
@@ -162,7 +162,7 @@ impl AssetStore {
         Ok(Bytes::copy_from_slice(result))
     }
 
-    #[instrument(skip(self, path), err)]
+    #[instrument(skip_all, err)]
     pub fn delete(
         &self,
         path: &str,

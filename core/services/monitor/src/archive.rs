@@ -6,7 +6,7 @@ use fs_err::File;
 use std::path::Path;
 use tracing::instrument;
 
-#[instrument(skip(dir, log_size, domain, file_lines, file_name, tmp_path,), err)]
+#[instrument(skip_all err)]
 pub fn archive(
     dir: &Path,
     log_size: bool,

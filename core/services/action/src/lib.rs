@@ -79,22 +79,7 @@ pub struct Action {
 }
 
 impl Action {
-    #[instrument(
-        skip(
-            src,
-            engine,
-            config,
-            auth,
-            storage,
-            integrations,
-            model_map,
-            content_map,
-            action_configs,
-            privileged_components,
-        ),
-        fields(i, nm),
-        err
-    )]
+    #[instrument(skip_all, fields(i, nm), err)]
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub fn new(
         src: Option<Bytes>,
@@ -252,7 +237,7 @@ impl Action {
         })
     }
 
-    #[instrument(skip(self, src), err)]
+    #[instrument(skip_all, err)]
     pub fn set_wasm(&self, src: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("artifact"));
@@ -281,7 +266,7 @@ impl Action {
     }
 
     #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
-    #[instrument(skip(self, args, actions), err)]
+    #[instrument(skip_all, err)]
     pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow::Result<ActionResult> {
         match self.config.ffi.version {
             ActionFfiVersion::V1 => ffi::v1::call(self, args, actions),

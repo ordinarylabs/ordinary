@@ -111,7 +111,7 @@ impl ContentStore {
     }
 
     #[allow(clippy::too_many_lines)]
-    #[instrument(skip(self, objects), err)]
+    #[instrument(skip_all, err)]
     pub fn update(&self, objects: &Vec<ContentObject>) -> anyhow::Result<()> {
         // todo: write objects even if not indexed, queryable or searchable. "all" is still valid
 
@@ -360,7 +360,7 @@ impl ContentStore {
         Ok(())
     }
 
-    #[instrument(skip(self, def_idx, field_idx, field_value), fields(i, nm), err)]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn get(&self, def_idx: u8, field_idx: u8, field_value: &[u8]) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
@@ -406,7 +406,7 @@ impl ContentStore {
         }
     }
 
-    #[instrument(skip(self, def_idx), fields(i, nm), err)]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn list(&self, def_idx: u8) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
             let curr_span = tracing::Span::current();
@@ -453,7 +453,7 @@ impl ContentStore {
         bail!("no content definition for idx {def_idx}")
     }
 
-    #[instrument(skip(self, value, def_idx, field_idx), fields(i, nm), err)]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn search_content(
         &self,
         def_idx: u8,

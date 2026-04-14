@@ -69,7 +69,7 @@ impl ArtifactStore {
         })
     }
 
-    #[instrument(skip(self, content, idx, kind), err)]
+    #[instrument(skip_all, err)]
     pub fn put(&self, idx: u8, kind: ArtifactKind, content: &[u8]) -> anyhow::Result<()> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
@@ -121,7 +121,7 @@ impl ArtifactStore {
         Ok(())
     }
 
-    #[instrument(skip(self), err(level = Level::WARN))]
+    #[instrument(skip_all, err(level = Level::WARN))]
     pub fn get(&self, idx: u8, kind: ArtifactKind) -> anyhow::Result<Bytes> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],
@@ -138,7 +138,7 @@ impl ArtifactStore {
         Ok(Bytes::copy_from_slice(&decompressed))
     }
 
-    #[instrument(skip(self), err)]
+    #[instrument(skip_all, err)]
     pub fn delete(&self, idx: u8, kind: ArtifactKind) -> anyhow::Result<()> {
         let key = match kind {
             ArtifactKind::Action => [0, idx],

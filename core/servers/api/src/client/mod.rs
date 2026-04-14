@@ -203,7 +203,7 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     /// register with API server
-    #[instrument(skip(self, password, invite_code), err)]
+    #[instrument(skip_all, err)]
     pub async fn register(
         &self,
         password: &str,
@@ -213,7 +213,7 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     /// log in to API server
-    #[instrument(skip(self, password, mfa_code), err)]
+    #[instrument(skip_all, err)]
     pub async fn login(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
         ops::account::login(self, password, mfa_code).await
     }
@@ -228,7 +228,7 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     /// reset API account password
-    #[instrument(skip(self, old_password, mfa_code, new_password), err)]
+    #[instrument(skip_all, err)]
     pub async fn reset_password(
         &self,
         old_password: &str,
@@ -239,7 +239,7 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     /// recover forgotten API account password
-    #[instrument(skip(self, new_password, recovery_code), err)]
+    #[instrument(skip_all, err)]
     pub async fn forgot_password(
         &self,
         new_password: &str,
@@ -250,19 +250,19 @@ impl<'a> OrdinaryApiClient<'a> {
     }
 
     /// reset MFA TOTP secret for API account
-    #[instrument(skip(self, password, mfa_code), err)]
+    #[instrument(skip_all, err)]
     pub async fn mfa_totp_reset(&self, password: &str, mfa_code: &str) -> anyhow::Result<TOTP> {
         ops::account::mfa_totp_reset(self, password, mfa_code).await
     }
 
     /// recover lost MFA TOTP secret for API account
-    #[instrument(skip(self, password, recovery_code), err)]
+    #[instrument(skip_all, err)]
     pub async fn mfa_totp_lost(&self, password: &str, recovery_code: &str) -> anyhow::Result<TOTP> {
         ops::account::mfa_totp_lost(self, password, recovery_code).await
     }
 
     /// reset API account recovery codes
-    #[instrument(skip(self, password, mfa_code), err)]
+    #[instrument(skip_all, err)]
     pub async fn recovery_codes_reset(
         &self,
         password: &str,

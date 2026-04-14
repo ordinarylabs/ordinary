@@ -325,7 +325,7 @@ impl ModelStore {
     }
 
     #[allow(clippy::too_many_lines)]
-    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid), err)]
+    #[instrument(skip_all, fields(i, nm, uuid), err)]
     pub fn insert_model(
         &self,
         model_idx: u8,
@@ -767,7 +767,7 @@ impl ModelStore {
     }
 
     #[allow(clippy::too_many_lines)]
-    #[instrument(skip(self, payload, model_idx, txn), fields(i, nm, uuid = tracing::field::display(Uuid::from_bytes(uuid))
+    #[instrument(skip_all, fields(i, nm, uuid = tracing::field::display(Uuid::from_bytes(uuid))
     ), err)]
     pub fn update_model(
         &self,
@@ -1506,11 +1506,7 @@ impl ModelStore {
         Ok(count + 1)
     }
 
-    #[instrument(
-        skip(self, index_val, field_idx, model_idx, ref_depth, txn),
-        fields(i, nm),
-        err
-    )]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn get_model(
         &self,
         model_idx: u8,
@@ -1645,7 +1641,7 @@ impl ModelStore {
 
     #[allow(clippy::too_many_lines)]
     #[instrument(
-        skip(self, value, field_idx, model_idx, expression, ref_depth, txn),
+        skip_all
         fields(i, nm),
         err
     )]
@@ -2077,11 +2073,7 @@ impl ModelStore {
     }
 
     #[allow(clippy::too_many_lines)]
-    #[instrument(
-        skip(self, value, model_idx, field_idx, ref_depth, txn),
-        fields(i, nm),
-        err
-    )]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn search_model(
         &self,
         model_idx: u8,
@@ -2281,7 +2273,7 @@ impl ModelStore {
     }
 
     /// !! inefficient and only useful for admin purposes
-    #[instrument(skip(self, model_idx, cursor), fields(i, nm), err)]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn list_model(&self, model_idx: u8, cursor: Option<&[u8]>) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
             let curr_span = tracing::Span::current();
@@ -2353,7 +2345,7 @@ impl ModelStore {
     }
 
     #[allow(clippy::too_many_lines)]
-    #[instrument(skip(self, model_idx, txn), fields(i, nm, uuid = tracing::field::display(Uuid::from_bytes(uuid))
+    #[instrument(skip_all, fields(i, nm, uuid = tracing::field::display(Uuid::from_bytes(uuid))
     ), err)]
     pub fn delete_model(
         &self,

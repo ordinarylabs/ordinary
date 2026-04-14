@@ -264,7 +264,7 @@ impl OrdinaryMonitor {
         Ok(())
     }
 
-    #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
+    #[instrument(name = "search", skip_all, err)]
     pub fn search_all(
         &self,
         domain: &str,
@@ -308,7 +308,7 @@ impl OrdinaryMonitor {
         Err(anyhow!("failed to search"))
     }
 
-    #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
+    #[instrument(name = "search", skip_all, err)]
     pub fn search_count(
         &self,
         domain: &str,
@@ -335,7 +335,7 @@ impl OrdinaryMonitor {
         Err(anyhow!("failed to search"))
     }
 
-    #[instrument(name = "search", skip(self, domain, query, format, limit), err)]
+    #[instrument(name = "search", skip_all, err)]
     pub fn search_top(
         &self,
         domain: &str,
@@ -386,20 +386,7 @@ impl OrdinaryMonitor {
         Err(anyhow!("failed to search"))
     }
 
-    #[instrument(
-        skip(
-            dir,
-            cursors_mutex,
-            domain_indexes,
-            schema,
-            api_domain,
-            max_ttl_hours,
-            log_size,
-            system,
-            pid,
-        ),
-        err
-    )]
+    #[instrument(skip_all, err)]
     #[allow(
         clippy::type_complexity,
         clippy::too_many_lines,

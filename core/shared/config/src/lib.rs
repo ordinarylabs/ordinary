@@ -2406,7 +2406,7 @@ impl OrdinaryConfig {
 
     /// check that all configuration values are internally consistent
     /// and no non-existent properties or fields are used.
-    #[instrument(skip(self), err)]
+    #[instrument(skip_all, err)]
     pub fn validate(&self) -> anyhow::Result<()> {
         if let Some(templates) = &self.templates {
             for template in templates {

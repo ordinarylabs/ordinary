@@ -25,7 +25,7 @@ pub struct Integration {
 }
 
 impl Integration {
-    #[instrument(skip(config, storage, secrets), fields(i, nm), err)]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn new(
         config: IntegrationConfig,
         storage: Arc<Storage>,
@@ -66,7 +66,7 @@ impl Integration {
         })
     }
 
-    #[instrument(skip(self, payload), fields(i, nm), err)]
+    #[instrument(skip_all, fields(i, nm), err)]
     pub fn invoke(&self, payload: &[u8]) -> anyhow::Result<Bytes> {
         tracing::Span::current().record("i", self.config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&self.config.name));

@@ -155,7 +155,7 @@ fn list_accounts() -> Result<String, String> {
 }
 
 #[tauri::command]
-#[instrument(skip(domain_account_password_invite_code))]
+#[instrument(skip_all)]
 async fn register(
     domain_account_password_invite_code: (&str, &str, &str, &str),
 ) -> Result<String, String> {
@@ -222,7 +222,7 @@ async fn register(
 }
 
 #[tauri::command]
-#[instrument(skip(domain_account_password_mfa_code))]
+#[instrument(skip_all)]
 async fn login(
     domain_account_password_mfa_code: Option<(&str, &str, &str, &str)>,
 ) -> Result<(), ()> {

@@ -37,7 +37,7 @@ impl SecretsStore {
     }
 
     /// Stores a secret for the application.
-    #[instrument(skip(self, name, value), err)]
+    #[instrument(skip_all, err)]
     pub fn put(&self, name: &str, value: &[u8]) -> anyhow::Result<()> {
         tracing::info!(name);
 
@@ -69,7 +69,7 @@ impl SecretsStore {
     }
 
     /// Retrieves a secret for the application.
-    #[instrument(skip(self, name), err)]
+    #[instrument(skip_all, err)]
     pub fn get(&self, name: &str) -> anyhow::Result<Bytes> {
         tracing::info!(name);
 

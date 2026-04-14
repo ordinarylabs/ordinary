@@ -498,7 +498,7 @@ impl CacheStore {
 
     /// Check the `cache_db` for a hit; returns `Err()` if not.
     #[allow(clippy::type_complexity)]
-    #[instrument(skip(self, cache_kind, compression, idx, addr), err)]
+    #[instrument(skip_all, err)]
     pub fn check<'a>(
         &self,
         cache_kind: &CacheRead,
@@ -592,10 +592,7 @@ impl CacheStore {
         clippy::too_many_arguments,
         clippy::similar_names
     )]
-    #[instrument(
-        skip(self, cache_kind, compression, idx, config, addr, dependencies),
-        err
-    )]
+    #[instrument(skip_all, err)]
     pub fn write(
         &self,
         cache_kind: CacheWrite,
@@ -836,7 +833,7 @@ impl CacheStore {
         Ok(())
     }
 
-    #[instrument(skip(self, dependencies), err)]
+    #[instrument(skip_all, err)]
     pub fn dependency_evict(&self, dependencies: Vec<CacheDependency>) -> anyhow::Result<()> {
         let mut lock_dep_map = self.dependency_map.lock();
         let mut lock_addr_map = self.addresses_map.lock();
@@ -888,7 +885,7 @@ impl CacheStore {
         Ok(())
     }
 
-    #[instrument(skip(self, kind, idx), err)]
+    #[instrument(skip_all, err)]
     pub fn artifact_evict(&self, kind: CacheRead, idx: u8) -> anyhow::Result<()> {
         let mut key = BytesMut::new();
 
@@ -962,7 +959,7 @@ impl CacheStore {
 
     /// Cleans caches
     #[allow(clippy::missing_panics_doc, clippy::cast_precision_loss)]
-    #[instrument(skip(self, cache_kind, config, idx), err)]
+    #[instrument(skip_all, err)]
     pub fn clean_cache(
         &self,
         cache_kind: &CacheRead,
@@ -1099,7 +1096,7 @@ impl CacheStore {
 
     /// Syncs in-memory variables to disk
     #[allow(clippy::similar_names)]
-    #[instrument(skip(self, cache_kind, idx), err)]
+    #[instrument(skip_all, err)]
     pub fn sync(&self, cache_kind: &CacheRead, idx: u8) -> anyhow::Result<()> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 

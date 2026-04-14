@@ -251,16 +251,7 @@ impl Auth {
 
     /// (account, `client_start`)
     #[allow(clippy::type_complexity)]
-    #[instrument(
-        skip(
-            self,
-            payload,
-            existing_account,
-            invite_claims_validator,
-            checked_claims
-        ),
-        err
-    )]
+    #[instrument(skip_all, err)]
     pub fn registration_start(
         &self,
         payload: Bytes,
@@ -367,7 +358,7 @@ impl Auth {
 
     #[allow(clippy::type_complexity, clippy::too_many_lines)]
     /// (account, `public_key`, `client_finish`)
-    #[instrument(skip(self, payload, existing_account), err)]
+    #[instrument(skip_all, err)]
     pub fn registration_finish(
         &self,
         payload: Bytes,
@@ -567,7 +558,7 @@ impl Auth {
     const MIN_LOGIN_START_LEN: usize = 1 + 96;
 
     /// (account, `client_start`)
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn login_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         if payload.len() < Self::MIN_LOGIN_START_LEN {
             bail!("payload too small");
@@ -634,7 +625,7 @@ impl Auth {
     const MIN_LOGIN_FINISH_LEN: usize = 1 + 32 + 16 + 24 + 64;
 
     /// (account, encrypted(`mfa_hash`, Option<`verifying_key`>), `client_finish`)
-    #[instrument(skip(self, payload, check_mfa), err)]
+    #[instrument(skip_all, err)]
     #[allow(clippy::type_complexity)]
     pub fn login_finish(
         &self,
@@ -733,12 +724,12 @@ impl Auth {
         Ok((encrypted_refresh_token, key, verifier))
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_password_login_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_password_login_finish(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
@@ -783,7 +774,7 @@ impl Auth {
         Ok(Bytes::copy_from_slice(&encrypted_password_reset_token))
     }
 
-    #[instrument(skip(self, payload, token), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_password_registration_start(
         &self,
         payload: Bytes,
@@ -793,7 +784,7 @@ impl Auth {
         self.registration_start(payload, Some(account_str), None, None)
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_password_registration_finish(
         &self,
         payload: Bytes,
@@ -805,7 +796,7 @@ impl Auth {
         Ok(())
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn forgot_password_start(&self, mut payload: Bytes) -> anyhow::Result<Bytes> {
         let payload_len = payload.len();
         if payload_len < 33 {
@@ -837,7 +828,7 @@ impl Auth {
         self.registration_start(payload, Some(account_str), None, None)
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn forgot_password_finish(&self, mut payload: Bytes) -> anyhow::Result<()> {
         let payload_len = payload.len();
         if payload_len < 12 {
@@ -883,12 +874,12 @@ impl Auth {
         Ok(())
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_totp_mfa_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_totp_mfa_finish(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
@@ -942,7 +933,7 @@ impl Auth {
         Ok(Bytes::copy_from_slice(&encrypted_mfa_secret))
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn lost_totp_mfa_start(&self, mut payload: Bytes) -> anyhow::Result<Bytes> {
         let payload_len = payload.len();
         if payload_len < 33 {
@@ -971,7 +962,7 @@ impl Auth {
         Ok(server_message)
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn lost_totp_mfa_finish(&self, mut payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
@@ -1048,12 +1039,12 @@ impl Auth {
         Ok(Bytes::copy_from_slice(&encrypted_mfa_secret))
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_recovery_codes_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn reset_recovery_codes_finish(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         use chacha20poly1305::aead::KeyInit;
 
@@ -1091,12 +1082,12 @@ impl Auth {
         Ok(Bytes::copy_from_slice(&encrypted_recovery_codes))
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn delete_account_start(&self, payload: Bytes) -> anyhow::Result<Bytes> {
         self.login_start(payload)
     }
 
-    #[instrument(skip(self, payload), err)]
+    #[instrument(skip_all, err)]
     pub fn delete_account_finish(&self, payload: Bytes) -> anyhow::Result<()> {
         self.login_finish(payload.clone(), true)?;
 
@@ -1116,7 +1107,7 @@ impl Auth {
     }
 
     /// returns flexbuffer that is a vector of `account.claim_field.claim_field`...
-    #[instrument(skip(self), err)]
+    #[instrument(skip_all, err)]
     pub fn list_accounts(&self) -> anyhow::Result<Bytes> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
@@ -1171,7 +1162,7 @@ impl Auth {
         Ok(Bytes::copy_from_slice(builder.view()))
     }
 
-    #[instrument(skip(self, claims, account), err)]
+    #[instrument(skip_all, err)]
     pub fn set_claims(&self, account: &[u8], claims: &[u8]) -> anyhow::Result<()> {
         let str_account = std::str::from_utf8(account)?;
 
@@ -1316,7 +1307,7 @@ impl Auth {
         Ok(false)
     }
 
-    #[instrument(skip(self, inviter_domain, inviter_account, custom_claims), err)]
+    #[instrument(skip_all, err)]
     pub fn api_invite_get(
         &self,
         inviter_domain: &str,
@@ -1332,7 +1323,7 @@ impl Auth {
         }
     }
 
-    #[instrument(skip(self, access_token), err)]
+    #[instrument(skip_all, err)]
     pub fn invite_get(&self, access_token: Bytes) -> anyhow::Result<Bytes> {
         if let Some(invite_config) = &self.config.invite {
             let (account, _) = self.verify_access_token(&access_token)?;
@@ -1345,7 +1336,7 @@ impl Auth {
     }
 
     #[allow(clippy::type_complexity)]
-    #[instrument(skip(self, invite_token), err)]
+    #[instrument(skip_all, err)]
     pub fn invite_check<'a>(
         &self,
         invite_token: &'a [u8],
@@ -1611,7 +1602,7 @@ impl Auth {
         })
     }
 
-    #[instrument(skip(self, token) err)]
+    #[instrument(skip_all, err)]
     pub fn verify_password_reset_token<'a>(&self, token: &'a [u8]) -> anyhow::Result<&'a str> {
         let claims: &'a [u8] = extract_hmac_no_check(token)?;
 
