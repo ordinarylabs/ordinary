@@ -13,8 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 [![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.9/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.9)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-A web server, CMS, asset manager, proxy, content cache, auth provider,
-relational database, ORM, edge runtime, and observability platform, all rolled into one.
+A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.
 
 *(or at least that's the goal...)*
 
