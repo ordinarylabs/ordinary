@@ -24,6 +24,7 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 - Monitoring leverages [tantivy](https://docs.rs/tantivy/latest/tantivy/) for logline indexing/querying 🐎
 - Templates and Actions sandboxed with [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
 - Storage components built on [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
+- Cross-platform Studio UI built with [Tauri](https://tauri.app) & [Svelte](https://svelte.dev) 💻
 
 ## Structure
 
