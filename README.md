@@ -19,12 +19,12 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 
 ### Details
 
+- Storage built atop [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
 - API and App servers written in [Rust](https://rust-lang.org) 🦀
+- Guest code execution sandboxed with [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
+- Cross-platform Studio UI built using [Tauri](https://tauri.app) & [Svelte](https://svelte.dev) 💻
 - Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
-- Monitoring leverages [tantivy](https://docs.rs/tantivy/latest/tantivy/) for logline indexing/querying 🐎
-- Templates and Actions sandboxed with [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
-- Storage components built on [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
-- Cross-platform Studio UI built with [Tauri](https://tauri.app) & [Svelte](https://svelte.dev) 💻
+- Efficient log indexing/querying via [tantivy](https://docs.rs/tantivy/latest/tantivy/) 🐎
 
 ## Structure
 
