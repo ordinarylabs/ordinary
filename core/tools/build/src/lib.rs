@@ -104,7 +104,6 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     let project_dir = current_dir()?;
 
     let config = OrdinaryConfig::get(".")?;
-
     config.validate()?;
 
     if let Some(build_config) = &config.build
@@ -113,6 +112,9 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
     {
         OrdinaryConfig::exec_lifecycle_script(&project_dir, &None, "build", "before", before)?;
     }
+
+    let config = OrdinaryConfig::get(".")?;
+    config.validate()?;
 
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
 
