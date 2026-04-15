@@ -2,102 +2,69 @@ use crate::{OrdinaryConfig, TemplateConfig, TemplateRef, TemplateRefField};
 use anyhow::bail;
 use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind};
+use tracing::Span;
 
 struct NestedFields(HashMap<String, Option<NestedFields>>);
 
 #[allow(clippy::too_many_lines)]
 pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
-    if let Some(content) = &config.content {
-        let mut def_idx = vec![];
-        let mut def_names = HashMap::new();
+    if let Some(globals) = &config.globals {
+        let mut set = HashSet::new();
 
-        for content_def in &content.definitions {
-            let span =
-                tracing::info_span!("content_def", name = %content_def.name, idx = content_def.idx);
-
-            span.in_scope(|| {
-                if let Some(idx) = def_names.get(&content_def.name) {
-                    tracing::error!(
-                            collision = idx,
-                            "cannot duplicate names"
-                        );
-                    bail!(
-                            "cannot duplicate content def names '{}' for idx {idx} and {}",
-                            content_def.name,
-                            content_def.idx
-                        );
-                }
-
-                def_idx.push(content_def.idx);
-                def_names.insert(content_def.name.clone(), content_def.idx);
-
-                let mut field_idx = vec![];
-                let mut field_names = HashMap::new();
-
-                for field in &content_def.fields {
-                    let span = tracing::info_span!("field", name = %field.name, idx = field.idx);
-
-                    span.in_scope(|| {
-                        if let Some(idx) = field_names.get(&field.name) {
-                            tracing::error!(
-                                collision = idx,
-                                name = field.name,
-                                "cannot duplicate field names"
-                            );
-                            bail!(
-                                "cannot duplicate content def field names '{}' for idx {idx} and {} on content '{}'",
-                                field.name,
-                                field.idx,
-                                content_def.name
-                            );
-                        }
-
-                        field_idx.push(field.idx);
-                        field_names.insert(field.name.clone(), field.idx);
-
-                        Ok(())
-                    })?;
-                }
-
-                field_idx.sort_unstable();
-
-                for (i, idx) in field_idx.iter().enumerate() {
-                    if i != *idx as usize {
-                        tracing::error!("field 'idx' must start at 0 and cannot have gaps");
-                        bail!("content def field 'idx' must start at 0 and cannot have gaps");
-                    }
-                }
-
-                Ok(())
-            })?;
-
-            def_idx.sort_unstable();
-
-            for (i, idx) in def_idx.iter().enumerate() {
-                if i != *idx as usize {
-                    tracing::error!("content def 'idx' must start at 0 and cannot have gaps");
-                    bail!("content def 'idx' must start at 0 and cannot have gaps");
-                }
+        for global in globals {
+            if set.contains(&global.name) {
+                tracing::error!(name = %global.name, "globals cannot have duplicated names");
+                bail!("globals cannot have duplicated names '{}'", global.name);
             }
+            set.insert(global.name.clone());
         }
     }
 
+    if let Some(content) = &config.content {
+        let span = tracing::debug_span!(
+            "content_def",
+            name = tracing::field::Empty,
+            idx = tracing::field::Empty
+        );
+
+        let name_idx_fields_pairs = content
+            .definitions
+            .iter()
+            .map(|cd| (cd.name.clone(), cd.idx, Some(cd.fields.clone())))
+            .collect::<Vec<(String, u8, Option<Vec<Field>>)>>();
+
+        check_defs("content definition", &span, &name_idx_fields_pairs)?;
+    }
+
     if let Some(templates) = &config.templates {
+        let span = tracing::debug_span!(
+            "template",
+            name = tracing::field::Empty,
+            idx = tracing::field::Empty
+        );
+
+        let name_idx_fields_pairs = templates
+            .iter()
+            .map(|cd| (cd.name.clone(), cd.idx, None))
+            .collect::<Vec<(String, u8, Option<Vec<Field>>)>>();
+
+        check_defs("template", &span, &name_idx_fields_pairs)?;
+
         for template in templates {
-            let span = tracing::info_span!("template", name = %template.name, idx = template.idx);
+            let span = tracing::debug_span!("template", name = %template.name, idx = template.idx);
 
             span.in_scope(|| {
                 if let Some(template_globals) = &template.globals {
-                    if let Some(top_globals) = config.globals.as_ref() {
-                        let top_globals = top_globals
+                    if let Some(top_globals) = &config.globals {
+                        let top_globals_set = top_globals
                             .iter()
                             .map(|g| g.name.clone())
                             .collect::<HashSet<String>>();
 
                         for template_global in template_globals {
-                            if !top_globals.contains(template_global) {
-                                tracing::error!(global = template_global, options = ?top_globals, "does not exist");
-                                bail!("template: {} ({}) -- global '{template_global}' is not defined on the ordinary.json. valid options are: {top_globals:?}", template.name, template.idx);
+                            if !top_globals_set.contains(template_global) {
+                                tracing::error!(global = template_global, options = ?top_globals_set, "does not exist");
+                                bail!("template: {} ({}) -- global '{template_global}' is not defined on the ordinary.json. valid options are: {top_globals_set:?}", template.name, template.idx);
                             }
                         }
                     } else {
@@ -107,8 +74,14 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                 }
 
                 if let Some(template_content) = &template.content {
-                    if let Some(content) = &config.content {
+                    let name_idx_fields_pairs = template_content
+                        .iter()
+                        .map(|cd| (cd.name.clone(), cd.idx, cd.fields.clone()))
+                        .collect::<Vec<(String, u8, Vec<TemplateRefField>)>>();
 
+                    check_refs(&format!("'{}' template content", template.name), &span, &name_idx_fields_pairs)?;
+
+                    if let Some(content) = &config.content {
                         let mut content_map: HashMap<String, NestedFields> = HashMap::new();
 
                         for content_def in &content.definitions {
@@ -124,7 +97,6 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                                 bail!("template: {} ({}) -- content_def '{}' is not defined on the ordinary.json. valid options are: {:?}", template.name, template.idx, template_ref.name, content_map.keys());
                             }
                         }
-
                     } else {
                         tracing::error!("no content defined in the ordinary.json");
                         bail!("template: {} ({}) -- no content defined in the ordinary.json", template.name, template.idx);
@@ -133,6 +105,166 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
                 Ok(())
             })?;
+        }
+    }
+
+    Ok(())
+}
+
+fn check_defs(
+    top_name: &str,
+    span: &Span,
+    name_idx_fields_pairs: &Vec<(String, u8, Option<Vec<Field>>)>,
+) -> anyhow::Result<()> {
+    let mut def_idx = vec![];
+    let mut def_names = HashMap::new();
+
+    for (name, idx, fields) in name_idx_fields_pairs {
+        span.record("name", tracing::field::display(name));
+        span.record("idx", idx);
+
+        span.in_scope(|| {
+            if let Some(collision_idx) = def_names.get(name) {
+                tracing::error!(
+                            collision = collision_idx,
+                            "cannot duplicate names"
+                        );
+                bail!(
+                            "cannot duplicate {top_name} names '{name}' for idx {collision_idx} and {idx}",
+                        );
+            }
+
+            def_idx.push(idx);
+            def_names.insert(name.clone(), idx);
+
+            // todo: recurse nested
+            if let Some(fields) = fields {
+                let mut field_idx = vec![];
+                let mut field_names = HashMap::new();
+
+                for field in fields {
+                    let span = tracing::debug_span!("field", name = %field.name, idx = field.idx);
+
+                    span.in_scope(|| {
+                        if let Some(collision_idx) = field_names.get(&field.name) {
+                            tracing::error!(
+                                collision = collision_idx,
+                                name = field.name,
+                                "cannot duplicate field names"
+                            );
+                            bail!(
+                                "cannot duplicate '{name}' field names '{}' for idx {collision_idx} and {} on {top_name}",
+                                field.name,
+                                field.idx,
+                            );
+                        }
+
+                        field_idx.push(field.idx);
+                        field_names.insert(field.name.clone(), field.idx);
+
+                        Ok(())
+                    })?;
+                }
+
+                field_idx.sort_unstable();
+
+                for (i, idx) in field_idx.iter().enumerate() {
+                    if i != *idx as usize {
+                        tracing::error!("field idx must start at 0 and cannot have gaps");
+                        bail!("'{name}' field idx must start at 0 and cannot have gaps on {top_name}")
+                    }
+                }
+            }
+
+            Ok(())
+        })?;
+
+        def_idx.sort_unstable();
+
+        for (i, idx) in def_idx.iter().enumerate() {
+            if i != **idx as usize {
+                tracing::error!("{top_name} idx must start at 0 and cannot have gaps");
+                bail!("{top_name} idx must start at 0 and cannot have gaps");
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn check_refs(
+    top_name: &str,
+    span: &Span,
+    name_idx_fields_pairs: &Vec<(String, u8, Vec<TemplateRefField>)>,
+) -> anyhow::Result<()> {
+    let mut def_idx = vec![];
+    let mut def_names = HashMap::new();
+
+    for (name, idx, fields) in name_idx_fields_pairs {
+        span.record("name", tracing::field::display(name));
+        span.record("idx", idx);
+
+        span.in_scope(|| {
+            if let Some(collision_idx) = def_names.get(name) {
+                tracing::error!(
+                            collision = collision_idx,
+                            "cannot duplicate names"
+                        );
+                bail!(
+                            "cannot duplicate {top_name} names '{name}' for idx {collision_idx} and {idx}",
+                        );
+            }
+
+            def_idx.push(idx);
+            def_names.insert(name.clone(), idx);
+
+            let mut field_idx = vec![];
+            let mut field_names = HashMap::new();
+
+            // todo: recurse nested
+            for field in fields {
+                let span = tracing::debug_span!("field", name = %field.name, idx = field.idx);
+
+                span.in_scope(|| {
+                    if let Some(collision_idx) = field_names.get(&field.name) {
+                        tracing::error!(
+                                collision = collision_idx,
+                                name = field.name,
+                                "cannot duplicate field names"
+                            );
+                        bail!(
+                                "cannot duplicate '{name}' field names '{}' for idx {collision_idx} and {} on {top_name}",
+                                field.name,
+                                field.idx,
+                            );
+                    }
+
+                    field_idx.push(field.idx);
+                    field_names.insert(field.name.clone(), field.idx);
+
+                    Ok(())
+                })?;
+            }
+
+            field_idx.sort_unstable();
+
+            for (i, idx) in field_idx.iter().enumerate() {
+                if i != *idx as usize {
+                    tracing::error!("field idx must start at 0 and cannot have gaps");
+                    bail!("'{name}' field idx must start at 0 and cannot have gaps on {top_name}");
+                }
+            }
+
+            Ok(())
+        })?;
+
+        def_idx.sort_unstable();
+
+        for (i, idx) in def_idx.iter().enumerate() {
+            if i != **idx as usize {
+                tracing::error!("{top_name} idx must start at 0 and cannot have gaps");
+                bail!("{top_name} idx must start at 0 and cannot have gaps");
+            }
         }
     }
 

@@ -2407,7 +2407,7 @@ impl OrdinaryConfig {
 
     /// check that all configuration values are internally consistent
     /// and no non-existent properties or fields are used.
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all, err, level = "debug")]
     pub fn validate(&self) -> anyhow::Result<()> {
         validate(self)
     }
