@@ -19,8 +19,8 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 
 - Storage built atop [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
 - API and App servers written in [Rust](https://rust-lang.org) 🦀
-- Guest code execution sandboxed with [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
-- Cross-platform Studio UI implemented using [Tauri](https://tauri.app) & [Svelte](https://svelte.dev) 💻
+- Guest code execution sandboxed using [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
+- Cross-platform Studio UI implemented with [Tauri](https://tauri.app) & [Svelte](https://svelte.dev) 💻
 - Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
 - Efficient log indexing/querying via [tantivy](https://docs.rs/tantivy/latest/tantivy/) 🐎
 

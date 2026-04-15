@@ -6982,12 +6982,12 @@ checksum = "ef703b7cb59335eae2eb93ceb664c0eb7ea6bf567079d843e09420219668e072"
 
 [[package]]
 name = "saferlmdb"
-version = "0.2.7"
+version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aeb20ba904c4ffe9967b0d32bf198f3eb187e55c9d8f068de0733467fcc50932"
+checksum = "a58a3edc33cadb69e9f8ea95f7bf3bab3eff75d76544a9fd0bcbec8e1248ab20"
 dependencies = [
  "bitflags 2.11.1",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.0",
  "libc",
  "liblmdb",
  "parking_lot",
