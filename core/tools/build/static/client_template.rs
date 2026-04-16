@@ -23,7 +23,10 @@ macro_rules! sort {
 // todo: should be able to configure which filters a template uses, to decrease wasm size
 mod filters {
     #[askama::filter_fn]
-    pub fn reverse<T>(v: Vec<T>, _: &dyn askama::Values) -> askama::Result<Vec<T>> where T: Clone {
+    pub fn reverse<T>(v: Vec<T>, _: &dyn askama::Values) -> askama::Result<Vec<T>>
+    where
+        T: Clone,
+    {
         let mut v = v.clone();
         v.reverse();
         Ok(v)
