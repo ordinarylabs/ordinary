@@ -9,8 +9,27 @@ use std::error::Error;
 
 const EMPTY: &'static [u8] = &[];
 
+#[macro_export]
+macro_rules! sort {
+    ($v:expr, $f:ident) => {{
+        let mut v = $v.clone();
+        v.sort_by(|a, b| a.$f.cmp(&b.$f));
+        v
+    }};
+}
+
 // todo: should be able to configure which filters a template uses, to decrease wasm size
 mod filters {
+    #[askama::filter_fn]
+    pub fn reverse<T>(v: Vec<T>, _: &dyn askama::Values) -> askama::Result<Vec<T>>
+    where
+        T: Clone,
+    {
+        let mut v = v.clone();
+        v.reverse();
+        Ok(v)
+    }
+
     /// allows for HTML inside the .md
     #[askama::filter_fn]
     pub fn md_to_html(s: &str, _: &dyn askama::Values) -> askama::Result<String> {

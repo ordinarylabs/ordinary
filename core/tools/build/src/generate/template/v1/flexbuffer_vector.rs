@@ -63,7 +63,7 @@ fn build_ref_fields(
                             }
 
                             let struct_def = format!(
-                                r"#[derive(Serialize)]
+                                r"#[derive(Serialize, Clone)]
     struct {struct_name}<'a> {{{sub_def_fields}
     }}"
                             );
@@ -108,7 +108,7 @@ fn build_ref_fields(
                         }
 
                         let struct_def = format!(
-                            r"#[derive(Serialize)]
+                            r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{{sub_def_fields}
 }}"
                         );
@@ -147,7 +147,7 @@ struct {struct_name}<'a> {{{sub_def_fields}
                             }
 
                             let struct_def = format!(
-                                r"#[derive(Serialize)]
+                                r"#[derive(Serialize, Clone)]
     struct {struct_name}<'a> {{{sub_def_fields}
     }}"
                             );
@@ -263,7 +263,7 @@ fn build_content_struct_for_ref(
     }
 
     let struct_def = format!(
-        r"#[derive(Serialize)]
+        r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{{struct_def_fields}
 }}",
     );
@@ -348,7 +348,7 @@ fn build_model_struct_for_ref(
     }
 
     let struct_def = format!(
-        r"#[derive(Serialize)]
+        r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{{struct_def_fields}
 }}"
     );
@@ -402,7 +402,7 @@ pub fn generate_template_renderers(
     if let Some(params) = &template_config.params {
         let struct_name = format!("{}TemplateParams", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
         );
 
@@ -445,7 +445,7 @@ struct {struct_name}<'a> {{"
     if let Some(flags) = &template_config.flags {
         let struct_name = format!("{}TemplateFlags", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
         );
 
@@ -489,7 +489,7 @@ struct {struct_name}<'a> {{"
     if let Some(content_refs) = &template_config.content {
         let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
         );
 
@@ -551,7 +551,7 @@ struct {struct_name}<'a> {{"
     if let Some(model_refs) = &template_config.models {
         let struct_name = format!("{}TemplateModels", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
         );
 
@@ -642,7 +642,7 @@ struct {struct_name}<'a> {{"
         top_level_fields.push(("globals".to_string(), format!("{prefix}<'a>")));
 
         let mut str_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {}<'a> {{",
             &prefix
         );
@@ -669,7 +669,7 @@ struct {}<'a> {{",
         top_level_fields.push(("template".to_string(), format!("{prefix}<'a>")));
 
         let mut str_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {}<'a> {{",
             &prefix
         );
@@ -695,7 +695,7 @@ struct {}<'a> {{",
     {
         let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
         );
 
@@ -739,7 +739,7 @@ struct {struct_name}<'a> {{"
     {
         let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
         let mut base_struct_def = format!(
-            r"#[derive(Serialize)]
+            r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
         );
 
