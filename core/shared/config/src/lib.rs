@@ -2720,6 +2720,7 @@ impl OrdinaryConfig {
                     let stdout = str::from_utf8(&output.stdout)?;
 
                     tracing::error!(%name, %stderr, %stdout, %when, "script failed");
+                    bail!(stderr.to_string());
                 }
             }
         }
