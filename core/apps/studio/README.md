@@ -13,6 +13,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 Ordinary project editor and application manager.
 
+## Install Dependencies
+
+```sh
+pnpm i
+```
+
+## Running
+
+```sh
+pnpm tauri dev
+```
+
 ## License
 
 Copyright 2026 Ordinary Labs, LLC
