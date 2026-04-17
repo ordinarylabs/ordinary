@@ -1,3 +1,9 @@
+<!--
+Copyright (C) 2026 Ordinary Labs, LLC.
+
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
 # API Server Registration
 
 This document covers invite flow for the API Server and its integration with the Ordinary Auth service.
