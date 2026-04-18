@@ -99,3 +99,51 @@ The server/service is responsible for correctly sorting/archiving log lines whic
 
 The client is responsible for only asking for log archives it is not likely to have seen in their entirety as well
 as maintaining cursors and indexes for archives they have seen.
+
+## Operation Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    box Client
+    participant app as Ordinary Studio/CLI
+    participant client as Ordinary Monitor Client
+    participant index as Search Index
+    participant cfs as File System
+    end
+    box Server
+    participant api as Ordinary API
+    participant service as Ordinary Monitor Client
+    participant sfs as File System
+    end
+    app -->> client: query
+    client -->> cfs: File::read()
+    cfs -->> client: last timestamp
+    client -->> client: evaluate need for server refetch
+    alt needs refetch
+    client ->> api: GET /v1/app/logs/metadata
+    api -->> service: list_archive()
+    service -->> sfs: read_dir()
+    sfs -->> service: archive entries
+    service -->> api: archive entry metadata
+    api ->> client: archives metadata
+    client -->> cfs: File::read()
+    cfs -->> client: file/line cursor
+    client ->> api: GET /v1/app/logs/files/{file}?range=0,10
+    api -->> service: get_file()
+    service -->> sfs: File::read()
+    sfs -->> service: compressed file
+    alt range on request
+    service -->> service: decompress
+    service -->> service: select lines
+    service -->> service: recompress
+    end
+    service -->> api: compressed file
+    api ->> client: compressed file
+    client -->> cfs: sync with local archive
+    client -->> index: index
+    end
+    client -->> index: query
+    index -->> client: results
+    client -->> app: results
+```
