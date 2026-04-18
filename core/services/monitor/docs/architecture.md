@@ -105,13 +105,13 @@ as maintaining cursors and indexes for archives they have seen.
 ```mermaid
 sequenceDiagram
     autonumber
-    box Client
+    box Black Client
     participant app as Ordinary Studio/CLI
     participant client as Ordinary Monitor Client
     participant index as Search Index
     participant cfs as File System
     end
-    box Server
+    box Indigo Server
     participant api as Ordinary API
     participant service as Ordinary Monitor Client
     participant sfs as File System
