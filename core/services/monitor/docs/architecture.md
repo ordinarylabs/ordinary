@@ -13,7 +13,7 @@ This is the architecture diagram for the `ordinary-monitor` service.
 The Ordinary API and Applications write to the log files using [
 `tracing_appender`](https://crates.io/crates/tracing-appender).
 
-The `ordinary-monitor` service periodically reads from the JSON-formatted log lines are written to files via
+The `ordinary-monitor` service periodically reads from the log files JSON-formatted log lines are written to via
 `tracing_appender` and then sorts them into compressed archive files for each of the domains. The rate at which the
 compressed sync operation happens and the size or time duration for the archived files are both configurable.
 
