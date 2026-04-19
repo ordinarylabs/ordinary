@@ -24,6 +24,8 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 use totp_rs::{Algorithm, Secret, TOTP};
 use tracing::instrument;
 
+pub(crate) static GENERATOR: &str = concat!("Ordinary Studio ", env!("CARGO_PKG_VERSION"));
+
 pub(crate) static USER_AGENT: &str =
     concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
@@ -124,7 +126,7 @@ async fn install_js_toolchain() -> Result<(), ()> {
 #[tauri::command]
 #[instrument]
 async fn build(proj_path: &str) -> Result<(), ()> {
-    match ordinary_build::build(proj_path, false) {
+    match ordinary_build::build(proj_path, false, GENERATOR) {
         Ok(()) => {
             tracing::info!("project built");
         }
@@ -648,7 +650,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
 
     load_env(proj_path);
 
-    if let Err(err) = ordinary_build::build(proj_path, true) {
+    if let Err(err) = ordinary_build::build(proj_path, true, GENERATOR) {
         tracing::error!(%err);
     }
 

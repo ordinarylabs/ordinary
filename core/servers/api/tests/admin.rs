@@ -92,7 +92,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
         .join("project");
     let project = project_path.to_str().expect("project path not a string");
 
-    ordinary_build::build(project, true)?;
+    ordinary_build::build(project, true, "ordinary-api")?;
 
     let (addr, mfa_secret) = server().await?;
 

@@ -80,8 +80,8 @@ const JS_ONLY_JS: &str = include_str!(concat!(
 const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-#[instrument(err)]
-pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
+#[instrument(skip_all, err)]
+pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> {
     tracing::info!("building...");
 
     let wasm_opt_path = home_dir()
@@ -470,6 +470,7 @@ pub fn build(path: &str, no_cache: bool) -> anyhow::Result<()> {
                                         .unwrap_or(&config.domain)
                                         .clone(),
                                 ),
+                                generator,
                                 file_name,
                                 template_config.clone(),
                                 &content_def_map,

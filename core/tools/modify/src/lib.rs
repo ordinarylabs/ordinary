@@ -223,6 +223,7 @@ pub fn add_template(
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>{name} | {{{{ canonical }}}}</title>
+    <meta name="generator" content="{{ generator }}">
 {head_block}
 </head>
 

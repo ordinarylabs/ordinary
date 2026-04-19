@@ -36,6 +36,8 @@ use uuid::Uuid;
 pub(crate) static USER_AGENT: &str =
     concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
+pub(crate) static GENERATOR: &str = concat!("Ordinary CLI ", env!("CARGO_PKG_VERSION"));
+
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
         format!("http://{domain}")
@@ -292,7 +294,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 dotenv::from_path(env_file)?;
             }
 
-            ordinary_build::build(project, *ignore_cache)?;
+            ordinary_build::build(project, *ignore_cache, "ordinary")?;
         }
         Commands::Publish => {
             let env_file = Path::new(project).join(".env");
@@ -300,7 +302,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 dotenv::from_path(env_file)?;
             }
 
-            ordinary_build::build(project, true)?;
+            ordinary_build::build(project, true, GENERATOR)?;
 
             let account = get_current_account(cli.insecure)?;
             let client = OrdinaryApiClient::new(
