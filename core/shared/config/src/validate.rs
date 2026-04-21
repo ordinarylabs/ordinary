@@ -9,6 +9,11 @@ struct NestedFields(HashMap<String, Option<NestedFields>>);
 #[allow(clippy::too_many_lines)]
 pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
     if let Some(globals) = &config.globals {
+        if globals.is_empty() {
+            tracing::error!("empty 'globals' serves no purpose");
+            bail!("empty 'globals' serves no purpose");
+        }
+
         let mut set = HashSet::new();
 
         for global in globals {
@@ -21,6 +26,11 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
     }
 
     if let Some(content) = &config.content {
+        if content.definitions.is_empty() {
+            tracing::error!("empty 'content.definitions' serves no purpose");
+            bail!("empty 'content.definitions' serves no purpose");
+        }
+
         let span = tracing::debug_span!(
             "content_def",
             name = tracing::field::Empty,
@@ -37,6 +47,11 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
     }
 
     if let Some(templates) = &config.templates {
+        if templates.is_empty() {
+            tracing::error!("empty 'templates' serves no purpose");
+            bail!("empty 'templates' serves no purpose");
+        }
+
         let span = tracing::debug_span!(
             "template",
             name = tracing::field::Empty,
@@ -55,6 +70,11 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
             span.in_scope(|| {
                 if let Some(template_globals) = &template.globals {
+                    if template_globals.is_empty() {
+                        tracing::error!("empty 'globals' serves no purpose");
+                        bail!("template: {} ({}) -- empty 'globals' serves no purpose", template.name, template.idx);
+                    }
+
                     if let Some(top_globals) = &config.globals {
                         let top_globals_set = top_globals
                             .iter()
@@ -73,7 +93,21 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                     }
                 }
 
+                if let Some(template_fields) = &template.fields {
+                    if template_fields.is_empty() {
+                        tracing::error!("empty 'fields' serves no purpose");
+                        bail!("template: {} ({}) -- empty 'fields' serves no purpose", template.name, template.idx);
+                    }
+
+                    todo!("validate fields")
+                }
+
                 if let Some(template_content) = &template.content {
+                    if template_content.is_empty() {
+                        tracing::error!("empty 'content' serves no purpose");
+                        bail!("template: {} ({}) -- empty 'content' serves no purpose", template.name, template.idx);
+                    }
+
                     let name_idx_fields_pairs = template_content
                         .iter()
                         .map(|cd| (cd.name.clone(), cd.idx, cd.fields.clone()))
@@ -139,6 +173,11 @@ fn check_defs(
 
             // todo: recurse nested
             if let Some(fields) = fields {
+                if fields.is_empty() {
+                    tracing::error!("empty 'fields' serves no purpose");
+                    bail!("empty 'fields' serves no purpose on {top_name}");
+                }
+
                 let mut field_idx = vec![];
                 let mut field_names = HashMap::new();
 
@@ -205,6 +244,11 @@ fn check_refs(
         span.record("idx", idx);
 
         span.in_scope(|| {
+            if fields.is_empty() {
+                tracing::error!(content_def = %name, "empty 'fields' serves no purpose");
+                bail!("empty content '{name}' 'fields' serves no purpose on {top_name}");
+            }
+
             if let Some(collision_idx) = def_names.get(name) {
                 tracing::error!(
                             collision = collision_idx,
@@ -300,6 +344,16 @@ fn template_ref_field_checker(
     template: &TemplateConfig,
     field_chain: &[String],
 ) -> anyhow::Result<()> {
+    if template_fields.is_empty() {
+        tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, "empty 'fields' serves no purpose");
+        bail!(
+            "template: {} ({}) -- empty 'fields' serves no purpose on {}",
+            template.name,
+            template.idx,
+            template_ref.name
+        );
+    }
+
     for template_field in template_fields {
         let mut field_chain = field_chain.to_vec();
         field_chain.push(template_field.name.clone());
