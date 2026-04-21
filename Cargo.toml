@@ -97,8 +97,8 @@ tower-http = { version = "0.6.8", features = [
     "timeout",
     "cors"
 ] }
-wasi-common = "43.0.1"
-wasmtime = "43.0.1"
+wasi-common = "44.0.0"
+wasmtime = "44.0.0"
 clap = { version = "4.6.1", features = ["derive"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
@@ -110,7 +110,7 @@ x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["tls12", "ring"] }
 rustls-acme = { version = "0.15.1", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
 tokio-stream = "0.1.18"
-tantivy = "0.26.0"
+tantivy = "0.26.1"
 rand_chacha = { version = "0.10.0" }
 hashbrown = "0.17.0"
 arrayvec = "0.7.6"
@@ -136,12 +136,12 @@ trust-dns-resolver = "0.23.2"
 totp-rs = "5.7.1"
 wasm-bindgen = "0.2.118"
 wasm-bindgen-cli = "0.2.118"
-swc_html_minifier = "51.0.0"
+swc_html_minifier = "52.0.0"
 swc_html_parser = "21.0.0"
 swc_common = "21.0.1"
 swc_html_codegen = "22.0.0"
-swc_ecma_minifier = "51.1.0"
-swc = "61.0.0"
+swc_ecma_minifier = "52.0.0"
+swc = "62.0.0"
 swc_html_ast = "21.0.0"
 lightningcss = "1.0.0-alpha.71"
 anyhow = "1.0.102"
