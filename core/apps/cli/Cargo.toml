@@ -26,7 +26,7 @@ categories = [
 
 [features]
 default = []
-docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
+docs = ["dep:clap-markdown", "dep:clap_mangen"]
 
 [dependencies]
 ordinary-doctor.workspace = true
@@ -41,7 +41,7 @@ ordinary-config.workspace = true
 clio.workspace = true
 clap.workspace = true
 clap-verbosity-flag.workspace = true
-clap_complete = { workspace = true, optional = true }
+clap_complete = { workspace = true }
 clap-markdown = { workspace = true, optional = true }
 clap_mangen = { workspace = true, optional = true }
 

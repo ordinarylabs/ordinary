@@ -33,9 +33,12 @@ async fn main() -> anyhow::Result<()> {
     #[allow(clippy::redundant_closure)]
     #[cfg(not(feature = "docs"))]
     {
-        use clap::Parser;
+        use clap::{CommandFactory, Parser};
         use ordinary::{run, setup};
 
+        clap_complete::CompleteEnv::with_factory(ordinary::Cli::command)
+            .complete();
+        
         let cli = ordinary::Cli::parse();
 
         if tokio_rustls::rustls::crypto::ring::default_provider()

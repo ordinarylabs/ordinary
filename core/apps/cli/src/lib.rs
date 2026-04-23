@@ -152,51 +152,13 @@ pub enum Commands {
         #[arg(short, long, value_delimiter = ',', num_args = 1..)]
         fix: Option<Vec<ordinary_doctor::Fix>>,
     },
+    /// generate a UUID
     Uuid,
+    /// generate a UNIX timestamp for the current time (i.e. `date +%s`)
     Timestamp {
         #[arg(short, long, default_value = "seconds")]
         unit: Time,
-    }, // /// list the API accounts
-       // ListAdminAccounts {
-       //     /// Ordinary server
-       //     domain: String,
-       //     account: String,
-       //
-       //     /// App domain
-       //     app_domain: String,
-       //
-       //     /// for applications that need to consume stdio
-       //     #[arg(long, default_value_t = false)]
-       //     clean_json_to_stdio: bool,
-       // },
-       // /// delete an API account
-       // DeleteAdminAccount {
-       //     /// Ordinary server
-       //     domain: String,
-       //     account: String,
-       //
-       //     /// App domain
-       //     app_domain: String,
-       //
-       //     /// Account name
-       //     delete_account: String,
-       //
-       //     /// for applications that need to consume stdio
-       //     #[arg(long, default_value_t = false)]
-       //     clean_json_to_stdio: bool,
-       // },
-       //
-       // /// list the apps running on an Ordinary Server
-       // RootListApps { domain: String },
-       // /// all Ordinary server logs
-       // RootLogs {
-       //     /// Ordinary server
-       //     domain: String,
-       //
-       //     /// for applications that need to consume stdio
-       //     #[arg(long, default_value_t = false)]
-       //     clean_json_to_stdio: bool,
-       // },
+    },
 }
 
 pub fn setup(cli: &Cli) -> anyhow::Result<()> {
@@ -432,7 +394,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
             match unit {
                 Time::Seconds => println!("{}", timestamp.as_secs()),
             }
-        }
+        },
     }
 
     Ok(())

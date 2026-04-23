@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use clap_complete::{ArgValueCompleter,CompletionCandidate};
 use crate::{Permission, add_http};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use clap::Subcommand;
+use clap::{Subcommand};
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env::home_dir;
@@ -92,6 +93,7 @@ pub enum Accounts {
     /// switch to a different logged in account
     Switch {
         /// API domain where `orindaryd` is running
+        #[arg(add = ArgValueCompleter::new(list_domains))]
         domain: String,
         /// name of the account you'd like to switch to
         account: String,
@@ -579,5 +581,28 @@ impl Accounts {
         println!("{table}");
 
         Ok(())
+    }
+
+
+}
+fn list_domains(current: &std::ffi::OsStr) -> Vec<CompletionCandidate> {
+    let Some(current) = current.to_str() else {
+        return vec![];
+    };
+
+    let accounts = OrdinaryApiClient::list_accounts();
+    match accounts {
+        Ok(accounts) => {
+            let domains = accounts
+                .iter()
+                .filter(|&a| a.domain.starts_with(current))
+                .map(|a| CompletionCandidate::new(a.domain.clone()))
+                .collect::<Vec<CompletionCandidate>>();
+
+            domains
+        }
+        Err(_) => {
+            vec![]
+        }
     }
 }
