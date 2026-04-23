@@ -394,7 +394,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
             match unit {
                 Time::Seconds => println!("{}", timestamp.as_secs()),
             }
-        },
+        }
     }
 
     Ok(())
