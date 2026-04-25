@@ -10,6 +10,7 @@ use axum::response::IntoResponse;
 use ordinary_types::ContentObject;
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::Instrument;
 use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
@@ -44,7 +45,7 @@ pub async fn update(
     let span = span.in_scope(|| tracing::info_span!("content"));
     let span = span.in_scope(|| tracing::info_span!("update"));
 
-    span.in_scope(|| {
+    async {
         let account = match crate::server::check_ordinary_auth(&state, &headers, 3, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
@@ -52,7 +53,7 @@ pub async fn update(
 
         tracing::info!(account, "updating");
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             if let Err(err) = wrapped_app.app.update_content(&objects) {
@@ -64,5 +65,7 @@ pub async fn update(
         }
 
         StatusCode::INTERNAL_SERVER_ERROR.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }

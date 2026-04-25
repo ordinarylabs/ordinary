@@ -97,6 +97,7 @@ pub async fn run(
 
         let mut auth_key_file = File::create(auth_key_path)?;
         auth_key_file.write_all(&auth_key)?;
+        auth_key_file.flush()?;
 
         auth_key
     };
@@ -131,6 +132,9 @@ pub async fn run(
         storage_key_file
             .write_all(&storage_key)
             .expect("failed to write storage key");
+        storage_key_file
+            .flush()
+            .expect("failed to flush storage key");
 
         storage_key
     };

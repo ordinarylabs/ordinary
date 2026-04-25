@@ -207,6 +207,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                     if curr_content != cached_content
                         && let Ok(mut content_file) = File::create(&cache_path)
                         && content_file.write_all(&curr_content).is_ok()
+                        && content_file.flush().is_ok()
                     {
                         let mut should_build = should_build.lock();
                         *should_build = true;
@@ -238,15 +239,18 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
                                 let mut cargo_file = File::create(path.join("Cargo.toml"))?;
                                 cargo_file.write_all(cargo_toml.as_bytes())?;
+                                cargo_file.flush()?;
 
                                 let mut main_file = File::create(path.join("src").join("main.rs"))?;
                                 main_file.write_all(main_rs.as_bytes())?;
+                                main_file.flush()?;
 
                                 match action_config.lang {
                                     ActionLang::Rust => {}
                                     ActionLang::JavaScript => {
                                         let mut type_file = File::create(path.join("index.d.ts"))?;
                                         type_file.write_all(type_defs.as_bytes())?;
+                                        type_file.flush()?;
 
                                         let curr_dir = current_dir()?;
                                         set_current_dir(path)?;
@@ -271,10 +275,12 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                 let cargo = action_dir_path.join("Cargo.toml");
                 let mut cargo_file = File::create(cargo)?;
                 cargo_file.write_all(BASE_ACTION_TOML.as_bytes())?;
+                cargo_file.flush()?;
 
                 let lib = action_dir_path.join("src").join("lib.rs");
                 let mut lib_file = File::create(lib)?;
                 lib_file.write_all(generated_code.as_bytes())?;
+                lib_file.flush()?;
 
                 let path = project_dir.join(dir_path);
                 set_current_dir(path)?;
@@ -499,6 +505,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                 let mut file = File::create(file_path)?;
 
                 file.write_all(&template_final)?;
+                file.flush()?;
 
                 create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
 
@@ -508,12 +515,14 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                     .join("main.rs");
                 let mut server_main_rs_file = File::create(server_main_rs)?;
                 server_main_rs_file.write_all(server.as_bytes())?;
+                server_main_rs_file.flush()?;
 
                 let server_cargo = server_dir_path
                     .join(&template_config.name)
                     .join("Cargo.toml");
                 let mut server_cargo_file = File::create(server_cargo)?;
                 server_cargo_file.write_all(BASE_SERVER_TOML.as_bytes())?;
+                server_cargo_file.flush()?;
 
                 let server_askama = server_dir_path
                     .join(&template_config.name)
@@ -530,6 +539,7 @@ extensions = ["js", "json"]
 "#
                     .as_bytes(),
                 )?;
+                server_askama_file.flush()?;
 
                 let path = server_dir_path.join(&template_config.name);
                 set_current_dir(path)?;
@@ -618,10 +628,12 @@ extensions = ["js", "json"]
         let client_lib_rs = client_dir_path.join("src").join("lib.rs");
         let mut client_lib_file = File::create(client_lib_rs)?;
         client_lib_file.write_all(client_file.as_bytes())?;
+        client_lib_file.flush()?;
 
         let client_cargo = client_dir_path.join("Cargo.toml");
         let mut client_cargo_file = File::create(client_cargo)?;
         client_cargo_file.write_all(BASE_CLIENT_TOML.as_bytes())?;
+        client_cargo_file.flush()?;
 
         let client_askama = client_dir_path.join("askama.toml");
         let mut client_askama_file = File::create(client_askama)?;
@@ -636,6 +648,7 @@ extensions = ["js", "json"]
 "#
             .as_bytes(),
         )?;
+        client_askama_file.flush()?;
 
         set_current_dir("./.ordinary/gen/client")?;
 

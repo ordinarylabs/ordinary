@@ -167,7 +167,7 @@ pub struct Cli {
 
     /// persists JSON formatted log lines to <data-dir>/logs/
     #[arg(long, global = true, default_value_t = false)]
-    pub json_logs: bool,
+    pub stored_logs: bool,
 
     // todo: allow setting log levels for api, app, storage, templates, actions and integrations
     /// base log level for every component
@@ -236,10 +236,6 @@ pub enum Commands {
         /// give each app its own port
         #[arg(long, default_value_t = false)]
         dedicated_ports: bool,
-
-        /// whether to index logs so they can be queried
-        #[arg(long, default_value_t = false)]
-        log_index: bool,
 
         /// min duration between log indexing operations. (seconds)
         #[arg(long, default_value_t = 15)]
@@ -357,7 +353,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
 
     std::fs::create_dir_all(&logs_dir)?;
 
-    let json_log = if cli.json_logs {
+    let stored = if cli.stored_logs {
         let appender = match cli.log_file_rotation {
             LogFileRotation::Day => tracing_appender::rolling::daily(logs_dir.join("files"), "log"),
             LogFileRotation::Hour => {
@@ -371,7 +367,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
             }
         };
 
-        let json_log = tracing_subscriber::fmt::layer()
+        let stored = tracing_subscriber::fmt::layer()
             .json()
             .with_writer(appender)
             .with_target(false)
@@ -382,7 +378,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
                 FmtSpan::NONE
             });
 
-        Some(json_log)
+        Some(stored)
     } else {
         None
     };
@@ -472,7 +468,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
         .with(base)
         .with(pretty)
         .with(json)
-        .with(json_log)
+        .with(stored)
         .init();
 
     std::panic::set_hook(Box::new(|info| {
@@ -531,13 +527,13 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 app_domains,
                 privileged_domains,
                 logs_dir,
-            )?;
+            )
+            .await?;
         }
         Commands::Api {
             api_init,
             app_api,
             dedicated_ports,
-            log_index,
             log_sync_interval_min,
             log_sync_interval_max,
             log_max_ttl_days,
@@ -555,7 +551,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 app_api.port,
                 app_api.redirect_port,
                 &app_api.provision,
-                *log_index,
+                cli.stored_logs,
                 *log_sync_interval_min,
                 *log_sync_interval_max,
                 *log_max_ttl_days,

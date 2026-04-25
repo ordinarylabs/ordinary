@@ -710,7 +710,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
 }
 
 #[tauri::command]
-#[instrument]
+#[instrument(skip_all)]
 async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     let Ok(client) = OrdinaryApiClient::new(
         "http://localhost:8080",
@@ -723,10 +723,10 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
         return Err(());
     };
 
-    match client.app_logs(proj_path, query, "all", &None).await {
+    match client.app_logs_search(proj_path, query, "all", &None) {
         Ok(res) => {
             tracing::info!("logs retrieved");
-            Ok(res.to_string())
+            Ok(res)
         }
         Err(err) => {
             tracing::error!(%err, "failed to get logs");
@@ -928,7 +928,7 @@ pub fn run() {
             privileged_domains: None,
         },
         data_dir: data_dir.clone(),
-        json_logs: true,
+        stored_logs: true,
         log_level: LogLevel::Debug,
         log_size: true,
         stdio_logs: true,
@@ -955,14 +955,13 @@ pub fn run() {
                 redacted_header_hash: "none".to_string(),
             },
             dedicated_ports: true,
-            log_index: false,
             log_sync_interval_min: 15,
             log_sync_interval_max: 45,
             log_max_ttl_days: 7,
             swagger: true,
         },
         data_dir: data_dir.clone(),
-        json_logs: true,
+        stored_logs: true,
         log_level: LogLevel::Debug,
         log_size: true,
         stdio_logs: true,

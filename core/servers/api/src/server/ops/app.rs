@@ -23,15 +23,17 @@ use tokio::net::TcpStream;
 use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::ring;
-use tracing::Span;
+use tracing::{Instrument, Span};
 
-use crate::server::ops::{LogParams, search_logs};
+use crate::server::ops::{
+    LogFilesParams, LogMetadataParams, log_files_helper, log_files_metadata_helper,
+};
 use crate::server::{ADMIN, APPLICATION, ROOT, WrappedOrdinaryAppServer};
 use crate::server::{OrdinaryApiServerState, ProvisionMode};
 use anyhow::{anyhow, bail};
 use getrandom::SysRng;
 use ordinary_action::PrivilegedComponents;
-use ordinary_monitor::LogLine;
+use ordinary_monitor::{LogFileMetadata, LogLine};
 use ordinary_utils::shutdown_signal;
 use std::fs;
 use std::fs::File;
@@ -44,35 +46,73 @@ use x25519_dalek::{PublicKey, StaticSecret};
 
 #[utoipa::path(
     get,
-    path = "/app/logs",
+    path = "/app/logs/metadata",
     tags = [ROOT, ADMIN],
-    params(LogParams),
+    params(LogMetadataParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
-        (status = 200, description = "logs for an application (jsonl)", body = [LogLine]),
+        (status = 200, description = "log files metadata", body = [LogFileMetadata]),
     ),
     security(
         ("access" = []),
     ),
 )]
-pub async fn logs(
+pub async fn log_files_metadata(
     State(state): State<Arc<OrdinaryApiServerState>>,
-    Query(query): Query<LogParams>,
+    Query(query): Query<LogMetadataParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("app", domain = %query.d);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
-    span.in_scope(move || {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 1, query.d.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
 
-        let monitor_span = tracing::info_span!("monitor");
+        log_files_metadata_helper(&state, &query)
+            .await
+            .into_response()
+    }
+    .instrument(span)
+    .await
+}
 
-        monitor_span.in_scope(|| search_logs(&state, &query))
-    })
+#[utoipa::path(
+    get,
+    path = "/app/logs/files/{file}",
+    tags = [ROOT, ADMIN],
+    params(LogFilesParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "jsonl log lines compressed with Zstd", body = [LogLine]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn log_files(
+    State(state): State<Arc<OrdinaryApiServerState>>,
+    Query(query): Query<LogFilesParams>,
+    Path(file_name): Path<String>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("app", domain = %query.d);
+    let span = span.in_scope(|| tracing::info_span!("logs"));
+
+    async move {
+        match crate::server::check_ordinary_auth(&state, &headers, 1, query.d.as_str()) {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        log_files_helper(&state, &query, file_name.as_str())
+            .await
+            .into_response()
+    }
+    .instrument(span)
+    .await
 }
 
 #[utoipa::path(
@@ -120,7 +160,7 @@ pub async fn deploy(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
-    span.in_scope(|| {
+    async {
         if let Err(err) = config.validate() {
             tracing::error!(%err);
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
@@ -138,7 +178,7 @@ pub async fn deploy(
             Err(err) => return err.into_response(),
         };
 
-        let mut apps = state.apps.write();
+        let mut apps = state.apps.write().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             tracing::error!("app is already running");
@@ -156,7 +196,7 @@ pub async fn deploy(
             return StatusCode::CONFLICT.into_response();
         }
 
-        let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path, None) {
+        let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path, None).await {
             Ok(value) => value,
             Err(err) => {
                 tracing::error!(%err);
@@ -181,7 +221,9 @@ pub async fn deploy(
             app_path.join("certs"),
             shared_rt,
             Some(state.server_span.clone()),
-        ) {
+        )
+        .await
+        {
             Ok((port, app, kill_tx, stream_tx)) => {
                 let config_path = app_path.join("ordinary.json");
 
@@ -194,6 +236,7 @@ pub async fn deploy(
                             .as_bytes(),
                     )
                     .expect("failed to write config");
+                config_file.flush().expect("failed to flush config");
 
                 let cnames = app.config.cnames.clone();
 
@@ -227,9 +270,12 @@ pub async fn deploy(
             }
             Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         }
-    })
+    }
+    .instrument(span)
+    .await
 }
 
+#[axum::debug_handler]
 #[utoipa::path(
     patch,
     path = "/app/patch",
@@ -275,7 +321,7 @@ pub async fn patch(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
-    span.in_scope(|| {
+    async {
         if let Err(err) = config.validate() {
             tracing::error!(%err);
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
@@ -293,8 +339,8 @@ pub async fn patch(
             Err(err) => return err.into_response(),
         };
 
-        let mut apps = state.apps.write();
-        let dbs = state.dbs.lock();
+        let mut apps = state.apps.write().await;
+        let dbs = state.dbs.lock().await;
 
         if let Some((_env, auth, storage)) = dbs.get(&domain) {
             match start(
@@ -314,7 +360,9 @@ pub async fn patch(
                 state.apps_dir.join(&domain).join("certs"),
                 shared_rt,
                 Some(state.server_span.clone()),
-            ) {
+            )
+            .await
+            {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(wrapped_app) = apps.get(&domain) {
                         if let Err(err) = wrapped_app.kill_tx.send(()) {
@@ -339,6 +387,7 @@ pub async fn patch(
                                 .as_bytes(),
                         )
                         .expect("failed to write config");
+                    config_file.flush().expect("failed to flush config");
 
                     let cnames = app.config.cnames.clone();
 
@@ -380,7 +429,9 @@ pub async fn patch(
         } else {
             StatusCode::NOT_FOUND.into_response()
         }
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 #[derive(Deserialize)]
@@ -397,7 +448,7 @@ pub async fn migrate(
     let span = tracing::info_span!("app", domain = %config.domain);
     let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
 
-    span.in_scope(|| {
+    async {
         if let Err(err) = config.validate() {
             tracing::error!(%err);
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
@@ -417,7 +468,7 @@ pub async fn migrate(
             Err(code) => return code.into_response(),
         };
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if apps.get(&domain).is_some() {
             // todo: update the app config
@@ -425,7 +476,9 @@ pub async fn migrate(
         }
 
         StatusCode::OK.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 // todo: fn restart(config) (after kill)
@@ -501,13 +554,13 @@ pub async fn kill(
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("kill"));
 
-    span.in_scope(|| {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             if let Err(err) = wrapped_app.kill_tx.send(()) {
@@ -527,7 +580,9 @@ pub async fn kill(
         }
 
         StatusCode::OK.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 #[utoipa::path(
@@ -557,14 +612,14 @@ pub async fn restart(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
-    span.in_scope(|| {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
 
-        let mut apps = state.apps.write();
-        let dbs = state.dbs.lock();
+        let mut apps = state.apps.write().await;
+        let dbs = state.dbs.lock().await;
 
         if let Some((_env, auth, storage)) = dbs.get(&domain)
             && let Some(wrapped_app) = apps.get(&domain)
@@ -586,7 +641,9 @@ pub async fn restart(
                 state.apps_dir.join(&domain).join("certs"),
                 shared_rt,
                 Some(state.server_span.clone()),
-            ) {
+            )
+            .await
+            {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Err(err) = wrapped_app.kill_tx.send(()) {
                         tracing::error!(%err, "kill failed");
@@ -609,6 +666,7 @@ pub async fn restart(
                                 .as_bytes(),
                         )
                         .expect("failed to write config");
+                    config_file.flush().expect("failed to flush config");
 
                     let cnames = app.config.cnames.clone();
 
@@ -648,7 +706,9 @@ pub async fn restart(
         }
 
         StatusCode::NOT_FOUND.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 pub async fn erase(
@@ -661,13 +721,13 @@ pub async fn erase(
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("erase"));
 
-    span.in_scope(|| {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 9, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             if let Err(err) = wrapped_app.kill_tx.send(()) {
@@ -686,7 +746,9 @@ pub async fn erase(
         // todo: domain's DNS record still points to the IP.
 
         (StatusCode::OK, Bytes::new())
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 pub async fn accounts_list(
@@ -700,13 +762,13 @@ pub async fn accounts_list(
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
-    span.in_scope(|| {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             match wrapped_app.app.list_accounts() {
@@ -716,7 +778,9 @@ pub async fn accounts_list(
         }
 
         (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 pub async fn invite(
@@ -730,13 +794,13 @@ pub async fn invite(
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
-    span.in_scope(|| {
+    async {
         let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             match wrapped_app.app.get_invite(&state.domain, &account, None) {
@@ -749,23 +813,27 @@ pub async fn invite(
         } else {
             (StatusCode::NOT_FOUND, Bytes::new())
         }
-    })
+    }
+    .instrument(span)
+    .await
 }
 
-pub fn dbs(
+pub async fn dbs(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
     app_span: Option<Span>,
 ) -> anyhow::Result<(Arc<Auth>, Arc<Storage>)> {
     if let Some(app_span) = app_span {
-        app_span.in_scope(|| inner_dbs(state, config, app_path))
-    } else {
         inner_dbs(state, config, app_path)
+            .instrument(app_span)
+            .await
+    } else {
+        inner_dbs(state, config, app_path).await
     }
 }
 
-fn inner_dbs(
+async fn inner_dbs(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
@@ -814,6 +882,7 @@ fn inner_dbs(
 
         let mut auth_key_file = File::create(auth_key_path)?;
         auth_key_file.write_all(&auth_key)?;
+        auth_key_file.flush()?;
 
         auth_key
     };
@@ -841,6 +910,7 @@ fn inner_dbs(
 
         let mut storage_key_file = File::create(storage_key_path)?;
         storage_key_file.write_all(&storage_key)?;
+        storage_key_file.flush()?;
 
         storage_key
     };
@@ -865,7 +935,7 @@ fn inner_dbs(
 
     let storage_clone = storage.clone();
 
-    let mut dbs = state.dbs.lock();
+    let mut dbs = state.dbs.lock().await;
     dbs.insert(config.domain.clone(), (env, auth, storage));
     Ok((auth_clone, storage_clone))
 }
@@ -876,7 +946,7 @@ fn inner_dbs(
     clippy::fn_params_excessive_bools,
     clippy::type_complexity
 )]
-pub fn start(
+pub async fn start(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     auth: Arc<Auth>,
@@ -942,9 +1012,9 @@ pub fn start(
         }
     };
 
-    if state.log_index
-        && let Some(log_manager) = &*state.log_manager
-        && let Err(err) = log_manager.add(config.domain.clone())
+    if state.stored_logs
+        && let Some(monitor) = &*state.monitor
+        && let Err(err) = monitor.add(config.domain.as_str()).await
     {
         tracing::error!(%err, "failed to add domain to log manager");
     }

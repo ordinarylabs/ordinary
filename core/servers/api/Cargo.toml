@@ -19,12 +19,13 @@ categories = ["web-programming", "wasm"]
 
 [features]
 default = ["server", "client"]
-client = ["dep:reqwest", "ordinary-auth/client"]
+client = ["dep:reqwest", "ordinary-auth/client", "ordinary-monitor/client"]
 server = [
     "dep:ordinary-app",
     "dep:ordinary-storage",
-    "dep:ordinary-monitor",
     "dep:ordinary-utils",
+    "dep:axum-extra",
+    "dep:tokio-util",
     "dep:tokio-rustls",
     "dep:rustls-acme",
     "dep:tokio-stream",
@@ -32,19 +33,22 @@ server = [
     "dep:utoipa",
     "dep:utoipa-swagger-ui",
     "ordinary-auth/core",
-    "ordinary-action"
+    "ordinary-action",
+    "ordinary-monitor/service",
+    "axum-extra/file-stream"
 ]
-studio = ["ordinary-app/studio"]
+studio = ["ordinary-app/studio", "ordinary-monitor/client"]
 
 [dependencies]
 # server
 ordinary-app = { workspace = true, optional = true }
 ordinary-storage = { workspace = true, optional = true }
-ordinary-monitor = { workspace = true, optional = true }
 ordinary-utils = { workspace = true, optional = true }
 ordinary-action = { workspace = true, optional = true }
 ordinary-auth = { workspace = true }
 ordinary-types.workspace = true
+axum-extra = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
 
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }
@@ -55,9 +59,9 @@ utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optiona
 
 # shared
 ordinary-config = { workspace = true, features = ["utoipa"] }
+ordinary-monitor.workspace = true
 
 anyhow.workspace = true
-axum-extra.workspace = true
 tokio.workspace = true
 serde.workspace = true
 parking_lot.workspace = true
@@ -80,7 +84,6 @@ zstd.workspace = true
 bytesize.workspace = true
 totp-rs.workspace = true
 page_size.workspace = true
-futures-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 x25519-dalek.workspace = true

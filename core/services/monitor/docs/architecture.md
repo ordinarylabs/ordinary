@@ -74,7 +74,7 @@ flowchart LR
     client(Ordinary Studio & CLI)
     api(Ordinary API)
     monitor(Ordinary Monitor Client)
-    archive(Compressed Archive)
+    archive(Archive)
     index(Search Index)
     client -. request .-> monitor
     monitor -. request .-> api
@@ -121,19 +121,17 @@ sequenceDiagram
     cfs -->> client: last timestamp
     client -->> client: evaluate need for server refetch
     alt needs refetch
-    client ->> api: GET /v1/app/logs/metadata
-    api -->> service: list_archive()
-    service -->> sfs: read_dir()
-    sfs -->> service: archive entries
+    client ->> api: GET /v1/app/logs/metadata?d=<domain>
+    api -->> service: metadata()
     service -->> api: archive entry metadata
     api ->> client: archives metadata
     client -->> cfs: File::read()
     cfs -->> client: file/line cursor
-    client ->> api: GET /v1/app/logs/files/{file}?range=0,10
-    api -->> service: get_file()
+    client ->> api: GET /v1/app/logs/files/{file}?d=<domain>&c=<Option<cursor>>
+    api -->> service: file()
     service -->> sfs: File::read()
     sfs -->> service: compressed file
-    alt range on request
+    alt cursor on request
     service -->> service: decompress
     service -->> service: select lines
     service -->> service: recompress

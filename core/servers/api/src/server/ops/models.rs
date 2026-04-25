@@ -9,6 +9,7 @@ use axum::response::IntoResponse;
 use bytes::Bytes;
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::Instrument;
 use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
@@ -44,7 +45,7 @@ pub async fn items_list(
     let span = span.in_scope(|| tracing::info_span!("items", idx = &idx));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
-    span.in_scope(|| {
+    async {
         let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
@@ -52,7 +53,7 @@ pub async fn items_list(
 
         tracing::info!(account, "listing");
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             match wrapped_app.app.list_items(idx, None) {
@@ -62,5 +63,7 @@ pub async fn items_list(
         }
 
         (StatusCode::NOT_FOUND, Bytes::new())
-    })
+    }
+    .instrument(span)
+    .await
 }

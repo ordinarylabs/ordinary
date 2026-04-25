@@ -37,7 +37,7 @@ ordinary-storage = { path = "core/services/storage", version = "0.6.0-pre.9" }
 ordinary-action = { path = "core/services/action", version = "0.6.0-pre.9" }
 ordinary-template = { path = "core/services/template", version = "0.6.0-pre.9" }
 ordinary-integration = { path = "core/services/integration", version = "0.6.0-pre.9" }
-ordinary-monitor = { path = "core/services/monitor", version = "0.6.0-pre.9" }
+ordinary-monitor = { path = "core/services/monitor", version = "0.6.0-pre.9", default-features = false }
 
 ordinary-build = { path = "core/tools/build", version = "0.6.0-pre.9" }
 ordinary-doctor = { path = "core/tools/doctor", version = "0.6.0-pre.9" }
@@ -74,6 +74,7 @@ tokio = { version = "1.52.1", features = [
     "parking_lot",
     "signal"
 ] }
+tokio-util = "0.7.18"
 tracing = { version = "0.1.44", features = ["valuable"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "parking_lot", "json", "valuable", "time"] }
 tracing-appender = "0.2.5"
@@ -120,7 +121,7 @@ blake3 = "1.8.4"
 rustc-hash = "2.1.2"
 xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 ahash = "0.8.12"
-time = { version = "0.3.47", features = ["parsing"] }
+time = { version = "0.3.47", features = ["macros"] }
 rand = "0.10.1"
 flate2 = "1.1.9"
 brotli = "8.0.2"
@@ -167,6 +168,7 @@ comfy-table = "7.2.2"
 ureq = "3.3.0"
 fs-err = "3.3.0"
 dotenv = "0.15.0"
+async-compression = "0.4.41"
 
 [profile.dev]
 incremental = true

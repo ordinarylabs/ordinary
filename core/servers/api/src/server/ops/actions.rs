@@ -10,6 +10,7 @@ use axum::response::IntoResponse;
 use crate::server::APPLICATION;
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::Instrument;
 use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
@@ -47,7 +48,7 @@ pub async fn install(
     let span = span.in_scope(|| tracing::info_span!("action", idx));
     let span = span.in_scope(|| tracing::info_span!("install"));
 
-    span.in_scope(|| {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 5, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
@@ -55,7 +56,7 @@ pub async fn install(
 
         tracing::info!("installing");
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             match wrapped_app.app.set_action(idx, &body[..]) {
@@ -70,5 +71,7 @@ pub async fn install(
         }
 
         (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-    })
+    }
+    .instrument(span)
+    .await
 }

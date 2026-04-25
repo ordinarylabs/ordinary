@@ -5,14 +5,17 @@
 use crate::client::{OrdinaryApiClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use bytes::Buf;
+use bytes::Bytes;
 use hashbrown::HashSet;
 use hyper::StatusCode;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
+use ordinary_monitor::LogFileMetadata;
+use ordinary_monitor::client::{IndexDbs, OrdinaryMonitorClient};
 use ordinary_types::flexbuffer_reader_to_json;
 use reqwest::Response;
 use serde_json::Value;
-use std::io::BufRead;
+use tracing::Instrument;
+use uuid::Uuid;
 
 fn set_contacts(app_config: &mut OrdinaryConfig) -> anyhow::Result<()> {
     if app_config.contacts.is_empty() {
@@ -91,7 +94,7 @@ async fn check_port(res: Response) -> anyhow::Result<u16> {
 pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
     let correlation_id = api_client
         .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
+        .unwrap_or(Uuid::new_v4())
         .to_string();
 
     let mut app_config = OrdinaryConfig::get_for_send(proj_path)?;
@@ -128,7 +131,7 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
 pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
     let correlation_id = api_client
         .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
+        .unwrap_or(Uuid::new_v4())
         .to_string();
 
     let mut app_config = OrdinaryConfig::get_for_send(proj_path)?;
@@ -217,86 +220,202 @@ pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> any
     check_port(res).await
 }
 
-#[allow(clippy::missing_panics_doc, clippy::ref_option)]
-pub async fn logs(
+pub fn logs_local_metadata(proj_path: &str) -> anyhow::Result<Vec<LogFileMetadata>> {
+    let config = OrdinaryConfig::get(proj_path)?;
+    let monitor_client = OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?;
+
+    monitor_client.metadata()
+}
+
+pub async fn logs_remote_metadata(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
-    query: &str,
-    format: &str,
-    limit: &Option<usize>,
-) -> anyhow::Result<Value> {
-    tracing::info!("fetching logs...");
+    correlation_id: Option<String>,
+) -> anyhow::Result<Vec<LogFileMetadata>> {
+    tracing::info!("fetching logs metadata...");
 
-    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+    let correlation_id = correlation_id.unwrap_or(
+        api_client
+            .correlation_id
+            .unwrap_or(Uuid::new_v4())
+            .to_string(),
+    );
 
     let config = OrdinaryConfig::get(proj_path)?;
 
-    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
+    let span = tracing::info_span!("metadata");
 
-    let mut params = vec![
-        ("d", config.domain),
-        ("q", query.to_string()),
-        ("f", format.to_string()),
-    ];
+    async {
+        let params = vec![("d", config.domain)];
 
-    if let Some(limit) = limit {
-        params.push(("l", limit.to_string()));
+        let access_token = api_client
+            .get_access(None, Some(correlation_id.clone()))
+            .await?;
+
+        let metadata_req = api_client
+            .client
+            .get(format!("{}/v1/app/logs/metadata", api_client.addr))
+            .query(&params)
+            .header(
+                "Authorization",
+                format!("Bearer {}", b64.encode(&access_token)),
+            )
+            .header("x-correlation-id", correlation_id.clone());
+
+        let metadata_res = metadata_req.send().await?;
+        tracing::info!("fetched");
+
+        let mut log_files_metadata: Vec<LogFileMetadata> = metadata_res.json().await?;
+        log_files_metadata.sort_by(|a, b| a.name.cmp(&b.name));
+        anyhow::Ok(log_files_metadata)
+    }
+    .instrument(span)
+    .await
+}
+
+#[allow(clippy::missing_panics_doc, clippy::ref_option)]
+pub async fn logs_sync(
+    api_client: &OrdinaryApiClient<'_>,
+    proj_path: &str,
+    force: Option<bool>,
+    file: Option<&str>,
+) -> anyhow::Result<()> {
+    tracing::info!("syncing logs...");
+
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(Uuid::new_v4())
+        .to_string();
+
+    let config = OrdinaryConfig::get(proj_path)?;
+    let monitor_client = OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?;
+
+    if let Some(name) = file {
+        let mut params = vec![("d", config.domain.clone())];
+        let span = tracing::info_span!("file", %name, cursor = tracing::field::Empty);
+
+        async {
+            let span = tracing::info_span!("sync");
+
+            let file_bytes =
+                async { fetch_log_file(api_client, &correlation_id, &mut params, name).await }
+                    .instrument(span)
+                    .await?;
+
+            monitor_client.archive(name, file_bytes.as_ref(), true)?;
+            monitor_client.tantivy_index(name, &None, true)?;
+
+            anyhow::Ok(())
+        }
+        .instrument(span)
+        .await?;
+
+        return Ok(());
     }
 
-    let mut req = api_client
+    let log_files_metadata =
+        logs_remote_metadata(api_client, proj_path, Some(correlation_id.clone())).await?;
+
+    for file_metadata in log_files_metadata {
+        let mut params = vec![("d", config.domain.clone())];
+
+        let name = file_metadata.name;
+        let cursor = if force == Some(true) {
+            Some(0)
+        } else {
+            monitor_client.should_refetch(&name)?
+        };
+
+        let span = tracing::info_span!("file", %name, cursor = tracing::field::Empty);
+
+        match cursor {
+            Some(c) => {
+                if c > 0 {
+                    params.push(("c", c.to_string()));
+                    span.record("cursor", c);
+                }
+            }
+            None => {
+                continue;
+            }
+        }
+
+        async {
+            let span = tracing::info_span!("sync");
+
+            let file_bytes =
+                async { fetch_log_file(api_client, &correlation_id, &mut params, &name).await }
+                    .instrument(span)
+                    .await?;
+
+            if force == Some(true) {
+                monitor_client.archive(&name, file_bytes.as_ref(), true)?;
+                monitor_client.tantivy_index(&name, &None, true)?;
+            } else {
+                monitor_client.archive(&name, file_bytes.as_ref(), false)?;
+                monitor_client.tantivy_index(&name, &cursor, false)?;
+            }
+
+            anyhow::Ok(())
+        }
+        .instrument(span)
+        .await?;
+    }
+
+    Ok(())
+}
+
+async fn fetch_log_file(
+    api_client: &OrdinaryApiClient<'_>,
+    correlation_id: &str,
+    params: &mut Vec<(&str, String)>,
+    name: &str,
+) -> anyhow::Result<Bytes> {
+    tracing::info!("fetching");
+
+    let access_token = api_client
+        .get_access(None, Some(correlation_id.to_string()))
+        .await?;
+
+    let file_req = api_client
         .client
-        .get(format!("{}/v1/app/logs", api_client.addr))
+        .get(format!("{}/v1/app/logs/files/{name}", api_client.addr))
         .query(&params)
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(&access_token)),
-        );
+        )
+        .header("x-correlation-id", correlation_id);
 
-    if let Some(correlation_id) = correlation_id {
-        req = req.header("x-correlation-id", correlation_id);
-    }
+    let file_res = file_req.send().await?;
+    let status = file_res.status();
 
-    let res = req.send().await?;
-
-    tracing::info!("fetched");
-
-    if matches!(format, "all" | "top") {
-        let lines = res.bytes().await?.reader().lines();
-
-        let mut json = Vec::new();
-
-        for line in lines {
-            let line: Value = serde_json::from_str(line?.as_str())?;
-            json.push(line);
-        }
-
-        json.sort_by(|a, b| {
-            let a = a
-                .get("timestamp")
-                .expect("no timestamp")
-                .as_array()
-                .expect("timestamp not string")
-                .first()
-                .expect("no timestamp")
-                .as_str()
-                .expect("not string");
-            let b = b
-                .get("timestamp")
-                .expect("no timestamp")
-                .as_array()
-                .expect("timestamp not string")
-                .first()
-                .expect("no timestamp")
-                .as_str()
-                .expect("not string");
-
-            a.cmp(b)
-        });
-
-        Ok(Value::Array(json))
+    if status.is_success() {
+        let file_bytes = file_res.bytes().await?;
+        tracing::info!("fetched");
+        Ok(file_bytes)
     } else {
-        let count = res.text().await?.parse::<usize>()?;
-        Ok(Value::Number(count.into()))
+        let message = file_res.text().await?;
+        tracing::error!(%status, %message, "failed request");
+        bail!("bad request");
+    }
+}
+
+#[allow(clippy::missing_panics_doc, clippy::ref_option)]
+pub fn logs_search(
+    proj_path: &str,
+    query: &str,
+    format: &str,
+    limit: &Option<usize>,
+) -> anyhow::Result<String> {
+    let config = OrdinaryConfig::get(proj_path)?;
+    let monitor_client = OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?;
+
+    match format {
+        "all" => monitor_client.tantivy_search_all(query),
+        "top" => monitor_client.tantivy_search_top(query, limit),
+        "count" => Ok(monitor_client.tantivy_search_count(query)?.to_string()),
+        _ => bail!("invalid format '{format}' -- try 'all', 'top' or 'count'"),
     }
 }
 

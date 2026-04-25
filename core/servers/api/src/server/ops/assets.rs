@@ -10,6 +10,7 @@ use axum::response::IntoResponse;
 use crate::server::APPLICATION;
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::Instrument;
 use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
@@ -47,7 +48,7 @@ pub async fn write(
     let span = span.in_scope(|| tracing::info_span!("assets", path = %path));
     let span = span.in_scope(|| tracing::info_span!("write"));
 
-    span.in_scope(|| {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 2, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
@@ -55,7 +56,7 @@ pub async fn write(
 
         tracing::info!("writing");
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             if let Err(err) = wrapped_app.app.put_asset(&path, &body) {
@@ -67,5 +68,7 @@ pub async fn write(
         }
 
         StatusCode::INTERNAL_SERVER_ERROR.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }

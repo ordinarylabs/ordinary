@@ -14,6 +14,7 @@ use chacha20poly1305::{
 use ordinary_config::SecretSource;
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::Instrument;
 use utoipa::IntoParams;
 use x25519_dalek::PublicKey;
 
@@ -55,7 +56,7 @@ pub async fn store(
     let span = span.in_scope(|| tracing::info_span!("secrets"));
     let span = span.in_scope(|| tracing::info_span!("store"));
 
-    span.in_scope(|| {
+    async {
         if body.len() < MIN_BODY_LEN {
             tracing::error!(secret = %n, "too small");
             return StatusCode::BAD_REQUEST.into_response();
@@ -87,7 +88,7 @@ pub async fn store(
 
         tracing::info!(account, "storing");
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             if wrapped_app.app.config.secrets.is_none() {
@@ -132,5 +133,7 @@ pub async fn store(
         }
 
         StatusCode::INTERNAL_SERVER_ERROR.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }

@@ -11,6 +11,7 @@ use axum_extra::extract::Query;
 use crate::server::APPLICATION;
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::Instrument;
 use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
@@ -59,7 +60,7 @@ pub async fn upload(
     let span = span.in_scope(|| tracing::info_span!("template", idx));
     let span = span.in_scope(|| tracing::info_span!("upload"));
 
-    span.in_scope(|| {
+    async {
         match crate::server::check_ordinary_auth(&state, &headers, 4, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
@@ -67,7 +68,7 @@ pub async fn upload(
 
         tracing::info!("uploading");
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             match wrapped_app.app.set_template(
@@ -88,5 +89,7 @@ pub async fn upload(
         }
 
         StatusCode::INTERNAL_SERVER_ERROR.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }

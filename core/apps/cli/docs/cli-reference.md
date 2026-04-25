@@ -57,6 +57,11 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app restart`↴](#ordinary-app-restart)
 * [`ordinary app download`↴](#ordinary-app-download)
 * [`ordinary app logs`↴](#ordinary-app-logs)
+* [`ordinary app logs sync`↴](#ordinary-app-logs-sync)
+* [`ordinary app logs sync info`↴](#ordinary-app-logs-sync-info)
+* [`ordinary app logs sync file`↴](#ordinary-app-logs-sync-file)
+* [`ordinary app logs sync all`↴](#ordinary-app-logs-sync-all)
+* [`ordinary app logs search`↴](#ordinary-app-logs-search)
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
 * [`ordinary secrets`↴](#ordinary-secrets)
@@ -86,8 +91,8 @@ Ordinary CLI
 * `app` — manage applications running on `ordinaryd`
 * `secrets` — manage secrets in your Ordinary application
 * `doctor` — ensure that all the correct system components are installed
-* `uuid` — 
-* `timestamp` — 
+* `uuid` — generate a UUID
+* `timestamp` — generate a UNIX timestamp for the current time (i.e. `date +%s`)
 
 ###### **Options:**
 
@@ -790,7 +795,73 @@ download an application as static files
 
 query application logs
 
-**Usage:** `ordinary app logs [OPTIONS] <FORMAT> <QUERY>`
+**Usage:** `ordinary app logs <COMMAND>`
+
+###### **Subcommands:**
+
+* `sync` — sync files, indexes and tables
+* `search` — search the tantivy index
+
+
+
+## `ordinary app logs sync`
+
+sync files, indexes and tables
+
+**Usage:** `ordinary app logs sync <COMMAND>`
+
+###### **Subcommands:**
+
+* `info` — get information about remote and local log files
+* `file` — sync a single file
+* `all` — repair local state for all out of sync (⚠️) and remote files not yet downloaded (❌)
+
+
+
+## `ordinary app logs sync info`
+
+get information about remote and local log files.
+
+- "✅" remote and local are synced - "❌" not found on remote *or* local - "⚠️" present on both but local is out of sync
+
+**Usage:** `ordinary app logs sync info`
+
+
+
+## `ordinary app logs sync file`
+
+sync a single file
+
+**Usage:** `ordinary app logs sync file <NAME>`
+
+###### **Arguments:**
+
+* `<NAME>` — file name
+
+
+
+## `ordinary app logs sync all`
+
+repair local state for all out of sync (⚠️) and remote files not yet downloaded (❌)
+
+**Usage:** `ordinary app logs sync all [OPTIONS]`
+
+###### **Options:**
+
+* `-f`, `--force <FORCE>` — download all files from the server, overwriting everything you have locally.
+
+   Note: will preserve the state of any files the server no longer has a record of.
+
+  Possible values: `true`, `false`
+
+
+
+
+## `ordinary app logs search`
+
+search the tantivy index
+
+**Usage:** `ordinary app logs search [OPTIONS] <FORMAT> <QUERY>`
 
 ###### **Arguments:**
 
@@ -803,6 +874,10 @@ query application logs
 ###### **Options:**
 
 * `--limit <LIMIT>` — limit (when using 'top' format)
+* `-s`, `--sync <SYNC>` — whether to sync from remote
+
+  Possible values: `true`, `false`
+
 
 
 
@@ -870,11 +945,15 @@ ensure that all the correct system components are installed
 
 ## `ordinary uuid`
 
+generate a UUID
+
 **Usage:** `ordinary uuid`
 
 
 
 ## `ordinary timestamp`
+
+generate a UNIX timestamp for the current time (i.e. `date +%s`)
 
 **Usage:** `ordinary timestamp [OPTIONS]`
 

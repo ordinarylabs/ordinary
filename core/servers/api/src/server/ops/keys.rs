@@ -8,6 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::Instrument;
 use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
@@ -41,7 +42,7 @@ pub async fn dh_public_key(
     let span = span.in_scope(|| tracing::info_span!("dh"));
     let span = span.in_scope(|| tracing::info_span!("public"));
 
-    span.in_scope(|| {
+    async {
         let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
@@ -49,12 +50,14 @@ pub async fn dh_public_key(
 
         tracing::info!(account, "getting");
 
-        let apps = state.apps.read();
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();
         }
 
         StatusCode::NOT_FOUND.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }

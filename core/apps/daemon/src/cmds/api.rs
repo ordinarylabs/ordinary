@@ -23,7 +23,7 @@ pub async fn run(
     port: Option<u16>,
     redirect_port: Option<u16>,
     provision: &ProvisionMode,
-    log_index: bool,
+    stored_logs: bool,
     log_sync_interval_min: u64,
     log_sync_interval_max: u64,
     log_max_ttl_days: u16,
@@ -46,14 +46,16 @@ pub async fn run(
         environment,
         &environment_path,
         storage_size,
-        log_index,
+        stored_logs,
         log_sync_interval_min,
         log_sync_interval_max,
         log_max_ttl_days,
         logs_dir,
         log_size,
         &server_span,
-    )?;
+    )
+    .await?;
+
     let cert_dir_path = environment_path.join("certs");
 
     let port = if insecure {
@@ -104,7 +106,7 @@ pub async fn run(
             log_size,
             redirect_listener,
             dedicated_ports,
-            log_index,
+            stored_logs,
             redacted_hash,
             swagger,
             shutdown_signal,

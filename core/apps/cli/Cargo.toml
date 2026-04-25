@@ -32,6 +32,7 @@ docs = ["dep:clap-markdown", "dep:clap_mangen"]
 ordinary-doctor.workspace = true
 ordinary-download.workspace = true
 ordinary-modify.workspace = true
+ordinary-monitor.workspace = true
 ordinary-build.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
@@ -45,6 +46,7 @@ clap_complete = { workspace = true }
 clap-markdown = { workspace = true, optional = true }
 clap_mangen = { workspace = true, optional = true }
 
+bytesize.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true

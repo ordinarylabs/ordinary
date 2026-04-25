@@ -35,7 +35,7 @@ Ordinary Server
 * `--stdio-json` — whether to print stdio logs as json
 
   Default value: `false`
-* `--json-logs` — persists JSON formatted log lines to <data-dir>/logs/
+* `--stored-logs` — persists JSON formatted log lines to <data-dir>/logs/
 
   Default value: `false`
 * `--log-level <LOG_LEVEL>` — base log level for every component
@@ -56,6 +56,8 @@ Ordinary Server
 * `--log-size` — whether storage sizes are logged
 
   Default value: `false`
+
+
 
 ## `ordinaryd init`
 
@@ -79,11 +81,12 @@ initialize the environment for an Ordinary API server
 * `--api-contacts <API_CONTACTS>` — contacts for the API domain cert provisioning
 * `--app-domains <APP_DOMAINS>` — domains that apps can subdomain off of.
 
-  i.e. when `example.com` is passed, `my.example.com` is considered a valid app domain.
-* `--privileged-domains <PRIVILEGED_DOMAINS>` — list of applications that have access to API server level commands (i.e.
-  API server invite token generation)
+   i.e. when `example.com` is passed, `my.example.com` is considered a valid app domain.
+* `--privileged-domains <PRIVILEGED_DOMAINS>` — list of applications that have access to API server level commands (i.e. API server invite token generation)
 
-  currently intended to enable API server admins to set up a web-based registration portal.
+   currently intended to enable API server admins to set up a web-based registration portal.
+
+
 
 ## `ordinaryd api`
 
@@ -139,6 +142,8 @@ start the Ordinary API server
 
   Default value: `false`
 
+
+
 ## `ordinaryd app`
 
 start an Ordinary Application server
@@ -175,9 +180,11 @@ start an Ordinary Application server
   Default value: `.`
 * `--domain-override <DOMAIN_OVERRIDE>` — use a different domain than what's in the `ordinary.json`
 
+
+
 <hr/>
 
 <small><i>
-This document was generated automatically by
-<a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
+    This document was generated automatically by
+    <a href="https://crates.io/crates/clap-markdown"><code>clap-markdown</code></a>.
 </i></small>

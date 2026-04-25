@@ -282,7 +282,9 @@ pub fn generate_self_signed_localhost_certs(cert_dir_path: impl AsRef<Path>) -> 
         let mut key_file = File::create(key_path)?;
 
         cert_file.write_all(cert.as_bytes())?;
+        cert_file.flush()?;
         key_file.write_all(key.as_bytes())?;
+        key_file.flush()?;
     }
 
     Ok(())

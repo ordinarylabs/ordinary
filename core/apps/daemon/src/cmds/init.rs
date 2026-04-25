@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::Path;
 
 #[allow(clippy::too_many_arguments)]
-pub fn run(
+pub async fn run(
     environment: &str,
     api_domain: &str,
     password: &str,
@@ -34,15 +34,19 @@ pub fn run(
         app_domains,
         privileged_domains,
         logs_dir,
-    ) {
+    )
+    .await
+    {
         Ok((mfa_url, secret)) => {
             if mfa_stored {
                 let mut mfa_secret_file =
                     fs_err::File::create(environment_path.join("mfa_secret"))?;
                 mfa_secret_file.write_all(&secret)?;
+                mfa_secret_file.flush()?;
 
                 let mut mfa_url_file = fs_err::File::create(environment_path.join("mfa_url"))?;
                 mfa_url_file.write_all(mfa_url.as_bytes())?;
+                mfa_url_file.flush()?;
             } else {
                 let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
                 let border: i32 = 4;

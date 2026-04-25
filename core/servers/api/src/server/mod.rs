@@ -14,13 +14,14 @@ use hyper_util::rt::TokioIo;
 use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
 use ordinary_config::OrdinaryApiLimits;
-use ordinary_monitor::OrdinaryMonitor;
+use ordinary_monitor::service::OrdinaryMonitorService;
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder, Environment};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::process;
 use tokio::net::TcpListener;
@@ -44,15 +45,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use parking_lot::Mutex;
-
 use rustls_acme::{AcmeConfig, caches::DirCache};
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::trace::TraceLayer;
-use tracing::Span;
+use tracing::{Instrument, Span};
 
 use ordinary_auth::{Auth, AuthClient, OsRng};
 
@@ -171,8 +170,10 @@ impl Modify for Security {
     ops::accounts::recovery_reset_codes_finish,
     ops::accounts::account_delete_start,
     ops::accounts::account_delete_finish,
-    ops::root::logs,
-    ops::app::logs,
+    ops::root::log_files_metadata,
+    ops::root::log_files,
+    ops::app::log_files_metadata,
+    ops::app::log_files,
     ops::app::deploy,
     ops::app::patch,
     ops::app::kill,
@@ -279,7 +280,8 @@ pub struct WrappedOrdinaryAppServer {
     dh_keypair: (StaticSecret, PublicKey),
 }
 
-type Dbs = HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>;
+type Dbs = Arc<tokio::sync::Mutex<HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>;
+type AppServers = Arc<tokio::sync::RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>;
 
 #[allow(clippy::struct_excessive_bools)]
 pub struct OrdinaryApiServerState {
@@ -291,15 +293,15 @@ pub struct OrdinaryApiServerState {
     pub log_ips: bool,
     pub log_size: bool,
     pub auth: Arc<Auth>,
-    pub apps: Arc<RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>,
+    pub apps: AppServers,
     pub apps_dir: PathBuf,
-    pub dbs: Arc<Mutex<Dbs>>,
+    pub dbs: Dbs,
     pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
     pub server_span: Span,
-    pub log_manager: Arc<Option<OrdinaryMonitor>>,
-    pub log_index: bool,
+    pub monitor: Arc<Option<OrdinaryMonitorService>>,
+    pub stored_logs: bool,
     pub limits: String,
     pub config: OrdinaryApiConfig,
 
@@ -325,15 +327,15 @@ pub struct OrdinaryApiServer {
     auth: Arc<Auth>,
     _env: Arc<Environment>,
     config: OrdinaryApiConfig,
-    apps: Arc<RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>,
+    apps: AppServers,
     apps_dir: PathBuf,
-    log_manager: Arc<Option<OrdinaryMonitor>>,
+    monitor: Arc<Option<OrdinaryMonitorService>>,
 }
 
 #[cfg(feature = "server")]
 impl OrdinaryApiServer {
     #[allow(clippy::similar_names, clippy::too_many_arguments)]
-    pub fn init(
+    pub async fn init(
         env_name: &str,
         domain: &str,
         password: &str,
@@ -352,7 +354,7 @@ impl OrdinaryApiServer {
         }
         limits.app_domains = app_domains.to_vec();
 
-        span.in_scope(|| {
+        async {
             let config = OrdinaryApiConfig {
                 domain: domain.into(),
                 contacts: api_contacts.to_vec(),
@@ -381,8 +383,9 @@ impl OrdinaryApiServer {
                 0,
                 logs_dir,
                 false,
-                &span,
-            )?;
+                &span.clone(),
+            )
+            .await?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -418,15 +421,17 @@ impl OrdinaryApiServer {
             )?;
 
             Ok((totp.get_url(), totp.secret))
-        })
+        }
+        .instrument(span.clone())
+        .await
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    pub async fn new(
         env_name: &str,
         env_path: impl AsRef<Path>,
         storage_size: usize,
-        log_index: bool,
+        stored_logs: bool,
         log_sync_interval_min: u64,
         log_sync_interval_max: u64,
         log_max_ttl_days: u16,
@@ -436,7 +441,7 @@ impl OrdinaryApiServer {
     ) -> anyhow::Result<OrdinaryApiServer> {
         let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
 
-        span.in_scope(|| {
+        async {
             let config: OrdinaryApiConfig = serde_json::from_str(&fs_err::read_to_string(
                 env_path.as_ref().join("ordinaryd.json"),
             )?)?;
@@ -485,6 +490,7 @@ impl OrdinaryApiServer {
 
                 let mut auth_key_file = fs_err::File::create(auth_key_path)?;
                 auth_key_file.write_all(&auth_key)?;
+                auth_key_file.flush()?;
 
                 auth_key
             };
@@ -523,24 +529,37 @@ impl OrdinaryApiServer {
             let apps_dir = env_path.as_ref().join("apps");
             fs_err::create_dir_all(&apps_dir)?;
 
-            let log_manager = Arc::new(log_index.then_some(OrdinaryMonitor::new(
-                logs_dir.into(),
-                config.domain.clone(),
-                (log_sync_interval_min, log_sync_interval_max),
-                log_max_ttl_days,
-                Some(server_span.clone()),
-                log_size,
-            )?));
+            let domains = fs_err::read_dir(&apps_dir)?
+                .flatten()
+                .flat_map(|entry| entry.file_name().into_string())
+                .collect::<BTreeSet<String>>();
+
+            let monitor = Arc::new(
+                stored_logs.then_some(
+                    OrdinaryMonitorService::new(
+                        logs_dir.into(),
+                        config.domain.clone(),
+                        (log_sync_interval_min, log_sync_interval_max),
+                        log_max_ttl_days,
+                        Some(server_span.clone()),
+                        log_size,
+                        domains,
+                    )
+                    .await?,
+                ),
+            );
 
             Ok(OrdinaryApiServer {
                 config,
                 auth,
                 _env: env,
-                apps: Arc::new(RwLock::new(HashMap::new())),
+                apps: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
                 apps_dir,
-                log_manager,
+                monitor,
             })
-        })
+        }
+        .instrument(span)
+        .await
     }
 
     #[allow(
@@ -559,7 +578,7 @@ impl OrdinaryApiServer {
         log_size: bool,
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
-        log_index: bool,
+        stored_logs: bool,
         redacted_hash: Option<RedactedHashAlg>,
         swagger: bool,
         signal: fn() -> F,
@@ -585,8 +604,8 @@ impl OrdinaryApiServer {
 
         let limits = serde_json::to_string(&self.config.limits)?;
 
-        if let Some(log_manager) = &*self.log_manager {
-            log_manager.start()?;
+        if let Some(monitor) = &*self.monitor {
+            monitor.start()?;
         }
 
         let state = start_span.in_scope(|| {
@@ -601,7 +620,7 @@ impl OrdinaryApiServer {
                 auth: self.auth.clone(),
                 apps: self.apps.clone(),
                 apps_dir: self.apps_dir.clone(),
-                dbs: Arc::new(Mutex::new(HashMap::new())),
+                dbs: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
                 env_name: self.config.env_name.clone(),
                 provision_mode: match &mode {
                     SecurityMode::Insecure => None,
@@ -609,8 +628,8 @@ impl OrdinaryApiServer {
                 },
                 dedicated_ports,
                 server_span: server_span.clone(),
-                log_manager: self.log_manager.clone(),
-                log_index,
+                monitor: self.monitor.clone(),
+                stored_logs,
                 limits,
                 config: self.config.clone(),
 
@@ -814,7 +833,8 @@ impl OrdinaryApiServer {
             )
             // root ops
             .route("/v1/apps", get(ops::app::list))
-            .route("/v1/logs", get(ops::root::logs))
+            .route("/v1/logs/metadata", get(ops::root::log_files_metadata))
+            .route("/v1/logs/files/{file}", get(ops::root::log_files))
             // admin ops
             .route("/v1/accounts/invite", get(ops::accounts::invite))
             .route("/v1/accounts", get(ops::accounts::list))
@@ -830,7 +850,8 @@ impl OrdinaryApiServer {
             .route("/v1/app/kill", put(ops::app::kill))
             .route("/v1/app/restart", post(ops::app::restart))
             .route("/v1/app/erase", put(ops::app::erase))
-            .route("/v1/app/logs", get(ops::app::logs))
+            .route("/v1/app/logs/metadata", get(ops::app::log_files_metadata))
+            .route("/v1/app/logs/files/{file}", get(ops::app::log_files))
             // template ops
             .route("/v1/templates", put(ops::templates::upload))
             // content ops
@@ -996,7 +1017,7 @@ impl OrdinaryApiServer {
                             )));
                         }
 
-                        let apps = state.apps.read();
+                        let apps = state.apps.read().await;
 
                         if apps.contains_key(&host)
                             && let Some(path_and_query) = uri.path_and_query()
@@ -1048,7 +1069,7 @@ impl OrdinaryApiServer {
                     );
                 });
 
-                self.start_apps(&span, &state)?;
+                self.start_apps(&span, &state).await?;
 
                 axum::serve(
                     listener,
@@ -1109,7 +1130,7 @@ impl OrdinaryApiServer {
                             );
                         });
 
-                        self.start_apps(&span, &state)?;
+                        self.start_apps(&span, &state).await?;
 
                         loop {
                             let span = span.clone();
@@ -1218,7 +1239,7 @@ impl OrdinaryApiServer {
                             )
                         });
 
-                        self.start_apps(&span, &state)?;
+                        self.start_apps(&span, &state).await?;
                         ordinary_utils::acme_task(acme_span.clone(), acme_state, signal_tx.clone());
 
                         span.in_scope(|| {
@@ -1318,7 +1339,7 @@ impl OrdinaryApiServer {
                                                     });
                                                 }
                                             } else {
-                                                let apps = apps.read();
+                                                let apps = apps.read().await;
 
                                                 if let Some(app) = apps.get(sni) {
                                                     // todo: WrappedApp.live: Arc<RwLock<bool>>
@@ -1388,7 +1409,7 @@ impl OrdinaryApiServer {
         Ok(())
     }
 
-    fn start_apps(
+    async fn start_apps(
         &self,
         server_span: &Span,
         state: &Arc<OrdinaryApiServerState>,
@@ -1399,10 +1420,10 @@ impl OrdinaryApiServer {
             bail!("failed to get shared runtime");
         };
 
-        server_span.in_scope(|| -> anyhow::Result<()> {
+        async {
             // todo: sleep this for 2 seconds or something to wait for the server to get started up
 
-            let mut apps = state_clone.apps.write();
+            let mut apps = state_clone.apps.write().await;
 
             for entry in fs::read_dir(&self.apps_dir)?.flatten() {
                 let config_path = entry.path().join("ordinary.json");
@@ -1413,7 +1434,7 @@ impl OrdinaryApiServer {
                             let domain = config.domain.clone();
                             let app_span = tracing::info_span!("app", %domain);
 
-                            match ops::app::dbs(&state_clone, &config, &entry.path(), Some(app_span.clone())) {
+                            match ops::app::dbs(&state_clone, &config, &entry.path(), Some(app_span.clone())).await {
                                 Ok((auth, storage)) => {
                                     match ops::app::start(
                                         &state_clone,
@@ -1438,7 +1459,7 @@ impl OrdinaryApiServer {
                                         entry.path().join("certs"),
                                         shared_rt.clone(),
                                         Some(app_span),
-                                    ) {
+                                    ).await {
                                         Ok((port, app, kill_tx, stream_tx)) => {
                                             let cnames = app.config.cnames.clone();
 
@@ -1494,7 +1515,8 @@ impl OrdinaryApiServer {
 
             drop(apps);
 
-            Ok(())
-        })
+            anyhow::Ok(())
+
+        }.instrument(server_span.clone()).await
     }
 }

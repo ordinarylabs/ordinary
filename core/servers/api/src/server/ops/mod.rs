@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::server::OrdinaryApiServerState;
-use axum::body::Body;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use futures_util::stream::iter;
-use ordinary_monitor::QueryFormat;
+use axum::response::IntoResponse;
+use axum_extra::response::FileStream;
+use ordinary_monitor::service::FileResult;
 use serde::Deserialize;
 use std::sync::Arc;
+use tokio_util::io::ReaderStream;
+use tracing::Instrument;
 use utoipa::IntoParams;
 
 pub mod accounts;
@@ -24,68 +25,90 @@ pub mod secrets;
 pub mod templates;
 
 #[derive(Deserialize, IntoParams)]
-pub struct LogParams {
+pub struct LogMetadataParams {
     /// project domain
     d: String,
-    /// log query [reference](https://quickwit.io/docs/reference/query-language)
-    q: String,
-    /// query format. options: "all" | "top" | "count"
-    f: String,
-    /// limit (if `top` format selected)
-    l: Option<usize>,
 }
 
-fn search_logs(state: &Arc<OrdinaryApiServerState>, query: &LogParams) -> Response {
-    if let Some(log_manager) = &*state.log_manager {
-        match query.f.as_str() {
-            "all" => {
-                match log_manager.search_all(&query.d, &query.q, &QueryFormat::All, &query.l) {
-                    Ok(json) => (
-                        StatusCode::OK,
-                        [("content-type", "application/jsonl")],
-                        Body::from_stream(iter(json)),
-                    )
+pub async fn log_files_metadata_helper(
+    state: &Arc<OrdinaryApiServerState>,
+    query: &LogMetadataParams,
+) -> impl IntoResponse {
+    let monitor_span = tracing::info_span!("monitor");
+
+    async {
+        if let Some(monitor) = &*state.monitor {
+            match monitor.metadata(&query.d).await {
+                Ok(lfm) => match serde_json::to_string(&lfm) {
+                    Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json)
                         .into_response(),
                     Err(err) => {
                         tracing::error!(%err);
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                        (StatusCode::INTERNAL_SERVER_ERROR, "failed to parse JSON").into_response()
                     }
+                },
+                Err(err) => {
+                    tracing::error!(%err);
+                    (StatusCode::INTERNAL_SERVER_ERROR, "failed to get metadata").into_response()
                 }
             }
-            "top" => {
-                match log_manager.search_top(&query.d, &query.q, &QueryFormat::Top, &query.l) {
-                    Ok(json) => (
-                        StatusCode::OK,
-                        [("content-type", "application/jsonl")],
-                        Body::from_stream(iter(json)),
-                    )
-                        .into_response(),
-                    Err(err) => {
-                        tracing::error!(%err);
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                    }
-                }
-            }
-            "count" => {
-                match log_manager.search_count(&query.d, &query.q, &QueryFormat::Count, &query.l) {
-                    Ok(count) => (
-                        StatusCode::OK,
-                        [("content-type", "text/plain")],
-                        count.to_string(),
-                    )
-                        .into_response(),
-                    Err(err) => {
-                        tracing::error!(%err);
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                    }
-                }
-            }
-            _ => {
-                tracing::error!("invalid format");
-                StatusCode::BAD_REQUEST.into_response()
-            }
+        } else {
+            (StatusCode::NOT_FOUND, "no monitor set up").into_response()
         }
-    } else {
-        StatusCode::NOT_FOUND.into_response()
     }
+    .instrument(monitor_span)
+    .await
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct LogFilesParams {
+    /// project domain
+    d: String,
+    /// cursor
+    c: Option<u32>,
+}
+
+pub async fn log_files_helper(
+    state: &Arc<OrdinaryApiServerState>,
+    query: &LogFilesParams,
+    file_name: &str,
+) -> impl IntoResponse {
+    let monitor_span = tracing::info_span!("monitor");
+
+    async {
+        if let Some(monitor) = &*state.monitor {
+            match monitor.file(query.d.as_str(), file_name, &query.c).await {
+                Ok(file_res) => match file_res {
+                    FileResult::File(file) => {
+                        let stream = ReaderStream::new(file);
+                        let file_stream_resp = FileStream::new(stream).file_name("test.txt");
+
+                        (
+                            StatusCode::OK,
+                            [
+                                ("content-type", "application/jsonl"),
+                                ("content-encoding", "zstd"),
+                            ],
+                            file_stream_resp,
+                        )
+                            .into_response()
+                    }
+                    FileResult::Bytes(bytes) => (
+                        StatusCode::OK,
+                        [("content-type", "application/jsonl")],
+                        bytes,
+                    )
+                        .into_response(),
+                },
+                Err(err) => {
+                    tracing::error!(%err);
+                    (StatusCode::INTERNAL_SERVER_ERROR, "failed to get file").into_response()
+                }
+            }
+        } else {
+            (StatusCode::NOT_FOUND, "no monitor set up").into_response()
+        }
+    }
+    .instrument(monitor_span)
+    .await
 }

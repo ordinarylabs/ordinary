@@ -5,7 +5,10 @@
 use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use clio::ClioPath;
+use comfy_table::Table;
 use ordinary_api::client::OrdinaryApiClient;
+use ordinary_monitor::LogFileMetadata;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug)]
 pub enum LogFormat {
@@ -76,6 +79,25 @@ pub enum App {
     },
     /// query application logs
     Logs {
+        #[command(subcommand)]
+        logs: Logs,
+    },
+    /// manage application accounts
+    Accounts {
+        #[command(subcommand)]
+        accounts: Accounts,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Logs {
+    /// sync files, indexes and tables
+    Sync {
+        #[command(subcommand)]
+        sync: Sync,
+    },
+    /// search the tantivy index
+    Search {
         /// format
         format: LogFormat,
 
@@ -85,11 +107,38 @@ pub enum App {
         #[arg(long)]
         /// limit (when using 'top' format)
         limit: Option<usize>,
+
+        #[arg(short, long)]
+        /// whether to sync from remote
+        sync: Option<bool>,
     },
-    /// manage application accounts
-    Accounts {
-        #[command(subcommand)]
-        accounts: Accounts,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Sync {
+    /// get information about remote and local log files.
+    ///
+    /// - "✅" remote and local are synced
+    /// - "❌" not found on remote *or* local
+    /// - "⚠️" present on both but local is out of sync
+    Info,
+
+    /// sync a single file.
+    File {
+        /// file name
+        name: String,
+    },
+
+    /// repair local state for all out of sync (⚠️) and remote
+    /// files not yet downloaded (❌).
+    All {
+        #[arg(short, long)]
+        /// download all files from the server,
+        /// overwriting everything you have locally.
+        ///
+        /// Note: will preserve the state of any files the server
+        /// no longer has a record of.
+        force: Option<bool>,
     },
 }
 
@@ -157,17 +206,36 @@ impl App {
                     .await?;
                 }
             }
-            Self::Logs {
-                format,
-                query,
-                limit,
-            } => {
-                let res = client
-                    .app_logs(project, query, format.as_str(), limit)
-                    .await?;
+            Self::Logs { logs } => match logs {
+                Logs::Search {
+                    format,
+                    query,
+                    limit,
+                    sync,
+                } => {
+                    if sync == &Some(true) {
+                        client.app_logs_sync(project, None, None).await?;
+                    }
 
-                print!("{res}");
-            }
+                    let res = client.app_logs_search(project, query, format.as_str(), limit)?;
+
+                    print!("{res}");
+                }
+                Logs::Sync { sync } => match sync {
+                    Sync::Info => {
+                        let remote_metadata = client.app_logs_remote_metadata(project).await?;
+                        let local_metadata = client.app_logs_local_metadata(project)?;
+
+                        Self::print_logs_metadata_table(remote_metadata, local_metadata)?;
+                    }
+                    Sync::All { force } => {
+                        client.app_logs_sync(project, *force, None).await?;
+                    }
+                    Sync::File { name } => {
+                        client.app_logs_sync(project, None, Some(name)).await?;
+                    }
+                },
+            },
             Self::Accounts { accounts } => match accounts {
                 Accounts::List => {
                     let res = client.app_accounts_list(project).await?;
@@ -176,6 +244,64 @@ impl App {
                 }
             },
         }
+
+        Ok(())
+    }
+
+    fn print_logs_metadata_table(
+        remote_metadata_vec: Vec<LogFileMetadata>,
+        local_metadata_vec: Vec<LogFileMetadata>,
+    ) -> anyhow::Result<()> {
+        let mut table = Table::new();
+        table.set_header(vec!["file", "lines", "size", "remote", "local"]);
+
+        let mut rows_map = BTreeMap::new();
+
+        for metadata in remote_metadata_vec {
+            rows_map.insert(
+                metadata.name.clone(),
+                vec![
+                    metadata.name.clone(),
+                    metadata.lines.to_string(),
+                    metadata.size.to_string(),
+                    "✅".to_string(),
+                    "❌".to_string(),
+                ],
+            );
+        }
+
+        for metadata in local_metadata_vec {
+            if let Some(row) = rows_map.get_mut(&metadata.name) {
+                if row[1] != metadata.lines.to_string() || row[2] != metadata.size.to_string() {
+                    row[4] = "⚠️".to_string();
+                } else {
+                    row[4] = "✅".to_string();
+                }
+
+                let local_size = bytesize::ByteSize(metadata.size).display().si_short();
+                let remote_size = bytesize::ByteSize(row[2].parse()?).display().si_short();
+
+                row[1] = format!("{}/{}", metadata.lines, row[1]);
+                row[2] = format!("{local_size}/{remote_size}");
+            } else {
+                rows_map.insert(
+                    metadata.name.clone(),
+                    vec![
+                        metadata.name.clone(),
+                        metadata.lines.to_string(),
+                        format!("{}", bytesize::ByteSize(metadata.size).display().si_short()),
+                        "❌".to_string(),
+                        "✅".to_string(),
+                    ],
+                );
+            }
+        }
+
+        for (_, row) in rows_map {
+            table.add_row(row);
+        }
+
+        println!("\n{table}\n");
 
         Ok(())
     }

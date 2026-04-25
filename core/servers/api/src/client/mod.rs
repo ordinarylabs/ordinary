@@ -8,7 +8,6 @@ use anyhow::bail;
 use bytes::{BufMut, BytesMut};
 use fs_err::DirEntry;
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
-use serde_json::Value;
 use std::env::home_dir;
 use std::path::Path;
 use std::path::PathBuf;
@@ -16,6 +15,7 @@ use std::time::{Duration, SystemTime};
 use tracing::instrument;
 
 use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ordinary_monitor::LogFileMetadata;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -312,16 +312,41 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::app::restart(self, proj_path).await
     }
 
+    /// get the local logs metadata
+    #[instrument(skip_all, err)]
+    pub fn app_logs_local_metadata(&self, proj_path: &str) -> anyhow::Result<Vec<LogFileMetadata>> {
+        ops::app::logs_local_metadata(proj_path)
+    }
+
+    /// get the remote logs metadata
+    #[instrument(skip_all, err)]
+    pub async fn app_logs_remote_metadata(
+        &self,
+        proj_path: &str,
+    ) -> anyhow::Result<Vec<LogFileMetadata>> {
+        ops::app::logs_remote_metadata(self, proj_path, None).await
+    }
+
+    #[instrument(skip_all, err)]
+    pub async fn app_logs_sync(
+        &self,
+        proj_path: &str,
+        force: Option<bool>,
+        file: Option<&str>,
+    ) -> anyhow::Result<()> {
+        ops::app::logs_sync(self, proj_path, force, file).await
+    }
+
     /// query an app's logs
-    #[instrument(skip(self), err)]
-    pub async fn app_logs(
+    #[instrument(skip_all, err)]
+    pub fn app_logs_search(
         &self,
         proj_path: &str,
         query: &str,
         format: &str,
         limit: &Option<usize>,
-    ) -> anyhow::Result<Value> {
-        ops::app::logs(self, proj_path, query, format, limit).await
+    ) -> anyhow::Result<String> {
+        ops::app::logs_search(proj_path, query, format, limit)
     }
 
     /// list accounts for an app

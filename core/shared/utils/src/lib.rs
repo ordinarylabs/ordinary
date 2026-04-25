@@ -9,18 +9,13 @@ pub mod wasm;
 
 pub use server::*;
 
-use time::format_description;
 use time::format_description::BorrowedFormatItem;
-
+use time::macros::format_description;
 use tokio::signal;
 
-pub static GMT_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
-    std::sync::LazyLock::new(|| {
-        format_description::parse(
-            "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT",
-        )
-        .expect("failed to create format")
-    });
+pub static GMT_FORMAT: &[BorrowedFormatItem<'static>] = format_description!(
+    "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT"
+);
 
 pub async fn shutdown_signal() {
     let ctrl_c = async {

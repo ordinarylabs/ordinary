@@ -10,16 +10,13 @@ use clap_complete::{ArgValueCompleter, CompletionCandidate};
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env::home_dir;
+use time::UtcDateTime;
 use time::format_description::BorrowedFormatItem;
-use time::{UtcDateTime, format_description};
+use time::macros::format_description;
 
-pub static GMT_FORMAT: std::sync::LazyLock<Vec<BorrowedFormatItem<'static>>> =
-    std::sync::LazyLock::new(|| {
-        format_description::parse(
-            "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT",
-        )
-        .expect("failed to create format")
-    });
+pub static GMT_FORMAT: &[BorrowedFormatItem<'static>] = format_description!(
+    "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT"
+);
 
 /// account management subcommands
 #[derive(Subcommand, Debug)]
