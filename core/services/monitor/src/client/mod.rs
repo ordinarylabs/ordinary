@@ -77,8 +77,8 @@ impl OrdinaryMonitorClient {
             .join("logs")
             .join(domain);
 
-        let archive_dir = logs_dir.join("archive");
-        std::fs::create_dir_all(&archive_dir)?;
+        let file_dir = logs_dir.join("files");
+        std::fs::create_dir_all(&file_dir)?;
 
         let mut use_tantivy = false;
 
@@ -134,21 +134,21 @@ impl OrdinaryMonitorClient {
     }
 
     #[instrument(skip_all, err)]
-    pub fn archive(&self, name: &str, file_bytes: &[u8], force: bool) -> anyhow::Result<()> {
-        let file_path = self.logs_dir.join("archive").join(name);
+    pub fn store(&self, name: &str, file_bytes: &[u8], force: bool) -> anyhow::Result<()> {
+        let file_path = self.logs_dir.join("files").join(name);
 
         let mut file = if force {
             File::create(&file_path)?
         } else {
             fs_err::OpenOptions::new()
                 .append(true)
-                .open(&file_path)
-                .unwrap_or(File::create(&file_path)?)
+                .create(true)
+                .open(&file_path)?
         };
 
         file.write_all(file_bytes.as_ref())?;
         file.flush()?;
-        tracing::info!(path = %file_path.display(), "archived");
+        tracing::info!(path = %file_path.display(), "stored");
 
         Ok(())
     }
@@ -157,7 +157,7 @@ impl OrdinaryMonitorClient {
     pub fn metadata(&self) -> anyhow::Result<Vec<LogFileMetadata>> {
         let mut metadata = vec![];
 
-        let dir_path = self.logs_dir.join("archive");
+        let dir_path = self.logs_dir.join("files");
 
         for entry in fs_err::read_dir(dir_path)? {
             let path = entry?.path();
@@ -189,36 +189,35 @@ impl OrdinaryMonitorClient {
         Ok(metadata)
     }
 
-    pub fn should_refetch(&self, name: &str) -> anyhow::Result<Option<u32>> {
-        let dir_path = self.logs_dir.join("archive");
-
-        let mut file_names = vec![];
+    pub fn should_refetch(
+        &self,
+        remote_metadata: &LogFileMetadata,
+    ) -> anyhow::Result<(Option<usize>, bool)> {
+        let dir_path = self.logs_dir.join("files");
 
         for entry in fs_err::read_dir(dir_path)? {
             let entry = entry?;
 
-            if let Ok(file_name) = entry.file_name().into_string() {
-                file_names.push((file_name, entry.path()));
+            if let Ok(file_name) = entry.file_name().into_string()
+                && file_name == remote_metadata.name.as_str()
+            {
+                let file = File::open(entry.path())?;
+                let reader = BufReader::new(&file);
+                let lines = reader.lines().count();
+
+                if remote_metadata.lines > lines {
+                    return Ok((Some(lines), false));
+                } else if remote_metadata.lines == lines
+                    && file.metadata()?.len() != remote_metadata.size
+                {
+                    return Ok((Some(0), true));
+                }
+
+                return Ok((None, false));
             }
         }
 
-        file_names.sort_by(|a, b| a.0.cmp(&b.0));
-
-        if let Some((file, path)) = file_names.iter().last()
-            && file == name
-        {
-            let file = File::open(path)?;
-            let reader = BufReader::new(file);
-            let lines = reader.lines();
-
-            return Ok(Some(u32::try_from(lines.count())?));
-        }
-
-        if file_names.iter().find(|f| f.0 == name).is_some() {
-            Ok(None)
-        } else {
-            Ok(Some(0))
-        }
+        Ok((Some(0), false))
     }
 
     #[allow(clippy::ref_option)]
@@ -226,7 +225,7 @@ impl OrdinaryMonitorClient {
     pub fn tantivy_index(
         &self,
         name: &str,
-        cursor: &Option<u32>,
+        cursor: &Option<usize>,
         force: bool,
     ) -> anyhow::Result<()> {
         if cursor.is_some() && force {
@@ -234,14 +233,14 @@ impl OrdinaryMonitorClient {
         }
 
         if let Some(tantivy) = &self.tantivy {
-            let file_path = self.logs_dir.join("archive").join(name);
+            let file_path = self.logs_dir.join("files").join(name);
 
             let file = File::open(&file_path)?;
             let reader = BufReader::new(file);
             let mut lines = reader.lines();
 
             if let Some(c) = cursor {
-                lines.nth(*c as usize);
+                lines.nth(*c);
             }
 
             let mut writer: IndexWriter = tantivy.index.writer(15_000_000)?;

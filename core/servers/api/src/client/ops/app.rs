@@ -302,7 +302,7 @@ pub async fn logs_sync(
                     .instrument(span)
                     .await?;
 
-            monitor_client.archive(name, file_bytes.as_ref(), true)?;
+            monitor_client.store(name, file_bytes.as_ref(), true)?;
             monitor_client.tantivy_index(name, &None, true)?;
 
             anyhow::Ok(())
@@ -316,28 +316,26 @@ pub async fn logs_sync(
     let log_files_metadata =
         logs_remote_metadata(api_client, proj_path, Some(correlation_id.clone())).await?;
 
-    for file_metadata in log_files_metadata {
+    for file_metadata in &log_files_metadata {
         let mut params = vec![("d", config.domain.clone())];
 
-        let name = file_metadata.name;
-        let cursor = if force == Some(true) {
-            Some(0)
+        let name = file_metadata.name.clone();
+        let (cursor, force) = if force == Some(true) {
+            (Some(0), true)
         } else {
-            monitor_client.should_refetch(&name)?
+            monitor_client.should_refetch(file_metadata)?
         };
 
         let span = tracing::info_span!("file", %name, cursor = tracing::field::Empty);
 
-        match cursor {
-            Some(c) => {
-                if c > 0 {
-                    params.push(("c", c.to_string()));
-                    span.record("cursor", c);
-                }
+        if let Some(c) = cursor {
+            if c > 0 {
+                params.push(("c", c.to_string()));
+                span.record("cursor", c);
             }
-            None => {
-                continue;
-            }
+        } else {
+            tracing::info!("skipping");
+            continue;
         }
 
         async {
@@ -348,11 +346,11 @@ pub async fn logs_sync(
                     .instrument(span)
                     .await?;
 
-            if force == Some(true) {
-                monitor_client.archive(&name, file_bytes.as_ref(), true)?;
+            if force {
+                monitor_client.store(&name, file_bytes.as_ref(), true)?;
                 monitor_client.tantivy_index(&name, &None, true)?;
             } else {
-                monitor_client.archive(&name, file_bytes.as_ref(), false)?;
+                monitor_client.store(&name, file_bytes.as_ref(), false)?;
                 monitor_client.tantivy_index(&name, &cursor, false)?;
             }
 

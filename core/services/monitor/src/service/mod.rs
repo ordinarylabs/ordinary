@@ -122,8 +122,8 @@ async fn compress_archive_file(
     src_file.read_to_end(&mut src).await?;
 
     encoder.write_all(&src).await?;
+    encoder.flush().await?;
     encoder.shutdown().await?;
-    drop(encoder);
 
     dest_file.flush().await?;
     let compressed = dest_file.metadata().await?.len();
@@ -355,11 +355,13 @@ impl OrdinaryMonitorService {
                     }
                 }
 
-                let mut out_buf = vec![];
+                let mut out_buf = bytes::BytesMut::new();
 
-                lines.get_mut().read_to_end(&mut out_buf).await?;
+                while let Some(line) = lines.next_line().await? {
+                    writeln!(&mut out_buf, "{line}")?;
+                }
 
-                return Ok(FileResult::Bytes(Bytes::copy_from_slice(out_buf.as_ref())));
+                return Ok(FileResult::Bytes(out_buf.into()));
             }
 
             file_path.add_extension("zst");
@@ -371,9 +373,11 @@ impl OrdinaryMonitorService {
                 src_reader.read_to_end(&mut src_buf).await?;
 
                 let mut lines = std::io::BufReader::new(src_buf.as_slice()).lines();
-                lines.nth(*cursor as usize);
-
                 let mut out_buf = bytes::BytesMut::new();
+
+                if let Some(line) = lines.nth(*cursor as usize) {
+                    writeln!(&mut out_buf, "{}", line?)?;
+                }
 
                 for line in lines {
                     writeln!(&mut out_buf, "{}", line?)?;

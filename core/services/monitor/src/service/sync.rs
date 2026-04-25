@@ -160,7 +160,9 @@ pub async fn sync(
         let span = tracing::info_span!("system", domain = %domain, file = %file_name);
 
         let res = async {
-            if let Err(err) = line_writer.flush() {
+            line_writer.flush()?;
+
+            if let Err(err) = line_writer.get_ref().flush() {
                 if log_size {
                     let size = line_writer.get_ref().metadata()?.len();
                     tracing::error!(%err, lines = count, size.source = %bytesize::ByteSize(size).display().si_short(), "flush");
