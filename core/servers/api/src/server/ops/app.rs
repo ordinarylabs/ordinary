@@ -275,7 +275,6 @@ pub async fn deploy(
     .await
 }
 
-#[axum::debug_handler]
 #[utoipa::path(
     patch,
     path = "/app/patch",

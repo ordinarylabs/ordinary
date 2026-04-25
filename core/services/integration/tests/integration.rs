@@ -12,8 +12,8 @@ use ordinary_storage::{
 };
 use ordinary_types::Kind;
 
-#[test]
-fn integration() -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::test]
+async fn integration() -> Result<(), Box<dyn std::error::Error>> {
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {

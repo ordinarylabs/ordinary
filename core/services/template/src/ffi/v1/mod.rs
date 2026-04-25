@@ -18,7 +18,7 @@ use wasi_common::{
 };
 use wasmtime::{Caller, Linker, Memory, MemoryType, Store};
 
-pub async fn call(template: &Template, args: &Bytes) -> anyhow::Result<TemplateResult> {
+pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<TemplateResult> {
     let mut linker = Linker::new(&template.engine);
     add_to_linker(&mut linker, |s| s)?;
 
@@ -67,7 +67,7 @@ pub async fn call(template: &Template, args: &Bytes) -> anyhow::Result<TemplateR
         },
     )?;
 
-    let lock = template.module.read().await;
+    let lock = template.module.read();
 
     if let Some(module) = &*lock {
         linker.module(&mut store, "", module)?;

@@ -4,6 +4,8 @@
 
 use anyhow::bail;
 use arrayvec::ArrayVec;
+use async_compression::Level;
+use async_compression::tokio::write::ZstdEncoder;
 use bytes::{BufMut, Bytes, BytesMut};
 use hashbrown::HashMap;
 use ordinary_config::{CacheLimits, StoredCache as StoredCacheConfig, StoredCachePolicy};
@@ -15,6 +17,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
+use tokio::io::AsyncWriteExt;
 use tracing::instrument;
 
 pub enum CacheRead {
@@ -1097,65 +1100,70 @@ impl CacheStore {
     /// Syncs in-memory variables to disk
     #[allow(clippy::similar_names)]
     #[instrument(skip_all, err)]
-    pub fn sync(&self, cache_kind: &CacheRead, idx: u8) -> anyhow::Result<()> {
+    pub async fn sync(&self, cache_kind: &CacheRead, idx: u8) -> anyhow::Result<()> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
 
-        let lock = self.addresses_map.lock();
+        {
+            let lock = self.addresses_map.lock();
 
-        if let Some((_total_size, _total_count, addresses)) = lock.get(&(cache_kind.as_u8(), idx)) {
-            let mut addresses_vec = builder.start_vector();
+            if let Some((_total_size, _total_count, addresses)) =
+                lock.get(&(cache_kind.as_u8(), idx))
+            {
+                let mut addresses_vec = builder.start_vector();
 
-            for (address, variants) in addresses {
-                let mut address_vec = addresses_vec.start_vector();
-                address_vec.push(address.as_str());
+                for (address, variants) in addresses {
+                    let mut address_vec = addresses_vec.start_vector();
+                    address_vec.push(address.as_str());
 
-                let mut variants_vec = address_vec.start_vector();
+                    let mut variants_vec = address_vec.start_vector();
 
-                for variant in variants {
-                    let mut variant_vec = variants_vec.start_vector();
+                    for variant in variants {
+                        let mut variant_vec = variants_vec.start_vector();
 
-                    variant_vec.push(variant.compression);
-                    variant_vec.push(variant.last_hit);
+                        variant_vec.push(variant.compression);
+                        variant_vec.push(variant.last_hit);
 
-                    let mut hit_distribution_vec = variant_vec.start_vector();
+                        let mut hit_distribution_vec = variant_vec.start_vector();
 
-                    for hit_count in &variant.hit_distribution {
-                        hit_distribution_vec.push(*hit_count);
+                        for hit_count in &variant.hit_distribution {
+                            hit_distribution_vec.push(*hit_count);
+                        }
+
+                        hit_distribution_vec.end_vector();
+                        variant_vec.end_vector();
                     }
 
-                    hit_distribution_vec.end_vector();
-                    variant_vec.end_vector();
+                    variants_vec.end_vector();
+                    address_vec.end_vector();
                 }
 
-                variants_vec.end_vector();
-                address_vec.end_vector();
+                addresses_vec.end_vector();
             }
-
-            addresses_vec.end_vector();
         }
 
-        drop(lock);
+        let mut encoder = ZstdEncoder::with_quality(Vec::new(), Level::Precise(17));
+        encoder.write_all(builder.view()).await?;
+        encoder.shutdown().await?;
+        let compressed = encoder.into_inner();
 
-        if let Ok(compressed) = zstd::stream::encode_all(std::io::Cursor::new(builder.view()), 17) {
-            let txn = WriteTransaction::new(self.env.clone())?;
+        let txn = WriteTransaction::new(self.env.clone())?;
 
-            {
-                let mut access = txn.access();
-                access.put(
-                    &self.cache_db,
-                    &[0, cache_kind.as_u8(), idx],
-                    &compressed,
-                    &put::Flags::empty(),
-                )?;
-            }
+        {
+            let mut access = txn.access();
+            access.put(
+                &self.cache_db,
+                &[0, cache_kind.as_u8(), idx],
+                compressed.as_slice(),
+                &put::Flags::empty(),
+            )?;
+        }
 
-            txn.commit()?;
+        txn.commit()?;
 
-            if self.log_size {
-                tracing::info!(size = %bytesize::ByteSize(compressed.len() as u64).display().si_short(), "synced");
-            } else {
-                tracing::info!("synced");
-            }
+        if self.log_size {
+            tracing::info!(size = %bytesize::ByteSize(compressed.len() as u64).display().si_short(), "synced");
+        } else {
+            tracing::info!("synced");
         }
 
         Ok(())

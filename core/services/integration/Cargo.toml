@@ -21,6 +21,7 @@ categories = ["web-programming::http-client"]
 ordinary-storage.workspace = true
 ordinary-config.workspace = true
 
+tokio.workspace = true
 anyhow.workspace = true
 bytes.workspace = true
 flexbuffers.workspace = true

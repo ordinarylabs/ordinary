@@ -371,6 +371,7 @@ impl OrdinaryMonitorService {
                 let mut src_reader = ZstdDecoder::new(tokio::io::BufReader::new(file));
                 let mut src_buf = vec![];
                 src_reader.read_to_end(&mut src_buf).await?;
+                src_reader.shutdown().await?;
 
                 let mut lines = std::io::BufReader::new(src_buf.as_slice()).lines();
                 let mut out_buf = bytes::BytesMut::new();

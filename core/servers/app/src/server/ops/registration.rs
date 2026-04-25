@@ -241,21 +241,18 @@ pub async fn form(
                                         {
                                             match std::str::from_utf8(&account_bytes) {
                                                 Ok(account) => {
-                                                    match template
-                                                        .render(
-                                                            host.as_str(),
-                                                            "/totp".into(),
-                                                            None,
-                                                            None,
-                                                            Some((
-                                                                qr_code.clone(),
-                                                                account.to_string(),
-                                                                recovery_codes,
-                                                            )),
-                                                            &None,
-                                                        )
-                                                        .await
-                                                    {
+                                                    match template.render(
+                                                        host.as_str(),
+                                                        "/totp".into(),
+                                                        None,
+                                                        None,
+                                                        Some((
+                                                            qr_code.clone(),
+                                                            account.to_string(),
+                                                            recovery_codes,
+                                                        )),
+                                                        &None,
+                                                    ) {
                                                         Ok(res) => {
                                                             return match res {
                                                                 TemplateResult::Result(bytes) => (

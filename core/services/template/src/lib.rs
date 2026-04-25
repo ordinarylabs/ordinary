@@ -13,12 +13,12 @@ use bytes::Bytes;
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue, StatusCode};
+use parking_lot::RwLock;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::RwLock;
-use tracing::{info_span, instrument};
+use tracing::{Instrument, info_span, instrument};
 
 use ordinary_auth::Auth;
 use ordinary_config::{
@@ -632,11 +632,14 @@ impl Template {
 
                     tokio::time::sleep(Duration::from_millis(cache_sync_interval_ms)).await;
 
-                    cache_span.in_scope(|| {
-                        if let Err(err) = storage_clone.cache.sync(&CacheRead::Template, idx) {
+                    async {
+                        if let Err(err) = storage_clone.cache.sync(&CacheRead::Template, idx).await
+                        {
                             tracing::error!(%err, "failed to sync cache");
                         }
-                    });
+                    }
+                    .instrument(cache_span.clone())
+                    .await;
                 }
             });
 
@@ -674,7 +677,7 @@ impl Template {
     }
 
     #[instrument(skip_all, err)]
-    pub async fn set_wasm(
+    pub fn set_wasm(
         &self,
         src: &[u8],
         app_config: &OrdinaryConfig,
@@ -713,7 +716,7 @@ impl Template {
                 .put(self.idx, ArtifactKind::Template, builder.view())
         })?;
 
-        let mut lock = self.module.write().await;
+        let mut lock = self.module.write();
         let module = Module::new(&self.engine, src)?;
 
         *lock = Some(module);
@@ -722,7 +725,7 @@ impl Template {
         if let Ok(mime) = self.mime.to_str()
             && matches!(mime, "text/html" | "text/html; charset=utf-8" | "text/xml")
         {
-            let mut lock = self.csp.write().await;
+            let mut lock = self.csp.write();
 
             *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
             drop(lock);
@@ -740,7 +743,7 @@ impl Template {
     }
 
     #[instrument(skip_all, err)]
-    pub async fn render(
+    pub fn render(
         &self,
         host: &str,
         path: String,
@@ -757,13 +760,13 @@ impl Template {
             TemplateFfiVersion::V1 => {
                 #[cfg(not(feature = "studio"))]
                 {
-                    ffi::v1::call(self, &args).await
+                    ffi::v1::call(self, &args)
                 }
 
                 #[cfg(feature = "studio")]
                 {
                     if self.config.mime.contains("html") {
-                        let res = ffi::v1::call(self, &args).await?;
+                        let res = ffi::v1::call(self, &args)?;
 
                         match res {
                             TemplateResult::StatusCode(_) => Ok(res),
@@ -782,7 +785,7 @@ impl Template {
                             }
                         }
                     } else {
-                        ffi::v1::call(self, &args).await
+                        ffi::v1::call(self, &args)
                     }
                 }
             }

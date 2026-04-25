@@ -135,13 +135,15 @@ pub async fn get(
 
                 let mut header_map = HeaderMap::with_capacity(11);
 
-                let csp_lock = template.csp.read().await;
-                if let Some(csp) = csp_lock.as_ref() {
-                    header_map.insert(
-                        template.reporting_endpoints.0.clone(),
-                        template.reporting_endpoints.1.clone(),
-                    );
-                    header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
+                {
+                    let csp_lock = template.csp.read();
+                    if let Some(csp) = csp_lock.as_ref() {
+                        header_map.insert(
+                            template.reporting_endpoints.0.clone(),
+                            template.reporting_endpoints.1.clone(),
+                        );
+                        header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
+                    }
                 }
 
                 header_map.insert(
@@ -237,152 +239,159 @@ pub async fn get(
                     }
                 }
 
-                match template
-                    .render(
+                {
+                    match template.render(
                         host.as_str(),
                         path_and_query.into(),
                         params.clone(),
                         None,
                         None,
                         &claims,
-                    )
-                    .await
-                {
-                    Ok(res) => {
-                        let mut res = match res {
-                            TemplateResult::Result(bytes) => bytes,
-                            TemplateResult::StatusCode(code) => return Ok(code.into_response()),
-                        };
+                    ) {
+                        Ok(res) => {
+                            let mut res = match res {
+                                TemplateResult::Result(bytes) => bytes,
+                                TemplateResult::StatusCode(code) => return Ok(code.into_response()),
+                            };
 
-                        let mut etag = cache_span.in_scope(|| {
-                            if let Some(config) = &template.config.cache
-                                && let Some(http_cache) = &config.http
+                            let mut etag = cache_span.in_scope(|| {
+                                if let Some(config) = &template.config.cache
+                                    && let Some(http_cache) = &config.http
+                                {
+                                    get_etag_hash(res.as_ref(), Some(http_cache))
+                                } else {
+                                    get_etag_hash(res.as_ref(), None)
+                                }
+                            });
+
+                            let Ok(last_modified) = UtcDateTime::now().format(&GMT_FORMAT) else {
+                                return Ok(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+                            };
+
+                            let last_modified_str = last_modified.as_str();
+
+                            let mut cache_compression = None;
+
+                            if let Some(cache) = &template.config.cache
+                                && let Some(stored_cache) = &cache.stored
                             {
-                                get_etag_hash(res.as_ref(), Some(http_cache))
-                            } else {
-                                get_etag_hash(res.as_ref(), None)
-                            }
-                        });
-
-                        let Ok(last_modified) = UtcDateTime::now().format(&GMT_FORMAT) else {
-                            return Ok(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-                        };
-
-                        let last_modified_str = last_modified.as_str();
-
-                        let mut cache_compression = None;
-
-                        if let Some(cache) = &template.config.cache
-                            && let Some(stored_cache) = &cache.stored
-                        {
-                            async {
-                                if let Some(compression) = compression_opts.first() {
-                                    match compression {
-                                        CacheCompression::Gzip => {
-                                            let mut encoder = GzipEncoder::new(Vec::new());
-                                            if let Err(err) = encoder.write_all(res.as_ref()).await
-                                            {
-                                                tracing::error!(%err);
+                                async {
+                                    if let Some(compression) = compression_opts.first() {
+                                        match compression {
+                                            CacheCompression::Gzip => {
+                                                let mut encoder = GzipEncoder::new(Vec::new());
+                                                if let Err(err) =
+                                                    encoder.write_all(res.as_ref()).await
+                                                {
+                                                    tracing::error!(%err);
+                                                }
+                                                if let Err(err) = encoder.shutdown().await {
+                                                    tracing::error!(%err);
+                                                }
+                                                res = Bytes::copy_from_slice(
+                                                    encoder.into_inner().as_slice(),
+                                                );
                                             }
-                                            if let Err(err) = encoder.shutdown().await {
-                                                tracing::error!(%err);
+                                            CacheCompression::Zstd { level } => {
+                                                let mut encoder = ZstdEncoder::with_quality(
+                                                    Vec::new(),
+                                                    Level::Precise(i32::from(*level)),
+                                                );
+                                                if let Err(err) =
+                                                    encoder.write_all(res.as_ref()).await
+                                                {
+                                                    tracing::error!(%err);
+                                                }
+                                                if let Err(err) = encoder.shutdown().await {
+                                                    tracing::error!(%err);
+                                                }
+                                                res = Bytes::copy_from_slice(
+                                                    encoder.into_inner().as_slice(),
+                                                );
                                             }
-                                            res = Bytes::copy_from_slice(
-                                                encoder.into_inner().as_slice(),
-                                            );
+                                            CacheCompression::Brotli => {
+                                                let mut encoder = BrotliEncoder::new(Vec::new());
+                                                if let Err(err) =
+                                                    encoder.write_all(res.as_ref()).await
+                                                {
+                                                    tracing::error!(%err);
+                                                }
+                                                if let Err(err) = encoder.shutdown().await {
+                                                    tracing::error!(%err);
+                                                }
+                                                res = Bytes::copy_from_slice(
+                                                    encoder.into_inner().as_slice(),
+                                                );
+                                            }
+                                            CacheCompression::Deflate => {
+                                                let mut encoder = ZlibEncoder::new(Vec::new());
+                                                if let Err(err) =
+                                                    encoder.write_all(res.as_ref()).await
+                                                {
+                                                    tracing::error!(%err);
+                                                }
+                                                if let Err(err) = encoder.shutdown().await {
+                                                    tracing::error!(%err);
+                                                }
+                                                res = Bytes::copy_from_slice(
+                                                    encoder.into_inner().as_slice(),
+                                                );
+                                            }
                                         }
-                                        CacheCompression::Zstd { level } => {
-                                            let mut encoder = ZstdEncoder::with_quality(
-                                                Vec::new(),
-                                                Level::Precise(i32::from(*level)),
-                                            );
-                                            if let Err(err) = encoder.write_all(res.as_ref()).await
-                                            {
-                                                tracing::error!(%err);
-                                            }
-                                            if let Err(err) = encoder.shutdown().await {
-                                                tracing::error!(%err);
-                                            }
-                                            res = Bytes::copy_from_slice(
-                                                encoder.into_inner().as_slice(),
-                                            );
-                                        }
-                                        CacheCompression::Brotli => {
-                                            let mut encoder = BrotliEncoder::new(Vec::new());
-                                            if let Err(err) = encoder.write_all(res.as_ref()).await
-                                            {
-                                                tracing::error!(%err);
-                                            }
-                                            if let Err(err) = encoder.shutdown().await {
-                                                tracing::error!(%err);
-                                            }
-                                            res = Bytes::copy_from_slice(
-                                                encoder.into_inner().as_slice(),
-                                            );
-                                        }
-                                        CacheCompression::Deflate => {
-                                            let mut encoder = ZlibEncoder::new(Vec::new());
-                                            if let Err(err) = encoder.write_all(res.as_ref()).await
-                                            {
-                                                tracing::error!(%err);
-                                            }
-                                            if let Err(err) = encoder.shutdown().await {
-                                                tracing::error!(%err);
-                                            }
-                                            res = Bytes::copy_from_slice(
-                                                encoder.into_inner().as_slice(),
-                                            );
-                                        }
+
+                                        cache_compression = Some(compression);
+                                        etag.push(compression.as_char());
                                     }
 
-                                    cache_compression = Some(compression);
-                                    etag.push(compression.as_char());
+                                    if let Err(err) = state.storage.cache.write(
+                                        CacheWrite::Template(
+                                            etag.as_str(),
+                                            last_modified_str,
+                                            &res,
+                                        ),
+                                        cache_compression,
+                                        template.idx,
+                                        stored_cache,
+                                        path_and_query,
+                                        // todo: pass in `Model` dependency UUIDs
+                                        if template.config.content.is_some() {
+                                            vec![CacheDependency::Content]
+                                        } else {
+                                            vec![]
+                                        },
+                                    ) {
+                                        tracing::error!(%err, "failed to write to cache");
+                                    }
+                                }
+                                .instrument(cache_span)
+                                .await;
+                            }
+
+                            let etag_str = etag.as_str();
+
+                            insert_headers(template, &mut header_map, etag_str, last_modified_str);
+
+                            return if let Some(etag) = check_if_none_match(headers, etag_str)
+                                && let Ok(etag_header) = HeaderValue::from_str(etag)
+                            {
+                                header_map.insert(header::ETAG, etag_header);
+
+                                Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
+                            } else {
+                                if let Some(compression) = cache_compression {
+                                    header_map.insert(
+                                        header::CONTENT_ENCODING,
+                                        HeaderValue::from_static(compression.as_str()),
+                                    );
                                 }
 
-                                if let Err(err) = state.storage.cache.write(
-                                    CacheWrite::Template(etag.as_str(), last_modified_str, &res),
-                                    cache_compression,
-                                    template.idx,
-                                    stored_cache,
-                                    path_and_query,
-                                    // todo: pass in `Model` dependency UUIDs
-                                    if template.config.content.is_some() {
-                                        vec![CacheDependency::Content]
-                                    } else {
-                                        vec![]
-                                    },
-                                ) {
-                                    tracing::error!(%err, "failed to write to cache");
-                                }
-                            }
-                            .instrument(cache_span)
-                            .await;
+                                header_map.insert(CONTENT_TYPE, template.mime.clone());
+
+                                Ok((StatusCode::OK, header_map, res).into_response())
+                            };
                         }
-
-                        let etag_str = etag.as_str();
-
-                        insert_headers(template, &mut header_map, etag_str, last_modified_str);
-
-                        return if let Some(etag) = check_if_none_match(headers, etag_str)
-                            && let Ok(etag_header) = HeaderValue::from_str(etag)
-                        {
-                            header_map.insert(header::ETAG, etag_header);
-
-                            Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
-                        } else {
-                            if let Some(compression) = cache_compression {
-                                header_map.insert(
-                                    header::CONTENT_ENCODING,
-                                    HeaderValue::from_static(compression.as_str()),
-                                );
-                            }
-
-                            header_map.insert(CONTENT_TYPE, template.mime.clone());
-
-                            Ok((StatusCode::OK, header_map, res).into_response())
-                        };
+                        Err(err) => tracing::error!("{err}"),
                     }
-                    Err(err) => tracing::error!("{err}"),
                 }
             }
         } else {
@@ -392,17 +401,14 @@ pub async fn get(
         if let Some(idx) = state.error_template_idx
             && let Some(err_template) = state.templates.get(idx as usize)
         {
-            match err_template
-                .render(
-                    host.as_str(),
-                    "/error".into(),
-                    params,
-                    Some(("no template for this route".into(), 404)),
-                    None,
-                    &claims,
-                )
-                .await
-            {
+            match err_template.render(
+                host.as_str(),
+                "/error".into(),
+                params,
+                Some(("no template for this route".into(), 404)),
+                None,
+                &claims,
+            ) {
                 Ok(res) => {
                     return match res {
                         TemplateResult::Result(bytes) => Ok((
@@ -486,13 +492,15 @@ pub async fn query(
                 Ok(res) => {
                     let mut header_map = HeaderMap::with_capacity(11);
 
-                    let csp_lock = template.csp.read().await;
-                    if let Some(csp) = csp_lock.as_ref() {
-                        header_map.insert(
-                            template.reporting_endpoints.0.clone(),
-                            template.reporting_endpoints.1.clone(),
-                        );
-                        header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
+                    {
+                        let csp_lock = template.csp.read();
+                        if let Some(csp) = csp_lock.as_ref() {
+                            header_map.insert(
+                                template.reporting_endpoints.0.clone(),
+                                template.reporting_endpoints.1.clone(),
+                            );
+                            header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
+                        }
                     }
 
                     header_map.insert(

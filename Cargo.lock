@@ -5085,6 +5085,7 @@ dependencies = [
  "ordinary-utils",
  "parking_lot",
  "serde_json",
+ "tokio",
  "tracing",
  "wasi-common",
  "wasmtime",
@@ -5288,6 +5289,7 @@ dependencies = [
  "ordinary-storage",
  "ordinary-types",
  "serde_json",
+ "tokio",
  "tracing",
  "ureq",
 ]
@@ -5344,6 +5346,7 @@ version = "0.6.0-pre.9"
 dependencies = [
  "anyhow",
  "arrayvec",
+ "async-compression",
  "bytes",
  "bytesize",
  "chacha20poly1305",
@@ -5356,6 +5359,7 @@ dependencies = [
  "saferlmdb",
  "serde_json",
  "tantivy",
+ "tokio",
  "tracing",
  "uuid",
  "zstd",

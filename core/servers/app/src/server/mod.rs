@@ -816,17 +816,14 @@ impl OrdinaryAppServer {
                                 return StatusCode::BAD_REQUEST.into_response();
                             };
 
-                            match err_template
-                                .render(
-                                    host.as_str(),
-                                    "/404".into(),
-                                    None,
-                                    Some(("Not found".into(), 404)),
-                                    None,
-                                    &None,
-                                )
-                                .await
-                            {
+                            match err_template.render(
+                                host.as_str(),
+                                "/404".into(),
+                                None,
+                                Some(("Not found".into(), 404)),
+                                None,
+                                &None,
+                            ) {
                                 Ok(res) => {
                                     return match res {
                                         TemplateResult::Result(bytes) => (
@@ -1366,9 +1363,7 @@ impl OrdinaryAppServer {
                 span.record("nm", tracing::field::display(&template.config.name));
                 span.record("i", template.config.idx);
 
-                template
-                    .set_wasm(bin, &self.config, csp_style, csp_script, secure)
-                    .await?;
+                template.set_wasm(bin, &self.config, csp_style, csp_script, secure)?;
 
                 Ok(template.config.name.clone())
             } else {
